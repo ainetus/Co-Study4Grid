@@ -740,7 +740,7 @@ Never record inside a React state updater (`setX(prev => { record(…); … })`)
 
 ### Deliberately not logged
 
-Gestures that change nothing a replay or an analysis of the session needs: hovers (VL-disk names, branch tooltips, Context-map tooltips), copying an id (`CopyIdButton`), opening the Notices panel or dismissing a notice / toast, opening the overload ? bubble (its switch is logged), focusing a detached window, the keystrokes of the Manual Selection search (the action finally simulated is logged), the Game Mode config-screen fields (`game_session_started` carries the final configuration) and the novelty toast's dismissal. Known gap: the SLD overlay's own pan/zoom (wheel / drag inside the SLD) is not logged.
+Gestures that change nothing a replay or an analysis of the session needs: hovers (VL-disk names, branch tooltips, SLD feeder tooltips, Context-map tooltips), copying an id (`CopyIdButton`), opening the Notices panel or dismissing a notice / toast, opening the overload ? bubble (its switch is logged), focusing a detached window, the keystrokes of the Manual Selection search (the action finally simulated is logged), the Game Mode config-screen fields (`game_session_started` carries the final configuration) and the novelty toast's dismissal. Known gap: the SLD overlay's own pan/zoom (wheel / drag inside the SLD) is not logged.
 
 ### Save Flow
 
