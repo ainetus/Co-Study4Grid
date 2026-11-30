@@ -63,7 +63,10 @@ describe('useActions — interaction logging', () => {
         const log = interactionLogger.getLog();
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('manual_action_simulated');
-        expect(log[0].details).toEqual({ action_id: 'manual_1' });
+        // The outcome + provenance (origin defaults to 'user').
+        expect(log[0].details).toEqual({
+            action_id: 'manual_1', origin: 'user', max_rho: 0.9, max_rho_line: 'LINE_A',
+        });
     });
 
     it('logs each action interaction independently', () => {

@@ -264,6 +264,9 @@ export function useSettings(): SettingsState {
   }, [recommenderModel, computeOverflowGraph]);
 
   const changeConfigFilePath = useCallback(async (newPath: string): Promise<UserConfig> => {
+    if (newPath !== lastConfigFilePathRef.current) {
+      interactionLogger.record('config_file_path_changed', { path: newPath });
+    }
     const result = await api.setConfigFilePath(newPath);
     setConfigFilePath(result.config_file_path);
     lastConfigFilePathRef.current = result.config_file_path;

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { colors, space, text, radius } from '../styles/tokens';
+import { interactionLogger } from '../utils/interactionLogger';
 import type { GameLeverStatWire, LeverInteraction } from '../types';
 import { gameBridge } from './gameBridge';
 import { GAME_HUD_HEIGHT } from './GameHud';
@@ -93,6 +94,9 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
     if (clickTimerRef.current !== null) clearTimeout(clickTimerRef.current);
     clickTimerRef.current = setTimeout(() => {
       clickTimerRef.current = null;
+      interactionLogger.record('game_hint_lever_activated', {
+        signature: lever.signature, category: lever.category, mode: 'inspect',
+      });
       void gameBridge.requestLeverInteraction(buildLeverInteraction(lever), 'inspect');
     }, LEVER_SINGLE_CLICK_DELAY_MS);
   }, []);
@@ -103,6 +107,13 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
       clickTimerRef.current = null;
     }
     const interaction: LeverInteraction = buildLeverInteraction(lever);
+    const status = leverStatus(lever);
+    // `status` other than 'idle' on a simulatable lever: the double-click is
+    // ignored below (already simulating / simulated).
+    interactionLogger.record('game_hint_lever_activated', {
+      signature: lever.signature, category: lever.category, mode: 'simulate',
+      action_id: interaction.simulate?.actionId ?? null, status,
+    });
     // Magnitude-free lever (PST / raw gen_p / load_p) → nothing to simulate;
     // let the handler degrade to inspect without any status tracking.
     if (!interaction.simulate) {
@@ -111,7 +122,7 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
     }
     // Already simulating or simulated → ignore, so a second double-click can't
     // fire a duplicate simulation of the same lever.
-    if (leverStatus(lever) !== 'idle') return;
+    if (status !== 'idle') return;
     const sig = lever.signature;
     setInFlight((prev) => new Set(prev).add(sig));
     try {
@@ -139,6 +150,13 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
     api.getGameLeverStats(study.networkPath, study.contingencyElementId)
       .then((stats) => {
         if (cancelled) return;
+        if (stats.levers.length) {
+          interactionLogger.record('game_hints_shown', {
+            study_id: study.id,
+            levers: stats.levers.map((l) => l.signature),
+            total_retentions: stats.total_retentions,
+          });
+        }
         setLevers(stats.levers);
         setTotal(stats.total_retentions);
       })
@@ -146,7 +164,12 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
         // Hints are best-effort: without a reachable base the panel hides.
       });
     return () => { cancelled = true; };
-  }, [study.networkPath, study.contingencyElementId]);
+  }, [study.id, study.networkPath, study.contingencyElementId]);
+
+  const toggleOpen = (next: boolean) => {
+    interactionLogger.record('game_hints_panel_toggled', { open: next });
+    setOpen(next);
+  };
 
   if (!levers.length) return null;
 
@@ -158,7 +181,7 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
   if (!open) {
     return (
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => toggleOpen(true)}
         title="Show the community's most-used levers for this contingency"
         style={{
           ...pill, padding: `${space[1]} ${space[2]}`, borderRadius: radius.md,
@@ -187,7 +210,7 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
           💡 Most-used levers here
         </span>
         <button
-          onClick={() => setOpen(false)}
+          onClick={() => toggleOpen(false)}
           title="Collapse hints"
           style={{
             border: 'none', background: 'transparent', cursor: 'pointer',

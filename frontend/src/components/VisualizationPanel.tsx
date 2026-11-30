@@ -6,6 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import React, { useState, useMemo, type RefObject } from 'react';
+import { interactionLogger } from '../utils/interactionLogger';
 import type { DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataIndex, ActionOverviewFilters, UnsimulatedActionScoreInfo, FeedRevealState, FlowMetric, BranchLabelControls } from '../types';
 import MemoizedSvgContainer from './MemoizedSvgContainer';
 import SldOverlay from './SldOverlay';
@@ -1054,6 +1055,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                     onActionFavorite={onActionFavorite}
                                     onActionReject={onActionReject}
                                     onClose={() => {
+                                        interactionLogger.record('overflow_popover_closed', { reason: 'close_button' });
                                         setOverflowPopoverPin(null);
                                         setOverflowPopoverViewport(null);
                                     }}
@@ -1091,7 +1093,9 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             display: activeTab === 'context' ? 'block' : 'none',
                         }}
                     >
-                        <ContextMapView state={contextMap} />
+                        {/* Keyed by the network capture: a new study's map opens
+                            on its defaults (frame, layers), not the last one's. */}
+                        <ContextMapView key={contextMap.data?.capture_id ?? 'none'} state={contextMap} />
                     </div>
                 )}
 

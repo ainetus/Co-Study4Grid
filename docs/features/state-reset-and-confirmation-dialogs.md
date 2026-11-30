@@ -89,7 +89,10 @@ A complete state reset occurs when:
 | **Action tracking** | `selectedActionIds`, `manuallyAddedIds`, `rejectedActionIds` | `new Set()` |
 | **Loading flags** | `analysisLoading`, `n1Loading`, `actionDiagramLoading` | `false` |
 | **Analysis flow** | `selectedOverloads`, `monitorDeselected` | `new Set()` / `false` |
-| **Visualization** | `activeTab`, `actionViewMode`, `vlOverlay` | `'n'` / `'network'` / `null` |
+| **Visualization** | `activeTab`, `vlOverlay` | `'context'` / `null` |
+| **View** (`diagrams.resetViewDefaults`, `VIEW_DEFAULTS` in `useDiagrams.ts`) | `actionViewMode` (Flows / Impacts), `flowMetric` (MW / Loading %), `showValues` (Values), `showVoltageLevelNames` (🏷 VL), and the detached windows' own view mode / metric (`useDiagramHighlights`, through `viewResetGeneration`) | `'network'` / `'p'` / `true` / `true` / dropped — logged as `view_state` |
+| **Action filters** | `overviewFilters` (severity, Max loading, action type, Show unsimulated, Combined only — shared by the feed, the pins and the overflow iframe) | `DEFAULT_ACTION_OVERVIEW_FILTERS` |
+| **Context tab** | the map's frame and legend layers (`ContextMapView`, keyed by the capture) | its defaults, on the new study's map |
 | **Branch** | `selectedBranch`, `committedBranchRef`, `inspectQuery` | `''` |
 | **Messages** | `error`, `infoMessage`, `showMonitoringWarning` | `''` / `false` |
 | **Refs** | `lastZoomState`, `actionSyncSourceRef` | Reset to defaults |
@@ -101,6 +104,13 @@ A complete state reset occurs when:
 - `linesMonitoringPath`
 - `monitoringFactor`, `preExistingOverloadThreshold`
 - `ignoreReconnections`, `pypowsyblFastMode`
+- The operator's display preferences: theme, Pan/zoom rendering mode,
+  sidebar collapsed, detached / tied windows (each new study logs them in
+  its `view_state`)
+
+Until 2026-11 MW / Loading %, Values, the detached windows' view and the
+action filters survived a study load: the operator could open a new study
+in Loading % with red actions hidden.
 
 #### Backend State
 

@@ -6,6 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { colors, space, text, radius } from '../styles/tokens';
+import { interactionLogger } from '../utils/interactionLogger';
 import { buildSessionCsv, downloadFile, slugifySession } from './gameLog';
 import { scoreSession } from './scoring';
 import { sessionNoveltyBonus } from './solutionLog';
@@ -58,10 +59,24 @@ export default function GameResults({ log, onReplay }: GameResultsProps) {
   const studiesWithFeedback = log.studies.filter(
     (s) => s.solutionFeedback && s.solutionFeedback.frequencies.length > 0);
 
-  const exportJson = () =>
+  const exportJson = () => {
+    interactionLogger.record('game_log_exported', { format: 'json' });
     downloadFile(`costudy4grid_game_${slug}.json`, JSON.stringify(log, null, 2), 'application/json');
-  const exportCsv = () =>
+  };
+  const exportCsv = () => {
+    interactionLogger.record('game_log_exported', { format: 'csv' });
     downloadFile(`costudy4grid_game_${slug}.csv`, buildSessionCsv(log), 'text/csv');
+  };
+  // The whole game's interaction log (every gesture of every study) — the
+  // replay-ready event log of docs/features/interaction-logging.md.
+  const exportInteractionLog = () => {
+    interactionLogger.record('game_log_exported', { format: 'interaction_log' });
+    downloadFile(
+      `costudy4grid_game_${slug}_interaction_log.json`,
+      JSON.stringify(interactionLogger.getLog(), null, 2),
+      'application/json',
+    );
+  };
 
   return (
     <div style={{
@@ -215,8 +230,15 @@ export default function GameResults({ log, onReplay }: GameResultsProps) {
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: space[2], justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: space[2], justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button style={btn(colors.surfaceMuted, colors.textSecondary)} onClick={exportCsv}>⬇ CSV</button>
+          <button
+            style={btn(colors.surfaceMuted, colors.textSecondary)}
+            onClick={exportInteractionLog}
+            title="Every gesture of the game, timestamped (replay-ready event log)"
+          >
+            ⬇ Interaction log
+          </button>
           <button style={btn(colors.brandSoft, colors.brand)} onClick={exportJson}>⬇ JSON (Codabench)</button>
           <button style={btn(colors.brand, colors.textOnBrand)} onClick={onReplay}>↺ New session</button>
         </div>

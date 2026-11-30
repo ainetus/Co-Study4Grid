@@ -36,10 +36,11 @@ const CONFIG_FIELDS = new Set([
   'network_path', 'action_file_path', 'layout_path', 'output_folder_path',
   'min_line_reconnections', 'min_close_coupling', 'min_open_coupling',
   'min_line_disconnections', 'min_pst', 'min_load_shedding',
-  'min_renewable_curtailment_actions', 'n_prioritized_actions',
+  'min_renewable_curtailment_actions', 'min_redispatch',
+  'allowed_action_types', 'n_prioritized_actions',
   'lines_monitoring_path', 'monitoring_factor',
   'pre_existing_overload_threshold', 'ignore_reconnections',
-  'pypowsybl_fast_mode',
+  'pypowsybl_fast_mode', 'model', 'compute_overflow_graph',
 ]);
 // Display settings added after the original contract — absent from older logs.
 const CONFIG_OPTIONAL_FIELDS = new Set(['n_initial_suggestions']);
@@ -54,13 +55,19 @@ const SPEC: Record<string, SpecRow> = {
   path_picked:                    { required: new Set(['type', 'path']) },
   // --- Contingency (single + N-K multi-element) ---
   contingency_selected:           { required: new Set(['element']) },
-  contingency_confirmed:          { required: new Set(['type']), optional: new Set(['pending_branch']) },
+  contingency_confirmed:          { required: new Set(['type']), optional: new Set(['pending_branch', 'pending_network_path']) },
   contingency_element_added:      { required: new Set(['element']) },
   contingency_element_removed:    { required: new Set(['element']) },
-  contingency_applied:            { required: new Set(['elements']) },
+  contingency_applied:            { required: new Set(['elements']), optional: new Set(['source']) },
+  confirmation_cancelled:         { required: new Set(['type']) },
+  network_path_changed:           { required: new Set(['path']) },
+  config_file_path_changed:       { required: new Set(['path']) },
+  compute_overflow_graph_toggled: { required: new Set(['enabled']) },
   // --- Two-Step Analysis ---
   analysis_step1_started:         { required: new Set(['element']) },
   overload_toggled:               { required: new Set(['overload', 'selected']) },
+  monitor_deselected_toggled:     { required: new Set(['enabled']) },
+  analysis_cancelled:             { required: new Set() },
   additional_line_to_cut_toggled: { required: new Set(['line', 'selected']) },
   recommender_model_changed:      { required: new Set(['model']), optional: new Set(['source']) },
   suggested_actions_cleared:      { required: new Set(['n_cleared']) },
@@ -69,6 +76,7 @@ const SPEC: Record<string, SpecRow> = {
   // Progressive reveal of the Suggested Actions list ("Show N more" / "Show all").
   suggestions_show_more:          { required: new Set(['step', 'n_shown']) },
   suggestions_show_all:           { required: new Set(['n_shown']) },
+  action_feed_tab_changed:        { required: new Set(['tab']) },
   // --- Action ---
   action_selected:                { required: new Set(['action_id']) },
   action_deselected:              { required: new Set(['previous_action_id']) },
@@ -76,7 +84,10 @@ const SPEC: Record<string, SpecRow> = {
   action_unfavorited:             { required: new Set(['action_id']) },
   action_rejected:                { required: new Set(['action_id']) },
   action_unrejected:              { required: new Set(['action_id']) },
-  manual_action_simulated:        { required: new Set(['action_id']) },
+  manual_action_simulated:        { required: new Set(['action_id']), optional: new Set(['origin', 'max_rho', 'max_rho_line']) },
+  manual_action_requested:        { required: new Set(['action_id', 'target_mw', 'target_tap']) },
+  manual_search_toggled:          { required: new Set(['open']) },
+  action_favorite_blocked:        { required: new Set(['action_id', 'max_actions']) },
   action_mw_resimulated:          { required: new Set(['action_id', 'target_mw']) },
   pst_tap_resimulated:            { required: new Set(['action_id', 'target_tap']) },
   // --- Combined Actions ---
@@ -85,6 +96,9 @@ const SPEC: Record<string, SpecRow> = {
   combine_pair_toggled:           { required: new Set(['action_id', 'selected']) },
   combine_pair_estimated:         { required: new Set(['action1_id', 'action2_id', 'estimated_max_rho', 'estimated_max_rho_line']) },
   combine_pair_simulated:         { required: new Set(['combined_id', 'action1_id', 'action2_id', 'simulated_max_rho']) },
+  combine_single_simulated:       { required: new Set(['action_id', 'target_mw', 'simulated_max_rho']) },
+  combine_modal_tab_changed:      { required: new Set(['tab']) },
+  combine_selection_cleared:      { required: new Set() },
   // --- Visualization ---
   diagram_tab_changed:            { required: new Set(['tab']) },
   tab_detached:                   { required: new Set(['tab']) },
@@ -119,7 +133,12 @@ const SPEC: Record<string, SpecRow> = {
   zoom_in:                        { required: new Set(['tab']) },
   zoom_out:                       { required: new Set(['tab']) },
   zoom_reset:                     { required: new Set(['tab']) },
-  inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab']) },
+  // A wheel / drag view once it settles (rounded user-space viewBox).
+  diagram_view_settled:           { required: new Set(['tab', 'x', 'y', 'w', 'h']) },
+  // The view a study starts from (resetViewDefaults): defaults + kept preferences.
+  view_state:                     { required: new Set(['view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs']) },
+  inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab', 'source']) },
+  overflow_popover_closed:        { required: new Set(['reason']) },
   vl_names_toggled:               { required: new Set(['show']) },
   value_labels_toggled:           { required: new Set(['show']) },
   // --- Action Overview Diagram ---
@@ -131,12 +150,14 @@ const SPEC: Record<string, SpecRow> = {
   overview_zoom_in:               { required: new Set() },
   overview_zoom_out:              { required: new Set() },
   overview_zoom_fit:              { required: new Set() },
+  overview_view_settled:          { required: new Set(['x', 'y', 'w', 'h']) },
   overview_inspect_changed:       { required: new Set(['query', 'action']) },
-  overview_filter_changed:        { required: new Set(['kind']), optional: new Set(['category', 'enabled', 'threshold', 'action_type']) },
+  overview_filter_changed:        { required: new Set(['kind']), optional: new Set(['category', 'enabled', 'threshold', 'action_type', 'filters', 'scope']) },
   overview_unsimulated_toggled:   { required: new Set(['enabled']) },
   overview_unsimulated_pin_simulated: { required: new Set(['action_id']) },
   // --- SLD Overlay ---
-  sld_overlay_opened:             { required: new Set(['vl_name', 'action_id']) },
+  sld_overlay_opened:             { required: new Set(['vl_name', 'action_id']), optional: new Set(['forced_tab']) },
+  sld_feeder_navigated:           { required: new Set(['from_vl', 'to_vl']) },
   sld_overlay_tab_changed:        { required: new Set(['tab', 'vl_name']) },
   sld_overlay_closed:             { required: new Set() },
   sld_edit_mode_toggled:          { required: new Set(['enabled']) },
@@ -146,7 +167,7 @@ const SPEC: Record<string, SpecRow> = {
   sld_edit_reset:                 { required: new Set() },
   sld_injection_staged:           { required: new Set(['equipment_id', 'kind', 'target_mw']) },
   sld_injection_removed:          { required: new Set(['equipment_id']) },
-  sld_topology_simulated:         { required: new Set(['voltage_level_id', 'switches']), optional: new Set(['combined_with', 'injections']) },
+  sld_topology_simulated:         { required: new Set(['voltage_level_id', 'switches']), optional: new Set(['combined_with', 'injections', 'source']) },
   // --- Session Management ---
   session_saved:                  { required: new Set(['output_folder']) },
   session_reload_modal_opened:    { required: new Set() },
@@ -158,6 +179,24 @@ const SPEC: Record<string, SpecRow> = {
   theme_toggled:                  { required: new Set(['theme']) },
   // --- Smooth pan/zoom (GPU) preference ---
   smooth_pan_zoom_toggled:        { required: new Set(['enabled', 'mode']) },
+  // --- Context tab ---
+  context_layer_toggled:          { required: new Set(['layer', 'visible']), optional: new Set(['voltage']) },
+  context_view_changed:           { required: new Set(['gesture', 'x', 'y', 'w', 'h']) },
+  // --- Game Mode (one log per game session) ---
+  game_session_started:           { required: new Set(['session_name', 'player', 'timer_seconds', 'max_actions', 'assistance', 'studies']) },
+  game_study_started:             { required: new Set(['study_id', 'study_index', 'label', 'contingency', 'network_path']) },
+  game_study_committed:           { required: new Set(['study_id', 'study_index', 'trigger', 'duration_ms', 'chosen_action_ids', 'baseline_max_rho', 'final_max_rho', 'solved']) },
+  game_session_finished:          { required: new Set(['reason', 'n_studies_played', 'n_studies_total']) },
+  game_session_quit:              { required: new Set(['phase', 'study_index', 'n_studies_played', 'n_studies_total']) },
+  game_log_exported:              { required: new Set(['format']) },
+  game_hints_shown:               { required: new Set(['study_id', 'levers', 'total_retentions']) },
+  game_hints_panel_toggled:       { required: new Set(['open']) },
+  game_hint_lever_activated:      { required: new Set(['signature', 'category', 'mode']), optional: new Set(['action_id', 'status']) },
+  // Completions (recordCompletion) — listed for the union, not walked:
+  // game_study_ready, game_study_load_failed, game_solution_logged.
+  game_study_ready:               { required: new Set(['study_id', 'timer_seconds']) },
+  game_study_load_failed:         { required: new Set(['study_id', 'error']) },
+  game_solution_logged:           { required: new Set(['study_id', 'new_proposition', 'new_levers', 'effective', 'bonus_points']) },
 };
 
 // ---------------------------------------------------------------------

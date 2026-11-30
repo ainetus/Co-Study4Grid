@@ -693,13 +693,15 @@ describe('useAnalysis', () => {
             expect(log[0].type).toBe('analysis_step1_started');
             expect(log[0].details).toEqual({ element: 'LINE_X' });
             expect(log[1].type).toBe('analysis_step1_completed');
-            expect(log[1].details).toEqual({ can_proceed: true, overloads_detected: 0 });
+            expect(log[1].details).toEqual({
+                element: 'LINE_X', overloads_found: [], can_proceed: true, message: 'No overloads detected',
+            });
             // Both should share same correlation_id
             expect(log[1].correlation_id).toBe(log[0].correlation_id);
             expect(log[1].duration_ms).toBeGreaterThanOrEqual(0);
         });
 
-        it('logs step1_started but not step1_completed when can_proceed=false', async () => {
+        it('logs step1_completed with can_proceed=false when the analysis cannot proceed', async () => {
             mockRunAnalysisStep1.mockResolvedValue({
                 can_proceed: false,
                 message: 'Network not loaded',
@@ -712,9 +714,12 @@ describe('useAnalysis', () => {
                 await result.current.handleRunAnalysis(['LINE_X'], vi.fn(), vi.fn());
             });
 
+            // The completion still lands (a start with no completion means
+            // cancelled / errored), carrying why the run stopped.
             const log = interactionLogger.getLog();
-            expect(log).toHaveLength(1);
-            expect(log[0].type).toBe('analysis_step1_started');
+            expect(log.map(e => e.type)).toEqual(['analysis_step1_started', 'analysis_step1_completed']);
+            expect(log[1].details).toMatchObject({ can_proceed: false, message: 'Network not loaded' });
+            expect(log[1].correlation_id).toBe(log[0].correlation_id);
         });
 
         it('logs full step1+step2 cycle with correlation IDs', async () => {
@@ -723,13 +728,15 @@ describe('useAnalysis', () => {
                 can_proceed: true, message: '', lines_overloaded: detected,
             });
 
+            const pdfEvent = JSON.stringify({ type: 'pdf', pdf_url: '/results/pdf/g.html', pdf_path: '/tmp/g.html' });
             const resultEvent = JSON.stringify({
                 type: 'result',
                 actions: { act_1: { description_unitaire: 'A', rho_before: [1.1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'LINE_A', is_rho_reduction: true } },
                 lines_overloaded: detected,
                 message: 'Done', dc_fallback: false,
+                active_model: 'expert', compute_overflow_graph: true,
             });
-            const stream = makeStream(`${resultEvent}\n`);
+            const stream = makeStream(`${pdfEvent}\n${resultEvent}\n`);
             mockRunAnalysisStep2Stream.mockResolvedValue({ ok: true, body: stream });
 
             const { result } = renderHook(() => useAnalysis());
@@ -756,9 +763,34 @@ describe('useAnalysis', () => {
             expect(s2End.correlation_id).toBe(s2Start.correlation_id);
             expect(s2Start.correlation_id).not.toBe(s1Start.correlation_id);
 
-            // step2 completion carries the action count under the
-            // spec-conformant `n_actions` key (was `actions_count`).
-            expect(s2End.details.n_actions).toBe(1);
+            // step2 completion carries the documented replay payload.
+            expect(s2End.details).toEqual({
+                n_actions: 1, action_ids: ['act_1'], dc_fallback: false, message: 'Done',
+                pdf_url: '/results/pdf/g.html', active_model: 'expert', compute_overflow_graph: true,
+            });
+        });
+
+        it('logs analysis_cancelled once when the operator cancels a running analysis', async () => {
+            mockRunAnalysisStep1.mockImplementation((_els: string[], signal?: AbortSignal) =>
+                new Promise((_resolve, reject) => {
+                    signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+                }),
+            );
+            const { result } = renderHook(() => useAnalysis());
+
+            let run!: Promise<void>;
+            await act(async () => {
+                run = result.current.handleRunAnalysis(['LINE_X'], vi.fn(), vi.fn());
+                await Promise.resolve();
+            });
+            await act(async () => {
+                result.current.cancelAnalysis();
+                result.current.cancelAnalysis(); // already aborted → no second event
+                await run;
+            });
+
+            const types = interactionLogger.getLog().map(e => e.type);
+            expect(types).toEqual(['analysis_step1_started', 'analysis_cancelled']);
         });
 
         it('logs overload_toggled with overload + selected (spec-conformant)', () => {

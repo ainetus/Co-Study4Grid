@@ -203,8 +203,9 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
                     if (onOverviewFiltersChange) {
                         onOverviewFiltersChange(msg.filters);
                     }
+                    // The whole new filter set: a replay applies it as is.
                     interactionLogger.record('overview_filter_changed', {
-                        kind: 'overflow_iframe',
+                        kind: 'overflow_iframe', filters: msg.filters,
                     });
                     break;
                 case 'cs4g:overflow-layer-toggled':
@@ -282,11 +283,13 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
             // pin click handled separately.
             if (target instanceof Element
                 && target === overflowIframeRef.current) return;
+            interactionLogger.record('overflow_popover_closed', { reason: 'outside_click' });
             setOverflowPopoverPin(null);
             setOverflowPopoverViewport(null);
         };
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
+                interactionLogger.record('overflow_popover_closed', { reason: 'escape' });
                 setOverflowPopoverPin(null);
                 setOverflowPopoverViewport(null);
             }

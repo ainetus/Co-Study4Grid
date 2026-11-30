@@ -176,7 +176,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
             }
             const actionId = `user_topo_${voltageLevelId}_${Date.now()}`;
             interactionLogger.record('sld_topology_simulated', {
-                voltage_level_id: voltageLevelId, switches,
+                voltage_level_id: voltageLevelId, switches, source: 'game_lever',
             });
             try {
                 await streamSimulateToCard({

@@ -75,9 +75,16 @@ const isSoloOn = (
 interface ActionFilterRingsProps {
     filters: ActionOverviewFilters;
     onFiltersChange: (next: ActionOverviewFilters) => void;
+    /**
+     * Set when these rings drive a LOCAL filter (the Manual Selection
+     * dropdown, the Combine Actions modal) rather than the shared overview
+     * filters: logged as `scope`, so a replay does not apply it to the feed
+     * and the pins.
+     */
+    logScope?: 'manual_search' | 'combine_modal';
 }
 
-const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFiltersChange }) => {
+const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFiltersChange, logScope }) => {
     // Keep the freshest filters reachable from the deferred single-click
     // timer callback so back-to-back toggles on different categories
     // compose instead of clobbering each other. The ref is synced in an
@@ -98,9 +105,9 @@ const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFilter
     const toggleCategory = useCallback((cat: ActionSeverityCategory) => {
         const f = filtersRef.current;
         const enabled = !f.categories[cat];
-        interactionLogger.record('overview_filter_changed', { kind: 'category', category: cat, enabled });
+        interactionLogger.record('overview_filter_changed', { kind: 'category', category: cat, enabled, scope: logScope });
         onFiltersChange({ ...f, categories: { ...f.categories, [cat]: enabled } });
-    }, [onFiltersChange]);
+    }, [onFiltersChange, logScope]);
 
     const soloCategory = useCallback((cat: ActionSeverityCategory) => {
         const f = filtersRef.current;
@@ -114,9 +121,9 @@ const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFilter
         // No `solo` flag in the payload — isolate-vs-restore is derived
         // from the current category state, so the double-clicked
         // `category` is the only replay input the contract needs.
-        interactionLogger.record('overview_filter_changed', { kind: 'category_solo', category: cat });
+        interactionLogger.record('overview_filter_changed', { kind: 'category_solo', category: cat, scope: logScope });
         onFiltersChange({ ...f, categories });
-    }, [onFiltersChange]);
+    }, [onFiltersChange, logScope]);
 
     // Single-click solos one bucket (or restores all if it is already
     // the lone enabled one); double-click toggles the bucket on/off
@@ -144,16 +151,16 @@ const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFilter
         // clears back to `all` so the operator always has an obvious
         // "show everything" gesture without a dedicated ALL chip.
         const next = filters.actionType === token ? 'all' : token;
-        interactionLogger.record('overview_filter_changed', { kind: 'action_type', action_type: next });
+        interactionLogger.record('overview_filter_changed', { kind: 'action_type', action_type: next, scope: logScope });
         onFiltersChange({ ...filters, actionType: next });
-    }, [filters, onFiltersChange]);
+    }, [filters, onFiltersChange, logScope]);
 
     const setThreshold = useCallback((thresholdPct: number) => {
         const clamped = Math.max(0, Math.min(300, thresholdPct));
         const next = clamped / 100;
-        interactionLogger.record('overview_filter_changed', { kind: 'threshold', threshold: next });
+        interactionLogger.record('overview_filter_changed', { kind: 'threshold', threshold: next, scope: logScope });
         onFiltersChange({ ...filters, threshold: next });
-    }, [filters, onFiltersChange]);
+    }, [filters, onFiltersChange, logScope]);
 
     return (
         <div

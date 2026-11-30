@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { api } from '../api';
 import type { LogGameSolutionResponse } from '../types';
+import { interactionLogger } from '../utils/interactionLogger';
 import { gameBridge } from './gameBridge';
 import { useGameSession } from './useGameSession';
 import type { ChosenActionRecord, GameSessionConfig, GameStudy } from './types';
@@ -274,5 +275,107 @@ describe('useGameSession', () => {
     expect(log).not.toBeNull();
     expect(log!.studies).toHaveLength(1);
     expect(log!.studies[0].studyId).toBe('s1');
+  });
+
+  describe('interaction log', () => {
+    afterEach(() => {
+      interactionLogger.holdScope(false);
+      interactionLogger.clear();
+    });
+
+    it('spans the whole game: one log from Start to the end, kept across studies', async () => {
+      interactionLogger.record('theme_toggled', { theme: 'dark' }); // before Start: dropped
+      const { result } = renderHook(() => useGameSession());
+
+      await act(async () => { result.current.startSession(CONFIG); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      // A study load in the workspace (Load Study / Apply) must not restart it.
+      interactionLogger.startStudyScope();
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.currentIndex).toBe(1));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 1.1);
+      await waitFor(() => expect(result.current.currentIndex).toBe(2));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.7);
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+
+      const log = interactionLogger.getLog();
+      const types = log.map((e) => e.type);
+      expect(types[0]).toBe('game_session_started');
+      expect(types).not.toContain('theme_toggled');
+      expect(types.filter((t) => t === 'game_study_started')).toHaveLength(3);
+      expect(types.filter((t) => t === 'game_study_ready')).toHaveLength(3);
+      expect(types.filter((t) => t === 'game_study_committed')).toHaveLength(3);
+      // The last commit's solution-base answer is async: it may land after the end.
+      expect(types.filter((t) => t === 'game_session_finished')).toHaveLength(1);
+
+      const started = log[0].details;
+      expect(started).toMatchObject({
+        session_name: 'Test session', player: 'tester', timer_seconds: 600, max_actions: 3,
+      });
+      expect((started.studies as unknown[]).length).toBe(3);
+
+      // The study's start/ready pair shares a correlation id.
+      const s1 = log.find((e) => e.type === 'game_study_started')!;
+      const r1 = log.find((e) => e.type === 'game_study_ready')!;
+      expect(r1.correlation_id).toBe(s1.correlation_id);
+      expect(s1.details).toMatchObject({ study_id: 's1', study_index: 0, contingency: 'ctg_s1' });
+
+      const commits = log.filter((e) => e.type === 'game_study_committed');
+      expect(commits[0].details).toMatchObject({
+        study_id: 's1', trigger: 'next', chosen_action_ids: ['a'], final_max_rho: 0.9, solved: true,
+      });
+      expect(log.find((e) => e.type === 'game_session_finished')!.details).toEqual({
+        reason: 'completed', n_studies_played: 3, n_studies_total: 3,
+      });
+    });
+
+    it('links the solution-base answer to its commit', async () => {
+      logGameSolution.mockResolvedValue(logResponse({
+        novelty: { new_proposition: true, new_levers: ['action:a'], effective: true, bonus_points: 20 },
+      }));
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+
+      await waitFor(() => expect(
+        interactionLogger.getLog().some((e) => e.type === 'game_solution_logged')).toBe(true));
+      const log = interactionLogger.getLog();
+      const commit = log.find((e) => e.type === 'game_study_committed')!;
+      const logged = log.find((e) => e.type === 'game_solution_logged')!;
+      expect(logged.correlation_id).toBe(commit.correlation_id);
+      expect(logged.details).toEqual({
+        study_id: 's1', new_proposition: true, new_levers: ['action:a'], effective: true, bonus_points: 20,
+      });
+    });
+
+    it('records a failed study load, then the finish-early ending', async () => {
+      vi.spyOn(gameBridge, 'loadStudy').mockRejectedValue(new Error('backend down'));
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+
+      const failed = interactionLogger.getLog().find((e) => e.type === 'game_study_load_failed')!;
+      expect(failed.details).toEqual({ study_id: 's1', error: 'backend down' });
+
+      await act(async () => { result.current.finishEarly(); });
+      const last = interactionLogger.getLog().at(-1)!;
+      expect(last.type).toBe('game_session_finished');
+      expect(last.details).toMatchObject({ reason: 'finished_early', n_studies_played: 0 });
+    });
+
+    it('records a quit with where the player was', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      act(() => { result.current.quit(); });
+
+      const last = interactionLogger.getLog().at(-1)!;
+      expect(last.type).toBe('game_session_quit');
+      expect(last.details).toEqual({
+        phase: 'playing', study_index: 0, n_studies_played: 0, n_studies_total: 3,
+      });
+    });
   });
 });

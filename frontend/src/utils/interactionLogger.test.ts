@@ -220,4 +220,29 @@ describe('interactionLogger', () => {
         const log = interactionLogger.getLog();
         expect(log.map(e => e.seq)).toEqual([0, 1, 2, 3, 4]);
     });
+
+    describe('log scope', () => {
+        it('startStudyScope restarts the log for a new study', () => {
+            interactionLogger.record('zoom_in', { tab: 'n' });
+            interactionLogger.startStudyScope();
+            expect(interactionLogger.getLog()).toEqual([]);
+            interactionLogger.record('config_loaded', {});
+            expect(interactionLogger.getLog()[0].seq).toBe(0);
+        });
+
+        it('keeps the log across study loads while the scope is held (Game Mode)', () => {
+            interactionLogger.holdScope(true);
+            try {
+                interactionLogger.record('game_session_started', {});
+                interactionLogger.startStudyScope();
+                interactionLogger.record('config_loaded', {});
+                expect(interactionLogger.getLog().map(e => e.type))
+                    .toEqual(['game_session_started', 'config_loaded']);
+            } finally {
+                interactionLogger.holdScope(false);
+            }
+            interactionLogger.startStudyScope();
+            expect(interactionLogger.getLog()).toEqual([]);
+        });
+    });
 });

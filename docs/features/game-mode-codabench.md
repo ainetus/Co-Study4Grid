@@ -56,7 +56,10 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    you earn bonus points.
 3. **Results** — per-study table + final score (+ novelty bonus shown on
    top), the usage frequency of your retained actions across all players'
-   stored solutions, with **⬇ JSON (Codabench)** and **⬇ CSV** exports.
+   stored solutions, with **⬇ JSON (Codabench)**, **⬇ CSV** and **⬇ Interaction
+   log** exports. The interaction log is the game's replay-ready event log —
+   every gesture of every study, timestamped, from ▶ Start to the export (see
+   [Interaction log](#interaction-log) below).
 
 ## Architecture
 
@@ -69,7 +72,7 @@ The whole feature is additive and inert unless `?game=1` is set.
 | `frontend/src/game/gameBridge.ts` | Decoupling singleton (mirrors `interactionLogger`): App registers a study loader + publishes the physical snapshot; the shell drives loads + reads results + enforces the action cap |
 | `frontend/src/game/GameConfigScreen.tsx` | Landing (player name → auto session name → assistance → Start) + studies checklist (untick to skip; the ticked ones play in list order) + per-network preview map; timer / action cap / difficulty / study editor behind a **⚙ Configure settings** toggle |
 | `frontend/src/game/GameHud.tsx` | Timer / action-counter / Next-study HUD bar |
-| `frontend/src/game/GameResults.tsx` | Results table + score preview (+ novelty bonus + usage-frequency feedback) + JSON/CSV export |
+| `frontend/src/game/GameResults.tsx` | Results table + score preview (+ novelty bonus + usage-frequency feedback) + JSON / CSV / interaction-log export |
 | `frontend/src/game/GameNoveltyToast.tsx` | Transient 🌟 banner when a retained proposition is new in the shared base |
 | `frontend/src/game/GameHintsPanel.tsx` | Beginner assistance: collapsible 💡 panel with the community's 5 most-used levers per contingency |
 | `frontend/src/game/scoring.ts` | Shared scoring model (twin of the Python scorer) |
@@ -255,10 +258,38 @@ replay *machinery* is guarded hermetically by
 `scripts/game_mode/test_replay.py` (a fake backend client — runs in CI); only
 *generating a real reference* needs the FR/EUR grid bundle.
 
+## Interaction log
+
+The workspace's interaction logger ([`interaction-logging.md`](interaction-logging.md))
+runs through the whole game, and Game Mode gives it the game's frame:
+
+- **One log per game.** `startSession` clears the log and holds its scope
+  (`interactionLogger.holdScope(true)`), so the per-study restart of the bare
+  workspace (`startStudyScope()` on Load Study / Apply) never cuts a game's log —
+  not even a Load Study the player fires from the workspace mid-game.
+- **Game events** (`game_*`): `game_session_started` (the configuration),
+  `game_study_started` → `game_study_ready` / `game_study_load_failed`,
+  `game_study_committed` (trigger `next` / `timeout`, chosen actions, final
+  loading, solved) → `game_solution_logged` (novelty verdict, async),
+  `game_session_finished` / `game_session_quit`, `game_log_exported`, and the
+  beginner assistance: `game_hints_shown`, `game_hints_panel_toggled`,
+  `game_hint_lever_activated` (inspect / simulate). A star refused by the action
+  cap logs `action_favorite_blocked`; a study's contingency `contingency_applied
+  { source: 'game' }`; its `config_loaded` the config actually sent.
+- **Export**: **⬇ Interaction log** on the results screen downloads
+  `costudy4grid_game_<session>_interaction_log.json`, client-side (works on the
+  locked-down HuggingFace Space). Same array format as a saved session's
+  `interaction_log.json`. It is not part of the Codabench JSON and the scorer
+  ignores it; collect it with the JSON when studying how players solve.
+
+Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging.md#game-mode).
+
 ## Tests
 
 - Frontend: `frontend/src/game/scoring.test.ts` (Vitest) — scoring + log/CSV
-  + the shared golden-fixture parity block.
+  + the shared golden-fixture parity block. `useGameSession.test.ts`,
+  `GameHintsPanel.test.tsx` and `GameResults.test.tsx` pin the interaction log
+  (one log per game, the `game_*` events, the ⬇ Interaction log download).
 - Codabench (in-repo): `scripts/game_mode/test_score.py` (pytest) — golden-
   fixture parity + `apply_reference` overlay/no-op. Runs in the CI
   `test-data-pipeline` job. Regenerate the fixture after a deliberate scorer

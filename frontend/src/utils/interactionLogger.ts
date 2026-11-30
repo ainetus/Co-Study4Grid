@@ -10,6 +10,7 @@ import type { InteractionType, InteractionLogEntry } from '../types';
 class InteractionLogger {
     private log: InteractionLogEntry[] = [];
     private seq = 0;
+    private scopeHeld = false;
 
     /**
      * Record a user interaction event.
@@ -61,6 +62,20 @@ class InteractionLogger {
     clear(): void {
         this.log = [];
         this.seq = 0;
+    }
+
+    /**
+     * A new study is being loaded: the log restarts, so a saved session
+     * carries the events of its own study only. No-op while the scope is
+     * held — Game Mode keeps one log across every study of a game.
+     */
+    startStudyScope(): void {
+        if (!this.scopeHeld) this.clear();
+    }
+
+    /** Keep (true) or stop keeping (false) the log across study loads. */
+    holdScope(held: boolean): void {
+        this.scopeHeld = held;
     }
 }
 

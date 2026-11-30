@@ -65,6 +65,7 @@ describe('useSldOverlay', () => {
         expect(interactionLogger.record).toHaveBeenCalledWith('sld_overlay_opened', {
             vl_name: 'VL_400',
             action_id: 'action_1',
+            forced_tab: null,
         });
     });
 
