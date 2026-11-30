@@ -123,7 +123,7 @@ like the N tab.
 | | **Flows** | **Impacts** |
 |---|---|---|
 | **MW** | pypowsybl's own values | P and Q as their change (`Δ +12.3`), arrows turned to it |
-| **Loading %** | each branch feeder: the loading of **the end it draws** | each branch feeder: the branch's change (`+12%`), as on the NAD |
+| **Loading %** | each branch feeder: the loading of **the end it draws**; the others (loads, generators…) `—` | each branch feeder: the branch's change (`+12%`), as on the NAD; the others `—` |
 
 In Loading %:
 - **The end it draws.** pypowsybl's metadata gives each branch feeder's
@@ -138,10 +138,47 @@ In Loading %:
 - **One figure per end.** The Q arrow and value are hidden; the P arrow
   stays, pointing the active power's way (a loading change has no
   direction, so Impacts do not turn it).
-- **Loads and generators** have no limit: they keep their MW (and their MW
-  change in Impacts — a load-shedding action shows its shed MW).
+- **Loads, generators and the other injections** have no limit: they read
+  like a branch without one — `—`, grey, their Q hidden — in Flows and in
+  Impacts, so no feeder keeps a MW figure beside the percentages. Their MW
+  (and, in Impacts, their MW change — a load-shedding action's shed MW) are in
+  the MW view. They are recognised by their P / Q arrows
+  (`ARROW_ACTIVE` / `ARROW_REACTIVE` in the metadata, class
+  `sld-feeder-info`) that no branch claims: pypowsybl gives a branch's arrows
+  a `side`, an injection's none.
+- **One value per feeder, not per cell.** A cell may hold several feeders —
+  two injections behind one switch. Each P arrow reads its own feeder; the
+  cell takes the colour of its first branch, else the injection's grey.
 - A branch without a limit reads `—`, grey. An SLD without loading data
   (an older backend) stays in MW, and its header says so.
+
+**Hovering a feeder** (`components/SldFeederHover.tsx`,
+`utils/svg/sldFeederReading.ts`) opens a tooltip like the NAD's branch hover,
+in every view — the Loading % view hides the MW behind the percentages, MW
+hides the loading, the tooltip has both:
+
+- the feeder's name (display name, else the far-end label), then **P** and
+  **Q** (MW / MVAr) as pypowsybl printed them at the end drawn here — read from
+  the arrows' original text (`data-original-text`), whatever the view painted
+  over it — and, for a branch, its **loading at both ends** (`Loading · <this
+  VL>` first, then the far end; `—` for an end without a limit);
+- on an N-1 / action SLD, the change vs the reference state: `ΔP`, `ΔQ`,
+  `Δ loading` (a load / generator: its `asset_deltas`).
+
+What answers: a feeder's symbol, its name and its P / Q arrows (and their
+values) — not its wires, switches or busbars. Hollow symbols (generator
+circle, load rectangle, transformer windings) answer over their whole shape
+(`pointer-events: all` in `App.css`, scoped to the overlay body). The SLD draws
+one end of a branch: the **MW of the far end is not shown** (the NAD tooltip
+has both), only its loading.
+
+It follows the pointer, flips to stay inside the overlay, never takes the
+pointer (`pointer-events: none`), stays quiet while a button is down (a pan or
+a switch click) and over the topology preview (stale flows), and is hidden by a
+new diagram. The listeners are delegated on the overlay body and the state is
+local to the component, so `SldOverlay` does not re-render with the pointer.
+The metadata parsing and the dot ↔ underscore equipment lookup are shared with
+the painter (`utils/svg/sldMetadata.ts`).
 
 The painting runs in a layout effect, every render, self-gated: nothing is
 redone while its inputs are the same objects and the DOM still shows it — a
@@ -240,8 +277,12 @@ follows), not the label layer.
   - `loadingVisuals.test.ts`, `branchLabels.test.ts` (geometry, texts per view,
     placement, overlap, hover index, colours, thousands-grouped values).
   - `sldFlowVisuals.test.ts` (the SLD in each view: the feeder's end, the
-    transformer fallback, pills, hidden Q, loads in MW, thousands-grouped
-    values, clearing); `useSldFlowVisuals.test.ts` (painted once per input,
+    transformer fallback, pills, hidden Q, loads and generators as a dash —
+    also in a cell holding several feeders, thousands-grouped values,
+    clearing); `sldFeederReading.test.ts` (which feeder is hovered, what it
+    tells: ends, side, injections, deltas, values under every view) and
+    `SldFeederHover.test.tsx` (the tooltip: follow, leave, pan, preview, new
+    diagram) + `SldOverlay.test.tsx` (it is mounted, off over the preview); `useSldFlowVisuals.test.ts` (painted once per input,
     repainted after a wipe, never over the topology preview);
     `SldOverlay.test.tsx` (it follows the toggles, the header) and
     `useSldOverlay.test.ts` (the data of each SLD).

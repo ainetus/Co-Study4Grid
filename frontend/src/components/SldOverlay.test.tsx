@@ -182,6 +182,42 @@ describe('SldOverlay', () => {
         });
     });
 
+    describe('hovering a feeder (the SLD\'s branch tooltip)', () => {
+        const hoverOverlay = (): VlOverlay => ({
+            ...baseVlOverlay,
+            tab: 'action' as SldTab,
+            actionId: 'act-1',
+            svg: '<svg xmlns="http://www.w3.org/2000/svg">'
+                + '<g class="sld-extern-cell" id="cell_L1">'
+                + '<g class="sld-feeder-info sld-in sld-active-power" id="L1_P"><text class="sld-label">-19</text></g>'
+                + '<g class="sld-feeder-info sld-out sld-reactive-power" id="L1_Q"><text class="sld-label">3</text></g>'
+                + '</g></svg>',
+            sldMetadata: JSON.stringify({ feederInfos: [
+                { id: 'L1_P', equipmentId: 'L1', side: 'TWO', componentType: 'ARROW_ACTIVE' },
+                { id: 'L1_Q', equipmentId: 'L1', side: 'TWO', componentType: 'ARROW_REACTIVE' },
+            ] }),
+            branch_loading: { L1: [70.2, 81.6] },
+        });
+
+        it('tells the flows and the loading whichever view the diagram is in', () => {
+            const { container } = render(<SldOverlay {...defaultProps} vlOverlay={hoverOverlay()} flowMetric="loading" />);
+            // The Loading view hides the MW behind the percentage: the tooltip has both.
+            expect(container.querySelector('#L1_P .sld-label')!.textContent).toBe('81%');
+            fireEvent.mouseMove(container.querySelector('#L1_P')!, { clientX: 30, clientY: 20 });
+            const tip = screen.getByTestId('sld-feeder-tooltip');
+            expect(tip).toHaveTextContent('P-19 MW');
+            // Side TWO: the end drawn here is the second.
+            expect(tip).toHaveTextContent('Loading · VL_40081.6 %');
+        });
+
+        it('is off over the topology preview, whose flows are stale', () => {
+            const { container } = render(
+                <SldOverlay {...defaultProps} vlOverlay={hoverOverlay()} previewSvg={hoverOverlay().svg} />);
+            fireEvent.mouseMove(container.querySelector('#L1_P')!, { clientX: 30, clientY: 20 });
+            expect(screen.queryByTestId('sld-feeder-tooltip')).toBeNull();
+        });
+    });
+
     describe('post-action overload highlight (Bug 2)', () => {
         // Minimal SVG + metadata so the cell-lookup machinery inside the
         // SldOverlay highlight effect can resolve an equipment id to a
