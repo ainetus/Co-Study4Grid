@@ -9,25 +9,18 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import DiagramLabelToggles from './DiagramLabelToggles';
 
 describe('DiagramLabelToggles', () => {
-    it('flips the VL names and the value labels independently', () => {
+    it('flips the VL names', () => {
         const onToggleVlNames = vi.fn();
-        const onToggleValues = vi.fn();
-        render(<DiagramLabelToggles showVlNames onToggleVlNames={onToggleVlNames}
-            showValues onToggleValues={onToggleValues} />);
-
-        const values = screen.getByTestId('toggle-values');
-        expect(values).toHaveAttribute('aria-pressed', 'true');
-        fireEvent.click(values);
-        expect(onToggleValues).toHaveBeenCalledWith(false);
-        expect(onToggleVlNames).not.toHaveBeenCalled();
-
-        fireEvent.click(screen.getByTestId('toggle-vl-names'));
+        render(<DiagramLabelToggles showVlNames onToggleVlNames={onToggleVlNames} />);
+        const vl = screen.getByTestId('toggle-vl-names');
+        expect(vl).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(vl);
         expect(onToggleVlNames).toHaveBeenCalledWith(false);
     });
 
-    it('shows a toggle only when it is wired', () => {
-        render(<DiagramLabelToggles showVlNames={false} showValues={false} onToggleValues={vi.fn()} />);
+    it('shows the toggle only when it is wired — the value labels have their switch top right', () => {
+        render(<DiagramLabelToggles showVlNames={false} />);
         expect(screen.queryByTestId('toggle-vl-names')).toBeNull();
-        expect(screen.getByTestId('toggle-values')).toHaveAttribute('aria-pressed', 'false');
+        expect(screen.queryByTestId('toggle-values')).toBeNull();
     });
 });

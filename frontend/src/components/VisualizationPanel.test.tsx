@@ -294,6 +294,22 @@ describe('VisualizationPanel', () => {
         expect(onFlowMetricChangeForTab).toHaveBeenCalledWith('n', 'loading');
     });
 
+    it('puts the value labels\' switch under the view toggles, not beside the Inspect field', async () => {
+        const user = userEvent.setup();
+        const onToggleValues = vi.fn();
+        const n1Diagram: DiagramData = { svg: '<svg>test</svg>', metadata: null };
+        render(<VisualizationPanel {...createDefaultProps({
+            activeTab: 'contingency', n1Diagram,
+            branchLabels: { metaIndexes: {}, showValues: true, onToggleValues },
+        })} />);
+        const toggles = screen.getByTestId('flow-view-toggles-contingency');
+        const sw = within(toggles).getByRole('switch', { name: /Values/ });
+        expect(sw).toHaveAttribute('aria-checked', 'true');
+        expect(screen.queryByTestId('toggle-values')).toBeNull();
+        await user.click(sw);
+        expect(onToggleValues).toHaveBeenCalledWith(false);
+    });
+
     // Regression tests for the Tie button location (third
     // iteration). The Tie button used to be grouped in the
     // top-right cluster next to the Flow/Impacts toggle, which
@@ -753,6 +769,20 @@ describe('VisualizationPanel', () => {
             };
             render(<VisualizationPanel {...createDefaultProps({ vlOverlay, activeTab: 'contingency' })} />);
             expect(screen.queryByTestId('sld-edit-panel')).not.toBeInTheDocument();
+        });
+
+        it('hands the overlay the main window\'s MW / Loading % metric', () => {
+            const vlOverlay = {
+                vlName: 'VL_A', actionId: null, svg: '<svg><g/></svg>',
+                sldMetadata: null, loading: false, error: null, tab: 'contingency' as TabId,
+                branch_loading: { L1: [40, 41] },
+            };
+            const { rerender } = render(<VisualizationPanel {...createDefaultProps({
+                vlOverlay, activeTab: 'contingency', flowMetric: 'loading',
+            })} />);
+            expect(screen.getByTestId('sld-overlay-metric')).toHaveTextContent('Loading %');
+            rerender(<VisualizationPanel {...createDefaultProps({ vlOverlay, activeTab: 'contingency', flowMetric: 'p' })} />);
+            expect(screen.queryByTestId('sld-overlay-metric')).toBeNull();
         });
     });
 

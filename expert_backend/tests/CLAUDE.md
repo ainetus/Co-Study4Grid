@@ -105,7 +105,7 @@ Configuration in `frontend/vite.config.ts` (Vitest plugin).
 | `test_simulation_helpers.py` | Tests for the stateless helpers extracted from `simulate_manual_action` + `compute_superposition` (incl. `compute_redispatch_setpoint` + `is_injection_action`, 0.8.0) |
 | `test_analysis_helpers.py` | Tests for `services/analysis/` (MW-start, action enrichment incl. redispatch details, PDF watcher, analysis runner) |
 | `test_diagram_helpers.py` | 39 tests for `services/diagram/` (layout cache, NAD params, NAD render, SLD render, overloads, flows, deltas) |
-| `test_diagram_mixin.py` | Orchestrator-level coverage for `DiagramMixin` after the decomposition |
+| `test_diagram_mixin.py` | Orchestrator-level coverage for `DiagramMixin` after the decomposition, incl. the Loading view's data: the attach helpers, the limits cache, the NAD payloads and the three SLD payloads (narrowed to the voltage level's branches, a failed read leaving the SLD without them) |
 | `test_diagram_patch_helpers.py` | Patch-endpoint delta math (`/api/n1-diagram-patch`, `/api/action-variant-diagram-patch`) — PR #108. Drives the static-method wrappers on `DiagramMixin` (`_compute_vl_topology_diff`, `_get_disconnected_branches_from_snapshot`) that delegate to `services/diagram/action_patch.py`. |
 | `test_action_patch_module.py` | New helpers introduced by the action-patch extraction: `_extract_convergence_status`, `_capture_action_snapshots`, `_unpatchable_response`, `extract_vl_subtrees_with_edges` (with the injected `generate_diagram` callable), plus `build_action_patch_payload` early-return contract (soft-fail when there's no analysis result or the action id is unknown). |
 | `test_obs_prewarm_for_step1.py` | Post-contingency obs prewarm + reuse pipeline: `_cache_obs_for_variant` env-resolution + fallback, `RecommenderService.reset()` clears `_cached_obs_n1_elements`, `run_analysis_step1` forwards `prebuilt_obs_simu_defaut` on cache hit, omits it on miss / when `DO_RECO_MAINTENANCE=True`, falls back to slow path when the upstream library doesn't accept the kwarg. |
@@ -167,7 +167,8 @@ Every presentational component has a colocated test file —
 `ActionCard`, `ActionCardPopover`, `ActionFeed`, `ActionFilterRings`,
 `ActionOverviewDiagram`, `ActionSearchDropdown`, `ActionTypeIcon`,
 `AdditionalLinesPicker`, `AppSidebar`, `CombinedActionsModal`,
-`ComputedPairsTable`, `DetachableTabHost`, `DiagramLegend`,
+`BranchLabelLayer`, `ComputedPairsTable`, `DetachableTabHost`,
+`DiagramLabelToggles`, `DiagramLegend`, `FlowViewToggles`,
 `ErrorBoundary`, `ExplorePairsTab`, `Header`, `MemoizedSvgContainer`,
 `NoticesPanel`, `NotificationHost`, `OverloadPanel`, `SeverityIcon`,
 `SidebarSummary`, `SldEditPanel`, `SldOverlay`, `VisualizationPanel`,
@@ -178,7 +179,7 @@ plus the three modals (`SettingsModal`, `ReloadSessionModal`,
 
 One test file per hook — `useActions`, `useAnalysis`, `useDetachedTabs`,
 `useDiagramHighlights`, `useDiagrams`, `useOverflowIframe`, `usePanZoom`,
-`useSession`, `useSettings`, `useSldOverlay`, `useSldTopologyEdit`,
+`useSession`, `useSettings`, `useSldFlowVisuals`, `useSldOverlay`, `useSldTopologyEdit`,
 `useTheme`, `useTiedTabsSync`, plus the D4-extracted hooks
 `useManualSimulation`, `useOverflowLayout`, `useActionDiagramCache`.
 `useContingencyFetch` is covered transitively by `useDiagrams` + the
@@ -189,7 +190,7 @@ App-integration suite.
 | File | Description |
 |------|-------------|
 | `svgUtils.test.ts` | Barrel-level regression guards (halo layering, composite target detection, highlight ordering) |
-| `svg/*.test.ts` | Unit tests for each PR #104 submodule (`idMap`, `metadataIndex`, `svgBoost`, `fitRect`, `actionPinData`, `actionPinRender`) |
+| `svg/*.test.ts` | Unit tests for each PR #104 submodule (`idMap`, `metadataIndex`, `svgBoost`, `fitRect`, `actionPinData`, `actionPinRender`), and for the Loading view's: `loadingVisuals` (scale, formatters, printed numbers), `branchLabels` (geometry, texts, placement, hover index), `sldFlowVisuals` (the SLD in MW / Loading % × Flows / Impacts) |
 | `svgPatch.test.ts` | DOM-recycling patch applier (PR #108): clone, dashed-class toggling, VL-subtree splicing, stale-response guard |
 | `actionTypes.test.ts` | `classifyActionType` + `matchesActionTypeFilter` coverage |
 | `sessionUtils.test.ts` | Session snapshot building + interaction-log serialization |

@@ -99,7 +99,9 @@ in `frontend/src/App.css` under `[data-theme="dark"]`:
   dark canvas.
 - **SLD labels** (`[data-testid="sld-overlay"] text`) — recoloured
   light, **excluding** `sld-delta-text-*` so the flow-delta
-  positive/negative/neutral colouring is preserved.
+  positive/negative/neutral colouring is preserved, and `sld-loading-text`:
+  in the Loading % view a branch feeder's value sits on a pill of its
+  loading colour (yellow → orange) and stays dark in both themes.
 
 > **Pin labels are deliberately untouched.** Action-overview pins are
 > `<text>` with their own dark-on-white glyph fills written via

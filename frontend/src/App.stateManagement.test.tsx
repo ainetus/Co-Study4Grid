@@ -331,6 +331,15 @@ describe('Phase 2: State Management Optimization', () => {
       expect(typeof lastRender.onInspectQueryChange).toBe('function');
       expect(typeof lastRender.onVlOpen).toBe('function');
     });
+
+    it('hands VisualizationPanel the main window\'s metric, which the SLD overlay follows', async () => {
+      await renderAndLoadStudy();
+      const last = () => vizPanelRenderLog[vizPanelRenderLog.length - 1];
+      expect(last().flowMetric).toBe('p');
+
+      act(() => { (last().onFlowMetricChangeForTab as (tab: string, m: string) => void)('contingency', 'loading'); });
+      await waitFor(() => expect(last().flowMetric).toBe('loading'));
+    });
   });
 
   describe('Voltage-level disk interaction wiring', () => {
