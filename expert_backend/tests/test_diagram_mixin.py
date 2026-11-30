@@ -570,6 +570,22 @@ class TestSldPayloadsCarryLoading:
         assert sld["loading_deltas"] == {"L2": {"delta": -20.0, "category": "negative"}}
         assert network.variant == "ACTION"
 
+    def test_a_failed_loading_read_still_renders_the_sld(self):
+        mixin, network = self._mixin()
+        network.variant = "WORKING"
+        def boom(net):
+            raise RuntimeError("no limits")
+        mixin._get_branch_loading = boom
+        mixin._normalize_contingency_elements = lambda elements: list(elements)
+        mixin._attach_flow_deltas_vs_base = lambda *a, **kw: None
+        with self._sld_rendering():
+            n_sld = mixin.get_n_sld("VL_A")
+            n1_sld = mixin.get_contingency_sld(["L1"], "VL_A")
+        for sld in (n_sld, n1_sld):
+            assert sld["svg"] == "<svg/>"
+            assert "branch_loading" not in sld and "loading_deltas" not in sld
+        assert network.variant == "WORKING"
+
     def test_a_voltage_level_without_branches_gets_empty_tables(self):
         sld = {"feeder_labels": {"LOAD_1": {"kind": "load"}},
                "branch_loading": {"L2": [80.0, None]}, "loading_deltas": {"L2": {"delta": 1.0, "category": "grey"}}}

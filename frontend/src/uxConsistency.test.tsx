@@ -37,6 +37,7 @@ import '@testing-library/jest-dom/vitest';
 import { createRef } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { LOADING_CLASSES } from './utils/svg/loadingVisuals';
 
 vi.mock('./utils/svgUtils', async () => {
     const actual = await vi.importActual<typeof import('./utils/svgUtils')>('./utils/svgUtils');
@@ -300,6 +301,41 @@ describe('UX consistency — interaction paint culling', () => {
         expect(readCss()).toMatch(
             /\.svg-container\.svg-interacting\s+(?:foreignObject\.nad-text-nodes|\.nad-text-nodes|\.nad-vl-nodes\s+foreignObject)[^{]*{[^}]*display:\s*none/s,
         );
+    });
+});
+
+// ------------------------------------------------------------------
+// The SLD's Loading % view (CSS contract of utils/svg/sldFlowVisuals.ts)
+// ------------------------------------------------------------------
+
+describe('UX consistency — the SLD Loading % view', () => {
+    // The painter emits classes; App.css gives them their look. Guard the
+    // rules it relies on, keyed on the very classes it emits.
+    const readCss = () => readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+
+    it('colours each loading step\'s cell and pill from the loading tokens', () => {
+        const css = readCss();
+        for (const cls of LOADING_CLASSES.filter(c => c !== 'nad-loading-low')) {
+            const tone = cls.replace('nad-loading-', '');
+            expect(css).toContain(`.sld-loading-pill--${tone} { fill: var(--signal-loading-${tone}); }`);
+            expect(css).toMatch(new RegExp(`\\.sld-loading-${tone}\\s+:is\\([^)]*\\)[^{]*{[^}]*stroke:\\s*var\\(--signal-loading-${tone}\\)`));
+        }
+        expect(css).toMatch(/\.sld-loading-low path[^{]*{[^}]*stroke:\s*var\(--signal-loading-low\)/s);
+    });
+
+    it('keeps the value dark on its pill in the dark theme', () => {
+        const css = readCss();
+        expect(css).toMatch(/\.sld-loading-text\s*{[^}]*fill:\s*var\(--color-text-on-bright\)/s);
+        // The dark theme recolours SLD text light — but not these values.
+        expect(css).toMatch(
+            /\[data-theme="dark"\]\s+\[data-testid="sld-overlay"\]\s+text:not\(\[class\*="sld-delta-text"\]\):not\(\.sld-loading-text\)/,
+        );
+    });
+
+    it('hides a branch\'s Q arrow, and the pills of the highlight clones', () => {
+        const css = readCss();
+        expect(css).toMatch(/\.sld-loading-hidden\s*{[^}]*display:\s*none/s);
+        expect(css).toMatch(/\.sld-highlight-clone \.sld-loading-pill[^{]*{[^}]*display:\s*none/s);
     });
 });
 

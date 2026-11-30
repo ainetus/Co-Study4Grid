@@ -770,6 +770,20 @@ describe('VisualizationPanel', () => {
             render(<VisualizationPanel {...createDefaultProps({ vlOverlay, activeTab: 'contingency' })} />);
             expect(screen.queryByTestId('sld-edit-panel')).not.toBeInTheDocument();
         });
+
+        it('hands the overlay the main window\'s MW / Loading % metric', () => {
+            const vlOverlay = {
+                vlName: 'VL_A', actionId: null, svg: '<svg><g/></svg>',
+                sldMetadata: null, loading: false, error: null, tab: 'contingency' as TabId,
+                branch_loading: { L1: [40, 41] },
+            };
+            const { rerender } = render(<VisualizationPanel {...createDefaultProps({
+                vlOverlay, activeTab: 'contingency', flowMetric: 'loading',
+            })} />);
+            expect(screen.getByTestId('sld-overlay-metric')).toHaveTextContent('Loading %');
+            rerender(<VisualizationPanel {...createDefaultProps({ vlOverlay, activeTab: 'contingency', flowMetric: 'p' })} />);
+            expect(screen.queryByTestId('sld-overlay-metric')).toBeNull();
+        });
     });
 
     // D4 consolidation: prove the three remaining grouped props (detach /

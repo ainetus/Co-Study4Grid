@@ -78,6 +78,9 @@ text`. Its arrows stay.
   - Loading: `%`, floored, so a branch never reads at the monitoring factor
     before its colour says so.
   - Changes: rounded, the sign alone telling up from down (`+40%`, `-58`).
+    Under one unit a decimal stays (`-0.4%`): a significant change must not
+    read `0` in a decrease's colour; none at all reads `0`
+    (`loadingVisuals.formatChange`, shared with the SLD's Loading view).
   - MW: the end's value as pypowsybl prints it; the middle label shows the
     larger magnitude. pypowsybl groups the thousands (`-1,297`): the value is
     read through `parsePrintedNumber`, or a 1 297 MW flow would read `-1`.
@@ -230,15 +233,24 @@ follows), not the label layer.
     loading deltas.
   - `test_diagram_mixin.py`: the attach helpers, the limits cache, the N
     diagram and N-1 patch payloads, the three SLD payloads (narrowed to the
-    voltage level's branches).
+    voltage level's branches; a failed read still renders the SLD, without
+    them).
   - `test_action_patch_module.py`: the snapshot and the action patch payload.
 - **Frontend.**
   - `loadingVisuals.test.ts`, `branchLabels.test.ts` (geometry, texts per view,
     placement, overlap, hover index, colours, thousands-grouped values).
   - `sldFlowVisuals.test.ts` (the SLD in each view: the feeder's end, the
-    transformer fallback, pills, hidden Q, loads in MW, clearing);
+    transformer fallback, pills, hidden Q, loads in MW, thousands-grouped
+    values, clearing); `useSldFlowVisuals.test.ts` (painted once per input,
+    repainted after a wipe, never over the topology preview);
     `SldOverlay.test.tsx` (it follows the toggles, the header) and
     `useSldOverlay.test.ts` (the data of each SLD).
+  - The main window's metric reaches the SLD: `App.stateManagement.test.tsx`
+    (App → VisualizationPanel) and `VisualizationPanel.test.tsx`
+    (→ SldOverlay).
+  - `uxConsistency.test.tsx`: the CSS the SLD's Loading view relies on — the
+    scale's cell and pill rules (keyed on `LOADING_CLASSES`), the values kept
+    dark in the dark theme, the hidden Q arrow and clone pills.
   - `BranchLabelLayer.test.tsx` (labels, MW colours and outline, hover,
     gestures, Values off).
   - `FlowViewToggles.test.tsx` (the stack, the `Values` switch on / off and
