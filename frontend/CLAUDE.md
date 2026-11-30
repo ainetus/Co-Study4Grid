@@ -160,10 +160,11 @@ frontend/
     │   │                           # MW / Loading %, then Flows / Impacts
     │   │                           # (not on the N tab, the reference
     │   │                           # state); per tab, per window —
-    │   │                           # useDiagramHighlights
-    │   ├── DiagramLabelToggles.tsx # `🏷 VL` names + `🏷 Values` (the
-    │   │                           # branch value labels) toggles beside
-    │   │                           # the Inspect field
+    │   │                           # useDiagramHighlights; then the
+    │   │                           # `Values` switch (the branch value
+    │   │                           # labels, sliding knob, every window)
+    │   ├── DiagramLabelToggles.tsx # `🏷 VL` names toggle beside the
+    │   │                           # Inspect field
     │   ├── BranchLabelLayer.tsx    # Readable flow labels over each NAD tab,
     │   │                           # in CSS px (pypowsybl's user-unit values
     │   │                           # are hidden by `data-branch-labels`):
@@ -741,8 +742,8 @@ the N tab, the reference state), per tab and per window
 (`useDiagramHighlights`). Their values are written by `BranchLabelLayer` in
 CSS px over the diagram — one label mid-branch when zoomed out, one per end
 when zoomed in, coloured branches first, no overlap, outlined in the voltage
-colour — and hovering a branch tells both its ends. `🏷 Values` hides the
-labels. The backend sends `branch_loading` (per end, against each end's own
+colour — and hovering a branch tells both its ends. The `Values` switch,
+under the view toggles, hides the labels. The backend sends `branch_loading` (per end, against each end's own
 limit) and `loading_deltas` with every NAD. The SLD overlay follows the main
 window's toggles (`useSldFlowVisuals`): in Loading %, each branch feeder reads
 its end's loading (Flows) or the branch's change (Impacts); loads and

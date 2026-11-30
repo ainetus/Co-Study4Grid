@@ -23,10 +23,14 @@ reads in the same view (§ "The SLD overlay").
   pair (`useDiagramHighlights`: `viewModeForTab`, `flowMetricForTab`,
   `detachedViewModes`, `detachedFlowMetrics`). `viewModeForTab('n')` is always
   `'network'`, and a change for the N tab is ignored.
-- **`🏷 Values`** beside `🏷 VL`, at the bottom left
-  (`components/DiagramLabelToggles.tsx`). Off, no value label at all, for a
-  lighter reading. The colours and the hover tooltip stay. One state for every
-  tab and window, like the VL names (`branchLabels.showValues`).
+- **`Values`**, a switch under them (its knob slides right when on, the
+  track turns blue; left and grey when off): the value labels go with the
+  view they read, so they sit with its toggles (`FlowViewToggles`'
+  `ValuesSwitch`, `role="switch"`). Off, no value label at all, for a lighter
+  reading. The colours and the hover tooltip stay. One state for every tab and
+  window (`branchLabels.showValues`). The N tab has it too, under
+  `MW | Loading %`. `🏷 VL` (voltage-level names) stays beside the Inspect
+  field, bottom left (`components/DiagramLabelToggles.tsx`).
 - The top-right toggles and the legend keep clear of the **kV filter strip**
   on the right edge, whether folded (24 px) or open (62 px). The diagram area
   sets `--kv-filter-w` from the same CSS values as the strip (`App.css`,
@@ -99,7 +103,7 @@ Hovering within 8 px of a branch opens a tooltip with both of its ends:
 voltage level, active power (MW) and loading (%). In Impacts it adds ΔP and
 Δ loading. Parallel circuits drawn over each other (within 2 px more) are all
 listed, the most loaded first, up to 4. The tooltip shows whatever the
-`🏷 Values` toggle says.
+`Values` switch says.
 
 There is no hit test of the diagram: the branches' segments are hashed on a
 grid of user space (`BranchIndex`, built on the first hover), and each move is
@@ -195,9 +199,9 @@ paths. A field the patch gains cannot reach one path and miss the other.
 | `utils/svg/loadingVisuals.ts` | Branch colours of the Loading view (and of its Impacts, through `nad-delta-*`), the colour scale (`loadingClass`), the formatters, `resetFlowVisuals` (strips a decorated diagram's colours / rewritten labels from a clone) |
 | `utils/svg/branchLabels.ts` | Pure: `readBranchGeometry` (paths, middles, arrows, printed MW, voltage colours), `buildLabelItems` (what each view says), `layoutLabels` (where, without overlap), `BranchIndex` (hover lookup), affine helpers |
 | `components/BranchLabelLayer.tsx` | The overlay of one NAD tab: the layout on settle, hiding during gestures, the hover tooltip |
-| `components/FlowViewToggles.tsx` | The stacked top-right toggles (no Flows / Impacts on the N tab) |
-| `components/DiagramLabelToggles.tsx` | `🏷 VL` and `🏷 Values` |
-| `hooks/useDiagramHighlights.ts` | View mode / metric state per tab and window, the branch colours pass (`applyFlowVisuals`), `branchLabels` (metadata indexes + the Values toggle) |
+| `components/FlowViewToggles.tsx` | The stacked top-right toggles (no Flows / Impacts on the N tab) and the `Values` switch under them |
+| `components/DiagramLabelToggles.tsx` | `🏷 VL` |
+| `hooks/useDiagramHighlights.ts` | View mode / metric state per tab and window, the branch colours pass (`applyFlowVisuals`), `branchLabels` (metadata indexes + the Values switch) |
 | `utils/svgPatch.ts` | `patchDiagramFields`; `cloneBaseSvg` resets the N tab's decoration before patching a clone |
 | `utils/svg/sldFlowVisuals.ts` | The SLD's values in the view: MW Impacts, Loading % Flows / Impacts (`applySldFlowVisuals`, `clearSldFlowVisuals`, `hasSldFlowVisuals`) |
 | `hooks/useSldFlowVisuals.ts` | Its self-gated layout effect in `SldOverlay`; `VisualizationPanel` hands the overlay the main window's metric |
@@ -237,10 +241,12 @@ follows), not the label layer.
     `useSldOverlay.test.ts` (the data of each SLD).
   - `BranchLabelLayer.test.tsx` (labels, MW colours and outline, hover,
     gestures, Values off).
-  - `DiagramLabelToggles.test.tsx`, `DiagramLegend.test.tsx`.
+  - `FlowViewToggles.test.tsx` (the stack, the `Values` switch on / off and
+    its knob), `DiagramLabelToggles.test.tsx`, `DiagramLegend.test.tsx`.
   - `useDiagramHighlights.test.ts` (metric routing, N tab without Impacts,
-    Values toggle).
-  - `VisualizationPanel.test.tsx` (toggles, kV strip offset).
+    Values switch).
+  - `VisualizationPanel.test.tsx` (toggles, the switch with them, kV strip
+    offset).
   - `svgPatch.test.ts` (`patchDiagramFields`, the clone reset).
   - `specConformance.test.ts` and `scripts/check_standalone_parity.py` (the
     two new events).

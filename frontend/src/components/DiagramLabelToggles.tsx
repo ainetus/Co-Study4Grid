@@ -20,15 +20,13 @@ const toggleStyle = (on: boolean) => ({
 });
 
 /**
- * The diagram's label toggles beside the Inspect field: voltage-level names
- * (`🏷 VL`) and the value labels on the branches (`🏷 Values`) — off for a
- * lighter reading: the colours stay and the hover tells any branch.
+ * The diagram's label toggle beside the Inspect field: voltage-level names
+ * (`🏷 VL`). The value labels' switch sits with the view toggles, top right
+ * (`FlowViewToggles`): it goes with what they show.
  */
-export default function DiagramLabelToggles({ showVlNames, onToggleVlNames, showValues, onToggleValues }: {
+export default function DiagramLabelToggles({ showVlNames, onToggleVlNames }: {
     showVlNames: boolean;
     onToggleVlNames?: (show: boolean) => void;
-    showValues: boolean;
-    onToggleValues?: (show: boolean) => void;
 }) {
     return (
         <>
@@ -43,19 +41,6 @@ export default function DiagramLabelToggles({ showVlNames, onToggleVlNames, show
                     style={toggleStyle(showVlNames)}
                 >
                     {'\u{1F3F7} VL'}
-                </button>
-            )}
-            {onToggleValues && (
-                <button
-                    onClick={() => onToggleValues(!showValues)}
-                    title={showValues
-                        ? 'Hide the value labels on the branches (lighter reading): the colours stay, hover a branch for its values'
-                        : 'Show the value labels on the branches'}
-                    aria-pressed={showValues}
-                    data-testid="toggle-values"
-                    style={toggleStyle(showValues)}
-                >
-                    {'\u{1F3F7} Values'}
                 </button>
             )}
         </>

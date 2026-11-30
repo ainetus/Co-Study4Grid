@@ -495,12 +495,12 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         mode={tabViewMode} metric={flowMetricForTabFn(tabId)} monitoringFactor={monitoringFactor ?? 0.95} displayName={displayName}
                         values={branchLabels?.showValues ?? true} />
                 )}
-                {/* Top-right cluster: Flow/Impacts + Tie button.
-                    Only rendered when the tab actually has a
-                    diagram so we don't clutter empty tabs. The Tie
-                    button lives DOWN in the bottom-left cluster next
-                    to the controls it actually synchronises
-                    (zoom / inspect), not here. */}
+                {/* Top-right cluster: MW / Loading %, Flows / Impacts
+                    and the value labels' switch. Only rendered when
+                    the tab actually has a diagram so we don't clutter
+                    empty tabs. The Tie button lives DOWN in the
+                    bottom-left cluster next to the controls it
+                    actually synchronises (zoom / inspect), not here. */}
                 {hasDiagramForTab && supportsViewMode && (
                     <FlowViewToggles
                         tabId={tabId}
@@ -509,6 +509,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         metric={flowMetricForTabFn(tabId)}
                         onMetricChange={flowMetricChangeForTabCb}
                         impacts={tabId !== 'n'}
+                        values={branchLabels?.showValues ?? true}
+                        onValuesChange={branchLabels?.onToggleValues}
                     />
                 )}
 
@@ -600,7 +602,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 />
                                 <DiagramLabelToggles
                                     showVlNames={showVoltageLevelNames} onToggleVlNames={onToggleVoltageLevelNames}
-                                    showValues={branchLabels?.showValues ?? true} onToggleValues={branchLabels?.onToggleValues}
                                 />
                                 {inspectQuery && voltageLevels.includes(inspectQuery) && (
                                     <button

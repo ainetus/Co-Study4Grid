@@ -294,6 +294,22 @@ describe('VisualizationPanel', () => {
         expect(onFlowMetricChangeForTab).toHaveBeenCalledWith('n', 'loading');
     });
 
+    it('puts the value labels\' switch under the view toggles, not beside the Inspect field', async () => {
+        const user = userEvent.setup();
+        const onToggleValues = vi.fn();
+        const n1Diagram: DiagramData = { svg: '<svg>test</svg>', metadata: null };
+        render(<VisualizationPanel {...createDefaultProps({
+            activeTab: 'contingency', n1Diagram,
+            branchLabels: { metaIndexes: {}, showValues: true, onToggleValues },
+        })} />);
+        const toggles = screen.getByTestId('flow-view-toggles-contingency');
+        const sw = within(toggles).getByRole('switch', { name: /Values/ });
+        expect(sw).toHaveAttribute('aria-checked', 'true');
+        expect(screen.queryByTestId('toggle-values')).toBeNull();
+        await user.click(sw);
+        expect(onToggleValues).toHaveBeenCalledWith(false);
+    });
+
     // Regression tests for the Tie button location (third
     // iteration). The Tie button used to be grouped in the
     // top-right cluster next to the Flow/Impacts toggle, which

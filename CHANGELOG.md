@@ -33,8 +33,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   the value in it. Loading floored (`88%`), changes rounded with their sign
   alone (`+40%`, `-58`). Laid out when the view settles (≈ 5–25 ms on the RTE
   grid), hidden during a pan / zoom gesture.
-- **`🏷 Values`** beside `🏷 VL`: off, no value label at all for a lighter
-  reading — the colours and the hover stay. Every tab and window alike.
+- **`Values`**, a switch under the view toggles (its knob slides right when
+  on): off, no value label at all for a lighter reading — the colours and
+  the hover stay. Every tab and window alike.
 - **Branch hover** (within 8 px, a grid lookup — no hit test of the diagram):
   both ends' voltage level, active power and loading, plus the Impacts
   change; parallel circuits drawn over each other are all listed, the most
