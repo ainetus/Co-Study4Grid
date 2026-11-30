@@ -968,7 +968,41 @@ export type InteractionType =
     | 'sidebar_collapsed_toggled'
     | 'contingency_clear_requested'
     | 'theme_toggled'
-    | 'smooth_pan_zoom_toggled';
+    | 'smooth_pan_zoom_toggled'
+    | 'action_favorite_blocked'
+    | 'diagram_view_settled'
+    | 'view_state'
+    | 'overview_view_settled'
+    | 'analysis_cancelled'
+    | 'action_feed_tab_changed'
+    | 'manual_search_toggled'
+    | 'manual_action_requested'
+    | 'combine_modal_tab_changed'
+    | 'combine_selection_cleared'
+    | 'combine_single_simulated'
+    | 'network_path_changed'
+    | 'config_file_path_changed'
+    | 'compute_overflow_graph_toggled'
+    | 'monitor_deselected_toggled'
+    | 'confirmation_cancelled'
+    | 'sld_feeder_navigated'
+    | 'overflow_popover_closed'
+    // Context tab
+    | 'context_layer_toggled'
+    | 'context_view_changed'
+    // Game Mode (?game=1) — one log spans the whole game session
+    | 'game_session_started'
+    | 'game_study_started'
+    | 'game_study_ready'
+    | 'game_study_load_failed'
+    | 'game_study_committed'
+    | 'game_solution_logged'
+    | 'game_session_finished'
+    | 'game_session_quit'
+    | 'game_log_exported'
+    | 'game_hints_shown'
+    | 'game_hints_panel_toggled'
+    | 'game_hint_lever_activated';
 
 export interface InteractionLogEntry {
     seq: number;

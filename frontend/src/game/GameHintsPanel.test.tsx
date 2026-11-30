@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { api } from '../api';
 import type { GameLeverStatsResponse } from '../types';
+import { interactionLogger } from '../utils/interactionLogger';
 import { gameBridge } from './gameBridge';
 import GameHintsPanel from './GameHintsPanel';
 import type { GameStudy } from './types';
@@ -246,6 +247,35 @@ describe('GameHintsPanel', () => {
     const { container } = render(<GameHintsPanel study={STUDY} />);
     await waitFor(() => expect(getGameLeverStats).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('logs the levers shown, each activation and the panel toggles', async () => {
+    interactionLogger.clear();
+    vi.spyOn(gameBridge, 'requestLeverInteraction').mockResolvedValue(undefined);
+    getGameLeverStats.mockResolvedValue(stats());
+    render(<GameHintsPanel study={STUDY} />);
+    await screen.findByText(/disco_LINE_A/);
+
+    fireEvent.doubleClick(screen.getByText(/disco_LINE_A/));
+    fireEvent.click(screen.getByText(/LOAD_9/));
+    await waitFor(() => expect(interactionLogger.getLog()
+      .filter((e) => e.type === 'game_hint_lever_activated')).toHaveLength(2));
+    fireEvent.click(screen.getByTitle('Collapse hints'));
+
+    const log = interactionLogger.getLog();
+    expect(log[0]).toMatchObject({
+      type: 'game_hints_shown',
+      details: {
+        study_id: 's1', total_retentions: 7,
+        levers: ['action:disco_LINE_A', 'redispatch:G1', 'switch:VL1_COUPL=true', 'ls:LOAD_9'],
+      },
+    });
+    const activations = log.filter((e) => e.type === 'game_hint_lever_activated').map((e) => e.details);
+    expect(activations).toEqual([
+      { signature: 'action:disco_LINE_A', category: 'branch', mode: 'simulate', action_id: 'disco_LINE_A', status: 'idle' },
+      { signature: 'ls:LOAD_9', category: 'load', mode: 'inspect' },
+    ]);
+    expect(log.at(-1)).toMatchObject({ type: 'game_hints_panel_toggled', details: { open: false } });
   });
 
   it('renders nothing when the stats fetch fails', async () => {

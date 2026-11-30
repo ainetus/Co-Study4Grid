@@ -5,9 +5,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { interactionLogger } from '../utils/interactionLogger';
 import GameResults from './GameResults';
+import { downloadFile } from './gameLog';
 import type { GameSessionLog, GameStudyResult } from './types';
+
+vi.mock('./gameLog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./gameLog')>()),
+  downloadFile: vi.fn(),
+}));
 
 function studyResult(over: Partial<GameStudyResult> = {}): GameStudyResult {
   return {
@@ -124,5 +131,32 @@ describe('GameResults — solution capitalisation feedback', () => {
     render(<GameResults log={sessionLog([studyResult()])} onReplay={vi.fn()} />);
     expect(screen.queryByText(/novelty bonus/)).toBeNull();
     expect(screen.queryByText(/shared solution base/)).toBeNull();
+  });
+});
+
+describe('GameResults — exports', () => {
+  it('downloads the whole game\'s interaction log, its own export included', () => {
+    interactionLogger.clear();
+    interactionLogger.record('game_session_started', { session_name: 'Test session' });
+    render(<GameResults log={sessionLog([studyResult()])} onReplay={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Interaction log/ }));
+
+    const [filename, content, mime] = vi.mocked(downloadFile).mock.calls.at(-1)!;
+    expect(filename).toBe('costudy4grid_game_test-session_interaction_log.json');
+    expect(mime).toBe('application/json');
+    const events = JSON.parse(content) as { type: string; details: Record<string, unknown> }[];
+    expect(events.map((e) => e.type)).toEqual(['game_session_started', 'game_log_exported']);
+    expect(events[1].details).toEqual({ format: 'interaction_log' });
+  });
+
+  it('logs the JSON and CSV exports too', () => {
+    interactionLogger.clear();
+    render(<GameResults log={sessionLog([studyResult()])} onReplay={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /JSON \(Codabench\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /CSV/ }));
+
+    expect(interactionLogger.getLog().map((e) => e.details.format)).toEqual(['json', 'csv']);
   });
 });

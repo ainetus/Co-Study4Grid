@@ -235,6 +235,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const dropdownRef = useRef<HTMLDivElement>(null);
     const [tooltip, setTooltip] = useState<{ content: React.ReactNode; x: number; y: number } | null>(null);
     const [suggestedTab, setSuggestedTab] = useState<'prioritized' | 'rejected'>('prioritized');
+    const handleSuggestedTabChange = (tab: 'prioritized' | 'rejected') => {
+        if (tab !== suggestedTab) interactionLogger.record('action_feed_tab_changed', { tab });
+        setSuggestedTab(tab);
+    };
     const [dismissedSelectedWarning, setDismissedSelectedWarning] = useState(false);
     // Per-action editable MW for LS/RC actions. This state is shared between
     // the score table row input (in the manual-selection dropdown) and the
@@ -310,7 +314,12 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
 
     // Fetch available actions when search is opened
     const handleOpenSearch = async () => {
-        if (searchOpen) { setSearchOpen(false); return; }
+        if (searchOpen) {
+            interactionLogger.record('manual_search_toggled', { open: false });
+            setSearchOpen(false);
+            return;
+        }
+        interactionLogger.record('manual_search_toggled', { open: true });
         setSearchOpen(true);
         setSearchQuery('');
         setError(null);
@@ -402,6 +411,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         if (!searchOpen) return;
         const handler = (e: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                interactionLogger.record('manual_search_toggled', { open: false });
                 setSearchOpen(false);
                 setSearchQuery('');
                 setError(null);
@@ -417,6 +427,11 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
             setError('Select a contingency first.');
             return;
         }
+        // The click — with the MW / tap the score table lets the operator set
+        // first. `manual_action_simulated` follows once the card is in.
+        interactionLogger.record('manual_action_requested', {
+            action_id: trimmedId, target_mw: targetMw ?? null, target_tap: targetTap ?? null,
+        });
         setSimulating(trimmedId);
         setError(null);
         try {
@@ -869,7 +884,11 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                         onResimulateTap={handleResimulateTap}
                         monitoringFactor={monitoringFactor}
                         displayName={displayName}
-                        onClose={() => { setSearchOpen(false); setSearchQuery(''); }}
+                        onClose={() => {
+                            interactionLogger.record('manual_search_toggled', { open: false });
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                        }}
                         onShowTooltip={showTooltip}
                         onHideTooltip={hideTooltip}
                         wide={hasAnyScoredAction}
@@ -968,11 +987,11 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 )}
                 <div style={{ display: 'flex', borderBottom: `1px solid ${colors.borderSubtle}`, marginBottom: '10px' }}>
                     <button
-                        onClick={() => setSuggestedTab('prioritized')}
+                        onClick={() => handleSuggestedTabChange('prioritized')}
                         style={{ flex: 1, padding: '8px', cursor: 'pointer', border: 'none', background: 'none', borderBottom: suggestedTab === 'prioritized' ? `2px solid ${colors.brand}` : 'none', fontWeight: suggestedTab === 'prioritized' ? 'bold' : 'normal', color: suggestedTab === 'prioritized' ? colors.brand : colors.textTertiary, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px' }}
                     >Suggested Actions {prioritizedEntries.length > 0 && <span style={{ background: suggestedTab === 'prioritized' ? colors.brandSoft : colors.surfaceMuted, color: suggestedTab === 'prioritized' ? colors.brand : colors.textSecondary, fontSize: '11px', padding: '2px 6px', borderRadius: '10px', fontWeight: 'bold' }}>{prioritizedEntries.length}</span>}</button>
                     <button
-                        onClick={() => setSuggestedTab('rejected')}
+                        onClick={() => handleSuggestedTabChange('rejected')}
                         style={{ flex: 1, padding: '8px', cursor: 'pointer', border: 'none', background: 'none', borderBottom: suggestedTab === 'rejected' ? `2px solid ${colors.danger}` : 'none', fontWeight: suggestedTab === 'rejected' ? 'bold' : 'normal', color: suggestedTab === 'rejected' ? colors.danger : colors.textTertiary, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px' }}
                     >Rejected Actions {rejectedEntries.length > 0 && <span style={{ background: suggestedTab === 'rejected' ? colors.dangerSoft : colors.surfaceMuted, color: suggestedTab === 'rejected' ? colors.danger : colors.textSecondary, fontSize: '11px', padding: '2px 6px', borderRadius: '10px', fontWeight: 'bold' }}>{rejectedEntries.length}</span>}</button>
                 </div>

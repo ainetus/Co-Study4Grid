@@ -160,6 +160,17 @@ const scaleViewBox = (vb: ViewBox, factor: number): ViewBox => ({
     h: vb.h * factor,
 });
 
+const roundUnit = (v: number) => Math.round(v * 100) / 100;
+
+// No canvas gesture proxy here (see the usePanZoom call); a wheel / drag view
+// that settles is logged as `overview_view_settled`.
+const OVERVIEW_PZ_OPTIONS = {
+    gestureProxy: false,
+    onGestureSettled: (vb: ViewBox) => interactionLogger.record('overview_view_settled', {
+        x: roundUnit(vb.x), y: roundUnit(vb.y), w: roundUnit(vb.w), h: roundUnit(vb.h),
+    }),
+};
+
 const ActionOverviewDiagram: React.FC<ActionOverviewDiagramProps> = ({
     n1Diagram,
     n1MetaIndex,
@@ -476,7 +487,7 @@ const ActionOverviewDiagram: React.FC<ActionOverviewDiagramProps> = ({
     // doesn't steal wheel events from other tabs. The canvas gesture proxy
     // draws the network only — the action pins and the dimming would vanish
     // during a gesture — so the overview keeps the default path.
-    const pz = usePanZoom(containerRef, initialViewBox, visible && svgReady, { gestureProxy: false });
+    const pz = usePanZoom(containerRef, initialViewBox, visible && svgReady, OVERVIEW_PZ_OPTIONS);
 
     // Notify the parent whenever the PZ instance changes.  Because
     // `usePanZoom` returns a new object on every viewBox update

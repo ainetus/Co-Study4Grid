@@ -167,12 +167,15 @@ export function useSldTopologyEdit(
         setFocusedSwitchId(prev => (prev === null ? prev : null));
     }, [baselineSwitchStates, baselineInjections]);
 
+    // Mirrors `editMode` (only set here) so the toggle is logged outside the
+    // state updater: StrictMode runs updaters twice.
+    const editModeRef = useRef(false);
     const setEditMode = useCallback((next: boolean) => {
-        setEditModeState(prev => {
-            if (prev === next) return prev;
+        if (editModeRef.current !== next) {
+            editModeRef.current = next;
             interactionLogger.record('sld_edit_mode_toggled', { enabled: next });
-            return next;
-        });
+        }
+        setEditModeState(next);
         if (!next) {
             setPendingStates({});
             setPendingInjections({});

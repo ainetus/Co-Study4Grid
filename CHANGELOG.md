@@ -7,6 +7,50 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Interaction log — reviewed across the interface, exported from Game Mode
+
+- **Game Mode export**: the results screen gets **⬇ Interaction log** — the
+  whole game's replay-ready event log (`costudy4grid_game_<session>_interaction_log.json`,
+  downloaded client-side, so it works on the HuggingFace Space). One log now
+  spans a game (Start → export) with the game's own events: session start /
+  finish / quit, each study's load (ready / failed) and commit (next or
+  timeout, chosen actions, result), the solution base's novelty verdict, the
+  hints shown and each lever click, the exports, and a star refused by the
+  action cap.
+- **One log per study** in the workspace: Load Study / Apply now restart it, as
+  documented — a saved session no longer carries every study loaded since the
+  page opened.
+- **Gaps filled**: the Context tab (legend layers, its pan / zoom, Zoom to
+  contingency), wheel / drag pan-zoom on the network diagrams and the action
+  overview (`diagram_view_settled` / `overview_view_settled`, once settled),
+  the Manual Selection (open / close, the Simulate click with its MW / tap),
+  Suggested / Rejected tabs, analysis Cancel, the monitor-deselected switch,
+  confirmation-dialog Cancel, the Header network path, the config-file path,
+  the Settings model dropdown (`source: 'settings'`) and overflow-graph box,
+  the Combine modal tabs / clear / single-action simulate, SLD feeder jumps,
+  the overflow pin popover close, and the VL-disk click (`source: 'vl_disk'`).
+- **Contract restored**: `config_loaded` logs the config actually sent (it
+  could log the previous study's paths after a config-file switch or in Game
+  Mode) with `model` and `compute_overflow_graph` again;
+  `analysis_step1_completed` / `analysis_step2_completed` carry their
+  documented payloads again (also when the analysis cannot proceed);
+  `manual_action_simulated` gains its provenance and outcome; the overflow
+  iframe's filter change carries the filters; the local filter rings (Manual
+  Selection, Combine modal) are told apart (`scope`). No more phantom events:
+  the SLD edit-mode toggle was logged twice under React StrictMode, and every
+  page load logged two `combine_modal_closed` without the modal ever opening.
+- **A new study opens on the default view**: Load Study / Apply (and a Game
+  Mode study, a session reload) now also bring back MW, Values, the detached
+  windows' own view, the default action filters (severity, Max loading, type,
+  unsimulated, combined only) and the Context map's default layers — before,
+  a study could open in Loading % with red actions filtered out. Each study's
+  log starts with a `view_state` event: that default view plus the
+  preferences that carry over (theme, pan/zoom rendering, sidebar, detached
+  windows).
+- The "Change in settings" shortcut of the monitoring notice now takes the
+  Settings backup Cancel restores (and logs `settings_opened`), like the other
+  shortcuts. Docs: `docs/features/interaction-logging.md`.
+
 ### Diagrams — a Loading % view, readable flow labels, a branch hover
 
 - **Views**: each network diagram (N, N-1, action) reads in **MW | Loading %**

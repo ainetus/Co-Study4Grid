@@ -202,7 +202,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
               <select
                 id="recommenderModelSelect"
                 value={recommenderModel}
-                onChange={e => setRecommenderModel(e.target.value)}
+                onChange={e => {
+                  interactionLogger.record('recommender_model_changed', {
+                    model: e.target.value, source: 'settings',
+                  });
+                  setRecommenderModel(e.target.value);
+                }}
                 style={{ padding: '6px', border: `1px solid ${colors.border}`, borderRadius: '4px', background: colors.surface, color: colors.textPrimary }}
               >
                 {models.length === 0 && (
@@ -254,7 +259,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
                   <input
                     type="checkbox" id="computeOverflowGraph"
                     checked={computeOverflowGraph}
-                    onChange={e => setComputeOverflowGraph(e.target.checked)}
+                    onChange={e => {
+                      // Pushed to the backend at once, with the model.
+                      interactionLogger.record('compute_overflow_graph_toggled', { enabled: e.target.checked });
+                      setComputeOverflowGraph(e.target.checked);
+                    }}
                     style={{ width: '16px', height: '16px' }}
                   />
                   <label

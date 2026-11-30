@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import { interactionLogger } from '../utils/interactionLogger';
 import { gameBridge, type GameStudySnapshot } from './gameBridge';
 import { buildSessionLog } from './gameLog';
 import { buildSolutionLogRequest, toStudyFeedback } from './solutionLog';
@@ -128,23 +129,44 @@ export function useGameSession(): GameSessionState {
     if (!cfg) return;
     if (index >= cfg.studies.length) {
       // Session complete — the results screen derives the final log.
+      interactionLogger.record('game_session_finished', {
+        reason: 'completed',
+        n_studies_played: resultsRef.current.length,
+        n_studies_total: cfg.studies.length,
+      });
       setEndedAt(new Date().toISOString());
       setPhase('results');
       return;
     }
 
+    const study = cfg.studies[index];
+    const startTs = new Date().toISOString();
+    const corrId = interactionLogger.record('game_study_started', {
+      study_id: study.id,
+      study_index: index,
+      label: study.label,
+      contingency: study.contingencyElementId,
+      network_path: study.networkPath,
+    });
     setPhase('loading');
     setLoadError(null);
     gameBridge.reset();
     setSnapshot(gameBridge.getSnapshot());
     try {
-      await gameBridge.loadStudy(cfg.studies[index]);
+      await gameBridge.loadStudy(study);
       studyStartRef.current = Date.now();
+      interactionLogger.recordCompletion('game_study_ready', corrId, {
+        study_id: study.id, timer_seconds: cfg.timerSeconds,
+      }, startTs);
       setSecondsLeft(cfg.timerSeconds);
       setPhase('playing');
     } catch (err) {
       const e = err as { message?: string };
-      setLoadError(e.message || 'Failed to load study');
+      const message = e.message || 'Failed to load study';
+      interactionLogger.recordCompletion('game_study_load_failed', corrId, {
+        study_id: study.id, error: message,
+      }, startTs);
+      setLoadError(message);
       // Stay on the loading screen so the operator can retry / quit.
     }
   }, []);
@@ -154,15 +176,25 @@ export function useGameSession(): GameSessionState {
    * solution base. Fire-and-forget: the game never blocks (or breaks) on
    * the log — feedback is merged in whenever the response lands.
    */
-  const logSolution = useCallback((cfg: GameSessionConfig, result: GameStudyResult) => {
+  const logSolution = useCallback((
+    cfg: GameSessionConfig, result: GameStudyResult, commitCorrId: string,
+  ) => {
     if (!result.actionsChosen.length) return;
     const study = cfg.studies.find((s) => s.id === result.studyId);
     if (!study || !study.contingencyElementId) return;
     const seq = sessionSeqRef.current;
+    const startTs = new Date().toISOString();
     api.logGameSolution(buildSolutionLogRequest(cfg, study, result))
       .then((response) => {
         if (sessionSeqRef.current !== seq) return; // session changed meanwhile
         const feedback = toStudyFeedback(result.studyId, response);
+        interactionLogger.recordCompletion('game_solution_logged', commitCorrId, {
+          study_id: result.studyId,
+          new_proposition: feedback.novelty.newProposition,
+          new_levers: feedback.novelty.newLevers,
+          effective: feedback.novelty.effective,
+          bonus_points: feedback.novelty.bonusPoints,
+        }, startTs);
         attachFeedback(feedback);
         // Toast only when points were actually earned (a novel-but-
         // ineffective proposition gets no in-play celebration).
@@ -221,7 +253,17 @@ export function useGameSession(): GameSessionState {
     resultsRef.current = next;
     setResults(next);
 
-    logSolution(cfg, result);
+    const commitCorrId = interactionLogger.record('game_study_committed', {
+      study_id: study.id,
+      study_index: idx,
+      trigger: timedOut ? 'timeout' : 'next',
+      duration_ms: result.durationMs,
+      chosen_action_ids: result.actionsChosen.map((a) => a.actionId),
+      baseline_max_rho: result.baselineMaxRho,
+      final_max_rho: result.finalMaxRho,
+      solved: result.solved,
+    });
+    logSolution(cfg, result, commitCorrId);
 
     const nextIndex = idx + 1;
     setCurrentIndex(nextIndex);
@@ -248,6 +290,23 @@ export function useGameSession(): GameSessionState {
   }, [phase, currentIndex, commitAndAdvance]);
 
   const startSession = useCallback((cfg: GameSessionConfig) => {
+    // One interaction log per game: it starts here and spans every study
+    // (the workspace's own per-study restart is held off), so the results
+    // screen can export the whole game.
+    interactionLogger.clear();
+    interactionLogger.holdScope(true);
+    const studies = cfg.studies.map((s) => ({
+      study_id: s.id, label: s.label, contingency: s.contingencyElementId,
+      network_path: s.networkPath,
+    }));
+    interactionLogger.record('game_session_started', {
+      session_name: cfg.sessionName,
+      player: cfg.player ?? null,
+      timer_seconds: cfg.timerSeconds,
+      max_actions: cfg.maxActions,
+      assistance: !!cfg.assistance,
+      studies,
+    });
     gameBridge.setMaxActions(cfg.maxActions);
     sessionSeqRef.current += 1;
     setConfig(cfg);
@@ -269,6 +328,15 @@ export function useGameSession(): GameSessionState {
   }, [phase, commitAndAdvance]);
 
   const quit = useCallback(() => {
+    if (configRef.current) {
+      // From the results screen this is its "New session" button.
+      interactionLogger.record('game_session_quit', {
+        phase,
+        study_index: indexRef.current,
+        n_studies_played: resultsRef.current.length,
+        n_studies_total: configRef.current.studies.length,
+      });
+    }
     sessionSeqRef.current += 1;
     setPhase('config');
     setConfig(null);
@@ -279,7 +347,7 @@ export function useGameSession(): GameSessionState {
     setNoveltyToast(null);
     setCurrentIndex(0);
     gameBridge.reset();
-  }, []);
+  }, [phase]);
 
   // Retry the current study after a load failure — reuses loadStudyAt's own
   // try/catch, so a transient failure clears loadError and reaches 'playing'.
@@ -294,6 +362,11 @@ export function useGameSession(): GameSessionState {
   // still reaches it; flipping endedAt + phase is all that's needed.
   const finishEarly = useCallback(() => {
     if (!configRef.current) return;
+    interactionLogger.record('game_session_finished', {
+      reason: 'finished_early',
+      n_studies_played: resultsRef.current.length,
+      n_studies_total: configRef.current.studies.length,
+    });
     setEndedAt(new Date().toISOString());
     setPhase('results');
   }, []);

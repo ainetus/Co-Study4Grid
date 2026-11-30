@@ -103,7 +103,15 @@ export function useActions(): ActionsState {
     onSelectAction: (actionId: string) => void,
     origin: string = 'user',
   ) => {
-    interactionLogger.record('manual_action_simulated', { action_id: actionId });
+    // Every simulate path lands here once its card is in (Manual Selection,
+    // un-simulated pins, SLD edit, game levers): the outcome, with the
+    // provenance the card is given.
+    interactionLogger.record('manual_action_simulated', {
+      action_id: actionId,
+      origin,
+      max_rho: detail.max_rho ?? null,
+      max_rho_line: detail.max_rho_line ?? null,
+    });
     setResult(prev => {
       const base = prev || {
         pdf_path: null,

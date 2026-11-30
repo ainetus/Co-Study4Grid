@@ -157,7 +157,9 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
     }, []);
 
     const handleVlDoubleClick = useCallback((actionId: string, vlName: string, forceTab?: SldTab) => {
-        interactionLogger.record('sld_overlay_opened', { vl_name: vlName, action_id: actionId });
+        interactionLogger.record('sld_overlay_opened', {
+            vl_name: vlName, action_id: actionId, forced_tab: forceTab ?? null,
+        });
         // ``forceTab`` lets a caller (e.g. the overflow-graph pin
         // double-click) jump straight to a specific sub-tab regardless
         // of the current main-window tab. Without it we infer from

@@ -163,7 +163,7 @@ describe('useDiagrams — interaction logging', () => {
         const log = interactionLogger.getLog();
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('sld_overlay_opened');
-        expect(log[0].details).toEqual({ vl_name: 'VL_225', action_id: 'act_1' });
+        expect(log[0].details).toEqual({ vl_name: 'VL_225', action_id: 'act_1', forced_tab: null });
     });
 
     it('logs sld_overlay_closed when handleOverlayClose is called', () => {
@@ -1128,5 +1128,40 @@ describe('useDiagrams — voltage range filter', () => {
         expect(el400.style.display).toBe('');
         expect(el225.style.display).toBe('');
         document.body.removeChild(container);
+    });
+});
+
+describe('useDiagrams — resetViewDefaults (a new study)', () => {
+    beforeEach(() => {
+        interactionLogger.clear();
+    });
+
+    it('brings the view back to its defaults and logs the view the study starts from', () => {
+        const { result } = renderHook(() => useDiagrams([], [], []));
+        act(() => {
+            result.current.setFlowMetric('loading');
+            result.current.setActionViewMode('delta');
+            result.current.setShowValues(false);
+            result.current.setShowVoltageLevelNames(false);
+        });
+        const generation = result.current.viewResetGeneration;
+
+        act(() => result.current.resetViewDefaults({ sidebarCollapsed: true, detachedTabs: ['action'] }));
+
+        expect(result.current.flowMetric).toBe('p');
+        expect(result.current.actionViewMode).toBe('network');
+        expect(result.current.showValues).toBe(true);
+        expect(result.current.showVoltageLevelNames).toBe(true);
+        expect(result.current.viewResetGeneration).toBe(generation + 1);
+
+        const log = interactionLogger.getLog();
+        expect(log).toHaveLength(1);
+        expect(log[0].type).toBe('view_state');
+        expect(log[0].details).toMatchObject({
+            view_mode: 'network', flow_metric: 'p', show_values: true, show_vl_names: true,
+            sidebar_collapsed: true, detached_tabs: ['action'],
+        });
+        expect(typeof log[0].details.theme).toBe('string');
+        expect(typeof log[0].details.pan_zoom_mode).toBe('string');
     });
 });

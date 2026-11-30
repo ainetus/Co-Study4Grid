@@ -11,6 +11,7 @@ import type { ContextMapState } from '../hooks/useContextMap';
 import { colors, contextFiliereColors, contextMapPalette as P, radius, space, text } from '../styles/tokens';
 import { formatMw, highlightBox, productionMix, renderScale } from '../utils/contextMapGeometry';
 import ContextMapLayers, { type ContextHover } from './ContextMapLayers';
+import { interactionLogger } from '../utils/interactionLogger';
 
 const FILIERE_LABELS: Record<ContextFiliere, string> = {
     nuclear: 'Nuclear', gas: 'Gas', coal: 'Coal', oil: 'Oil', hydro: 'Hydro', wind: 'Wind',
@@ -25,6 +26,10 @@ const meshLabel = (data: ContextMapData): string =>
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 3;
 const WHEEL_SENSITIVITY = 0.0015;
+/** A wheel burst is logged once, this long after its last notch. */
+const WHEEL_LOG_SETTLE_MS = 400;
+
+const roundUnit = (v: number) => Math.round(v * 100) / 100;
 const TOOLTIP_WIDTH = 240;
 const SUMMARY_WIDTH = 250;
 /** Zoom-to-incident frame: at least this share of the full view, padded. */
@@ -503,7 +508,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     }, [data]);
     const [viewBox, setViewBox] = useState<ViewBox | null>(base);
     const [hover, setHover] = useState<{ hover: ContextHover; x: number; y: number } | null>(null);
-    const drag = useRef<{ x: number; y: number; vb: ViewBox; a: number } | null>(null);
+    const drag = useRef<{ x: number; y: number; vb: ViewBox; a: number; moved: boolean } | null>(null);
     const [dragging, setDragging] = useState(false);
     const [showNuclear, setShowNuclear] = useState(true);
     // Carte-Front's defaults: the consignations drawn as soon as there are some, the outline —
@@ -512,9 +517,39 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     const [showNetwork, setShowNetwork] = useState<Record<ContextVoltage, boolean>>({ '400 kV': false, '225 kV': false });
     const { network = null, networkLoading = false, requestNetwork } = state;
     const onShowNetwork = useCallback((voltage: ContextVoltage, show: boolean) => {
+        interactionLogger.record('context_layer_toggled', { layer: 'network', voltage, visible: show });
         setShowNetwork(prev => ({ ...prev, [voltage]: show }));
         if (show) requestNetwork?.();
     }, [requestNetwork]);
+    const onShowNuclear = useCallback((show: boolean) => {
+        interactionLogger.record('context_layer_toggled', { layer: 'nuclear', visible: show });
+        setShowNuclear(show);
+    }, []);
+    const onShowConsignations = useCallback((show: boolean) => {
+        interactionLogger.record('context_layer_toggled', { layer: 'consignations', visible: show });
+        setShowConsignations(show);
+    }, []);
+
+    // The operator's views of the map, for the interaction log: the view
+    // each gesture leaves (a wheel burst once it pauses).
+    const viewBoxRef = useRef(viewBox);
+    useEffect(() => { viewBoxRef.current = viewBox; }, [viewBox]);
+    const wheelLogTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (wheelLogTimer.current !== null) clearTimeout(wheelLogTimer.current);
+    }, []);
+    const logView = useCallback((gesture: string) => {
+        const v = viewBoxRef.current;
+        interactionLogger.record('context_view_changed', {
+            gesture,
+            x: v ? roundUnit(v.x) : null, y: v ? roundUnit(v.y) : null,
+            w: v ? roundUnit(v.w) : null, h: v ? roundUnit(v.h) : null,
+        });
+    }, []);
+    // After the state update has landed, so the logged view is the new one.
+    const logViewSoon = useCallback((gesture: string) => {
+        setTimeout(() => logView(gesture), 0);
+    }, [logView]);
 
     // A new map opens on its own frame.
     useEffect(() => { setViewBox(base); }, [base]);
@@ -539,6 +574,11 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         const onWheel = (e: WheelEvent) => {
             e.preventDefault();
             movedRef.current = true;
+            if (wheelLogTimer.current !== null) clearTimeout(wheelLogTimer.current);
+            wheelLogTimer.current = setTimeout(() => {
+                wheelLogTimer.current = null;
+                logView('wheel');
+            }, WHEEL_LOG_SETTLE_MS);
             setViewBox(vb => {
                 if (!vb || !base) return vb;
                 const p = clientToUser(svg, vb, e.clientX, e.clientY);
@@ -549,12 +589,12 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         };
         svg.addEventListener('wheel', onWheel, { passive: false });
         return () => svg.removeEventListener('wheel', onWheel);
-    }, [base, data]);
+    }, [base, data, logView]);
 
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         if (!viewBox || e.button !== 0) return;
         const { a } = clientToUser(e.currentTarget, viewBox, e.clientX, e.clientY);
-        drag.current = { x: e.clientX, y: e.clientY, vb: viewBox, a };
+        drag.current = { x: e.clientX, y: e.clientY, vb: viewBox, a, moved: false };
         setDragging(true);
         setHover(null);
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -563,9 +603,14 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         const d = drag.current;
         if (!d) return;
         movedRef.current = true;
+        d.moved = true;
         setViewBox({ ...d.vb, x: d.vb.x - (e.clientX - d.x) / d.a, y: d.vb.y - (e.clientY - d.y) / d.a });
     };
-    const endDrag = () => { drag.current = null; setDragging(false); };
+    const endDrag = () => {
+        if (drag.current?.moved) logView('drag');
+        drag.current = null;
+        setDragging(false);
+    };
 
     // Frame the studied elements, at least a few regions wide for context.
     const focusHighlights = useCallback(() => {
@@ -620,7 +665,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 onPointerMove={onPointerMove}
                 onPointerUp={endDrag}
                 onPointerLeave={endDrag}
-                onDoubleClick={() => { movedRef.current = true; setViewBox(base); }}
+                onDoubleClick={() => { movedRef.current = true; setViewBox(base); logViewSoon('reset'); }}
             >
                 <ContextMapLayers data={data} showNuclear={showNuclear} showConsignations={showConsignations}
                     network={network} showNetwork={showNetwork} zoom={base ? vb.w / base.w : 1}
@@ -633,22 +678,26 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 maxHeight: `calc(100% - 2 * ${space[2]})`, overflowY: 'auto',
             }}>
                 <Summary data={data} />
-                <HighlightLegend highlights={highlights} onFocus={focusHighlights} />
+                <HighlightLegend highlights={highlights} onFocus={() => {
+                    focusHighlights();
+                    logViewSoon('focus_highlights');
+                }} />
             </div>
             <div style={{ position: 'absolute', left: space[2], bottom: space[2], zIndex: 20 }}>
-                <Legend data={data} showNuclear={showNuclear} onShowNuclear={setShowNuclear} network={{
-                    showConsignations, onShowConsignations: setShowConsignations,
+                <Legend data={data} showNuclear={showNuclear} onShowNuclear={onShowNuclear} network={{
+                    showConsignations, onShowConsignations,
                     showNetwork, onShowNetwork, networkLoading,
                     // Without a georeference no line has a place on the map.
                     networkDisabled: !data.georef,
                 }} />
             </div>
             <div style={{ position: 'absolute', right: space[2], bottom: space[2], zIndex: 20, display: 'flex', gap: 4 }}>
-                {([['+', 'Zoom in', 1 / 1.4], ['−', 'Zoom out', 1.4], ['⟲', 'Reset view', null]] as const)
-                    .map(([label, title, factor]) => (
+                {([['+', 'Zoom in', 1 / 1.4, 'zoom_in'], ['−', 'Zoom out', 1.4, 'zoom_out'], ['⟲', 'Reset view', null, 'reset']] as const)
+                    .map(([label, title, factor, gesture]) => (
                         <button key={title} type="button" title={title} aria-label={title} onClick={() => {
                             movedRef.current = true;
                             if (factor === null) setViewBox(base); else zoomBy(factor);
+                            logViewSoon(gesture);
                         }} style={{
                             width: 28, height: 28, borderRadius: radius.md, border: `1px solid ${colors.border}`,
                             background: colors.surface, color: colors.textPrimary, cursor: 'pointer', fontWeight: 700,

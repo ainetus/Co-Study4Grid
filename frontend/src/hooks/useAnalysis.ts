@@ -107,6 +107,9 @@ export function useAnalysis(): AnalysisState {
   // NDJSON stream read. Null between runs.
   const abortRef = useRef<AbortController | null>(null);
   const cancelAnalysis = useCallback(() => {
+    if (abortRef.current && !abortRef.current.signal.aborted) {
+      interactionLogger.record('analysis_cancelled');
+    }
     abortRef.current?.abort();
   }, []);
 
@@ -138,17 +141,18 @@ export function useAnalysis(): AnalysisState {
       // Step 1: Detection
       const { api } = await import('../api');
       const res1 = await api.runAnalysisStep1(selectedContingency, controller.signal);
+      interactionLogger.recordCompletion('analysis_step1_completed', step1CorrId, {
+        element: selectedContingency.join('+'),
+        overloads_found: res1.lines_overloaded || [],
+        can_proceed: res1.can_proceed,
+        message: res1.message ?? '',
+      }, step1StartTs);
       if (!res1.can_proceed) {
         setError(res1.message || 'Analysis cannot proceed.');
         if (res1.message) setInfoMessage(res1.message);
         setAnalysisLoading(false);
         return;
       }
-
-      interactionLogger.recordCompletion('analysis_step1_completed', step1CorrId, {
-        can_proceed: res1.can_proceed,
-        overloads_detected: (res1.lines_overloaded || []).length,
-      }, step1StartTs);
 
       const detected = res1.lines_overloaded || [];
 
@@ -200,10 +204,13 @@ export function useAnalysis(): AnalysisState {
         additional_lines_to_cut: additionalLinesArr,
       }, controller.signal);
 
-      let step2ActionsCount = 0;
+      // Echoed into analysis_step2_completed.
+      let step2PdfUrl: string | null = null;
+      let step2Result: (Partial<AnalysisResult> & { action_ids: string[] }) | null = null;
       for await (const raw of parseNdjsonStream(response2, { signal: controller.signal })) {
         const event = raw as Partial<AnalysisResult> & { type?: string };
         if (event.type === 'pdf') {
+          step2PdfUrl = event.pdf_url ?? null;
           setResult((p: AnalysisResult | null) => ({
             ...(p || {}),
             // The ``pdf`` event lands BEFORE the ``result`` event, so on a
@@ -250,7 +257,7 @@ export function useAnalysis(): AnalysisState {
             };
           }
           setSuggestedByRecommenderIds(prev => new Set([...prev, ...Object.keys(actionsWithFlags)]));
-          step2ActionsCount = Object.keys(actionsWithFlags).length;
+          step2Result = { ...event, action_ids: Object.keys(actionsWithFlags) };
           const wallClockTime = (performance.now() - wallClockStart) / 1000;
           setPendingAnalysisResult({
             ...(event as AnalysisResult),
@@ -268,13 +275,15 @@ export function useAnalysis(): AnalysisState {
         setInfoMessage('Analysis cancelled.');
         return;
       }
-      // Replay contract (docs/features/interaction-logging.md):
-      //   { n_actions, action_ids, dc_fallback, message, pdf_url }.
-      // The full payload would require threading more state out of
-      // the stream loop; for now we emit the most-replayed field
-      // (n_actions) under its spec key.
+      // Replay contract (docs/features/interaction-logging.md).
       interactionLogger.recordCompletion('analysis_step2_completed', step2CorrId, {
-        n_actions: step2ActionsCount,
+        n_actions: step2Result?.action_ids.length ?? 0,
+        action_ids: step2Result?.action_ids ?? [],
+        dc_fallback: step2Result?.dc_fallback ?? false,
+        message: step2Result?.message ?? '',
+        pdf_url: step2Result?.pdf_url ?? step2PdfUrl,
+        active_model: step2Result?.active_model ?? null,
+        compute_overflow_graph: step2Result?.compute_overflow_graph ?? null,
       }, step2StartTs);
     } catch (err: unknown) {
       // An abort (step-1 request / step-2 fetch) surfaces as a rejection;

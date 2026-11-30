@@ -69,6 +69,10 @@ const CombinedActionsModal: React.FC<Props> = ({
     displayName = (id: string) => id,
 }) => {
     const [activeTab, setActiveTab] = useState<'computed' | 'explore'>('computed');
+    const handleTabChange = (tab: 'computed' | 'explore') => {
+        if (tab !== activeTab) interactionLogger.record('combine_modal_tab_changed', { tab });
+        setActiveTab(tab);
+    };
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [preview, setPreview] = useState<CombinedAction | null>(null);
     const [loading, setLoading] = useState(false);
@@ -228,12 +232,16 @@ const CombinedActionsModal: React.FC<Props> = ({
         });
     }, [computedPairsList, filters, scoreTypeByActionId, monitoringFactor]);
 
-    // Log modal open/close and cleanup when modal closes
+    // Log modal open/close and cleanup when modal closes. Logged on a real
+    // transition only — the modal mounts closed, and StrictMode re-runs it.
+    const wasOpenRef = useRef(false);
     useEffect(() => {
+        const wasOpen = wasOpenRef.current;
+        wasOpenRef.current = isOpen;
         if (isOpen) {
-            interactionLogger.record('combine_modal_opened');
+            if (!wasOpen) interactionLogger.record('combine_modal_opened');
         } else {
-            interactionLogger.record('combine_modal_closed');
+            if (wasOpen) interactionLogger.record('combine_modal_closed');
             setSelectedIds(new Set());
             setPreview(null);
             setError(null);
@@ -373,12 +381,21 @@ const CombinedActionsModal: React.FC<Props> = ({
                 non_convergence: result.non_convergence,
             };
             const simParts = idToSimulate.split('+');
-            interactionLogger.record('combine_pair_simulated', {
-                combined_id: idToSimulate,
-                action1_id: simParts[0],
-                action2_id: simParts[1],
-                simulated_max_rho: result.max_rho,
-            });
+            if (simParts.length > 1) {
+                interactionLogger.record('combine_pair_simulated', {
+                    combined_id: idToSimulate,
+                    action1_id: simParts[0],
+                    action2_id: simParts[1],
+                    simulated_max_rho: result.max_rho,
+                });
+            } else {
+                // A single action of the Explore Pairs table (its editable MW).
+                interactionLogger.record('combine_single_simulated', {
+                    action_id: idToSimulate,
+                    target_mw: targetMw ?? null,
+                    simulated_max_rho: result.max_rho,
+                });
+            }
             setSimulationFeedback(feedback);
             // Store per-pair result in session map so the computed pairs table
             // correctly reflects each pair's own simulation result
@@ -479,14 +496,14 @@ const CombinedActionsModal: React.FC<Props> = ({
                         are driven by one control. */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
                         <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Combine Actions</h2>
-                        <ActionFilterRings filters={filters} onFiltersChange={setFilters} />
+                        <ActionFilterRings filters={filters} onFiltersChange={setFilters} logScope="combine_modal" />
                     </div>
                     <button onClick={onClose} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer', color: colors.textTertiary }}>&times;</button>
                 </div>
 
                 <div style={{ display: 'flex', borderBottom: `1px solid ${colors.border}`, background: colors.surfaceRaised, padding: '0 24px' }}>
-                    <div className={`modal-tab ${activeTab === 'computed' ? 'active' : ''}`} onClick={() => setActiveTab('computed')} data-testid="tab-computed">Computed Pairs</div>
-                    <div className={`modal-tab ${activeTab === 'explore' ? 'active' : ''}`} onClick={() => setActiveTab('explore')} data-testid="tab-explore">Explore Pairs</div>
+                    <div className={`modal-tab ${activeTab === 'computed' ? 'active' : ''}`} onClick={() => handleTabChange('computed')} data-testid="tab-computed">Computed Pairs</div>
+                    <div className={`modal-tab ${activeTab === 'explore' ? 'active' : ''}`} onClick={() => handleTabChange('explore')} data-testid="tab-explore">Explore Pairs</div>
                 </div>
 
                 <div
@@ -517,7 +534,10 @@ const CombinedActionsModal: React.FC<Props> = ({
                             scoredActionsList={filteredScoredActionsList}
                             selectedIds={selectedIds}
                             onToggle={handleToggle}
-                            onClearSelection={() => setSelectedIds(new Set())}
+                            onClearSelection={() => {
+                                interactionLogger.record('combine_selection_cleared');
+                                setSelectedIds(new Set());
+                            }}
                             preview={preview}
                             simulationFeedback={simulationFeedback}
                             sessionSimResults={sessionSimResults}

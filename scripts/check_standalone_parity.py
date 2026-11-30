@@ -111,7 +111,7 @@ _CONFIG_FIELDS = frozenset({
     "allowed_action_types", "n_prioritized_actions",
     "lines_monitoring_path", "monitoring_factor",
     "pre_existing_overload_threshold", "ignore_reconnections",
-    "pypowsybl_fast_mode",
+    "pypowsybl_fast_mode", "model", "compute_overflow_graph",
 })
 # Display settings added after the original contract — absent from older logs.
 _CONFIG_OPTIONAL_FIELDS = frozenset({"n_initial_suggestions"})
@@ -131,17 +131,22 @@ SPEC_DETAILS: dict[str, dict] = {
     "path_picked":             _spec_row({"type", "path"}),
     # --- Contingency (single + N-K multi-element) ---
     "contingency_selected":         _spec_row({"element"}),
-    "contingency_confirmed":        _spec_row({"type"}, optional={"pending_branch"}),
+    "contingency_confirmed":        _spec_row({"type"}, optional={"pending_branch", "pending_network_path"}),
     "contingency_element_added":    _spec_row({"element"}),
     "contingency_element_removed":  _spec_row({"element"}),
-    "contingency_applied":          _spec_row({"elements"}),
+    "contingency_applied":          _spec_row({"elements"}, optional={"source"}),
+    "confirmation_cancelled":       _spec_row({"type"}),
+    "network_path_changed":         _spec_row({"path"}),
+    "config_file_path_changed":     _spec_row({"path"}),
+    "compute_overflow_graph_toggled": _spec_row({"enabled"}),
     # --- Two-Step Analysis ---
     "analysis_step1_started":   _spec_row({"element"}),
     "analysis_step1_completed": _spec_row({
-        "element", "overloads_found", "n_overloads",
-        "can_proceed", "dc_fallback", "message",
+        "element", "overloads_found", "can_proceed", "message",
     }),
     "overload_toggled":         _spec_row({"overload", "selected"}),
+    "monitor_deselected_toggled": _spec_row({"enabled"}),
+    "analysis_cancelled":       _spec_row(set()),
     "analysis_step2_started":   _spec_row({
         "element", "selected_overloads", "all_overloads", "monitor_deselected",
         # PR #134 — operator-selectable extra "lines to cut" forwarded
@@ -153,11 +158,12 @@ SPEC_DETAILS: dict[str, dict] = {
     "suggested_actions_cleared": _spec_row({"n_cleared"}),
     "analysis_step2_completed": _spec_row({
         "n_actions", "action_ids", "dc_fallback", "message", "pdf_url",
-    }),
+    }, optional={"active_model", "compute_overflow_graph"}),
     "prioritized_actions_displayed": _spec_row({"n_actions"}),
     # Progressive reveal of the Suggested Actions list.
     "suggestions_show_more":    _spec_row({"step", "n_shown"}),
     "suggestions_show_all":     _spec_row({"n_shown"}),
+    "action_feed_tab_changed":  _spec_row({"tab"}),
     # --- Action ---
     "action_selected":          _spec_row({"action_id"}),
     "action_deselected":        _spec_row({"previous_action_id"}),
@@ -165,7 +171,10 @@ SPEC_DETAILS: dict[str, dict] = {
     "action_unfavorited":       _spec_row({"action_id"}),
     "action_rejected":          _spec_row({"action_id"}),
     "action_unrejected":        _spec_row({"action_id"}),
-    "manual_action_simulated":  _spec_row({"action_id"}),
+    "manual_action_simulated":  _spec_row({"action_id"}, optional={"origin", "max_rho", "max_rho_line"}),
+    "manual_action_requested":  _spec_row({"action_id", "target_mw", "target_tap"}),
+    "manual_search_toggled":    _spec_row({"open"}),
+    "action_favorite_blocked":  _spec_row({"action_id", "max_actions"}),
     "action_mw_resimulated":    _spec_row({"action_id", "target_mw"}),
     "pst_tap_resimulated":      _spec_row({"action_id", "target_tap"}),
     # --- Combined Actions ---
@@ -179,6 +188,9 @@ SPEC_DETAILS: dict[str, dict] = {
     "combine_pair_simulated":   _spec_row({
         "combined_id", "action1_id", "action2_id", "simulated_max_rho",
     }),
+    "combine_single_simulated": _spec_row({"action_id", "target_mw", "simulated_max_rho"}),
+    "combine_modal_tab_changed": _spec_row({"tab"}),
+    "combine_selection_cleared": _spec_row(set()),
     # --- Visualization ---
     "diagram_tab_changed":      _spec_row({"tab"}),
     "tab_detached":             _spec_row({"tab"}),
@@ -203,7 +215,15 @@ SPEC_DETAILS: dict[str, dict] = {
     "zoom_in":                  _spec_row({"tab"}),
     "zoom_out":                 _spec_row({"tab"}),
     "zoom_reset":               _spec_row({"tab"}),
-    "inspect_query_changed":    _spec_row({"query"}, optional={"target_tab"}),
+    # A wheel / drag view once it settles (rounded user-space viewBox).
+    "diagram_view_settled":     _spec_row({"tab", "x", "y", "w", "h"}),
+    # The view a study starts from (resetViewDefaults): defaults + kept preferences.
+    "view_state":               _spec_row({
+        "view_mode", "flow_metric", "show_values", "show_vl_names",
+        "theme", "pan_zoom_mode", "sidebar_collapsed", "detached_tabs",
+    }),
+    "inspect_query_changed":    _spec_row({"query"}, optional={"target_tab", "source"}),
+    "overflow_popover_closed":  _spec_row({"reason"}),
     "vl_names_toggled":         _spec_row({"show"}),
     "value_labels_toggled":     _spec_row({"show"}),
     # --- Action Overview Diagram ---
@@ -215,12 +235,14 @@ SPEC_DETAILS: dict[str, dict] = {
     "overview_zoom_in":         _spec_row(set()),
     "overview_zoom_out":        _spec_row(set()),
     "overview_zoom_fit":        _spec_row(set()),
+    "overview_view_settled":    _spec_row({"x", "y", "w", "h"}),
     "overview_inspect_changed": _spec_row({"query", "action"}),
-    "overview_filter_changed":  _spec_row({"kind"}, optional={"category", "enabled", "threshold", "action_type"}),
+    "overview_filter_changed":  _spec_row({"kind"}, optional={"category", "enabled", "threshold", "action_type", "filters", "scope"}),
     "overview_unsimulated_toggled":     _spec_row({"enabled"}),
     "overview_unsimulated_pin_simulated": _spec_row({"action_id"}),
     # --- SLD Overlay ---
-    "sld_overlay_opened":       _spec_row({"vl_name", "action_id"}),
+    "sld_overlay_opened":       _spec_row({"vl_name", "action_id"}, optional={"forced_tab"}),
+    "sld_feeder_navigated":     _spec_row({"from_vl", "to_vl"}),
     "sld_overlay_tab_changed":  _spec_row({"tab", "vl_name"}),
     "sld_overlay_closed":       _spec_row(set()),
     "sld_edit_mode_toggled":    _spec_row({"enabled"}),
@@ -230,7 +252,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "sld_edit_reset":           _spec_row(set()),
     "sld_injection_staged":     _spec_row({"equipment_id", "kind", "target_mw"}),
     "sld_injection_removed":    _spec_row({"equipment_id"}),
-    "sld_topology_simulated":   _spec_row({"voltage_level_id", "switches"}, {"combined_with", "injections"}),
+    "sld_topology_simulated":   _spec_row({"voltage_level_id", "switches"}, {"combined_with", "injections", "source"}),
     # --- Session Management ---
     "session_saved":            _spec_row({"output_folder"}),
     "session_reload_modal_opened": _spec_row(set()),
@@ -242,6 +264,25 @@ SPEC_DETAILS: dict[str, dict] = {
     "theme_toggled":            _spec_row({"theme"}),
     # --- Smooth pan/zoom (GPU) preference ---
     "smooth_pan_zoom_toggled":  _spec_row({"enabled", "mode"}),
+    # --- Context tab ---
+    "context_layer_toggled":    _spec_row({"layer", "visible"}, optional={"voltage"}),
+    "context_view_changed":     _spec_row({"gesture", "x", "y", "w", "h"}),
+    # --- Game Mode (one log per game session) ---
+    "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "studies"}),
+    "game_study_started":       _spec_row({"study_id", "study_index", "label", "contingency", "network_path"}),
+    "game_study_ready":         _spec_row({"study_id", "timer_seconds"}),
+    "game_study_load_failed":   _spec_row({"study_id", "error"}),
+    "game_study_committed":     _spec_row({
+        "study_id", "study_index", "trigger", "duration_ms", "chosen_action_ids",
+        "baseline_max_rho", "final_max_rho", "solved",
+    }),
+    "game_solution_logged":     _spec_row({"study_id", "new_proposition", "new_levers", "effective", "bonus_points"}),
+    "game_session_finished":    _spec_row({"reason", "n_studies_played", "n_studies_total"}),
+    "game_session_quit":        _spec_row({"phase", "study_index", "n_studies_played", "n_studies_total"}),
+    "game_log_exported":        _spec_row({"format"}),
+    "game_hints_shown":         _spec_row({"study_id", "levers", "total_retentions"}),
+    "game_hints_panel_toggled": _spec_row({"open"}),
+    "game_hint_lever_activated": _spec_row({"signature", "category", "mode"}, optional={"action_id", "status"}),
 }
 
 # Event types whose details argument is a bare identifier or a

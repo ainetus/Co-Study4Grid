@@ -141,18 +141,24 @@ export function useDiagramHighlights({
   // entries so the main window's state takes over for that tab from
   // that point onward — a re-detach after reattach restarts from the
   // main-window mode rather than resuming the previous detached one.
+  // A new study (`viewResetGeneration`) drops them all: a window kept
+  // detached opens the study in the default view too.
   // Computed off refs to avoid an effect→state cycle on every render;
   // each setState is guarded by the stale check in prune().
   const detachedViewModesRef = useRef(detachedViewModes);
   useLayoutEffect(() => { detachedViewModesRef.current = detachedViewModes; }, [detachedViewModes]);
   const detachedFlowMetricsRef = useRef(detachedFlowMetrics);
   useLayoutEffect(() => { detachedFlowMetricsRef.current = detachedFlowMetrics; }, [detachedFlowMetrics]);
+  const viewResetGenerationRef = useRef(diagrams.viewResetGeneration);
   useEffect(() => {
+    const studyReset = viewResetGenerationRef.current !== diagrams.viewResetGeneration;
+    viewResetGenerationRef.current = diagrams.viewResetGeneration;
+    const keep = (tabId: TabId) => !studyReset && !!detachedTabs[tabId];
     const prune = <T,>(current: Partial<Record<TabId, T>>): Partial<Record<TabId, T>> | null => {
-      if ((Object.keys(current) as TabId[]).every(tabId => detachedTabs[tabId])) return null;
+      if ((Object.keys(current) as TabId[]).every(keep)) return null;
       const next: Partial<Record<TabId, T>> = {};
       for (const tabId of Object.keys(current) as TabId[]) {
-        if (detachedTabs[tabId]) next[tabId] = current[tabId];
+        if (keep(tabId)) next[tabId] = current[tabId];
       }
       return next;
     };
@@ -160,7 +166,7 @@ export function useDiagramHighlights({
     if (nextModes) setDetachedViewModes(nextModes);
     const nextMetrics = prune(detachedFlowMetricsRef.current);
     if (nextMetrics) setDetachedFlowMetrics(nextMetrics);
-  }, [detachedTabs]);
+  }, [detachedTabs, diagrams.viewResetGeneration]);
 
   const applyHighlightsForTab = useCallback((tab: TabId, mode?: 'network' | 'delta') => {
     const effectiveMode = mode ?? viewModeForTab(tab);
@@ -305,12 +311,13 @@ export function useDiagramHighlights({
     }
   }, [nDiagram, n1Diagram, actionDiagram, diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, result, selectedActionId, actionViewMode, detachedViewModes, flowMetric, detachedFlowMetrics, detachedTabs, activeTab, selectedContingency, selectedOverloads, applyHighlightsForTab]);
 
-  // The value labels on the branches: every tab and window alike, like the VL names.
-  const [showValues, setShowValues] = useState(true);
+  // The value labels on the branches: every tab and window alike, like the
+  // VL names. Owned by useDiagrams, so a new study resets it.
+  const { showValues, setShowValues } = diagrams;
   const onToggleValues = useCallback((show: boolean) => {
     interactionLogger.record('value_labels_toggled', { show });
     setShowValues(show);
-  }, []);
+  }, [setShowValues]);
   const branchLabels = useMemo<BranchLabelControls>(() => ({
     metaIndexes: { n: diagrams.nMetaIndex, contingency: diagrams.n1MetaIndex, action: diagrams.actionMetaIndex },
     showValues, onToggleValues,

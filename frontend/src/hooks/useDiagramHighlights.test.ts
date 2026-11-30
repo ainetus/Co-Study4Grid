@@ -70,6 +70,9 @@ const makeDiagramsState = (overrides: Partial<DiagramsState> = {}): DiagramsStat
         setActionViewMode: vi.fn(),
         flowMetric: 'p',
         setFlowMetric: vi.fn(),
+        showValues: true,
+        setShowValues: vi.fn(),
+        viewResetGeneration: 0,
     } as unknown as DiagramsState;
     return { ...base, ...overrides } as DiagramsState;
 };
@@ -243,12 +246,35 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
     it('toggles the value labels for every tab, and logs it', async () => {
         const { interactionLogger } = await import('../utils/interactionLogger');
         const record = vi.spyOn(interactionLogger, 'record');
-        const { result } = render(makeDiagramsState({ activeTab: 'n' }));
+        const diagrams = makeDiagramsState({ activeTab: 'n' });
+        const { result } = render(diagrams);
         expect(result.current.branchLabels.showValues).toBe(true);
         act(() => result.current.branchLabels.onToggleValues(false));
-        expect(result.current.branchLabels.showValues).toBe(false);
+        // The state lives in useDiagrams (so a new study resets it).
+        expect(diagrams.setShowValues).toHaveBeenCalledWith(false);
         expect(record).toHaveBeenCalledWith('value_labels_toggled', { show: false });
         expect(result.current.branchLabels.metaIndexes.n).toBeDefined();
+    });
+
+    it('a new study drops the detached windows\' own view (back to the main window\'s)', () => {
+        let diagrams = makeDiagramsState({ activeTab: 'n' });
+        const detached = { action: {} };
+        const { result, rerender } = renderHook(
+            ({ d }) => useDiagramHighlights({
+                diagrams: d, result: null, selectedContingency: [], selectedOverloads: new Set<string>(),
+                monitoringFactor: 0.9, detachedTabs: detached,
+            }),
+            { initialProps: { d: diagrams } },
+        );
+        act(() => result.current.handleFlowMetricChangeForTab('action', 'loading'));
+        act(() => result.current.handleViewModeChangeForTab('action', 'delta'));
+        expect(result.current.flowMetricForTab('action')).toBe('loading');
+        expect(result.current.viewModeForTab('action')).toBe('delta');
+
+        diagrams = { ...diagrams, viewResetGeneration: 1 };
+        rerender({ d: diagrams });
+        expect(result.current.flowMetricForTab('action')).toBe('p');
+        expect(result.current.viewModeForTab('action')).toBe('network');
     });
 
     it('keeps the N tab in Flows: it is the reference the Impacts compare against', () => {

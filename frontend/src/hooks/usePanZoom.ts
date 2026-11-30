@@ -152,6 +152,13 @@ export interface PanZoomOptions {
      * the default path instead.
      */
     gestureProxy?: boolean;
+    /**
+     * Called once a wheel / drag gesture settles on a new view (the
+     * interaction log's `diagram_view_settled`). Not called for programmatic
+     * views (zoom buttons, auto-zoom, Inspect) nor for a gesture that ends
+     * where it started.
+     */
+    onGestureSettled?: (vb: ViewBox) => void;
 }
 
 export const usePanZoom = (
@@ -217,6 +224,10 @@ export const usePanZoom = (
     // SVG is only rewritten once, on settle.
     const proxyAllowedRef = useRef(options.gestureProxy !== false);
     proxyAllowedRef.current = options.gestureProxy !== false;
+    const onGestureSettledRef = useRef(options.onGestureSettled);
+    onGestureSettledRef.current = options.onGestureSettled;
+    // The view a gesture started from, so a settle reports only a real move.
+    const gestureStartVbRef = useRef<ViewBox | null>(null);
     const [canvasProxy] = useState(() => createCanvasProxyController({
         getLiveSvg: () => svgElRef.current,
         getContainer: () => svgRef.current,
@@ -356,6 +367,17 @@ export const usePanZoom = (
             }
             return { ...vb };
         });
+    };
+
+    // End of a user gesture (wheel / drag): commit, and report the new view
+    // when the gesture moved it.
+    const commitGestureViewBox = () => {
+        commitViewBox();
+        const vb = viewBoxRef.current;
+        const start = gestureStartVbRef.current;
+        gestureStartVbRef.current = null;
+        if (!vb || (start && start.x === vb.x && start.y === vb.y && start.w === vb.w && start.h === vb.h)) return;
+        onGestureSettledRef.current?.({ ...vb });
     };
 
     // Cache SVG element when container content changes.
@@ -682,7 +704,7 @@ export const usePanZoom = (
                 // next bitmap gesture is fast. No-op if already warm / not bitmap.
                 scheduleSnapshotPrewarm();
             }
-            commitViewBox();
+            commitGestureViewBox();
         };
 
         // Debounced end of a wheel gesture, or of a canvas-path drag. A press
@@ -691,13 +713,14 @@ export const usePanZoom = (
             wheelTimerId.current = null;
             if (isDragging.current) return;
             if (smoothRef.current) endInteraction();
-            else commitViewBox();
+            else commitGestureViewBox();
             setInteracting(false);
         };
 
         const handleWheel = (e: WheelEvent) => {
             if (!activeRef.current || !viewBoxRef.current) return;
             e.preventDefault();
+            gestureStartVbRef.current ??= { ...viewBoxRef.current };
 
             // Accumulate scale factor (multiplicative) and record latest cursor
             const view = el.ownerDocument.defaultView ?? window;
@@ -867,13 +890,14 @@ export const usePanZoom = (
             // Bake the smooth-mode transform back to viewBox (and commit);
             // the default path just commits to React state on drag end.
             if (smoothRef.current) endInteraction();
-            else commitViewBox();
+            else commitGestureViewBox();
             setInteracting(false);
         };
 
         const handleMouseDown = (e: MouseEvent) => {
             if (!activeRef.current || !viewBoxRef.current) return;
             isDragging.current = true;
+            gestureStartVbRef.current ??= { ...viewBoxRef.current };
             startPoint.current = { x: e.clientX, y: e.clientY, pendingX: e.clientX, pendingY: e.clientY };
             // A pending settle (wheel debounce, canvas drag pause) now belongs
             // to this press.

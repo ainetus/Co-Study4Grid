@@ -72,7 +72,7 @@ function App() {
     preExistingOverloadThreshold, setPreExistingOverloadThreshold,
     pypowsyblFastMode, setPypowsyblFastMode,
     actionDictFileName, actionDictStats,
-    setIsSettingsOpen, setSettingsTab,
+    setIsSettingsOpen,
     pickSettingsPath,
     handleOpenSettings,
     recommenderModel, setRecommenderModel, availableModels,
@@ -420,8 +420,9 @@ function App() {
     diagrams.setNDiagram(null);
     diagrams.setN1Diagram(null);
     diagrams.setOriginalViewBox(null);
-    diagrams.setActionViewMode('network');
-    diagrams.setShowVoltageLevelNames(true);
+    // Back to the default view (Flows, MW, Values, VL names), logged as `view_state`.
+    diagrams.resetViewDefaults({ sidebarCollapsed, detachedTabs: Object.keys(detachedTabs) as TabId[] });
+    setOverviewFilters(DEFAULT_ACTION_OVERVIEW_FILTERS);
     diagrams.setN1Loading(false);
     diagrams.setActionDiagramLoading(false);
     diagrams.committedBranchRef.current = [];
@@ -437,7 +438,7 @@ function App() {
     // session reload race that briefly flipped the ref window) must
     // not survive a fresh reset.
     setConfirmDialog(null);
-  }, [clearContingencyState, diagrams, setShowMonitoringWarning]);
+  }, [clearContingencyState, diagrams, setShowMonitoringWarning, sidebarCollapsed, detachedTabs]);
 
   // Sidebar visibility gates. The picker card and the action feed
   // flip together at the moment the operator has played a contingency.
@@ -552,6 +553,7 @@ function App() {
         !actionsHook.selectedActionIds.has(actionId) &&
         !gameBridge.canStarAnotherAction(actionsHook.selectedActionIds.size)
       ) {
+        interactionLogger.record('action_favorite_blocked', { action_id: actionId, max_actions: gameBridge.getMaxActions() });
         setError(
           `Game Mode: at most ${gameBridge.getMaxActions()} actions per study — un-star one to pick another.`,
         );
@@ -830,35 +832,19 @@ function App() {
   // interaction-logging replay contract each event must carry ALL
   // inputs — "click Load Study" alone is not enough, the agent has
   // to know which paths and recommender thresholds to type in first.
-  const buildConfigInteractionDetails = useCallback((): Record<string, unknown> => ({
-    network_path: networkPath,
-    action_file_path: actionPath,
-    layout_path: layoutPath,
-    output_folder_path: outputFolderPath,
-    min_line_reconnections: minLineReconnections,
-    min_close_coupling: minCloseCoupling,
-    min_open_coupling: minOpenCoupling,
-    min_line_disconnections: minLineDisconnections,
-    min_pst: minPst,
-    min_load_shedding: minLoadShedding,
-    min_renewable_curtailment_actions: minRenewableCurtailmentActions,
-    min_redispatch: minRedispatch,
-    allowed_action_types: allowedActionTypes,
-    n_prioritized_actions: nPrioritizedActions,
-    lines_monitoring_path: linesMonitoringPath,
-    monitoring_factor: monitoringFactor,
-    pre_existing_overload_threshold: preExistingOverloadThreshold,
-    ignore_reconnections: ignoreReconnections,
-    pypowsybl_fast_mode: pypowsyblFastMode,
-    n_initial_suggestions: settings.nInitialSuggestions,
-  }), [
-    networkPath, actionPath, layoutPath, outputFolderPath,
-    minLineReconnections, minCloseCoupling, minOpenCoupling,
-    minLineDisconnections, minPst, minLoadShedding,
-    minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions,
-    linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold,
-    ignoreReconnections, pypowsyblFastMode, settings.nInitialSuggestions,
-  ]);
+  // The details of `config_loaded` / `settings_applied`: the config
+  // request itself (what reached /api/config, model + overflow-graph toggle
+  // included) plus the two settings it does not carry. Pass the request
+  // actually sent — a config file loaded in the same gesture, or a Game Mode
+  // study, has not reached the React state yet.
+  const buildConfigInteractionDetails = useCallback(
+    (request: ReturnType<typeof buildConfigRequest> = buildConfigRequest()): Record<string, unknown> => ({
+      ...request,
+      output_folder_path: outputFolderPath,
+      n_initial_suggestions: settings.nInitialSuggestions,
+    }),
+    [buildConfigRequest, outputFolderPath, settings.nInitialSuggestions],
+  );
 
 
   const applySettingsImmediate = useCallback(async () => {
@@ -867,6 +853,7 @@ function App() {
     // treated as a wait-point by consumers of the log: the next
     // action must wait until the network reload (network, branches,
     // voltage levels) has finished.
+    interactionLogger.startStudyScope();
     interactionLogger.record('settings_applied', buildConfigInteractionDetails());
     try {
       resetAllState();
@@ -930,7 +917,7 @@ function App() {
       setVlToSubstation(vlSubRes.mapping || {});
 
       committedNetworkPathRef.current = networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails());
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
       setSettingsBackup(createCurrentBackup());
       setIsSettingsOpen(false);
     } catch (err: unknown) {
@@ -957,6 +944,7 @@ function App() {
 
 
   const handleLoadConfig = useCallback(async () => {
+    interactionLogger.startStudyScope();
     setConfigLoading(true);
     resetAllState();
 
@@ -1005,7 +993,7 @@ function App() {
       diagrams.ingestBaseDiagram(diagramRaw, vlRes.voltage_levels.length);
       setVlToSubstation(vlSubRes.mapping || {});
       committedNetworkPathRef.current = networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails());
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
       setError('Failed to load config: ' + apiErrorMessage(e));
@@ -1030,10 +1018,16 @@ function App() {
   // optimistic — it makes the input immediately reflect the new path
   // even while the dialog is open — and is reverted by
   // handleCancelDialog if the user backs out.
+  const lastLoggedNetworkPathRef = useRef('');
   const requestNetworkPathChange = useCallback((newPath: string) => {
     setNetworkPath(newPath);
     const trimmed = newPath.trim();
     if (!trimmed) return;
+    // Logged once per new path: the field commits on every blur.
+    if (trimmed !== lastLoggedNetworkPathRef.current) {
+      lastLoggedNetworkPathRef.current = trimmed;
+      interactionLogger.record('network_path_changed', { path: trimmed });
+    }
     if (trimmed === committedNetworkPathRef.current) return;
     // Only warn once a study has actually been loaded — initial path
     // entry on an empty session must not trigger the dialog.
@@ -1052,7 +1046,7 @@ function App() {
       setConfirmDialog(null);
       return;
     }
-    interactionLogger.record('contingency_confirmed', { type: confirmDialog.type, pending_branch: confirmDialog.pendingBranch });
+    interactionLogger.record('contingency_confirmed', { type: confirmDialog.type, pending_branch: confirmDialog.pendingBranch, pending_network_path: confirmDialog.pendingNetworkPath });
     if (confirmDialog.type === 'contingency') {
       clearContingencyState();
       const pending = confirmDialog.pendingBranch
@@ -1173,11 +1167,12 @@ function App() {
       diagrams.ingestBaseDiagram(diagramRaw, vlRes.voltage_levels.length);
       setVlToSubstation(vlSubRes.mapping || {});
       committedNetworkPathRef.current = study.networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails());
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
 
       // Arm the contingency — useContingencyFetch picks this up and fetches
       // the N-1 diagram (no analysis state yet, so no confirm dialog).
       if (study.contingencyElementId) {
+        interactionLogger.record('contingency_applied', { elements: [study.contingencyElementId], source: 'game' });
         setSelectedContingency([study.contingencyElementId]);
       }
     } catch (err: unknown) {
@@ -1286,12 +1281,14 @@ function App() {
     setShowMonitoringWarning(false);
   }, [setShowMonitoringWarning]);
 
+  // Through handleOpenSettings, like every other "Change in settings":
+  // it logs `settings_opened` and takes the backup Cancel restores.
   const handleOpenConfigSettings = useCallback(() => {
-    setIsSettingsOpen(true);
-    setSettingsTab('configurations');
-  }, [setIsSettingsOpen, setSettingsTab]);
+    handleOpenSettings('configurations');
+  }, [handleOpenSettings]);
 
   const handleToggleMonitorDeselected = useCallback(() => {
+    interactionLogger.record('monitor_deselected_toggled', { enabled: !analysis.monitorDeselected });
     analysis.setMonitorDeselected(!analysis.monitorDeselected);
   }, [analysis]);
 
@@ -1344,6 +1341,7 @@ function App() {
   // in view from the other extremity.
   const handleSldNavigateToVl = useCallback((vlId: string) => {
     if (!vlOverlay) return;
+    interactionLogger.record('sld_feeder_navigated', { from_vl: vlOverlay.vlName, to_vl: vlId });
     handleVlDoubleClick(vlOverlay.actionId || selectedActionId || '', vlId, vlOverlay.tab);
   }, [vlOverlay, handleVlDoubleClick, selectedActionId]);
 
@@ -1352,11 +1350,16 @@ function App() {
   // changes — never on an unrelated App render, which would needlessly
   // tear down the listeners and (worse) cancel an in-flight single-click
   // timer mid-window.
-  const vlSelectRef = useRef(handleInspectQueryChangeFor);
+  // A VL disk clicked on an NAD tab: the same Inspect as typing it, `source` aside.
+  const handleVlDiskSelect = useCallback((targetTab: TabId, vlId: string) => {
+    interactionLogger.record('inspect_query_changed', { query: vlId, target_tab: targetTab, source: 'vl_disk' });
+    diagrams.setInspectQueryForTab(targetTab, vlId);
+  }, [diagrams]);
+  const vlSelectRef = useRef(handleVlDiskSelect);
   const vlOpenSldRef = useRef(handleVlOpen);
   const vlDisplayNameRef = useRef(displayName);
   useEffect(() => {
-    vlSelectRef.current = handleInspectQueryChangeFor;
+    vlSelectRef.current = handleVlDiskSelect;
     vlOpenSldRef.current = handleVlOpen;
     vlDisplayNameRef.current = displayName;
   });
@@ -1407,6 +1410,7 @@ function App() {
     // optimistic networkPath update done by requestNetworkPathChange,
     // otherwise the Header field would silently diverge from the
     // currently-loaded study's path.
+    if (confirmDialog) interactionLogger.record('confirmation_cancelled', { type: confirmDialog.type });
     if (confirmDialog?.type === 'changeNetwork') {
       setNetworkPath(committedNetworkPathRef.current);
     }

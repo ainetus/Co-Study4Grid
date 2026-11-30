@@ -19,7 +19,35 @@ import { useOverflowLayout } from './useOverflowLayout';
 import { useActionDiagramCache } from './useActionDiagramCache';
 import type { DiagramData, ViewBox, MetadataIndex, TabId, VlOverlay, SldTab, AnalysisResult, ActionDetail, FlowMetric } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
+import { getSmoothPanZoomMode } from '../utils/smoothPanZoom';
 import { useSldOverlay } from './useSldOverlay';
+
+const roundUnit = (v: number) => Math.round(v * 100) / 100;
+
+// A wheel / drag view settled on an NAD tab — logged as `diagram_view_settled`
+// (the zoom buttons log zoom_in / zoom_out / zoom_reset themselves).
+const viewSettledLogging = (tab: TabId) => ({
+  onGestureSettled: (vb: ViewBox) => interactionLogger.record('diagram_view_settled', {
+    tab, x: roundUnit(vb.x), y: roundUnit(vb.y), w: roundUnit(vb.w), h: roundUnit(vb.h),
+  }),
+});
+/** The view every study opens in: a new study resets to it (`resetViewDefaults`). */
+export const VIEW_DEFAULTS = {
+  viewMode: 'network' as 'network' | 'delta',
+  flowMetric: 'p' as FlowMetric,
+  showValues: true,
+  showVoltageLevelNames: true,
+};
+
+/** The operator's own display preferences, kept across studies — logged with the view. */
+export interface StudyViewPrefs {
+  sidebarCollapsed: boolean;
+  detachedTabs: TabId[];
+}
+
+const N_PZ_OPTIONS = viewSettledLogging('n');
+const N1_PZ_OPTIONS = viewSettledLogging('contingency');
+const ACTION_PZ_OPTIONS = viewSettledLogging('action');
 
 /**
  * Compute the set of equipment IDs the auto-zoom effect is allowed to
@@ -98,6 +126,18 @@ export interface DiagramsState {
   // `<title>` tooltip on hover instead. Defaults to true.
   showVoltageLevelNames: boolean;
   setShowVoltageLevelNames: (v: boolean) => void;
+  // The value labels on the branches (the Values switch): every tab and
+  // window alike, like the VL names.
+  showValues: boolean;
+  setShowValues: (v: boolean) => void;
+  /**
+   * A new study: back to VIEW_DEFAULTS (view mode, MW, Values, VL names —
+   * the detached windows' own view too, through `viewResetGeneration`), and
+   * the view the study opens in logged as `view_state`.
+   */
+  resetViewDefaults: (prefs: StudyViewPrefs) => void;
+  /** Bumped by every resetViewDefaults — per-window view state keyed on it resets. */
+  viewResetGeneration: number;
 
   // Overflow-graph layout toggle (Hierarchical / Geo).
   // Per-session state; the backend keeps a cache keyed by mode so
@@ -246,7 +286,7 @@ export function useDiagrams(
   const [actionDiagramLoading, setActionDiagramLoading] = useState(false);
 
   // View mode
-  const [actionViewMode, setActionViewMode] = useState<'network' | 'delta'>('network');
+  const [actionViewMode, setActionViewMode] = useState<'network' | 'delta'>(VIEW_DEFAULTS.viewMode);
   // Pure state setter — no interaction-log emission here. The
   // spec-conformant event (`view_mode_changed` with `{ mode, tab,
   // scope }`) is emitted by `App.tsx::handleViewModeChangeForTab`,
@@ -258,10 +298,31 @@ export function useDiagrams(
   const handleViewModeChange = useCallback((mode: 'network' | 'delta') => {
     setActionViewMode(mode);
   }, []);
-  const [flowMetric, setFlowMetric] = useState<FlowMetric>('p');
+  const [flowMetric, setFlowMetric] = useState<FlowMetric>(VIEW_DEFAULTS.flowMetric);
 
-
-  const [showVoltageLevelNames, setShowVoltageLevelNames] = useState<boolean>(true);
+  const [showVoltageLevelNames, setShowVoltageLevelNames] = useState<boolean>(VIEW_DEFAULTS.showVoltageLevelNames);
+  const [showValues, setShowValues] = useState<boolean>(VIEW_DEFAULTS.showValues);
+  const [viewResetGeneration, setViewResetGeneration] = useState(0);
+  const resetViewDefaults = useCallback((prefs: StudyViewPrefs) => {
+    setActionViewMode(VIEW_DEFAULTS.viewMode);
+    setFlowMetric(VIEW_DEFAULTS.flowMetric);
+    setShowValues(VIEW_DEFAULTS.showValues);
+    setShowVoltageLevelNames(VIEW_DEFAULTS.showVoltageLevelNames);
+    setViewResetGeneration(g => g + 1);
+    // The study's log then says which view it starts from — the defaults,
+    // and the preferences that outlive a study (theme, pan/zoom rendering,
+    // sidebar, detached windows).
+    interactionLogger.record('view_state', {
+      view_mode: VIEW_DEFAULTS.viewMode,
+      flow_metric: VIEW_DEFAULTS.flowMetric,
+      show_values: VIEW_DEFAULTS.showValues,
+      show_vl_names: VIEW_DEFAULTS.showVoltageLevelNames,
+      theme: document.documentElement.getAttribute('data-theme') ?? 'light',
+      pan_zoom_mode: getSmoothPanZoomMode(),
+      sidebar_collapsed: prefs.sidebarCollapsed,
+      detached_tabs: prefs.detachedTabs,
+    });
+  }, []);
 
   // Overflow-graph layout toggle domain (D4) — self-contained sub-hook.
   const {
@@ -286,16 +347,19 @@ export function useDiagrams(
     nSvgContainerRef,
     nDiagram?.originalViewBox,
     activeTab === 'n' || !!detachedTabs?.['n'],
+    N_PZ_OPTIONS,
   );
   const n1PZ = usePanZoom(
     n1SvgContainerRef,
     n1Diagram?.originalViewBox,
     activeTab === 'contingency' || !!detachedTabs?.['contingency'],
+    N1_PZ_OPTIONS,
   );
   const actionPZ = usePanZoom(
     actionSvgContainerRef,
     actionDiagram?.originalViewBox,
     activeTab === 'action' || !!detachedTabs?.['action'],
+    ACTION_PZ_OPTIONS,
   );
 
   // Ref mirror of the `detachedTabs` map so stable callbacks (notably
@@ -1106,6 +1170,8 @@ export function useDiagrams(
     handleViewModeChange,
     flowMetric, setFlowMetric,
     showVoltageLevelNames, setShowVoltageLevelNames,
+    showValues, setShowValues,
+    resetViewDefaults, viewResetGeneration,
     overflowLayoutMode, setOverflowLayoutMode,
     overflowLayoutLoading,
     handleOverflowLayoutChange,
@@ -1141,6 +1207,7 @@ export function useDiagrams(
     selectedActionId, actionDiagram, actionDiagramLoading, actionViewMode, handleViewModeChange,
     flowMetric,
     showVoltageLevelNames,
+    showValues, resetViewDefaults, viewResetGeneration,
     overflowLayoutMode, setOverflowLayoutMode, overflowLayoutLoading, handleOverflowLayoutChange,
     originalViewBox, inspectQuery,
     nPZ, n1PZ, actionPZ,

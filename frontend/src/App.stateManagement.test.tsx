@@ -11,6 +11,8 @@ import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
+import { interactionLogger } from './utils/interactionLogger';
+import { DEFAULT_ACTION_OVERVIEW_FILTERS } from './utils/actionTypes';
 import type { RecommenderDisplayConfig } from './types';
 
 // ===== Mocks =====
@@ -401,6 +403,33 @@ describe('Phase 2: State Management Optimization', () => {
       // lands well before the N-state NAD.
       const vizPanel = vizPanelRenderLog[vizPanelRenderLog.length - 1];
       expect(vizPanel.activeTab).toBe('context');
+    });
+
+    it('a new study opens on the default view, and its log says so first', async () => {
+      await renderAndLoadStudy();
+      const last = () => vizPanelRenderLog[vizPanelRenderLog.length - 1];
+      act(() => {
+        (last().onFlowMetricChangeForTab as (tab: string, m: string) => void)('contingency', 'loading');
+        (last().branchLabels as { onToggleValues: (v: boolean) => void }).onToggleValues(false);
+        (last().actionOverview as { onOverviewFiltersChange: (f: unknown) => void })
+          .onOverviewFiltersChange({ ...DEFAULT_ACTION_OVERVIEW_FILTERS, threshold: 0.5 });
+      });
+      await waitFor(() => expect(last().flowMetric).toBe('loading'));
+      expect((last().branchLabels as { showValues: boolean }).showValues).toBe(false);
+      expect((last().actionOverview as { overviewFilters: { threshold: number } }).overviewFilters.threshold).toBe(0.5);
+
+      await userEvent.click(screen.getByText('🔄 Load Study'));
+      await waitFor(() => expect(interactionLogger.getLog().some(e => e.type === 'config_loaded')).toBe(true));
+
+      expect(last().flowMetric).toBe('p');
+      expect((last().branchLabels as { showValues: boolean }).showValues).toBe(true);
+      expect((last().actionOverview as { overviewFilters: unknown }).overviewFilters).toEqual(DEFAULT_ACTION_OVERVIEW_FILTERS);
+      // The log restarted with the study: the view first, then the config.
+      const types = interactionLogger.getLog().map(e => e.type);
+      expect(types.slice(0, 2)).toEqual(['view_state', 'config_loaded']);
+      expect(interactionLogger.getLog()[0].details).toMatchObject({
+        flow_metric: 'p', view_mode: 'network', show_values: true, show_vl_names: true,
+      });
     });
 
     it('clears contingency state when switching branches after analysis', async () => {

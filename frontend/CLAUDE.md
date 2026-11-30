@@ -432,6 +432,15 @@ backend mirrors this with `recommender_service.reset()` —
 both sides. Adding a new piece of analysis state? Reset it here
 AND make sure the backend mixin clears whatever cache shadows it.
 
+The view resets too: `diagrams.resetViewDefaults()` brings back
+`VIEW_DEFAULTS` (Flows, MW, Values, VL names — and, via
+`viewResetGeneration`, the detached windows' own view) and logs the
+`view_state` a study opens in; the action filters go back to
+`DEFAULT_ACTION_OVERVIEW_FILTERS` and `ContextMapView` remounts per
+capture. A new view setting belongs in `VIEW_DEFAULTS` (and in
+`view_state`); a display preference that should outlive a study (theme,
+pan/zoom rendering, sidebar) is not reset but is logged in `view_state`.
+
 Confirmation dialog flow lives in `App.tsx`:
 - `confirmDialog` state: `{ type: 'contingency' | 'loadStudy' |
   'applySettings' | 'changeNetwork' | 'clearSuggested', pendingBranch?:
@@ -772,13 +781,23 @@ agent would need to redo the gesture (paths, threshold values,
 selected branch, …). Saved as `interaction_log.json` alongside
 `session.json` on session save. See `docs/features/interaction-logging.md`.
 
+Scope: one log per study in the workspace (`startStudyScope()` on
+Load Study / Apply), one log per game in Game Mode (`startSession`
+clears it and `holdScope(true)` keeps it across studies; the results
+screen downloads it — **⬇ Interaction log**).
+
 When adding a new gesture:
 1. Add a new variant to the `InteractionType` union in
    `types.ts`.
 2. Call `interactionLogger.record('your_event_type', { ... })` at
-   the gesture site.
+   the gesture site — never inside a state updater (StrictMode runs
+   it twice), and with an object literal without nested braces (the
+   spec walker reads it: build arrays / template strings first).
 3. For async (start/complete) pairs, capture the correlation_id
    from `record()` and pass it to `recordCompletion()`.
+4. Add its row to `SPEC` in `utils/specConformance.test.ts`, to
+   `SPEC_DETAILS` in `scripts/check_standalone_parity.py`, and to
+   the contract tables of `docs/features/interaction-logging.md`.
 
 ## Game Mode (`?game=1`)
 

@@ -196,7 +196,7 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
                 />
             </div>
             <div style={{ padding: '6px 8px', borderTop: `1px solid ${colors.borderSubtle}` }}>
-                <ActionFilterRings filters={filters} onFiltersChange={onFiltersChange} />
+                <ActionFilterRings filters={filters} onFiltersChange={onFiltersChange} logScope="manual_search" />
             </div>
             {error && (
                 <div style={{
