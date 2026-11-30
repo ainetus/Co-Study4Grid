@@ -23,6 +23,25 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   metadata parsing moved to `utils/svg/sldMetadata.ts`, shared with the
   painter.
 
+### Game Mode — a Terminate button to end the session early
+
+- **Terminate**, beside **Next study →** in the HUD, ends the session before
+  the remaining studies. The player confirms first (`GameTerminateDialog`:
+  the current study is counted as it stands, the remaining ones are skipped,
+  no way back; focus starts on *Keep playing*). It then commits the current
+  study exactly as **Next study →** does (solution capitalisation included)
+  and goes to the results. Not offered on the last study. The interaction log
+  records it as `game_study_committed { trigger: 'terminate' }` then
+  `game_session_finished { reason: 'terminated' }` (the session ending is now
+  one `finishSession` helper behind `completed`, `finished_early` and
+  `terminated`).
+- The session log needs no new field: `config.nStudies` against the studies
+  played says it, and the scorer averages over the studies played. The
+  results screen says `Ended early — N of M scenarios played`.
+- Tests: `useGameSession.test.ts` (`terminate`, its journal), `GameHud.test.tsx`,
+  `GameTerminateDialog.test.tsx`, `GameShell.test.tsx` (confirm / cancel / the
+  dialog closing with the timer or a quit), `GameResults.test.tsx`.
+
 ### Interaction log — reviewed across the interface, exported from Game Mode
 
 - **Game Mode export**: the results screen gets **⬇ Interaction log** — the

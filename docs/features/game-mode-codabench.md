@@ -51,7 +51,11 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    surfaces through the recommender's suggestions is marked ✓ too). **Star**
    the actions you
    commit to (the star is capped at the configured max). Click **Next study →**
-   (or let the timer expire) to advance. If your retained proposition turns
+   (or let the timer expire) to advance. **Terminate**, beside it, ends the
+   session before the remaining studies: after a confirmation ("End the
+   session here?" — the current study is counted as it stands, the remaining
+   ones are skipped, no way back) you go straight to the results. It is not
+   offered on the last study, where **Next study →** already ends the session. If your retained proposition turns
    out to be **new** in the shared base, a 🌟 toast tells you right away and
    you earn bonus points.
 3. **Results** — per-study table + final score (+ novelty bonus shown on
@@ -71,7 +75,8 @@ The whole feature is additive and inert unless `?game=1` is set.
 | `frontend/src/game/useGameSession.ts` | Session state machine: load study, timer countdown, commit + advance, build log |
 | `frontend/src/game/gameBridge.ts` | Decoupling singleton (mirrors `interactionLogger`): App registers a study loader + publishes the physical snapshot; the shell drives loads + reads results + enforces the action cap |
 | `frontend/src/game/GameConfigScreen.tsx` | Landing (player name → auto session name → assistance → Start) + studies checklist (untick to skip; the ticked ones play in list order) + per-network preview map; timer / action cap / difficulty / study editor behind a **⚙ Configure settings** toggle |
-| `frontend/src/game/GameHud.tsx` | Timer / action-counter / Next-study HUD bar |
+| `frontend/src/game/GameHud.tsx` | Timer / action-counter / Next-study + Terminate HUD bar |
+| `frontend/src/game/GameTerminateDialog.tsx` | The "End the session here?" confirmation behind **Terminate** (focus starts on *Keep playing*; Escape cancels). `GameShell` owns its state and closes it when the timer moves the session on or the session ends |
 | `frontend/src/game/GameResults.tsx` | Results table + score preview (+ novelty bonus + usage-frequency feedback) + JSON / CSV / interaction-log export |
 | `frontend/src/game/GameNoveltyToast.tsx` | Transient 🌟 banner when a retained proposition is new in the shared base |
 | `frontend/src/game/GameHintsPanel.tsx` | Beginner assistance: collapsible 💡 panel with the community's 5 most-used levers per contingency |

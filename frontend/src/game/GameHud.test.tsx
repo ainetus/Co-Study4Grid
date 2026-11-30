@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import GameHud from './GameHud';
 
@@ -33,5 +33,23 @@ describe('GameHud loading pill — judged against the monitoring factor', () => 
     render(<GameHud {...props} finalMaxRho={0.97} />);
     expect(screen.getByText(/✓ 97\.0%/)).toBeInTheDocument();
     expect(screen.getByText(/target < 100%/)).toBeInTheDocument();
+  });
+});
+
+describe('GameHud Terminate button', () => {
+  it('sits next to "Next study" and asks to end the session when clicked', () => {
+    const onTerminate = vi.fn();
+    render(<GameHud {...props} finalMaxRho={null} onTerminate={onTerminate} />);
+    const next = screen.getByRole('button', { name: /Next study/ });
+    const terminate = screen.getByRole('button', { name: 'Terminate' });
+    expect(next.nextElementSibling).toBe(terminate);
+    fireEvent.click(terminate);
+    expect(onTerminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('is absent when there is nothing left to terminate (last study)', () => {
+    render(<GameHud {...props} finalMaxRho={null} />);
+    expect(screen.queryByRole('button', { name: 'Terminate' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Next study/ })).toBeInTheDocument();
   });
 });

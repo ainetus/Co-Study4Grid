@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
+import { useState } from 'react';
 import App from '../App';
 import { colors, space, text, radius } from '../styles/tokens';
 import GameConfigScreen from './GameConfigScreen';
@@ -12,6 +13,7 @@ import GameHintsPanel from './GameHintsPanel';
 import GameHud from './GameHud';
 import GameNoveltyToast from './GameNoveltyToast';
 import GameResults from './GameResults';
+import GameTerminateDialog from './GameTerminateDialog';
 import { useGameSession } from './useGameSession';
 
 /** Best (lowest) resulting loading among the player's chosen actions. */
@@ -27,6 +29,14 @@ function bestRho(rhos: (number | null)[]): number | null {
  */
 export default function GameShell() {
   const game = useGameSession();
+  // The study the Terminate confirmation was opened on. It follows that study
+  // only: the timer moving the session on, a quit or the end of the session
+  // all close it (reset while rendering — no stale dialog on a later session
+  // that happens to reach the same index).
+  const [terminateAt, setTerminateAt] = useState<number | null>(null);
+  if (terminateAt !== null && (game.phase !== 'playing' || terminateAt !== game.currentIndex)) {
+    setTerminateAt(null);
+  }
 
   if (game.phase === 'config') {
     return <GameConfigScreen onStart={game.startSession} />;
@@ -40,6 +50,8 @@ export default function GameShell() {
   const cfg = game.config!;
   const study = cfg.studies[game.currentIndex];
   const finalMaxRho = bestRho(game.snapshot.chosenActions.map((a) => a.maxRho));
+  // On the last study "Next" already ends the session: nothing to terminate.
+  const remaining = cfg.studies.length - game.currentIndex - 1;
 
   return (
     <>
@@ -55,8 +67,21 @@ export default function GameShell() {
         finalMaxRho={finalMaxRho}
         monitoringFactor={game.snapshot.monitoringFactor}
         onNext={game.advance}
+        onTerminate={remaining > 0 ? () => setTerminateAt(game.currentIndex) : undefined}
         onQuit={game.quit}
       />
+
+      {terminateAt !== null && (
+        <GameTerminateDialog
+          studyNumber={game.currentIndex + 1}
+          remaining={remaining}
+          onCancel={() => setTerminateAt(null)}
+          onConfirm={() => {
+            setTerminateAt(null);
+            game.terminate();
+          }}
+        />
+      )}
 
       <div className="game-app-host">
         <App />

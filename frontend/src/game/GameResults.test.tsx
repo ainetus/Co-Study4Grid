@@ -160,3 +160,17 @@ describe('GameResults — exports', () => {
     expect(interactionLogger.getLog().map((e) => e.details.format)).toEqual(['json', 'csv']);
   });
 });
+
+describe('GameResults — a session ended early', () => {
+  it('says how many of the planned scenarios were played', () => {
+    const log = sessionLog([studyResult(), studyResult({ studyId: 's2', label: 'Study 2' })]);
+    log.config.nStudies = 5;
+    render(<GameResults log={log} onReplay={() => {}} />);
+    expect(screen.getByTestId('game-ended-early')).toHaveTextContent('2 of 5 scenarios played');
+  });
+
+  it('says nothing when every scenario was played', () => {
+    render(<GameResults log={sessionLog([studyResult()])} onReplay={() => {}} />);
+    expect(screen.queryByTestId('game-ended-early')).toBeNull();
+  });
+});
