@@ -165,9 +165,9 @@ type InteractionType =
   | 'game_study_started'           // A study starts loading (its start/complete pair opens)
   | 'game_study_ready'             // …loaded: the timer starts (completion)
   | 'game_study_load_failed'       // …failed to load (completion)
-  | 'game_study_committed'         // Player clicked Next study → (or the timer ran out)
+  | 'game_study_committed'         // Player clicked Next study → or Terminate (or the timer ran out)
   | 'game_solution_logged'         // The shared solution base answered (novelty / bonus) (completion)
-  | 'game_session_finished'        // Last study committed, or "Finish with N results"
+  | 'game_session_finished'        // Last study committed, Terminate, or "Finish with N results"
   | 'game_session_quit'            // Quit (HUD / loading screen) or ↺ New session (results screen)
   | 'game_log_exported'            // Player downloaded a results file (JSON / CSV / interaction log)
   | 'game_hints_shown'             // The beginner-assistance levers shown for the study
@@ -373,9 +373,9 @@ Game Mode (`?game=1`, see [`game-mode-codabench.md`](game-mode-codabench.md)) dr
 | `game_study_started` | `{ study_id, study_index, label, contingency, network_path }` — a study starts loading; opens a start/complete pair. Its `config_loaded` and `contingency_applied { source: 'game' }` follow. | *(automatic: Start, or the previous study's commit)* |
 | `game_study_ready` | `{ study_id, timer_seconds }` — completion: the study is loaded, its timer starts now. | *(wait point)* |
 | `game_study_load_failed` | `{ study_id, error }` — completion: the load failed; the player can Retry (a new `game_study_started`), Finish with the results so far, or Quit. | *(wait point)* |
-| `game_study_committed` | `{ study_id, study_index, trigger: 'next' \| 'timeout', duration_ms, chosen_action_ids, baseline_max_rho, final_max_rho, solved }` — the study's result as the game records it (the starred actions, capped at `max_actions`). Opens a pair with `game_solution_logged`. | Click **Next study →** (`trigger: 'next'`), or let the timer run out |
+| `game_study_committed` | `{ study_id, study_index, trigger: 'next' \| 'timeout' \| 'terminate', duration_ms, chosen_action_ids, baseline_max_rho, final_max_rho, solved }` — the study's result as the game records it (the starred actions, capped at `max_actions`). Opens a pair with `game_solution_logged`. | Click **Next study →** (`trigger: 'next'`), confirm **Terminate** (`trigger: 'terminate'`: the study is committed as it stands, then the session ends), or let the timer run out |
 | `game_solution_logged` | `{ study_id, new_proposition, new_levers, effective, bonus_points }` — completion: the shared solution base's verdict on the retained proposition (async: it may land after the next study started, or after the end). Absent when no action was retained or the base was unreachable. | *(informational)* |
-| `game_session_finished` | `{ reason: 'completed' \| 'finished_early', n_studies_played, n_studies_total }` — the results screen opens: last study committed, or **Finish with N results** after a load failure. | *(automatic / click Finish with N results)* |
+| `game_session_finished` | `{ reason: 'completed' \| 'finished_early' \| 'terminated', n_studies_played, n_studies_total }` — the results screen opens: last study committed (`completed`), **Finish with N results** after a load failure (`finished_early`), or the player's confirmed **Terminate** (`terminated`: the current study was just committed, the remaining ones are skipped — `n_studies_played` < `n_studies_total`). Opening the Terminate confirmation and cancelling it change nothing and are not logged. | *(automatic / click Finish with N results / confirm Terminate)* |
 | `game_session_quit` | `{ phase: 'loading' \| 'playing' \| 'results', study_index, n_studies_played, n_studies_total }` — back to the config screen: Quit in the HUD or on the loading screen, or **↺ New session** on the results screen (`phase: 'results'`). | Click Quit / ↺ New session |
 | `game_log_exported` | `{ format: 'json' \| 'csv' \| 'interaction_log' }` — a results-screen download. Recorded before the file is built, so the exported interaction log ends with its own export. | Click ⬇ JSON (Codabench) / ⬇ CSV / ⬇ Interaction log |
 | `game_hints_shown` | `{ study_id, levers: string[], total_retentions }` — the beginner-assistance levers (signatures, most used first) shown for the study. | *(automatic, with assistance on)* |

@@ -832,6 +832,14 @@ exactly as before.
   `GameNoveltyToast` (+bonus pts on top of the twin-locked score) and the
   usage-frequency section of `GameResults`. Logging is fire-and-forget: a
   failed POST never blocks the game.
+- **Terminate** (HUD, beside *Next study →*) ends the session early:
+  `GameShell` opens `GameTerminateDialog` (state = the study index it was
+  opened on, reset while rendering when the timer moves on / the session
+  ends), and on confirm `useGameSession.terminate()` commits the current
+  study like `advance()` (`game_study_committed { trigger: 'terminate' }`)
+  then ends the session through the shared `finishSession('terminated')`.
+  No log-schema change (`config.nStudies` vs the studies played); hidden on
+  the last study.
 - **`GameHintsPanel.tsx`** is the beginner assistance (config-screen
   checkbox, default on): a collapsible in-play panel listing the 5 levers
   most used by all players on the current contingency

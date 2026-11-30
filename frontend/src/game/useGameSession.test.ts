@@ -257,6 +257,79 @@ describe('useGameSession', () => {
     expect(loadSpy).toHaveBeenCalledTimes(2);
   });
 
+  describe('terminate', () => {
+    it('commits the current study as it stands and ends the session, skipping the rest', async () => {
+      const loadSpy = vi.spyOn(gameBridge, 'loadStudy').mockResolvedValue(undefined);
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await playAndAdvance(result, 0.9); // study 1 committed, study 2 playing
+      await waitFor(() => expect(result.current.currentIndex).toBe(1));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      expect(loadSpy).toHaveBeenCalledTimes(2);
+
+      act(() => {
+        gameBridge.publishSnapshot({
+          contingencyElementIds: [],
+          baselineMaxRho: 1.3,
+          chosenActions: [{ actionId: 'b', maxRho: 0.8, solved: true }],
+        });
+      });
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+
+      // Study 2 is in the log (it was being played), study 3 never loads.
+      const log = result.current.sessionLog!;
+      expect(log.studies.map((s) => s.studyId)).toEqual(['s1', 's2']);
+      expect(log.studies[1].finalMaxRho).toBeCloseTo(0.8);
+      expect(log.studies[1].timedOut).toBe(false);
+      // The skipped study is only visible as nStudies > studies played.
+      expect(log.config.nStudies).toBe(3);
+      expect(loadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('journals the commit as a terminate and the session as terminated — the study after never starts', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+
+      const log = interactionLogger.getLog();
+      const commits = log.filter((e) => e.type === 'game_study_committed');
+      expect(commits.map((e) => e.details.trigger)).toEqual(['next', 'terminate']);
+      expect(commits[1].details).toMatchObject({ study_id: 's2', study_index: 1 });
+      const finished = log.filter((e) => e.type === 'game_session_finished');
+      expect(finished).toHaveLength(1);
+      expect(finished[0].details).toEqual({ reason: 'terminated', n_studies_played: 2, n_studies_total: 3 });
+      expect(log.some((e) => e.type === 'game_study_started' && e.details.study_id === 's3')).toBe(false);
+    });
+
+    it('capitalises the committed study like a "Next" does', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      act(() => {
+        gameBridge.publishSnapshot({
+          contingencyElementIds: [],
+          baselineMaxRho: 1.3,
+          chosenActions: [{ actionId: 'a', maxRho: 0.9, solved: true }],
+        });
+      });
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+      expect(logGameSolution).toHaveBeenCalledTimes(1);
+      expect(result.current.sessionLog!.studies).toHaveLength(1);
+    });
+
+    it('does nothing outside the playing phase', async () => {
+      const { result } = renderHook(() => useGameSession());
+      act(() => { result.current.terminate(); });
+      expect(result.current.phase).toBe('config');
+      expect(result.current.results).toHaveLength(0);
+    });
+  });
+
   it('finishEarly ends the session with the already-committed results (no data loss)', async () => {
     vi.spyOn(gameBridge, 'loadStudy')
       .mockResolvedValueOnce(undefined)            // study 1 loads

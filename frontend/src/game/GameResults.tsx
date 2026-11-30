@@ -105,6 +105,11 @@ export default function GameResults({ log, onReplay }: GameResultsProps) {
             <div style={{ fontSize: text.sm }}>
               <strong>{score.solvedCount}</strong> / {score.nStudies} studies solved
             </div>
+            {log.studies.length < log.config.nStudies && (
+              <div data-testid="game-ended-early" style={{ fontSize: text.xs, color: colors.textTertiary, marginTop: space[1] }}>
+                Ended early — {log.studies.length} of {log.config.nStudies} scenarios played; the score covers those.
+              </div>
+            )}
             {noveltyBonus > 0 && (
               <div style={{ fontSize: text.sm, color: colors.accentText, marginTop: space[1], fontWeight: 600 }}>
                 🌟 +{noveltyBonus} novelty bonus pts added to the scenarios that earned them (see Score column) — session score with bonus: {finalScoreWithBonus.toFixed(1)}

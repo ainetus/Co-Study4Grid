@@ -22,6 +22,8 @@ interface GameHudProps {
   /** The study's resolution threshold (per-unit); 1.0 when absent. */
   monitoringFactor?: number;
   onNext: () => void;
+  /** Opens the end-session confirmation; absent on the last study, where Next already ends the session. */
+  onTerminate?: () => void;
   onQuit: () => void;
 }
 
@@ -35,7 +37,7 @@ export default function GameHud(props: GameHudProps) {
   const {
     studyLabel, contingencyLabel, studyIndex, totalStudies,
     secondsLeft, timerSeconds, numActions, maxActions,
-    finalMaxRho, monitoringFactor = 1, onNext, onQuit,
+    finalMaxRho, monitoringFactor = 1, onNext, onTerminate, onQuit,
   } = props;
 
   const lowTime = secondsLeft <= 10;
@@ -127,6 +129,21 @@ export default function GameHud(props: GameHudProps) {
       >
         Next study →
       </button>
+
+      {onTerminate && (
+        <button
+          onClick={onTerminate}
+          title="End the session here and see your results — the remaining studies are skipped"
+          style={{
+            padding: `${space[1]} ${space[3]}`, borderRadius: radius.md,
+            background: 'transparent', color: colors.dangerText,
+            border: `1px solid ${colors.danger}`,
+            fontSize: text.sm, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          Terminate
+        </button>
+      )}
 
       <button
         onClick={onQuit}

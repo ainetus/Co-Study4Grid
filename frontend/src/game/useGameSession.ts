@@ -41,6 +41,12 @@ export interface GameSessionState {
   startSession: (config: GameSessionConfig) => void;
   /** Commit the current study (player clicked "Next") and advance. */
   advance: () => void;
+  /**
+   * Commit the current study as it stands and END the session there — the
+   * remaining studies are skipped and the results screen shows the ones
+   * played. The player confirms first (`GameTerminateDialog`).
+   */
+  terminate: () => void;
   /** Abandon the session and return to the config screen. */
   quit: () => void;
   dismissNoveltyToast: () => void;
@@ -122,20 +128,28 @@ export function useGameSession(): GameSessionState {
     setResults(next);
   }, []);
 
+  // Open the results screen with whatever is already committed. The session log
+  // is DERIVED from (config, results, endedAt), so late solution feedback still
+  // reaches it; flipping endedAt + phase is all that's needed.
+  const finishSession = useCallback((reason: 'completed' | 'finished_early' | 'terminated') => {
+    const cfg = configRef.current;
+    if (!cfg) return;
+    interactionLogger.record('game_session_finished', {
+      reason,
+      n_studies_played: resultsRef.current.length,
+      n_studies_total: cfg.studies.length,
+    });
+    setEndedAt(new Date().toISOString());
+    setPhase('results');
+  }, []);
+
   // Load a study by index and (re)start its timer. Index out of range ends
   // the session.
   const loadStudyAt = useCallback(async (index: number) => {
     const cfg = configRef.current;
     if (!cfg) return;
     if (index >= cfg.studies.length) {
-      // Session complete — the results screen derives the final log.
-      interactionLogger.record('game_session_finished', {
-        reason: 'completed',
-        n_studies_played: resultsRef.current.length,
-        n_studies_total: cfg.studies.length,
-      });
-      setEndedAt(new Date().toISOString());
-      setPhase('results');
+      finishSession('completed');
       return;
     }
 
@@ -169,7 +183,7 @@ export function useGameSession(): GameSessionState {
       setLoadError(message);
       // Stay on the loading screen so the operator can retry / quit.
     }
-  }, []);
+  }, [finishSession]);
 
   /**
    * Capitalise the committed study's retained proposition into the shared
@@ -208,8 +222,11 @@ export function useGameSession(): GameSessionState {
       });
   }, [attachFeedback]);
 
-  // Snapshot the current study into a result, then move on.
-  const commitAndAdvance = useCallback((timedOut: boolean) => {
+  // Snapshot the current study into a result, then move on — or, when
+  // `endSession` (Terminate), end the session there: the log (config.nStudies
+  // vs the studies played) and `game_session_finished { reason: 'terminated' }`
+  // are the only trace of the skipped ones.
+  const commitAndAdvance = useCallback((timedOut: boolean, endSession = false) => {
     if (advancingRef.current) return; // guard double-fire (timer + click)
     advancingRef.current = true;
 
@@ -256,7 +273,7 @@ export function useGameSession(): GameSessionState {
     const commitCorrId = interactionLogger.record('game_study_committed', {
       study_id: study.id,
       study_index: idx,
-      trigger: timedOut ? 'timeout' : 'next',
+      trigger: endSession ? 'terminate' : timedOut ? 'timeout' : 'next',
       duration_ms: result.durationMs,
       chosen_action_ids: result.actionsChosen.map((a) => a.actionId),
       baseline_max_rho: result.baselineMaxRho,
@@ -265,13 +282,20 @@ export function useGameSession(): GameSessionState {
     });
     logSolution(cfg, result, commitCorrId);
 
+    if (endSession) {
+      // The player ends the session here: no study to load, the rest is skipped.
+      finishSession('terminated');
+      advancingRef.current = false;
+      return;
+    }
+
     const nextIndex = idx + 1;
     setCurrentIndex(nextIndex);
     indexRef.current = nextIndex;
     void loadStudyAt(nextIndex).finally(() => {
       advancingRef.current = false;
     });
-  }, [loadStudyAt, logSolution]);
+  }, [finishSession, loadStudyAt, logSolution]);
 
   // Per-second countdown while playing. Reaching zero auto-commits.
   useEffect(() => {
@@ -327,6 +351,11 @@ export function useGameSession(): GameSessionState {
     commitAndAdvance(false);
   }, [phase, commitAndAdvance]);
 
+  const terminate = useCallback(() => {
+    if (phase !== 'playing') return;
+    commitAndAdvance(false, true);
+  }, [phase, commitAndAdvance]);
+
   const quit = useCallback(() => {
     if (configRef.current) {
       // From the results screen this is its "New session" button.
@@ -355,21 +384,9 @@ export function useGameSession(): GameSessionState {
     void loadStudyAt(indexRef.current);
   }, [loadStudyAt]);
 
-  // Finish the session with whatever is already committed. Mirrors the
-  // session-complete branch of loadStudyAt but does NOT discard results — so a
-  // study that can't load no longer nukes the completed ones. The log itself
-  // is DERIVED from (config, results, endedAt), so late solution feedback
-  // still reaches it; flipping endedAt + phase is all that's needed.
-  const finishEarly = useCallback(() => {
-    if (!configRef.current) return;
-    interactionLogger.record('game_session_finished', {
-      reason: 'finished_early',
-      n_studies_played: resultsRef.current.length,
-      n_studies_total: configRef.current.studies.length,
-    });
-    setEndedAt(new Date().toISOString());
-    setPhase('results');
-  }, []);
+  // Finish the session with whatever is already committed — a study that
+  // can't load no longer nukes the completed ones.
+  const finishEarly = useCallback(() => finishSession('finished_early'), [finishSession]);
 
   return {
     phase,
@@ -383,6 +400,7 @@ export function useGameSession(): GameSessionState {
     noveltyToast,
     startSession,
     advance,
+    terminate,
     quit,
     dismissNoveltyToast,
     retryStudy,
