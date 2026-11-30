@@ -637,6 +637,13 @@ circle.nad-highlight {
     display: none;
 }
 
+/* ===== SLD overlay — feeder hover (components/SldFeederHover.tsx) =====
+   pypowsybl draws a generator, a load, a transformer's windings hollow: the
+   pointer would only hit their stroke. They answer over their whole shape. */
+[data-testid="sld-overlay-body"] :is(.sld-top-feeder, .sld-bottom-feeder) :is(circle, rect, path) {
+    pointer-events: all;
+}
+
 /* ===== SLD impact highlights ===== */
 /* These classes are applied to CLONED elements placed in a background layer,
    so they don't affect the original SLD rendering (flows/impacts modes). */

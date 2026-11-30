@@ -6,6 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import type { AssetDelta, BranchLoading, FlowDelta, FlowMetric, SldFeederNode, ViewMode, VlOverlay } from '../../types';
+import { lookupEquipment, parseSldMetadata } from './sldMetadata';
 import { LOADING_CLASSES, NO_LOADING, formatChange, formatLoading, isPrintedNumber, loadingClass, maxLoading } from './loadingVisuals';
 
 /**
@@ -22,8 +23,9 @@ import { LOADING_CLASSES, NO_LOADING, formatChange, formatLoading, isPrintedNumb
  * - **Loading % Impacts**: each branch feeder reads the branch's loading
  *   change (`+12%`, as on the NAD), coloured like the deltas.
  *
- * Loads and generators have no limit: in the Loading view they keep their
- * MW (their MW change in Impacts).
+ * Loads, generators and the other injections have no limit: the Loading view
+ * reads them like a branch without one — a grey dash — so no feeder of the
+ * diagram keeps a MW figure beside the percentages (the MW view has them).
  */
 export type SldFlowData = Pick<VlOverlay,
     'sldMetadata' | 'flow_deltas' | 'reactive_flow_deltas' | 'asset_deltas' | 'branch_loading' | 'loading_deltas'>;
@@ -65,21 +67,6 @@ export const clearSldFlowVisuals = (container: Element): void => {
     });
 };
 
-/**
- * A record entry by equipment id, trying dot ↔ underscore variants:
- * pypowsybl may sanitize dots differently in the network tables (the keys
- * here) and in the SLD metadata.
- */
-const lookup = <T,>(rec: Record<string, T> | null | undefined, key: string): T | undefined => {
-    if (!rec) return undefined;
-    if (rec[key] !== undefined) return rec[key];
-    const dotted = key.replace(/_/g, '.');
-    if (dotted !== key && rec[dotted] !== undefined) return rec[dotted];
-    const underscored = key.replace(/\./g, '_');
-    if (underscored !== key && rec[underscored] !== undefined) return rec[underscored];
-    return undefined;
-};
-
 interface SldIndex {
     /** Metadata entries: `nodes` (feeders, switches…) and `feederInfos` (the P / Q arrows). */
     entries: SldFeederNode[];
@@ -90,21 +77,7 @@ interface SldIndex {
 }
 
 const buildIndex = (container: Element, sldMetadata: string | null): SldIndex => {
-    // pypowsybl SLD metadata: 'nodes' (lines, transformers, breakers, busbar
-    // sections) and 'feederInfos' (ARROW_ACTIVE / ARROW_REACTIVE); older
-    // versions use 'feederNodes'.
-    let entries: SldFeederNode[] = [];
-    if (sldMetadata) {
-        try {
-            const meta = JSON.parse(sldMetadata) as {
-                nodes?: SldFeederNode[]; feederInfos?: SldFeederNode[]; feederNodes?: SldFeederNode[];
-            };
-            entries = [...(meta.nodes ?? []), ...(meta.feederInfos ?? []), ...(meta.feederNodes ?? [])]
-                .filter(e => e.equipmentId && e.id);
-        } catch {
-            // metadata parse failed — fall through to the substring fallback
-        }
-    }
+    const entries = parseSldMetadata(sldMetadata);
     const equipIdToSvgIds = new Map<string, string[]>();
     for (const e of entries) {
         const ids = equipIdToSvgIds.get(e.equipmentId) ?? [];
@@ -217,10 +190,7 @@ const paintAssetDelta = (cellEl: Element, delta: AssetDelta) => {
     cellEl.querySelectorAll('.sld-reactive-power .sld-label').forEach(l => l.classList.add(`sld-delta-text-${catQ}`));
 };
 
-/**
- * MW Impacts. `flowDeltas` undefined (the Loading view) leaves the branches
- * to {@link paintLoading} and paints the loads and generators only.
- */
+/** MW Impacts: every feeder's P / Q as their change. The Loading view has {@link paintLoading}. */
 const paintPowerDeltas = (
     idx: SldIndex,
     flowDeltas: Record<string, FlowDelta> | undefined,
@@ -238,14 +208,14 @@ const paintPowerDeltas = (
         if (!feederEl) continue;
         const cellEl = idx.walkUpToCell(feederEl);
 
-        const branchDelta = lookup(flowDeltas, equipId);
+        const branchDelta = lookupEquipment(flowDeltas, equipId);
         if (branchDelta) {
             cellEl.classList.add(`sld-delta-${branchDelta.category}`);
-            paintBranchDelta(cellEl, branchDelta, lookup(reactiveDeltas, equipId));
+            paintBranchDelta(cellEl, branchDelta, lookupEquipment(reactiveDeltas, equipId));
             processed.add(equipId);
             continue;
         }
-        const assetDelta = lookup(assetDeltas, equipId);
+        const assetDelta = lookupEquipment(assetDeltas, equipId);
         if (assetDelta) {
             cellEl.classList.add(`sld-delta-${assetDelta.category}`);
             paintAssetDelta(cellEl, assetDelta);
@@ -260,10 +230,10 @@ const paintPowerDeltas = (
     for (const [equipId, delta] of Object.entries(flowDeltas ?? {})) {
         if (isProcessed(equipId)) continue;
         const cellEl = idx.findCellEl(equipId);
-        if (cellEl) paintBranchDelta(cellEl, delta, lookup(reactiveDeltas, equipId));
+        if (cellEl) paintBranchDelta(cellEl, delta, lookupEquipment(reactiveDeltas, equipId));
     }
     for (const [equipId, assetDelta] of Object.entries(assetDeltas ?? {})) {
-        if (isProcessed(equipId) || lookup(flowDeltas, equipId) !== undefined) continue;
+        if (isProcessed(equipId) || lookupEquipment(flowDeltas, equipId) !== undefined) continue;
         const cellEl = idx.findCellEl(equipId);
         if (!cellEl) continue;
         if (assetDelta.category !== 'grey' || (assetDelta.category_q && assetDelta.category_q !== 'grey')) {
@@ -310,45 +280,88 @@ const addPill = (label: Element, tone: string) => {
     label.classList.add('sld-loading-text');
 };
 
-/** The Loading view of the branch feeders. */
+/** Whether a metadata entry is a feeder's P / Q arrow — what the Loading view rewrites. */
+const isFeederArrow = (entry: SldFeederNode, el: Element): boolean =>
+    !!entry.componentType?.startsWith('ARROW') || el.classList.contains('sld-feeder-info');
+
+/** What a feeder reads: a branch end, or `equipmentId: null` — a load, a generator… no limit stands behind. */
+interface Feeder { equipmentId: string | null; side?: string }
+
+/**
+ * The Loading view of every feeder: the branches read their loading, the
+ * rest (loads, generators, other injections: no limit) a dash, like a branch
+ * without one — no MW is left beside the percentages.
+ *
+ * The cell takes its first feeder's colour; each P arrow reads its own
+ * feeder, since a cell may hold several (two injections behind one switch).
+ */
 const paintLoading = (idx: SldIndex, data: SldFlowData, view: ViewMode, monitoringFactor: number) => {
     const loading = data.branch_loading;
     const deltas = view === 'delta' ? data.loading_deltas : undefined;
-    // One cell per branch end drawn here. A branch's arrows carry its side;
-    // one without loading (no limit) still reads as a branch, with a dash.
-    const cells = new Map<Element, { equipmentId: string; side?: string }>();
+    const cells = new Map<Element, Feeder>();
+    const arrows = new Map<Element, Feeder>();
+    const noLimit = new Set<Element>();
     for (const e of idx.entries) {
+        // A branch's arrows carry its side; one without loading (no limit)
+        // still reads as a branch, with a dash.
         const isBranch = e.side !== undefined
-            || lookup(loading, e.equipmentId) !== undefined
-            || lookup(deltas, e.equipmentId) !== undefined;
-        if (!isBranch) continue;
+            || lookupEquipment(loading, e.equipmentId) !== undefined
+            || lookupEquipment(deltas, e.equipmentId) !== undefined;
         const el = idx.lookupById(e.id);
         if (!el) continue;
         const cell = idx.walkUpToCell(el);
+        const isArrow = isFeederArrow(e, el);
+        if (!isBranch) {
+            if (isArrow) {
+                noLimit.add(cell);
+                arrows.set(el, { equipmentId: null });
+            }
+            continue;
+        }
+        if (isArrow) arrows.set(el, { equipmentId: e.equipmentId, side: e.side });
         const known = cells.get(cell);
         if (!known) cells.set(cell, { equipmentId: e.equipmentId, side: e.side });
         else if (!known.side && e.side && known.equipmentId === e.equipmentId) known.side = e.side;
     }
+    for (const cell of noLimit) {
+        if (!cells.has(cell)) cells.set(cell, { equipmentId: null });
+    }
 
-    for (const [cell, { equipmentId, side }] of cells) {
-        cell.querySelectorAll('.sld-reactive-power').forEach(g => g.classList.add('sld-loading-hidden'));
-        const label = activePowerLabel(cell);
+    const toneOf = (percent: number | undefined): string =>
+        percent === undefined ? 'nad-loading-low' : loadingClass(percent, monitoringFactor);
+    const percentOf = (f: Feeder): number | undefined => endLoading(lookupEquipment(loading, f.equipmentId), f.side);
+
+    const paintCell = (cell: Element, f: Feeder) => {
+        cell.classList.add(deltas
+            ? `sld-delta-${lookupEquipment(deltas, f.equipmentId)?.category ?? 'grey'}`
+            : toneOf(percentOf(f)).replace(/^nad-/, 'sld-'));
+    };
+    const paintLabel = (label: Element, f: Feeder) => {
         if (deltas) {
-            const d = lookup(deltas, equipmentId);
-            const category = d?.category ?? 'grey';
-            cell.classList.add(`sld-delta-${category}`);
-            if (label) {
-                setText(label, d ? formatLoadingChange(d.delta) : NO_LOADING);
-                label.classList.add(`sld-delta-text-${category}`);
-            }
+            const d = lookupEquipment(deltas, f.equipmentId);
+            setText(label, d ? formatLoadingChange(d.delta) : NO_LOADING);
+            label.classList.add(`sld-delta-text-${d?.category ?? 'grey'}`);
+            return;
+        }
+        const percent = percentOf(f);
+        setText(label, percent === undefined ? NO_LOADING : formatLoading(percent));
+        const tone = toneOf(percent);
+        if (tone !== 'nad-loading-low') addPill(label, tone.replace(/^nad-loading-/, ''));
+    };
+
+    for (const [cell, feeder] of cells) {
+        cell.querySelectorAll('.sld-reactive-power').forEach(g => g.classList.add('sld-loading-hidden'));
+        paintCell(cell, feeder);
+        const groups = cell.querySelectorAll('.sld-active-power');
+        if (!groups.length) {
+            const label = activePowerLabel(cell);
+            if (label) paintLabel(label, feeder);
             continue;
         }
-        const percent = endLoading(lookup(loading, equipmentId), side);
-        const tone = percent === undefined ? 'nad-loading-low' : loadingClass(percent, monitoringFactor);
-        cell.classList.add(tone.replace(/^nad-/, 'sld-'));
-        if (!label) continue;
-        setText(label, percent === undefined ? NO_LOADING : formatLoading(percent));
-        if (tone !== 'nad-loading-low') addPill(label, tone.replace(/^nad-loading-/, ''));
+        groups.forEach(g => {
+            const label = g.querySelector('.sld-label');
+            if (label) paintLabel(label, arrows.get(g) ?? feeder);
+        });
     }
 };
 
@@ -366,12 +379,9 @@ export const applySldFlowVisuals = (
     monitoringFactor: number,
 ): void => {
     const loadingView = metric === 'loading' && !!data.branch_loading;
-    const powerDeltas = view === 'delta' && (!!data.flow_deltas || !!data.asset_deltas);
+    const powerDeltas = !loadingView && view === 'delta' && (!!data.flow_deltas || !!data.asset_deltas);
     if (!loadingView && !powerDeltas) return;
     const idx = buildIndex(container, data.sldMetadata);
-    if (powerDeltas) {
-        paintPowerDeltas(idx, loadingView ? undefined : data.flow_deltas,
-            loadingView ? undefined : data.reactive_flow_deltas, data.asset_deltas);
-    }
     if (loadingView) paintLoading(idx, data, view, monitoringFactor);
+    else paintPowerDeltas(idx, data.flow_deltas, data.reactive_flow_deltas, data.asset_deltas);
 };

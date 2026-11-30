@@ -337,6 +337,12 @@ describe('UX consistency — the SLD Loading % view', () => {
         expect(css).toMatch(/\.sld-loading-hidden\s*{[^}]*display:\s*none/s);
         expect(css).toMatch(/\.sld-highlight-clone \.sld-loading-pill[^{]*{[^}]*display:\s*none/s);
     });
+
+    it('makes the hollow feeder symbols hoverable over their whole shape (the feeder tooltip)', () => {
+        expect(readCss()).toMatch(
+            /\[data-testid="sld-overlay-body"\]\s+:is\(\.sld-top-feeder,\s*\.sld-bottom-feeder\)\s+:is\([^)]*circle[^)]*rect[^)]*\)\s*{[^}]*pointer-events:\s*all/s,
+        );
+    });
 });
 
 // ------------------------------------------------------------------

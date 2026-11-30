@@ -756,7 +756,10 @@ under the view toggles, hides the labels. The backend sends `branch_loading` (pe
 limit) and `loading_deltas` with every NAD. The SLD overlay follows the main
 window's toggles (`useSldFlowVisuals`): in Loading %, each branch feeder reads
 its end's loading (Flows) or the branch's change (Impacts); loads and
-generators keep their MW. Full reference:
+generators, with no limit, read `—` (their MW are in the MW view). Hovering a
+feeder (`SldFeederHover`, `utils/svg/sldFeederReading.ts`) tells its P / Q and,
+for a branch, the loading of both ends (+ the changes on N-1 / action), in any
+view. Full reference:
 [`docs/features/loading-view-and-flow-labels.md`](../docs/features/loading-view-and-flow-labels.md).
 
 ## Detached tabs

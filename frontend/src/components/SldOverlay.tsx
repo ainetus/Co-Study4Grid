@@ -18,6 +18,7 @@ import { colors } from '../styles/tokens';
 import SldEditPanel from './SldEditPanel';
 import CopyIdButton from './CopyIdButton';
 import SldInjectionPopover from './SldInjectionPopover';
+import SldFeederHover from './SldFeederHover';
 import type { SwitchToggleEntry, InjectionChangeEntry } from '../hooks/useSldTopologyEdit';
 
 export interface SldOverlayProps {
@@ -1027,6 +1028,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                         fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px',
                     }}>Preview…</div>
                 )}
+                <SldFeederHover bodyRef={overlayBodyRef} overlay={vlOverlay} displayName={displayName} disabled={previewActive} />
                 {injectionPopover && onInjectionStage && vlOverlay.injections?.[injectionPopover.equipmentId] && (
                     <SldInjectionPopover
                         equipmentId={injectionPopover.equipmentId}

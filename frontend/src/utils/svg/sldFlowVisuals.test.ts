@@ -12,13 +12,16 @@ import { applySldFlowVisuals, clearSldFlowVisuals, hasSldFlowVisuals, type SldFl
 // its P and Q arrows (`sld-feeder-info`) carrying the branch end's side in
 // the metadata. L1 is seen from its side ONE, the transformer T1 from its
 // side TWO (no limit there), L9 has no limit, LOAD1 is a load.
+const arrows = (id: string, p: string, q: string) =>
+    `<g class="sld-feeder-info sld-in sld-active-power" id="${id}_P"><polygon class="sld-arrow-in"/>`
+    + `<text class="sld-label" x="15" y="5">${p}</text></g>`
+    + `<g class="sld-feeder-info sld-out sld-reactive-power" id="${id}_Q"><polygon class="sld-arrow-out"/>`
+    + `<text class="sld-label" x="15" y="5">${q}</text></g>`;
+
 const cell = (id: string, p: string, q: string) =>
     `<g class="sld-extern-cell" id="cell_${id}">`
     + `<g class="sld-wire"><polyline points="0,0 0,10"/></g>`
-    + `<g class="sld-feeder-info sld-in sld-active-power" id="${id}_P"><polygon class="sld-arrow-in"/>`
-    + `<text class="sld-label" x="15" y="5">${p}</text></g>`
-    + `<g class="sld-feeder-info sld-out sld-reactive-power" id="${id}_Q"><polygon class="sld-arrow-out"/>`
-    + `<text class="sld-label" x="15" y="5">${q}</text></g>`
+    + arrows(id, p, q)
     + `<g class="sld-top-feeder" id="${id}_FEEDER"><text class="sld-label">${id} name</text></g>`
     + `</g>`;
 
@@ -92,10 +95,50 @@ describe('sldFlowVisuals', () => {
             expect(container.querySelector('#L9_P .sld-loading-pill')).toBeNull();
         });
 
-        it('leaves loads and generators in MW: they have no limit', () => {
-            expect(p(container, 'LOAD1').textContent).toBe('2');
-            expect(q(container, 'LOAD1').classList.contains('sld-loading-hidden')).toBe(false);
-            expect(cellOf(container, 'LOAD1').getAttribute('class')).toBe('sld-extern-cell');
+        it('reads loads and generators like a branch without a limit: no MW beside the percentages', () => {
+            expect(p(container, 'LOAD1').textContent).toBe('—');
+            expect(q(container, 'LOAD1').classList.contains('sld-loading-hidden')).toBe(true);
+            expect(cellOf(container, 'LOAD1').classList.contains('sld-loading-low')).toBe(true);
+            expect(container.querySelector('#LOAD1_P .sld-loading-pill')).toBeNull();
+        });
+
+        it('reads a feeder as an injection from its drawn arrows, whatever the metadata types', () => {
+            container.innerHTML = SVG;
+            const untyped = JSON.stringify({ feederInfos: [{ id: 'LOAD1_P', equipmentId: 'LOAD1' }] });
+            applySldFlowVisuals(container, { ...DATA, sldMetadata: untyped }, 'network', 'loading', 0.95);
+            expect(p(container, 'LOAD1').textContent).toBe('—');
+        });
+
+        it('reads every feeder of a cell that holds several: two injections behind one switch', () => {
+            container.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg"><g class="sld-extern-cell" id="cell_SHARED">`
+                + `<g class="sld-wire"><polyline points="0,0 0,10"/></g>${arrows('G1', '10', '1')}${arrows('G2', '20', '2')}</g></svg>`;
+            const shared = JSON.stringify({ feederInfos: [...info('G1', 'G1'), ...info('G2', 'G2')] });
+            applySldFlowVisuals(container, { ...DATA, sldMetadata: shared }, 'network', 'loading', 0.95);
+            expect(p(container, 'G1').textContent).toBe('—');
+            expect(p(container, 'G2').textContent).toBe('—');
+            expect(q(container, 'G1').classList.contains('sld-loading-hidden')).toBe(true);
+            expect(q(container, 'G2').classList.contains('sld-loading-hidden')).toBe(true);
+        });
+
+        it('a cell shared by a branch and an injection: the branch colours it, each reads its own value', () => {
+            container.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg"><g class="sld-extern-cell" id="cell_MIX">`
+                + `${arrows('L1', '-19', '3')}${arrows('G2', '20', '2')}</g></svg>`;
+            const mixed = JSON.stringify({ feederInfos: [...info('L1', 'L1', 'ONE'), ...info('G2', 'G2')] });
+            applySldFlowVisuals(container, { ...DATA, sldMetadata: mixed }, 'network', 'loading', 0.95);
+            expect(p(container, 'L1').textContent).toBe('73%');
+            expect(p(container, 'G2').textContent).toBe('—');
+            expect(cellOf(container, 'MIX').classList.contains('sld-loading-warn-3')).toBe(true);
+        });
+
+        it('leaves what is not a feeder alone: names, switches', () => {
+            container.innerHTML = SVG.replace('</svg>', '<g id="BRK_1"><text class="sld-label">open</text></g></svg>');
+            const withSwitch = JSON.stringify({
+                ...JSON.parse(METADATA),
+                nodes: [...JSON.parse(METADATA).nodes, { id: 'BRK_1', equipmentId: 'BRK', componentType: 'BREAKER' }],
+            });
+            applySldFlowVisuals(container, { ...DATA, sldMetadata: withSwitch }, 'network', 'loading', 0.95);
+            expect(container.querySelector('#BRK_1 .sld-label')!.textContent).toBe('open');
+            expect(container.querySelector('#LOAD1_FEEDER .sld-label')!.textContent).toBe('LOAD1 name');
         });
 
         it('keeps the feeder names', () => {
@@ -122,9 +165,12 @@ describe('sldFlowVisuals', () => {
             expect(q(container, 'L1').classList.contains('sld-loading-hidden')).toBe(true);
         });
 
-        it('keeps the MW change of loads and generators', () => {
-            expect(p(container, 'LOAD1').textContent).toBe('Δ -5.0');
-            expect(p(container, 'LOAD1').classList.contains('sld-delta-text-negative')).toBe(true);
+        it('reads loads and generators as a grey dash: their MW change belongs to the MW view', () => {
+            expect(p(container, 'LOAD1').textContent).toBe('—');
+            expect(p(container, 'LOAD1').classList.contains('sld-delta-text-grey')).toBe(true);
+            expect(p(container, 'LOAD1').classList.contains('sld-delta-text-negative')).toBe(false);
+            expect(cellOf(container, 'LOAD1').classList.contains('sld-delta-grey')).toBe(true);
+            expect(q(container, 'LOAD1').classList.contains('sld-loading-hidden')).toBe(true);
         });
     });
 
@@ -146,6 +192,13 @@ describe('sldFlowVisuals', () => {
         it('stays in MW when the SLD carries no loading', () => {
             applySldFlowVisuals(container, { ...DATA, branch_loading: undefined }, 'delta', 'loading', 0.95);
             expect(p(container, 'L1').textContent).toBe('Δ +30.5');
+            expect(p(container, 'LOAD1').textContent).toBe('Δ -5.0');
+        });
+
+        it('keeps the MW change of loads and generators', () => {
+            applySldFlowVisuals(container, DATA, 'delta', 'p', 0.95);
+            expect(p(container, 'LOAD1').textContent).toBe('Δ -5.0');
+            expect(p(container, 'LOAD1').classList.contains('sld-delta-text-negative')).toBe(true);
         });
     });
 

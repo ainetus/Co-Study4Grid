@@ -7,6 +7,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Single line diagram — hover a feeder for its flows and loading
+
+- Hovering a feeder of the SLD (its symbol, name or P / Q arrows) opens a
+  tooltip like the NAD's branch hover, **in every view** — the Loading %
+  view hides the MW behind the percentages, MW hides the loading: **P** and
+  **Q** as printed at the end drawn, and for a branch the **loading at both
+  ends**; on an N-1 / action SLD, `ΔP`, `ΔQ` and `Δ loading`. Loads and
+  generators read their P / Q (and change). The SLD draws one end of a
+  branch, so the far end's MW is not shown — only its loading.
+- Hollow symbols (generator circle, load rectangle, transformer windings)
+  answer over their whole shape, not only their stroke.
+- Tests: `sldFeederReading.test.ts`, `SldFeederHover.test.tsx`,
+  `SldOverlay.test.tsx`, the CSS guard in `uxConsistency.test.tsx`. The
+  metadata parsing moved to `utils/svg/sldMetadata.ts`, shared with the
+  painter.
+
 ### Interaction log — reviewed across the interface, exported from Game Mode
 
 - **Game Mode export**: the results screen gets **⬇ Interaction log** — the
@@ -107,9 +123,11 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   draws (pypowsybl's `side`; a transformer's side without a limit reads the
   other end's), its cell in the NAD's scale, the value on a pill of that
   colour from 50 %. **Loading % Impacts**: the branch's change (`+12%`),
-  coloured like the deltas. The Q arrow is hidden — one figure per end; loads
-  and generators keep their MW (and MW change: a shed load still shows its
-  MW). A branch without a limit reads `—`.
+  coloured like the deltas. The Q arrow is hidden — one figure per end. Loads,
+  generators and the other injections have no limit: they read like a branch
+  without one — `—`, grey — so no MW is left beside the percentages (their MW
+  and MW change are in the MW view). Each feeder reads its own value, also in
+  a cell that holds several. A branch without a limit reads `—`.
 - **Data**: `/api/n-sld`, `/api/contingency-sld` and `/api/action-variant-sld`
   carry `branch_loading` and, for N-1 / action, `loading_deltas`, read
   grid-wide (the NAD's Impacts categories) and narrowed to the voltage level's
