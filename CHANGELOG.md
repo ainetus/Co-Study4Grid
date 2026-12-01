@@ -7,6 +7,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Interaction log — elements by name, the log back with its session
+
+- The interaction log reads network elements by the names the operator sees
+  (`ATTAQUE — MANDARINS`, not `relation_5674744-225`). That covers lines,
+  transformers, generators, loads and voltage levels, as values, keys or the
+  parts of a multi-element contingency. Parallel circuits sharing a name are
+  indexed as on the SLD (`PONTEAU — REALTOR 1` / `2`). Each entry keeps the
+  way back in `ids` (log name → id); `toReplayLog` returns the log by id for
+  a replay. Action, switch and substation ids stay ids.
+- **Load Session** brings the session's interaction log back with it: the
+  study's history goes on and a later save holds all of it (before, the
+  reloaded session's history was lost on the next save).
+- Game Mode: `game_study_started` / `game_session_started` carry the
+  contingency's readable label too (they are recorded before the study's
+  network, and its names, load).
+
 ### Single line diagram — hover a feeder for its flows and loading
 
 - Hovering a feeder of the SLD (its symbol, name or P / Q arrows) opens a

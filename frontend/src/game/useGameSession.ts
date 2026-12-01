@@ -160,6 +160,8 @@ export function useGameSession(): GameSessionState {
       study_index: index,
       label: study.label,
       contingency: study.contingencyElementId,
+      // Read before the study's network (and its names) is loaded.
+      contingency_label: study.contingencyLabel ?? null,
       network_path: study.networkPath,
     });
     setPhase('loading');
@@ -321,6 +323,7 @@ export function useGameSession(): GameSessionState {
     interactionLogger.holdScope(true);
     const studies = cfg.studies.map((s) => ({
       study_id: s.id, label: s.label, contingency: s.contingencyElementId,
+      contingency_label: s.contingencyLabel ?? null,
       network_path: s.networkPath,
     }));
     interactionLogger.record('game_session_started', {

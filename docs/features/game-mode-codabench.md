@@ -286,6 +286,8 @@ runs through the whole game, and Game Mode gives it the game's frame:
   locked-down HuggingFace Space). Same array format as a saved session's
   `interaction_log.json`. It is not part of the Codabench JSON and the scorer
   ignores it; collect it with the JSON when studying how players solve.
+  Elements read by name there (the ids ride in each entry's `ids`, see
+  [Elements by name](interaction-logging.md#elements-by-name)).
 
 Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging.md#game-mode).
 

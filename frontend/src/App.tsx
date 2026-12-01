@@ -34,6 +34,7 @@ import { useLeverInteraction } from './hooks/useLeverInteraction';
 import { useSuggestionReveal } from './hooks/useSuggestionReveal';
 import { contextUnavailableNotice, useContextMap } from './hooks/useContextMap';
 import { interactionLogger } from './utils/interactionLogger';
+import { useElementNames } from './hooks/useElementNames';
 import { gameBridge } from './game/gameBridge';
 import { buildChosenActionRecord } from './game/solutionLog';
 import type { GameStudy } from './game/types';
@@ -95,8 +96,8 @@ function App() {
   const [pendingContingency, setPendingContingency] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [voltageLevels, setVoltageLevels] = useState<string[]>([]);
-  /** ID → human-readable name for branches (lines + transformers) and VLs. */
-  const [nameMap, setNameMap] = useState<Record<string, string>>({});
+  /** ID → human-readable name for branches (lines + transformers), injections and VLs — the log's too. */
+  const [nameMap, setNameMap] = useElementNames();
   /** VL id → substation id. Loaded once after config-load and used to
    *  anchor the action-overview pins on the overflow graph (whose
    *  nodes are pypowsybl substation ids). */

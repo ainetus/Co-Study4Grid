@@ -184,7 +184,7 @@ const SPEC: Record<string, SpecRow> = {
   context_view_changed:           { required: new Set(['gesture', 'x', 'y', 'w', 'h']) },
   // --- Game Mode (one log per game session) ---
   game_session_started:           { required: new Set(['session_name', 'player', 'timer_seconds', 'max_actions', 'assistance', 'studies']) },
-  game_study_started:             { required: new Set(['study_id', 'study_index', 'label', 'contingency', 'network_path']) },
+  game_study_started:             { required: new Set(['study_id', 'study_index', 'label', 'contingency', 'network_path']), optional: new Set(['contingency_label']) },
   game_study_committed:           { required: new Set(['study_id', 'study_index', 'trigger', 'duration_ms', 'chosen_action_ids', 'baseline_max_rho', 'final_max_rho', 'solved']) },
   game_session_finished:          { required: new Set(['reason', 'n_studies_played', 'n_studies_total']) },
   game_session_quit:              { required: new Set(['phase', 'study_index', 'n_studies_played', 'n_studies_total']) },

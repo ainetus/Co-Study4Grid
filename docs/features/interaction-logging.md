@@ -30,8 +30,32 @@ interface InteractionLogEntry {
   details: Record<string, unknown>;// Type-specific replay payload
   correlation_id?: string;         // Links async start/complete pairs
   duration_ms?: number;            // For *_completed events: wall-clock duration
+  ids?: Record<string, string>;    // Log name → element id of the elements `details` names
 }
 ```
+
+### Elements by name
+
+The log reads network elements by the names the operator sees, not by their raw ids: `"ATTAQUE — MANDARINS"`, not `"relation_5674744-225"`. Each entry keeps the way back in `ids`, so a replay recovers the exact ids (since 2026-12).
+
+- **What is named**: every element of the loaded study's name map (`/api/branches` + `/api/voltage-levels` `name_map`): lines and transformers, generators, loads, voltage levels. The logger (`setElementNames`, fed by `useElementNames` the moment App sets its `nameMap`) replaces each such id it meets in `details`: a string value, an array item, an object key (`injections: { "Generator — MANDARINS 225kV": 120 }`), and each part of a multi-element contingency (`"relation_1-225+relation_2-225"` → `"ATTAQUE — MANDARINS + PONTEAU — REALTOR 1"`).
+- **Unique names**: parallel circuits share a display name (`PONTEAU — REALTOR`). In the log they take a 1-based index in id order, as their SLD feeder labels do (`PONTEAU — REALTOR 1` / `2`), so a log name always maps back to one id.
+- **The way back**: `ids` maps each log name of the entry to its id (`{ "PONTEAU — REALTOR 1": "relation_1-225" }`); it is absent when the entry names no element. `toReplayLog(log)` / `withElementIds(entry)` (`utils/interactionLogger.ts`) give the log back by id, exactly — what a replay feeds the app and the backend. Outside the app, the same is a few lines:
+
+  ```python
+  def with_ids(value, ids):
+      if isinstance(value, str):
+          if value in ids: return ids[value]
+          parts = [p.strip() for p in value.split("+")]
+          return "+".join(ids.get(p, p) for p in parts) if len(parts) > 1 and any(p in ids for p in parts) else value
+      if isinstance(value, list): return [with_ids(v, ids) for v in value]
+      if isinstance(value, dict): return {with_ids(k, ids): with_ids(v, ids) for k, v in value.items()}
+      return value
+
+  replay_log = [{**e, "details": with_ids(e["details"], e.get("ids", {}))} for e in log]
+  ```
+- **What stays an id**: what the name map does not hold. That covers action ids (`disco_relation_…` — catalogue keys; the card titles name what they act on), switch ids (SLD edits), substation ids (overflow pins), the Game Mode lever signatures, and an element of another study (a Game Mode `game_study_started` is recorded before its network loads, hence its `contingency_label`). Logs from before 2026-12 hold ids only, and `toReplayLog` leaves them as they are.
+- **Inspect**: a typed query is logged as typed; a query that is an id is logged by name. Replayed by name it still matches, since Inspect matches display names; replayed through `toReplayLog`, it is the id again.
 
 ### Event Types
 
@@ -179,7 +203,7 @@ type InteractionType =
 
 ## Replay Contract: Required Details Per Event Type
 
-Each event's `details` field contains **all parameters needed to replay** the user action.
+Each event's `details` field contains **all parameters needed to replay** the user action. The element fields below (`element`, `overloads_found`, `asset_name`, `vl_name`, `voltage_level_id`, …) are element ids in the app; the log writes them by name, with the ids in the entry's `ids` (see [Elements by name](#elements-by-name)).
 
 ### Configuration & Study Loading
 
@@ -476,6 +500,8 @@ Neither event needs separate session persistence: the model choice survives a re
 
 ## Session reload fidelity
 
+**The log comes back with the session.** Load Session restores the saved `interaction_log` as the current log (`interactionLogger.restore`), names and ids included; the reload's own events (its `view_state`, `session_reloaded`) follow it, renumbered. The study's history therefore goes on, and a later save holds all of it. A session saved before the log was embedded keeps the current log. Before 2026-12 a reload left the earlier log in place, and a later save lost the reloaded session's history.
+
 The `session_reloaded` wait-point above is only meaningful if the saved session actually contains everything the UI needs. Because several features have been added to `session.json` incrementally, this section documents exactly what is persisted and restored so replay agents and downstream tools know which fields are trustworthy on reload.
 
 ### Configuration
@@ -583,7 +609,8 @@ A game has no session folder: its results screen offers **⬇ Interaction log** 
     "timestamp": "2026-03-18T10:20:15.456Z",
     "type": "contingency_applied",
     "correlation_id": "e5f6a7b8",
-    "details": { "elements": ["LINE_XYZ"] }
+    "details": { "elements": ["ATTAQUE — MANDARINS"] },
+    "ids": { "ATTAQUE — MANDARINS": "relation_5674744-225" }
   },
   {
     "seq": 2,
@@ -748,6 +775,7 @@ Gestures that change nothing a replay or an analysis of the session needs: hover
 2. The log is also sent as a separate `interaction_log` string field in the API call
 3. Backend writes `interaction_log.json` alongside `session.json` in the session folder
 4. Without an output folder, the browser downloads `session.json` alone — the embedded copy is then the log
+5. **Load Session** restores that embedded log ([Session reload fidelity](#session-reload-fidelity)); a replay maps its names back with `toReplayLog`
 
 Game Mode does not save sessions: its log is exported from the results screen ([Game Mode export](#game-mode-export)).
 
@@ -778,6 +806,9 @@ class SaveSessionRequest(BaseModel):
 - Multiple records maintain insertion order
 
 - `startStudyScope()` restarts the log; it keeps it while `holdScope(true)`
+- Elements by name: the unique log names (parallel circuits indexed), ids named in strings / arrays / keys / `A+B`, the `ids` map, the exact round trip through `toReplayLog`, older logs left as they are
+- `restore()` puts a saved log back, followed by the reload's own events (and keeps a held Game Mode log)
+- `useSession.test.ts` — Load Session brings the saved log back
 
 ### Spec conformance (`specConformance.test.ts` + `scripts/check_standalone_parity.py`)
 

@@ -5,8 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { interactionLogger } from './interactionLogger';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { interactionLogger, toReplayLog, uniqueLogNames, withElementIds } from './interactionLogger';
+import type { InteractionLogEntry } from '../types';
 
 describe('interactionLogger', () => {
     beforeEach(() => {
@@ -243,6 +244,110 @@ describe('interactionLogger', () => {
             }
             interactionLogger.startStudyScope();
             expect(interactionLogger.getLog()).toEqual([]);
+        });
+    });
+
+    describe('elements by name', () => {
+        const NAMES = {
+            'relation_5674744-225': 'ATTAQUE — MANDARINS',
+            'relation_1-225': 'PONTEAU — REALTOR',
+            'relation_2-225': 'PONTEAU — REALTOR', // its parallel circuit
+            VL_MANDA: 'MANDARINS 225kV',
+            GEN_7: 'Generator — MANDARINS 225kV',
+        };
+
+        beforeEach(() => interactionLogger.setElementNames(NAMES));
+        afterEach(() => interactionLogger.setElementNames({}));
+
+        it('gives parallel circuits an index, as their SLD feeders have', () => {
+            const names = uniqueLogNames(NAMES);
+            expect(names.get('relation_1-225')).toBe('PONTEAU — REALTOR 1');
+            expect(names.get('relation_2-225')).toBe('PONTEAU — REALTOR 2');
+            expect(names.get('relation_5674744-225')).toBe('ATTAQUE — MANDARINS');
+            expect(uniqueLogNames({ X: 'X', Y: '' }).size).toBe(0); // no real name: stays an id
+        });
+
+        it('logs every element by its name, its id kept in the entry', () => {
+            interactionLogger.record('analysis_step2_started', {
+                element: 'relation_5674744-225+relation_1-225',
+                selected_overloads: ['relation_2-225'],
+                all_overloads: ['relation_2-225', 'UNKNOWN_LINE'],
+                monitor_deselected: false,
+            });
+            interactionLogger.record('sld_topology_simulated', {
+                voltage_level_id: 'VL_MANDA', switches: { SW_1: true }, injections: { GEN_7: 120 },
+            });
+            interactionLogger.record('zoom_in', { tab: 'n' });
+
+            const [step2, sld, zoom] = interactionLogger.getLog();
+            expect(step2.details).toEqual({
+                element: 'ATTAQUE — MANDARINS + PONTEAU — REALTOR 1',
+                selected_overloads: ['PONTEAU — REALTOR 2'],
+                all_overloads: ['PONTEAU — REALTOR 2', 'UNKNOWN_LINE'],
+                monitor_deselected: false,
+            });
+            expect(step2.ids).toEqual({
+                'ATTAQUE — MANDARINS': 'relation_5674744-225',
+                'PONTEAU — REALTOR 1': 'relation_1-225',
+                'PONTEAU — REALTOR 2': 'relation_2-225',
+            });
+            expect(sld.details).toEqual({
+                voltage_level_id: 'MANDARINS 225kV',
+                switches: { SW_1: true },
+                injections: { 'Generator — MANDARINS 225kV': 120 },
+            });
+            expect(zoom.ids).toBeUndefined(); // no element: no map
+        });
+
+        it('maps a log back to ids for a replay, exactly', () => {
+            const details = {
+                element: 'relation_5674744-225+relation_1-225',
+                overloads_found: ['relation_2-225', 'relation_1-225'],
+                injections: { GEN_7: 120 },
+                message: 'Detected 2 overloads.',
+            };
+            interactionLogger.record('analysis_step1_completed', details);
+            const [replayed] = toReplayLog(interactionLogger.getLog());
+            expect(replayed.details).toEqual(details);
+            expect(replayed.ids).toBeUndefined();
+        });
+
+        it('leaves a log from before the names as it is', () => {
+            const old: InteractionLogEntry = {
+                seq: 0, timestamp: '2026-01-01T00:00:00.000Z', type: 'contingency_applied',
+                details: { elements: ['relation_1-225'] },
+            };
+            expect(withElementIds(old)).toBe(old);
+        });
+    });
+
+    describe('restore (Load Session)', () => {
+        it('puts the saved log back, the reload\'s own events after it', () => {
+            const saved: InteractionLogEntry[] = [
+                { seq: 0, timestamp: 't0', type: 'config_loaded', details: {} },
+                { seq: 7, timestamp: 't1', type: 'action_favorited', details: { action_id: 'a' } },
+            ];
+            interactionLogger.record('zoom_in', { tab: 'n' }); // before the reload: dropped
+            const since = interactionLogger.getLog().length;
+            interactionLogger.record('view_state', { flow_metric: 'p' }); // the reload's reset
+
+            interactionLogger.restore(saved, since);
+            interactionLogger.record('session_reloaded', { session_name: 's' });
+
+            const log = interactionLogger.getLog();
+            expect(log.map(e => e.type)).toEqual(['config_loaded', 'action_favorited', 'view_state', 'session_reloaded']);
+            expect(log.map(e => e.seq)).toEqual([0, 7, 8, 9]);
+        });
+
+        it('keeps a held (Game Mode) log', () => {
+            interactionLogger.holdScope(true);
+            try {
+                interactionLogger.record('game_session_started', {});
+                interactionLogger.restore([{ seq: 0, timestamp: 't', type: 'config_loaded', details: {} }], 0);
+                expect(interactionLogger.getLog().map(e => e.type)).toEqual(['game_session_started']);
+            } finally {
+                interactionLogger.holdScope(false);
+            }
         });
     });
 });

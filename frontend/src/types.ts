@@ -1011,6 +1011,12 @@ export interface InteractionLogEntry {
     details: Record<string, unknown>;
     correlation_id?: string;
     duration_ms?: number;
+    /**
+     * The elements the details name (log name → element id): the log reads
+     * them by display name, a replay maps them back (`toReplayLog`).
+     * Absent when the details name none — and in logs from before 2026-12.
+     */
+    ids?: Record<string, string>;
 }
 
 // ===== Action Overview Filters =====
