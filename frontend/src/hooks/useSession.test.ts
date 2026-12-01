@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useSession, type RestoreContext } from './useSession';
 import { interactionLogger } from '../utils/interactionLogger';
-import type { SessionResult, AnalysisResult } from '../types';
+import type { SessionResult, AnalysisResult, InteractionLogEntry } from '../types';
 
 // Mock the api module
 const mockSaveSession = vi.fn();
@@ -455,6 +455,30 @@ describe('useSession — handleRestoreSession', () => {
         const reloaded = log.find(e => e.type === 'session_reloaded');
         expect(reloaded).toBeDefined();
         expect(reloaded!.details).toEqual({ session_name: 'session_reload_42' });
+    });
+
+    it('brings the session\'s interaction log back, its history going on from the reload', async () => {
+        const savedLog: InteractionLogEntry[] = [
+            { seq: 0, timestamp: '2026-04-14T09:00:00.000Z', type: 'config_loaded', details: {} },
+            {
+                seq: 1, timestamp: '2026-04-14T09:01:00.000Z', type: 'contingency_applied',
+                details: { elements: ['ATTAQUE — MANDARINS'] },
+                ids: { 'ATTAQUE — MANDARINS': 'relation_5674744-225' },
+            },
+        ];
+        mockLoadSession.mockResolvedValue(makeSession({ interaction_log: savedLog }));
+        interactionLogger.record('zoom_in', { tab: 'n' }); // this page's earlier study: replaced
+        const { result } = renderHook(() => useSession());
+
+        await act(async () => {
+            await result.current.handleRestoreSession('session_reload_42', makeCtx());
+        });
+
+        const log = interactionLogger.getLog();
+        expect(log.slice(0, 2)).toEqual(savedLog);
+        expect(log.at(-1)!.type).toBe('session_reloaded');
+        expect(log.map(e => e.type)).not.toContain('zoom_in');
+        expect(log.map(e => e.seq)).toEqual(log.map((_, i) => i));
     });
 
     it('short-circuits (no API call) when outputFolderPath is empty', async () => {

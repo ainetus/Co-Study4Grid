@@ -787,7 +787,13 @@ selected branch, …). Saved as `interaction_log.json` alongside
 Scope: one log per study in the workspace (`startStudyScope()` on
 Load Study / Apply), one log per game in Game Mode (`startSession`
 clears it and `holdScope(true)` keeps it across studies; the results
-screen downloads it — **⬇ Interaction log**).
+screen downloads it — **⬇ Interaction log**). Load Session restores
+the saved log (`restore`).
+
+Elements by name: log ids as they are — the logger rewrites every id
+of the study's name map (set through `useElementNames`) to its display
+name (parallel circuits indexed) and keeps the way back in the entry's
+`ids`; `toReplayLog` gives the log back by id for a replay.
 
 When adding a new gesture:
 1. Add a new variant to the `InteractionType` union in

@@ -253,11 +253,17 @@ export function useSession(): SessionState {
     // pre-restore branch (or vice versa), ``hasAnalysisState() &&
     // !sameElements`` evaluates true and fires "Change Contingency?",
     // which on Confirm wipes the just-restored suggestions.
+    // Where the reload's own events (its view reset, session_reloaded) start.
+    const reloadLogStart = interactionLogger.getLog().length;
     ctx.resetAllState?.();
     setSessionRestoring(true);
     ctx.restoringSessionRef.current = true;
     try {
       const session: SessionResult = await api.loadSession(ctx.outputFolderPath, sessionName);
+      // The session's interaction log comes back with it: its history goes
+      // on from here, elements by name with their ids (`toReplayLog` for a
+      // replay). Older sessions without one keep the current log.
+      if (session.interaction_log?.length) interactionLogger.restore(session.interaction_log, reloadLogStart);
 
       // 1. Restore configuration paths
       const cfg = session.configuration;
