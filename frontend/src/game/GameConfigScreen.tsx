@@ -156,6 +156,9 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
   const [assistance, setAssistance] = useState(true);
   const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY);
   const tier = difficultyTier(difficulty);
+  // Seeded by the set (France 2025 locks the recommendations behind a first
+  // guess), then the player's to change.
+  const [requireFirstGuess, setRequireFirstGuess] = useState(!!tier.requireFirstGuess);
   // Per-study time limit, seeded by the set (France 2025 gives 20 minutes).
   const [minutes, setMinutes] = useState(Math.floor(tier.timerSeconds / 60));
   const [seconds, setSeconds] = useState(tier.timerSeconds % 60);
@@ -228,6 +231,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
   const changeDifficulty = (d: Difficulty) => {
     const next = difficultyTier(d);
     setDifficulty(d);
+    setRequireFirstGuess(!!next.requireFirstGuess);
     setStudies(next.studies);
     setSkipped(new Set());
     setMinutes(Math.floor(next.timerSeconds / 60));
@@ -306,6 +310,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
       timerSeconds,
       maxActions,
       assistance,
+      requireFirstGuess,
       studies: finalStudies,
     });
   };
@@ -394,6 +399,16 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
               onChange={(e) => setAssistance(e.target.checked)} />
             💡 Beginner assistance — show the levers most used by other players
             on each contingency
+          </label>
+
+          <label data-testid="game-require-first-guess" style={{
+            display: 'flex', alignItems: 'center', gap: space[1], marginTop: space[2],
+            fontSize: text.sm, color: colors.textSecondary, cursor: 'pointer',
+          }}>
+            <input type="checkbox" checked={requireFirstGuess}
+              onChange={(e) => setRequireFirstGuess(e.target.checked)} />
+            🔒 Require a first guess — the recommendations unlock once you have
+            added an action of your own
           </label>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: space[3], marginTop: space[4] }}>

@@ -13,6 +13,7 @@ import {
 } from '../utils/svg/branchLabels';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
 import { maxLoading } from '../utils/svg/loadingVisuals';
+import { branchInRange, type VlInRange } from '../utils/voltageFilter';
 import { colors, radius, space, text } from '../styles/tokens';
 
 /** Set on the diagram container while this layer labels it: App.css then hides pypowsybl's own flow values. */
@@ -37,6 +38,8 @@ interface BranchLabelLayerProps {
     displayName?: (id: string) => string;
     /** The value labels; false for a lighter reading (the hover stays). */
     values?: boolean;
+    /** The kV filter's test: a branch it hides has neither label nor hover. Null / absent: all shown. */
+    voltageFilter?: VlInRange | null;
 }
 
 interface ViewState {
@@ -46,13 +49,18 @@ interface ViewState {
     metric: FlowMetric;
     monitoringFactor: number;
     values: boolean;
+    voltageFilter: VlInRange | null;
 }
 
 /** What the layout read from the mounted diagram, and the labels of its view. */
 interface Cache {
     svg: SVGSVGElement | null;
     metaIndex: MetadataIndex | null;
+    /** Every branch of the diagram, read once. */
+    all: BranchGeometry[];
+    /** The ones the kV filter leaves shown (`all` when it hides nothing), and the filter that chose them. */
     geoms: BranchGeometry[];
+    filter: VlInRange | null | undefined;
     index: BranchIndex | null;
     itemsOf: unknown[];
     items: LabelItem[];
@@ -93,7 +101,7 @@ const measureLabel = (label: string, important: boolean): number => {
  * their voltage level, active power and loading.
  */
 export default function BranchLabelLayer({
-    containerRef, diagram, metaIndex, mode, metric, monitoringFactor, displayName, values = true,
+    containerRef, diagram, metaIndex, mode, metric, monitoringFactor, displayName, values = true, voltageFilter = null,
 }: BranchLabelLayerProps) {
     const wrapRef = useRef<HTMLDivElement>(null);
     const tooltipRef = useRef<HTMLDivElement>(null);
@@ -101,11 +109,11 @@ export default function BranchLabelLayer({
     const [hovered, setHovered] = useState<BranchGeometry[]>([]);
 
     // The callbacks below (timer, observers, pointer) read the latest view from here.
-    const latest = useRef<ViewState>({ diagram, metaIndex, mode, metric, monitoringFactor, values });
+    const latest = useRef<ViewState>({ diagram, metaIndex, mode, metric, monitoringFactor, values, voltageFilter });
     useLayoutEffect(() => {
-        latest.current = { diagram, metaIndex, mode, metric, monitoringFactor, values };
+        latest.current = { diagram, metaIndex, mode, metric, monitoringFactor, values, voltageFilter };
     });
-    const cache = useRef<Cache>({ svg: null, metaIndex: null, geoms: [], index: null, itemsOf: [], items: [] });
+    const cache = useRef<Cache>({ svg: null, metaIndex: null, all: [], geoms: [], filter: undefined, index: null, itemsOf: [], items: [] });
     // The settled view's client → user mapping, for the hover.
     const viewRef = useRef<{ inverse: Affine; pxPerUnit: number } | null>(null);
     const pointer = useRef<Point>([0, 0]);
@@ -129,7 +137,7 @@ export default function BranchLabelLayer({
         // The view moved under a still pointer: the tooltip is stale.
         showHover([]);
         const svg = container.querySelector<SVGSVGElement>(':scope > svg');
-        const { diagram: d, metaIndex: meta, mode: m, metric: k, monitoringFactor: mf, values: show } = latest.current;
+        const { diagram: d, metaIndex: meta, mode: m, metric: k, monitoringFactor: mf, values: show, voltageFilter: kv } = latest.current;
         const c = cache.current;
         if (!svg || !d || !meta) {
             viewRef.current = null;
@@ -141,7 +149,13 @@ export default function BranchLabelLayer({
         const ctm = svg.getScreenCTM?.();
         if (!ctm || !(rect.width > 0 && rect.height > 0)) return;
         if (c.svg !== svg || c.metaIndex !== meta) {
-            Object.assign(c, { svg, metaIndex: meta, geoms: readBranchGeometry(container, meta), index: null, itemsOf: [] });
+            Object.assign(c, { svg, metaIndex: meta, all: readBranchGeometry(container, meta), filter: undefined });
+        }
+        // The kV filter hides those branches' elements: their labels and hover go too.
+        if (c.filter !== kv) {
+            const vlOf = (nodeSvgId: string) => meta.nodesBySvgId.get(nodeSvgId)?.equipmentId;
+            const shown = kv ? c.all.filter(g => branchInRange(kv, vlOf(g.nodes[0]), vlOf(g.nodes[1]))) : c.all;
+            Object.assign(c, { geoms: shown, filter: kv, index: null, itemsOf: [] });
         }
         const itemsOf = [d, m, k, mf];
         if (itemsOf.some((v, i) => v !== c.itemsOf[i])) {
@@ -168,7 +182,7 @@ export default function BranchLabelLayer({
             relayout();
         }, 0);
     }, [relayout]);
-    useEffect(() => { schedule(); }, [diagram, metaIndex, mode, metric, monitoringFactor, values, schedule]);
+    useEffect(() => { schedule(); }, [diagram, metaIndex, mode, metric, monitoringFactor, values, voltageFilter, schedule]);
 
     useEffect(() => {
         const container = containerRef.current;

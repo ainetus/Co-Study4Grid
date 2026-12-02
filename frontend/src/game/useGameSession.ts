@@ -335,6 +335,7 @@ export function useGameSession(): GameSessionState {
       studies,
     });
     gameBridge.setMaxActions(cfg.maxActions);
+    gameBridge.setRequireFirstGuess(!!cfg.requireFirstGuess);
     sessionSeqRef.current += 1;
     setConfig(cfg);
     configRef.current = cfg;

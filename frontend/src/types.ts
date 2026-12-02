@@ -285,6 +285,8 @@ export interface BranchLabelControls {
     /** The value labels on the branches; off for a lighter reading (colours and hover stay). */
     showValues: boolean;
     onToggleValues: (show: boolean) => void;
+    /** The kV filter's test (utils/voltageFilter.ts): the branches it hides carry no label and no hover. Null while it hides nothing. */
+    voltageFilter?: ((vlId: string) => boolean) | null;
 }
 
 /** Flows (absolute state) or Impacts (change vs the reference state). */
@@ -587,6 +589,7 @@ export interface SettingsBackup {
     allowedActionTypes: string[];
     nPrioritizedActions: number;
     nInitialSuggestions?: number;
+    requireFirstGuess?: boolean;
     linesMonitoringPath: string;
     monitoringFactor: number;
     preExistingOverloadThreshold: number;
@@ -813,6 +816,8 @@ export interface SessionResult {
         // Suggested cards the action feed shows at first (display
         // setting, absent from sessions saved before it existed).
         n_initial_suggestions?: number;
+        // Gate on "Show prioritized actions" (absent from older sessions).
+        require_first_guess?: boolean;
         lines_monitoring_path: string;
         monitoring_factor: number;
         pre_existing_overload_threshold: number;

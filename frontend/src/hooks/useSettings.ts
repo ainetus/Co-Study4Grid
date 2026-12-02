@@ -42,6 +42,9 @@ export interface SettingsState {
   /** Suggested cards the action feed shows at first — also its "Show N more" step. */
   nInitialSuggestions: number;
   setNInitialSuggestions: (v: number) => void;
+  /** "Show prioritized actions" stays locked until the operator has made a first guess. Off by default. */
+  requireFirstGuess: boolean;
+  setRequireFirstGuess: (v: boolean) => void;
   minPst: number;
   setMinPst: (v: number) => void;
   minLoadShedding: number;
@@ -133,6 +136,7 @@ export function useSettings(): SettingsState {
   const [minLineDisconnections, setMinLineDisconnections] = useState(3.0);
   const [nPrioritizedActions, setNPrioritizedActions] = useState(10);
   const [nInitialSuggestions, setNInitialSuggestions] = useState(DEFAULT_REVEAL_STEP);
+  const [requireFirstGuess, setRequireFirstGuess] = useState(false);
   const [minPst, setMinPst] = useState(1.0);
   const [minLoadShedding, setMinLoadShedding] = useState(0.0);
   const [minRenewableCurtailmentActions, setMinRenewableCurtailmentActions] = useState(0.0);
@@ -189,6 +193,7 @@ export function useSettings(): SettingsState {
     if (cfg.allowed_action_types !== undefined) setAllowedActionTypes(cfg.allowed_action_types ?? []);
     if (cfg.n_prioritized_actions !== undefined) setNPrioritizedActions(cfg.n_prioritized_actions);
     if (cfg.n_initial_suggestions !== undefined) setNInitialSuggestions(cfg.n_initial_suggestions);
+    if (cfg.require_first_guess !== undefined) setRequireFirstGuess(cfg.require_first_guess);
     if (cfg.monitoring_factor !== undefined) setMonitoringFactor(cfg.monitoring_factor);
     if (cfg.pre_existing_overload_threshold !== undefined) setPreExistingOverloadThreshold(cfg.pre_existing_overload_threshold);
     if (cfg.ignore_reconnections !== undefined) setIgnoreReconnections(cfg.ignore_reconnections);
@@ -318,6 +323,7 @@ export function useSettings(): SettingsState {
       allowed_action_types: allowedActionTypes,
       n_prioritized_actions: nPrioritizedActions,
       n_initial_suggestions: nInitialSuggestions,
+      require_first_guess: requireFirstGuess,
       monitoring_factor: monitoringFactor,
       pre_existing_overload_threshold: preExistingOverloadThreshold,
       ignore_reconnections: ignoreReconnections,
@@ -338,7 +344,7 @@ export function useSettings(): SettingsState {
     });
   }, [networkPath, actionPath, layoutPath, outputFolderPath, linesMonitoringPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, monitoringFactor, preExistingOverloadThreshold,
+    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, monitoringFactor, preExistingOverloadThreshold,
     ignoreReconnections, pypowsyblFastMode, recommenderModel, computeOverflowGraph]);
 
   const pickSettingsPath = useCallback(async (type: 'file' | 'dir', setter: (path: string) => void) => {
@@ -381,12 +387,13 @@ export function useSettings(): SettingsState {
     allowedActionTypes,
     nPrioritizedActions,
     nInitialSuggestions,
+    requireFirstGuess,
     linesMonitoringPath,
     monitoringFactor,
     preExistingOverloadThreshold,
     ignoreReconnections,
     pypowsyblFastMode,
-  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
+  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
 
   const handleOpenSettings = useCallback((tab: 'recommender' | 'configurations' | 'paths' = 'paths') => {
     interactionLogger.record('settings_opened', { tab });
@@ -412,6 +419,7 @@ export function useSettings(): SettingsState {
       setAllowedActionTypes(settingsBackup.allowedActionTypes ?? []);
       setNPrioritizedActions(settingsBackup.nPrioritizedActions);
       setNInitialSuggestions(settingsBackup.nInitialSuggestions ?? DEFAULT_REVEAL_STEP);
+      setRequireFirstGuess(settingsBackup.requireFirstGuess ?? false);
       setLinesMonitoringPath(settingsBackup.linesMonitoringPath);
       setMonitoringFactor(settingsBackup.monitoringFactor);
       setPreExistingOverloadThreshold(settingsBackup.preExistingOverloadThreshold);
@@ -473,6 +481,7 @@ export function useSettings(): SettingsState {
     minLineDisconnections, setMinLineDisconnections,
     nPrioritizedActions, setNPrioritizedActions,
     nInitialSuggestions, setNInitialSuggestions,
+    requireFirstGuess, setRequireFirstGuess,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
     minRenewableCurtailmentActions, setMinRenewableCurtailmentActions,
@@ -505,7 +514,7 @@ export function useSettings(): SettingsState {
   }), [
     networkPath, actionPath, layoutPath, outputFolderPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    nPrioritizedActions, nInitialSuggestions, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
+    nPrioritizedActions, nInitialSuggestions, requireFirstGuess, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
     recommenderModel, computeOverflowGraph, availableModels,
     linesMonitoringPath, monitoredLinesCount, totalLinesCount, showMonitoringWarning, monitoringFactor, preExistingOverloadThreshold, pypowsyblFastMode,
     actionDictFileName, actionDictStats,

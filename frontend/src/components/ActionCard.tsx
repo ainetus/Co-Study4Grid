@@ -12,6 +12,7 @@ import { colors, radius, text } from '../styles/tokens';
 import { clampRedispatchDelta, redispatchTotal } from '../utils/injectionActions';
 import { ACTION_TYPE_LABELS, classifyActionTypes, type ActionTypeKind } from '../utils/actionTypes';
 import { collectActionTargets, describeTarget, humanizeIds, type ActionLocation, type ActionTarget } from '../utils/actionLabels';
+import { overloadsAfterAction, overloadsTooltip } from '../utils/overloadsAfter';
 import { SeverityIcon, type SeverityKind } from './SeverityIcon';
 import { ActionTypeIcon } from './ActionTypeIcon';
 import { Glyph } from './Glyph';
@@ -251,6 +252,11 @@ const ActionCard: React.FC<ActionCardProps> = ({
         && (o.rho * 100).toFixed(1) === (details.max_rho * 100).toFixed(1);
     const maxIsOverload = overloadsAfter.some(isMaxRow);
     const otherOverloads = overloadsAfter.filter(o => !isMaxRow(o));
+    // How many lines are still overloaded after the action — said at rest too,
+    // where the card gives only the most loaded one; the lines and their
+    // loading are on hover.
+    const stillOverloaded = overloadsAfterAction(details, linesOverloaded, monitoringFactor);
+    const stillOverloadedTip = stillOverloaded.length > 1 ? overloadsTooltip(stillOverloaded, displayName) : '';
 
     // The SLD chip of a voltage level the action acts on or sits in. Only the
     // viewing (unfolded) card shows them — that is where the operator goes on
@@ -433,6 +439,22 @@ const ActionCard: React.FC<ActionCardProps> = ({
                             </span>
                         ) : (
                             <span style={{ color: colors.textTertiary }}>No loading metric</span>
+                        )}
+                        {stillOverloaded.length > 1 && (
+                            <span
+                                data-testid={`action-card-${id}-overload-count`}
+                                title={stillOverloadedTip}
+                                aria-label={stillOverloadedTip}
+                                role="img"
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '3px', cursor: 'help', whiteSpace: 'nowrap',
+                                    fontSize: text.xs, fontWeight: 700, color: colors.dangerText, background: colors.dangerSoft,
+                                    border: `1px solid ${colors.danger}`, borderRadius: radius.lg, padding: '0 6px',
+                                }}
+                            >
+                                <Glyph kind="warning" size={11} />
+                                {stillOverloaded.length}
+                            </span>
                         )}
                     </div>
                     {isViewing && (overloadsAfter.length === 0 || otherOverloads.length > 0) && (

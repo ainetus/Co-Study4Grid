@@ -67,6 +67,18 @@ After:
    loaded* (taking the half-open chip along, when there is one). On the
    viewing card the group is a framed panel: same kind of information, one
    place.
+   **Several overloads left**: when more than one line is still overloaded
+   after the action, a count pill (warning pictogram + number,
+   `action-card-<id>-overload-count`) sits at the end of the max-loading row —
+   on every card, at rest included, where the max line alone would hide that
+   others remain. On hover (the pill's tooltip) it lists each of them, most
+   loaded first, with its loading after the action (`121.6%  SE Garaguso —
+   Matera`). The lines are the backend's `lines_overloaded_after` (so a line
+   the action newly overloads counts), read through `utils/overloadsAfter.ts`:
+   a line the action leaves open at one end is not counted (its loading is
+   charging current), one already overloaded in N is flagged `(already
+   overloaded in N)`. The Contingency state keeps its own list of the
+   overloads before any action (the sidebar summary).
 5. **The rest** — fault pills
    (load-flow failure, islanding, pre-existing N overloads), the parameter
    editors (shedding / curtailment / redispatch MW, PST tap — with the tap

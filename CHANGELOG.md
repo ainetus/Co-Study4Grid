@@ -7,6 +7,27 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes and options — kV filter labels, first guess, overload count
+
+- **kV filter**: a branch the filter hides no longer keeps its value labels
+  (or its hover tooltip). `BranchLabelLayer` follows the same rule as the
+  diagram (`utils/voltageFilter.ts`, shared with `useDiagrams`).
+- **Make a first guess** stays on offer until the recommendations are shown
+  — during the analysis and while its result awaits *Show prioritized
+  actions*; it used to vanish as soon as the analysis started.
+- **Require a first guess** (new, optional, off by default): *Show
+  prioritized actions* stays locked (🔒 + hint) until the operator has added
+  an action of their own. A setting (Settings → Recommender, `require_first_guess`
+  in the user config and the saved session) and, in Game Mode, a config-screen
+  toggle that the **France 2025** mode ticks.
+- **Action cards**: when several lines stay overloaded after the action, a
+  count pill sits next to the max loading — on every card — and its hover
+  lists them with their loading after the action (`utils/overloadsAfter.ts`).
+- Tests: `BranchLabelLayer.test.tsx`, `voltageFilter.test.ts`,
+  `ActionFeed.test.tsx`, `ActionCard.test.tsx`, `overloadsAfter.test.ts`,
+  `useSettings.test.ts`, `SettingsModal.test.tsx`, the Game config / session /
+  bridge / preset tests.
+
 ### Interaction log — elements by name, the log back with its session
 
 - The interaction log reads network elements by the names the operator sees

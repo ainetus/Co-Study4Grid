@@ -192,6 +192,8 @@ export interface DifficultyTier extends GridPaths {
   blurb: string;
   /** Per-study time limit (seconds) the config screen sets when the set is picked. */
   timerSeconds: number;
+  /** The config screen ticks "Require a first guess" when this set is picked. */
+  requireFirstGuess?: boolean;
   studies: GameStudy[];
 }
 
@@ -207,9 +209,10 @@ export const DIFFICULTY_TIERS: DifficultyTier[] = [
   {
     id: 'france-2025',
     label: 'France 2025 — starter to hard',
-    blurb: 'PyPSA-EUR France 225 / 400 kV on real 2025 hours, PyPSA optimal dispatch — a 1 July 13:00 starter (105 %), then the 14 January 9:00 peak around Marseille, Paris and Lyon (98–130 %). 20 minutes per study.',
+    blurb: 'PyPSA-EUR France 225 / 400 kV on real 2025 hours, PyPSA optimal dispatch — a 1 July 13:00 starter (105 %), then the 14 January 9:00 peak around Marseille, Paris and Lyon (98–130 %). 20 minutes per study. The recommendations unlock once you have made a first guess of your own.',
     ...FR_JAN,
     timerSeconds: 20 * 60,
+    requireFirstGuess: true,
     studies: FR_2025_STUDIES,
   },
   {

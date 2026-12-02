@@ -44,6 +44,8 @@ describe('SettingsModal', () => {
         setNPrioritizedActions: vi.fn(),
         nInitialSuggestions: 3,
         setNInitialSuggestions: vi.fn(),
+        requireFirstGuess: false,
+        setRequireFirstGuess: vi.fn(),
         minPst: 1.0,
         setMinPst: vi.fn(),
         minLoadShedding: 0.0,
@@ -118,6 +120,14 @@ describe('SettingsModal', () => {
         expect(input).toHaveValue(3);
         fireEvent.change(input, { target: { value: '5' } });
         expect(mockSettings.setNInitialSuggestions).toHaveBeenCalledWith(5);
+    });
+
+    it('ticks "Require a first guess" on the recommender tab (off by default)', () => {
+        render(<SettingsModal {...defaultProps} settings={{ ...mockSettings, settingsTab: 'recommender' } as unknown as SettingsState} />);
+        const box = screen.getByLabelText('Require a first guess');
+        expect(box).not.toBeChecked();
+        fireEvent.click(box);
+        expect(mockSettings.setRequireFirstGuess).toHaveBeenCalledWith(true);
     });
 
     it('calls apply and close callbacks', () => {

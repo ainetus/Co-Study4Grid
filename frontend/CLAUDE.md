@@ -297,6 +297,13 @@ frontend/
         │                              # content from the score params
         ├── overloadHighlights.ts      # N-1 overload classification
         ├── popoverPlacement.ts        # Pin-popover positioning
+        ├── voltageFilter.ts           # The kV filter's rule in one place: vlInRangeTest /
+        │                              # branchInRange — useDiagrams hides the NAD elements
+        │                              # with it, BranchLabelLayer leaves the same branches
+        │                              # without value labels / hover
+        ├── overloadsAfter.ts          # Lines still overloaded after an action (names from
+        │                              # lines_overloaded_after + their loading) — the action
+        │                              # card's count pill and its hover list
         ├── inspectables.ts            # filterInspectables — match an element by its
         │                              # displayed name OR raw id; shared by every
         │                              # inspect surface (N / N-1 / action + overview)

@@ -65,6 +65,7 @@ class GameBridge {
   private loader: StudyLoader | null = null;
   private leverHandler: LeverInteractionHandler | null = null;
   private maxActions = 3;
+  private requireFirstGuess = false;
 
   /**
    * True when the app was launched in game mode. Two triggers:
@@ -119,6 +120,16 @@ class GameBridge {
 
   getMaxActions(): number {
     return this.maxActions;
+  }
+
+  /** Shell sets whether the running session locks the recommendations behind a first guess. */
+  setRequireFirstGuess(required: boolean): void {
+    this.requireFirstGuess = required;
+  }
+
+  /** App reads it when it loads a study (the lock re-arms with each study). */
+  getRequireFirstGuess(): boolean {
+    return this.requireFirstGuess;
   }
 
   /** Shell requests App to load a study; resolves when the load completes.

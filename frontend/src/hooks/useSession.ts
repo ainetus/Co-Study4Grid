@@ -41,6 +41,7 @@ export interface SaveParams {
   allowedActionTypes: string[];
   nPrioritizedActions: number;
   nInitialSuggestions?: number;
+  requireFirstGuess?: boolean;
   linesMonitoringPath: string;
   monitoringFactor: number;
   preExistingOverloadThreshold: number;
@@ -88,6 +89,7 @@ export interface RestoreContext {
   setAllowedActionTypes: (v: string[]) => void;
   setNPrioritizedActions: (v: number) => void;
   setNInitialSuggestions?: (v: number) => void;
+  setRequireFirstGuess?: (v: boolean) => void;
   setLinesMonitoringPath: (v: string) => void;
   setMonitoringFactor: (v: number) => void;
   setPreExistingOverloadThreshold: (v: number) => void;
@@ -165,6 +167,7 @@ export function useSession(): SessionState {
       allowedActionTypes: params.allowedActionTypes,
       nPrioritizedActions: params.nPrioritizedActions,
       nInitialSuggestions: params.nInitialSuggestions,
+      requireFirstGuess: params.requireFirstGuess,
       linesMonitoringPath: params.linesMonitoringPath,
       monitoringFactor: params.monitoringFactor,
       preExistingOverloadThreshold: params.preExistingOverloadThreshold,
@@ -282,6 +285,7 @@ export function useSession(): SessionState {
       ctx.setNPrioritizedActions(cfg.n_prioritized_actions);
       // Older sessions don't carry it: keep the operator's own preference.
       if (cfg.n_initial_suggestions !== undefined) ctx.setNInitialSuggestions?.(cfg.n_initial_suggestions);
+      if (cfg.require_first_guess !== undefined) ctx.setRequireFirstGuess?.(cfg.require_first_guess);
       ctx.setLinesMonitoringPath(cfg.lines_monitoring_path || '');
       ctx.setMonitoringFactor(cfg.monitoring_factor);
       ctx.setPreExistingOverloadThreshold(cfg.pre_existing_overload_threshold);

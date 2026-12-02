@@ -55,3 +55,13 @@ describe('gameBridge — lever interaction handler', () => {
         expect(handler.mock.calls.map((c) => c[1])).toEqual(['inspect', 'simulate']);
     });
 });
+
+describe('gameBridge — first-guess lock', () => {
+    it('is off until the shell sets it, then reads back', () => {
+        expect(gameBridge.getRequireFirstGuess()).toBe(false);
+        gameBridge.setRequireFirstGuess(true);
+        expect(gameBridge.getRequireFirstGuess()).toBe(true);
+        gameBridge.setRequireFirstGuess(false);
+        expect(gameBridge.getRequireFirstGuess()).toBe(false);
+    });
+});

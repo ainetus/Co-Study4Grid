@@ -90,6 +90,14 @@ describe('useGameSession', () => {
     });
   }
 
+  it('hands the session\'s first-guess lock to the bridge (off unless the config asks)', async () => {
+    const { result } = renderHook(() => useGameSession());
+    await act(async () => { result.current.startSession({ ...CONFIG, requireFirstGuess: true }); });
+    expect(gameBridge.getRequireFirstGuess()).toBe(true);
+    await act(async () => { result.current.startSession(CONFIG); });
+    expect(gameBridge.getRequireFirstGuess()).toBe(false);
+  });
+
   it('records EVERY study — including the last one — in the final log', async () => {
     const { result } = renderHook(() => useGameSession());
 
