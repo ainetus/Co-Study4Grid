@@ -107,6 +107,10 @@ export const computeActionSeverity = (
  *   null `max_rho` (divergent / islanded — all in the 'grey' bucket)
  *   bypass the threshold so the operator keeps seeing non-numeric
  *   outcomes when the grey category is enabled.
+ * - An action the operator played by hand (`is_manual`) is never hidden:
+ *   the filter trims the recommendations, and a simulation they just ran
+ *   must show up whatever it did (a 165 % overload past the 150 % cap
+ *   used to leave them with no card and no way to ask for suggestions).
  */
 export const actionPassesOverviewFilter = (
     details: ActionDetail,
@@ -114,6 +118,7 @@ export const actionPassesOverviewFilter = (
     categoryEnabled: Record<ActionSeverityCategory, boolean>,
     threshold: number,
 ): boolean => {
+    if (details.is_manual) return true;
     const severity = computeActionSeverity(details, monitoringFactor);
     if (!categoryEnabled[severity]) return false;
     if (details.max_rho != null && details.max_rho > threshold) return false;

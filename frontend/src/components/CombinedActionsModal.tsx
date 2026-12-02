@@ -416,6 +416,7 @@ const CombinedActionsModal: React.FC<Props> = ({
                 disconnected_mw: result.disconnected_mw,
                 non_convergence: result.non_convergence,
                 lines_overloaded_after: result.lines_overloaded_after,
+                lines_overloaded_after_rho: result.lines_overloaded_after_rho,
                 load_shedding_details: result.load_shedding_details,
                 curtailment_details: result.curtailment_details,
                 redispatch_details: result.redispatch_details,

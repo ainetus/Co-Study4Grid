@@ -112,6 +112,14 @@ export interface ActionDetail {
     action_topology?: ActionTopology;
     lines_overloaded_after?: string[];
     /**
+     * Loading (per-unit, on `max_rho`'s scale) after the action of each line of
+     * `lines_overloaded_after`, same order; `null` where unknown. `rho_after`
+     * only covers the contingency's own overloads — this gives the rate of a
+     * line the action newly overloads too (the action card's overload count
+     * lists them). Absent from actions saved before it existed.
+     */
+    lines_overloaded_after_rho?: (number | null)[];
+    /**
      * Monitored lines already overloaded in the N base case that this action did
      * not influence and that stay overloaded after it — pre-existing constraints
      * the contingency didn't cause and a remedial action can't be expected to
@@ -749,6 +757,7 @@ export interface SavedActionEntry {
     non_convergence?: string | null;
     action_topology?: ActionTopology;
     lines_overloaded_after?: string[];
+    lines_overloaded_after_rho?: (number | null)[];
     /**
      * Monitored lines already overloaded in the N base case that this action did
      * not influence and that stay overloaded after it — pre-existing constraints

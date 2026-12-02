@@ -228,6 +228,42 @@ def compute_lines_overloaded_after(
     return computed
 
 
+def compute_lines_overloaded_after_rho(
+    lines_overloaded_after: Iterable[str] | None,
+    obs: Any,
+    monitoring_factor: float,
+) -> list[float | None]:
+    """Loading after the action of each line in ``lines_overloaded_after``.
+
+    Same order as that list (the parallel-array convention of
+    ``lines_overloaded`` / ``lines_overloaded_rho`` on the diagrams), on the
+    scale of ``max_rho`` / ``rho_after`` — the observation's ``rho`` times the
+    monitoring factor. ``rho_after`` only covers the contingency's own
+    overloads, so a line the action *newly* overloads had no figure: this gives
+    the action card the rate of every line still overloaded. ``None`` for a
+    line the observation does not know (or a non-finite loading); best-effort,
+    never raises.
+    """
+    names = list(lines_overloaded_after or [])
+    if not names:
+        return []
+    unknown: list[float | None] = [None] * len(names)
+    if obs is None:
+        return unknown
+    try:
+        index = {str(n): i for i, n in enumerate(obs.name_line)}
+        rho = obs.rho
+        out: list[float | None] = []
+        for name in names:
+            i = index.get(str(name))
+            val = float(rho[i]) * float(monitoring_factor) if i is not None else float("nan")
+            out.append(val if val == val and abs(val) != float("inf") else None)
+        return out
+    except Exception as e:  # presentation-layer extra: the card degrades to names only
+        logger.debug("compute_lines_overloaded_after_rho: read failed: %s", e)
+        return unknown
+
+
 def _gather_load_shed_names(action_obj: Any, content: Any) -> list[str]:
     """Collect load names shed by an action — legacy bus=-1 and new ``loads_p`` formats."""
     shed: list[str] = []

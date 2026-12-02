@@ -46,6 +46,7 @@ from expert_backend.services.analysis.action_enrichment import (
     compute_load_shedding_details,
     compute_redispatch_details,
     compute_lines_overloaded_after,
+    compute_lines_overloaded_after_rho,
     compute_pst_details,
     derive_non_convergence,
     extract_action_topology,
@@ -265,6 +266,8 @@ class AnalysisMixin(_Base):
                 "is_rho_reduction": bool(action_data.get("is_rho_reduction", False)),
                 "non_convergence": non_convergence,
                 "lines_overloaded_after": sanitize_for_json(lines_overloaded_after),
+                "lines_overloaded_after_rho": sanitize_for_json(compute_lines_overloaded_after_rho(
+                    lines_overloaded_after, action_data.get("observation"), monitoring_factor)),
             }
 
             action_obj = action_data.get("action")

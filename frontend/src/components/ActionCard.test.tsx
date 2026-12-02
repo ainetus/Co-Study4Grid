@@ -166,6 +166,27 @@ describe('ActionCard', () => {
             expect(count).toHaveAttribute('aria-label', tip);
         });
 
+        it('tells the loading of the lines the action newly overloads, not only the contingency\'s', () => {
+            // N-1 with one overload (BRUSCIANO_NOLA, 4.1 % after the action); the action
+            // overloads three OTHER lines — their rate comes in lines_overloaded_after_rho.
+            render(<ActionCard {...defaultProps} linesOverloaded={['BRUSCIANO_NOLA']}
+                displayName={id => names[id] ?? id}
+                details={{
+                    ...baseDetails, rho_before: [1.001], rho_after: [0.041],
+                    max_rho: 1.216, max_rho_line: 'GARAGUSO_MATERA', is_rho_reduction: false,
+                    lines_overloaded_after: ['GARAGUSO_MATERA', 'LAINO_ALIANO', 'ALIANO_PIQUAGE'],
+                    lines_overloaded_after_rho: [1.216, 1.055, 1.096],
+                }} />);
+            const tip = screen.getByTestId('action-card-act_1-overload-count').getAttribute('title')!;
+            expect(tip.split('\n')).toEqual([
+                '3 lines still overloaded after this action:',
+                '121.6%  SE Garaguso \u2014 Matera',
+                '109.6%  Aliano \u2014 Piquage SE Garaguso',
+                '105.5%  Laino \u2014 Aliano',
+            ]);
+            expect(tip).not.toContain('\u2014  ');
+        });
+
         it('is on the viewing card too', () => {
             render(<ActionCard {...defaultProps} details={several} linesOverloaded={contingency} isViewing={true} />);
             expect(screen.getByTestId('action-card-act_1-overload-count')).toHaveTextContent('3');

@@ -22,13 +22,16 @@ export interface OverloadAfter {
  * action newly overloads is in it); without it (an older session) they are
  * rebuilt from the figures the card has. Each loading is read from the
  * contingency's overloads (`rho_after`, aligned with `linesOverloaded`) or
- * from the max loading; a line known by name only carries `null`. A line the
+ * from the max loading, and the lines the action newly overloads from
+ * `lines_overloaded_after_rho` (aligned with `lines_overloaded_after`); a line
+ * known by name only (a session saved before that field) carries `null`. A line the
  * action leaves open at one end is left out — its loading is charging
  * current, not a residual overload.
  */
 export function overloadsAfterAction(
     details: Pick<ActionDetail,
-        'rho_after' | 'max_rho' | 'max_rho_line' | 'lines_overloaded_after' | 'half_open_overloads' | 'persistent_n_overloads'>,
+        'rho_after' | 'max_rho' | 'max_rho_line' | 'lines_overloaded_after' | 'lines_overloaded_after_rho'
+        | 'half_open_overloads' | 'persistent_n_overloads'>,
     linesOverloaded: readonly string[],
     monitoringFactor: number,
 ): OverloadAfter[] {
@@ -38,6 +41,11 @@ export function overloadsAfterAction(
         if (line !== undefined && rho != null) rhoOf.set(line, rho);
     });
     if (details.max_rho != null && details.max_rho_line) rhoOf.set(details.max_rho_line, details.max_rho);
+    // The lines the action newly overloads: no figure in `rho_after`, which only covers the contingency's own.
+    (details.lines_overloaded_after ?? []).forEach((line, i) => {
+        const rho = details.lines_overloaded_after_rho?.[i];
+        if (rho != null && !rhoOf.has(line)) rhoOf.set(line, rho);
+    });
 
     const named = details.lines_overloaded_after?.length
         ? details.lines_overloaded_after

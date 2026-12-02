@@ -176,6 +176,45 @@ class TestDeriveNonConvergence:
         assert action_enrichment.derive_non_convergence({}) is None
 
 
+class TestComputeLinesOverloadedAfterRho:
+    """The loading of every still-overloaded line, not only the contingency's."""
+
+    @staticmethod
+    def _obs(names, rho):
+        return SimpleNamespace(name_line=names, rho=rho)
+
+    def test_reads_each_line_scaled_by_the_monitoring_factor_in_list_order(self):
+        # A newly overloaded line (not in the contingency's overloads) gets its figure.
+        obs = self._obs(["A", "B", "NEW_1", "NEW_2"], [0.5, 0.6, 1.2, 1.15])
+        out = action_enrichment.compute_lines_overloaded_after_rho(
+            ["NEW_2", "NEW_1"], obs, monitoring_factor=0.95)
+        assert out == [pytest.approx(1.15 * 0.95), pytest.approx(1.2 * 0.95)]
+
+    def test_unknown_line_and_non_finite_loading_are_none(self):
+        obs = self._obs(["A", "B"], [float("nan"), 1.1])
+        out = action_enrichment.compute_lines_overloaded_after_rho(
+            ["A", "B", "GONE"], obs, monitoring_factor=1.0)
+        assert out == [None, pytest.approx(1.1), None]
+
+    def test_no_observation_gives_a_none_per_line(self):
+        assert action_enrichment.compute_lines_overloaded_after_rho(["A", "B"], None, 0.95) == [None, None]
+
+    def test_empty_or_missing_list_gives_empty(self):
+        obs = self._obs(["A"], [1.0])
+        assert action_enrichment.compute_lines_overloaded_after_rho([], obs, 0.95) == []
+        assert action_enrichment.compute_lines_overloaded_after_rho(None, obs, 0.95) == []
+
+    def test_unreadable_observation_degrades_to_none_without_raising(self):
+        class Broken:
+            name_line = ["A"]
+
+            @property
+            def rho(self):
+                raise RuntimeError("boom")
+
+        assert action_enrichment.compute_lines_overloaded_after_rho(["A"], Broken(), 0.95) == [None]
+
+
 class TestComputeLinesOverloadedAfter:
     def test_raw_loa_is_returned_as_list_when_present(self):
         out = action_enrichment.compute_lines_overloaded_after(
