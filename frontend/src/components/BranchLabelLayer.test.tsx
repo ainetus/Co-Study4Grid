@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useRef } from 'react';
 import BranchLabelLayer, { BRANCH_LABELS_ATTR } from './BranchLabelLayer';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
+import type { VlInRange } from '../utils/voltageFilter';
 import type { DiagramData, EdgeMeta, FlowMetric, MetadataIndex, NodeMeta, ViewMode } from '../types';
 
 // Two branches: LONG (0,300)→(600,300) — a label per end — and SHORT
@@ -42,13 +43,16 @@ const DIAGRAM = {
     branch_loading: { LONG: [41.2, 70.4], SHORT: [97.3, 96.8] },
 } as unknown as DiagramData;
 
-function Harness({ mode = 'network', metric = 'loading', values = true }: { mode?: ViewMode; metric?: FlowMetric; values?: boolean }) {
+function Harness({ mode = 'network', metric = 'loading', values = true, voltageFilter = null }: {
+    mode?: ViewMode; metric?: FlowMetric; values?: boolean; voltageFilter?: VlInRange | null;
+}) {
     const ref = useRef<HTMLDivElement>(null);
     return (
         <div>
             <div ref={ref} data-testid="container" className="svg-container" dangerouslySetInnerHTML={{ __html: SVG }} />
             <BranchLabelLayer containerRef={ref} diagram={DIAGRAM} metaIndex={META} mode={mode} metric={metric}
-                monitoringFactor={0.95} displayName={id => (id === 'LONG' ? 'CANTEY761' : id)} values={values} />
+                monitoringFactor={0.95} displayName={id => (id === 'LONG' ? 'CANTEY761' : id)} values={values}
+                voltageFilter={voltageFilter} />
         </div>
     );
 }
@@ -121,5 +125,35 @@ describe('BranchLabelLayer', () => {
         await waitFor(() => expect(screen.getByTestId('branch-label-layer').style.visibility).toBe('hidden'));
         await act(async () => { screen.getByTestId('container').removeAttribute(GESTURE_PROXY_ATTR); });
         await waitFor(() => expect(screen.getByTestId('branch-label-layer').style.visibility).toBe(''));
+    });
+
+    describe('kV filter', () => {
+        // LONG joins CANTEP7 / CANTEP6, SHORT joins A / B.
+        const onlyShort: VlInRange = vl => vl === 'A' || vl === 'B';
+
+        it('leaves a branch the filter hides without label or hover, and gets them back with the range', async () => {
+            const { rerender } = render(<Harness voltageFilter={onlyShort} />);
+            await waitFor(() => expect(screen.getByText('97%')).toBeInTheDocument());
+            expect(screen.queryByText('41%')).toBeNull();
+            expect(screen.queryByText('70%')).toBeNull();
+            // The hover is as blind as the labels: LONG is under the pointer, yet not listed.
+            fireEvent.mouseMove(screen.getByTestId('container'), { clientX: 300, clientY: 303 });
+            expect(screen.queryByTestId('branch-tooltip')).toBeNull();
+
+            rerender(<Harness voltageFilter={null} />);
+            await waitFor(() => expect(screen.getByText('41%')).toBeInTheDocument());
+            expect(screen.getByText('70%')).toBeInTheDocument();
+            fireEvent.mouseMove(screen.getByTestId('container'), { clientX: 300, clientY: 303 });
+            expect(await screen.findByTestId('branch-tooltip')).toHaveTextContent('CANTEY761');
+        });
+
+        it('keeps a branch while one of its ends is in range, as the filter keeps its line', async () => {
+            // A transformer between two voltages: 225 kV side kept, 400 kV side not.
+            render(<Harness voltageFilter={vl => vl === 'CANTEP6'} />);
+            await waitFor(() => expect(screen.getByText('41%')).toBeInTheDocument());
+            expect(screen.getByText('70%')).toBeInTheDocument();
+            // SHORT has both ends out of range.
+            expect(screen.queryByText('97%')).toBeNull();
+        });
     });
 });

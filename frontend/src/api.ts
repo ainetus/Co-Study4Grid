@@ -36,6 +36,9 @@ export interface UserConfig {
     // Suggested cards the action feed shows at first (and per "Show N
     // more"). Display-only: persisted here, never sent to /api/config.
     n_initial_suggestions?: number;
+    // "Show prioritized actions" stays locked until the operator has made a
+    // first guess. Display-only: persisted here, never sent to /api/config.
+    require_first_guess?: boolean;
     monitoring_factor: number;
     pre_existing_overload_threshold: number;
     ignore_reconnections: boolean;

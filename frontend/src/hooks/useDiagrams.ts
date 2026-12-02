@@ -15,6 +15,7 @@ import {
 import { processSvg } from '../utils/svgUtils';
 import { cloneBaseSvg, applyPatchToClone, patchDiagramFields } from '../utils/svgPatch';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
+import { branchInRange, vlInRangeTest } from '../utils/voltageFilter';
 import { useOverflowLayout } from './useOverflowLayout';
 import { useActionDiagramCache } from './useActionDiagramCache';
 import type { DiagramData, ViewBox, MetadataIndex, TabId, VlOverlay, SldTab, AnalysisResult, ActionDetail, FlowMetric } from '../types';
@@ -1012,14 +1013,11 @@ export function useDiagrams(
     if (!container || !metaIndex) return;
     if (uniqueVoltages.length === 0 || Object.keys(nominalVoltageMap).length === 0) return;
 
-    const [minKv, maxKv] = voltageRange;
-    const fullyOpen = minKv <= uniqueVoltages[0] && maxKv >= uniqueVoltages[uniqueVoltages.length - 1];
-    if (fullyOpen && !prevFilterHadHidden.current[tab]) return;
-
-    const isInRange = (vlId: string) => {
-      const kv = nominalVoltageMap[vlId];
-      return kv != null && kv >= minKv && kv <= maxKv;
-    };
+    // null = fully open: nothing to hide, and nothing to undo unless an
+    // earlier, narrower range hid something on this tab.
+    const test = vlInRangeTest(voltageRange, uniqueVoltages, nominalVoltageMap);
+    if (!test && !prevFilterHadHidden.current[tab]) return;
+    const isInRange = test ?? (() => true);
 
     const { nodesByEquipmentId, nodesBySvgId, edgesByEquipmentId } = metaIndex;
     const idMap = getIdMap(container);
@@ -1042,11 +1040,11 @@ export function useDiagrams(
     }
 
     for (const [, edge] of edgesByEquipmentId) {
-      const node1 = nodesBySvgId.get(edge.node1);
-      const node2 = nodesBySvgId.get(edge.node2);
-      const vl1InRange = node1 ? isInRange(node1.equipmentId) : true;
-      const vl2InRange = node2 ? isInRange(node2.equipmentId) : true;
-      const edgeVisible = vl1InRange || vl2InRange;
+      const edgeVisible = branchInRange(
+        isInRange,
+        nodesBySvgId.get(edge.node1)?.equipmentId,
+        nodesBySvgId.get(edge.node2)?.equipmentId,
+      );
       if (!edgeVisible) anyHidden = true;
       const show = edgeVisible ? '' : 'none';
 

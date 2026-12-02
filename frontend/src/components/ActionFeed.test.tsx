@@ -96,17 +96,16 @@ describe('ActionFeed', () => {
         expect(screen.getByPlaceholderText(/Search action by ID/)).toBeInTheDocument();
     });
 
-    describe('"Make a first guess" gating after Analyze & Suggest', () => {
-        // Product rule: once the user has triggered Analyze & Suggest
-        // (or it's currently running, or its result is pending
-        // display), the pre-analysis "Make a first guess" shortcut is
-        // suppressed. It should reappear only after a state reset
-        // (contingency change, study reload) clears actionScores /
-        // pendingAnalysisResult / actions.
+    describe('"Make a first guess" stays until the recommendations are shown', () => {
+        // Product rule: the shortcut stays on offer while the analysis
+        // runs and while its result awaits "Show prioritized actions".
+        // It goes once the recommendations are shown (actionScores /
+        // actions filled) and reappears after a state reset
+        // (contingency change, study reload).
 
-        it('hides the button while analysis is in progress', () => {
+        it('keeps the button while analysis is in progress', () => {
             render(<ActionFeed {...defaultProps} analysisLoading={true} />);
-            expect(screen.queryByTestId('make-first-guess-button')).not.toBeInTheDocument();
+            expect(screen.getByTestId('make-first-guess-button')).toBeInTheDocument();
         });
 
         it('shows a Cancel control while analyzing and invokes onCancelAnalysis (D5)', () => {
@@ -123,13 +122,33 @@ describe('ActionFeed', () => {
             expect(screen.queryByTestId('cancel-analysis')).not.toBeInTheDocument();
         });
 
-        it('hides the button while a pending analysis result is awaiting display', () => {
+        it('keeps the button while a pending analysis result is awaiting display', () => {
             const pending = {
                 actions: {},
                 lines_overloaded: [],
                 action_scores: {},
             } as unknown as AnalysisResult;
             render(<ActionFeed {...defaultProps} pendingAnalysisResult={pending} />);
+            expect(screen.getByTestId('display-prioritized-actions')).toBeInTheDocument();
+            expect(screen.getByTestId('make-first-guess-button')).toBeInTheDocument();
+        });
+
+        it('drops the button once the pending result is displayed (scores in)', () => {
+            const pending = {
+                actions: {},
+                lines_overloaded: [],
+                action_scores: { line_disconnection: { scores: { disco_A: 1.0 }, params: {} } },
+            } as unknown as AnalysisResult;
+            const { rerender } = render(<ActionFeed {...defaultProps} pendingAnalysisResult={pending} />);
+            expect(screen.getByTestId('make-first-guess-button')).toBeInTheDocument();
+            // "Show prioritized actions": the result moves to `actionScores`, nothing pending.
+            rerender(
+                <ActionFeed
+                    {...defaultProps}
+                    pendingAnalysisResult={null}
+                    actionScores={{ line_disconnection: { scores: { disco_A: 1.0 }, params: {} } }}
+                />,
+            );
             expect(screen.queryByTestId('make-first-guess-button')).not.toBeInTheDocument();
         });
 
@@ -183,6 +202,68 @@ describe('ActionFeed', () => {
                 />,
             );
             expect(screen.getByTestId('make-first-guess-button')).toBeInTheDocument();
+        });
+    });
+
+    describe('"Show prioritized actions" gated behind a first guess (requireFirstGuess)', () => {
+        const pending = {
+            actions: { suggested_A: { description_unitaire: 'Suggested', action_topology: emptyTopo } },
+            lines_overloaded: [],
+            action_scores: {},
+        } as unknown as AnalysisResult;
+        const manual = {
+            first_guess: {
+                description_unitaire: 'My guess',
+                action_topology: emptyTopo,
+                is_manual: true,
+            } as unknown as ActionDetail,
+        };
+
+        it('is not gated by default: the recommendations show without a first guess', () => {
+            const onDisplay = vi.fn();
+            render(<ActionFeed {...defaultProps} pendingAnalysisResult={pending} onDisplayPrioritizedActions={onDisplay} />);
+            const show = screen.getByTestId('display-prioritized-actions');
+            expect(show).toBeEnabled();
+            expect(screen.queryByTestId('first-guess-required-hint')).not.toBeInTheDocument();
+            fireEvent.click(show);
+            expect(onDisplay).toHaveBeenCalledTimes(1);
+        });
+
+        it('locks the button and says why until a first guess is made', () => {
+            const onDisplay = vi.fn();
+            render(
+                <ActionFeed {...defaultProps} requireFirstGuess pendingAnalysisResult={pending}
+                    onDisplayPrioritizedActions={onDisplay} />,
+            );
+            const show = screen.getByTestId('display-prioritized-actions');
+            expect(show).toBeDisabled();
+            expect(screen.getByTestId('first-guess-required-hint')).toHaveTextContent(/first guess/i);
+            fireEvent.click(show);
+            expect(onDisplay).not.toHaveBeenCalled();
+            // The way out stays on offer next to it.
+            expect(screen.getByTestId('make-first-guess-button')).toBeInTheDocument();
+        });
+
+        it('unlocks once an action has been added by hand', () => {
+            const onDisplay = vi.fn();
+            render(
+                <ActionFeed {...defaultProps} requireFirstGuess pendingAnalysisResult={pending}
+                    actions={manual} manuallyAddedIds={new Set(['first_guess'])}
+                    onDisplayPrioritizedActions={onDisplay} />,
+            );
+            const show = screen.getByTestId('display-prioritized-actions');
+            expect(show).toBeEnabled();
+            expect(screen.queryByTestId('first-guess-required-hint')).not.toBeInTheDocument();
+            fireEvent.click(show);
+            expect(onDisplay).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not count a suggestion of the analysis as a first guess', () => {
+            render(
+                <ActionFeed {...defaultProps} requireFirstGuess pendingAnalysisResult={pending}
+                    actions={{ suggested_A: { description_unitaire: 'Suggested', action_topology: emptyTopo } as unknown as ActionDetail }} />,
+            );
+            expect(screen.getByTestId('display-prioritized-actions')).toBeDisabled();
         });
     });
 

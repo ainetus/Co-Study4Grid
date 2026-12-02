@@ -29,6 +29,8 @@ export interface SessionInput {
     nPrioritizedActions: number;
     /** Suggested cards the action feed shows at first. */
     nInitialSuggestions?: number;
+    /** "Show prioritized actions" waits for a first guess. */
+    requireFirstGuess?: boolean;
     linesMonitoringPath: string;
     monitoringFactor: number;
     preExistingOverloadThreshold: number;
@@ -74,7 +76,7 @@ export function buildSessionResult(input: SessionInput): SessionResult {
     const {
         networkPath, actionPath, layoutPath,
         minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes,
-        nPrioritizedActions, nInitialSuggestions, linesMonitoringPath, monitoringFactor,
+        nPrioritizedActions, nInitialSuggestions, requireFirstGuess, linesMonitoringPath, monitoringFactor,
         preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode,
         recommenderModel, computeOverflowGraph,
         selectedContingency: contingencyInput,
@@ -199,6 +201,7 @@ export function buildSessionResult(input: SessionInput): SessionResult {
             allowed_action_types: allowedActionTypes,
             n_prioritized_actions: nPrioritizedActions,
             ...(nInitialSuggestions !== undefined ? { n_initial_suggestions: nInitialSuggestions } : {}),
+            ...(requireFirstGuess !== undefined ? { require_first_guess: requireFirstGuess } : {}),
             lines_monitoring_path: linesMonitoringPath,
             monitoring_factor: monitoringFactor,
             pre_existing_overload_threshold: preExistingOverloadThreshold,

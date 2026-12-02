@@ -268,3 +268,37 @@ describe('useSettings — suggestions shown at first', () => {
         expect(result.current.nInitialSuggestions).toBe(3);
     });
 });
+
+describe('useSettings — require a first guess', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('is off by default', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.requireFirstGuess).toBe(false);
+    });
+
+    it('loads the persisted value and saves changes to the user config', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ require_first_guess: true } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.requireFirstGuess).toBe(true));
+        act(() => { result.current.setRequireFirstGuess(false); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ require_first_guess: false }),
+        ));
+    });
+
+    it('is display-only: never sent to /api/config', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.buildConfigRequest()).not.toHaveProperty('require_first_guess');
+    });
+
+    it('Cancel restores the value the Settings modal opened with', () => {
+        const { result } = renderHook(() => useSettings());
+        act(() => { result.current.handleOpenSettings('recommender'); });
+        act(() => { result.current.setRequireFirstGuess(true); });
+        act(() => { result.current.handleCloseSettings(); });
+        expect(result.current.requireFirstGuess).toBe(false);
+    });
+});

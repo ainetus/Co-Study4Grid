@@ -23,7 +23,8 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    so a re-play never re-suggests a name that already exists; editable but a
    name that collides with one already recorded **blocks ▶ Start** with an
    inline warning — the shared base keys retentions by session name, so a
-   duplicate would merge two runs), the **beginner assistance** toggle, and
+   duplicate would merge two runs), the **beginner assistance** toggle, the
+   **🔒 Require a first guess** toggle (see *Require a first guess* below), and
    **▶ Start session**. Below it, a preview
    card lists the configured studies and shows a map of the network you'll work
    on — the same thing the "Network (N)" NAD shows fully zoomed out (voltage
@@ -40,7 +41,9 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    contingency id).
 2. **Play** — a fixed HUD shows the study, a live countdown, the action
    counter (`X/3`), and the current best resulting loading. The workspace
-   underneath is the unchanged Co-Study4Grid tool. With **Beginner
+   underneath is the unchanged Co-Study4Grid tool (with **Require a first
+   guess** on, *Show prioritized actions* stays locked until the player has
+   added an action of their own — see below). With **Beginner
    assistance** enabled (config-screen checkbox, on by default), a
    collapsible 💡 hints panel lists the **5 levers most used by all players**
    on the current contingency, tagged by equipment family (voltage level /
@@ -172,6 +175,22 @@ under a persistent root, exact-duplicate dedup, the player name as author).
   duplicate: no bonus, but the response carries each retained action's
   **usage frequency** (`count / total` past retentions in the context),
   which the results screen shows as end-of-session feedback.
+- **Require a first guess** — the recommendations unlock once the player has
+  made a first guess. Optional, **off by default**, and **on for the France
+  2025 mode** (the config screen ticks it when that set is picked and unticks
+  it when the player moves to another; the player can still change it). It
+  travels as `GameSessionConfig.requireFirstGuess` → `gameBridge`
+  (`setRequireFirstGuess`, like `maxActions`) → App, which reads it with each
+  study (`loadGameStudy`) and passes `settings.requireFirstGuess ||
+  <game lock>` to `ActionFeed`. The game lock is never persisted: the
+  operator's own **Require a first guess** setting (Settings → Recommender,
+  off by default, saved in the user config) stays what it was. With the lock
+  on, *Analyze & Suggest* runs as usual, but *Show prioritized actions* stays
+  disabled (🔒, "Make a first guess to unlock the recommendations.") until an
+  action has been added by hand (Manual Selection, SLD edit, pin
+  double-click, a lever hint — `manuallyAddedIds` non-empty). *Make a first
+  guess* stays on offer — through the analysis and while its result awaits
+  display — until the recommendations are shown.
 - **Beginner assistance (lever hints)** — `GET /api/game/lever-stats`
   aggregates, per (network, contingency) context, the unitary levers most
   mobilised across the stored base (each lever weighted by retention

@@ -73,6 +73,9 @@ const makeDiagramsState = (overrides: Partial<DiagramsState> = {}): DiagramsStat
         showValues: true,
         setShowValues: vi.fn(),
         viewResetGeneration: 0,
+        voltageRange: [0, 400],
+        uniqueVoltages: [],
+        nominalVoltageMap: {},
     } as unknown as DiagramsState;
     return { ...base, ...overrides } as DiagramsState;
 };
@@ -297,5 +300,16 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
         expect(diagrams.setFlowMetric).toHaveBeenCalledTimes(1);
         expect(result.current.flowMetricForTab('action')).toBe('loading');
         expect(result.current.flowMetricForTab('n')).toBe('p');
+    });
+
+    it("hands the kV filter's test to the value labels, null while the range hides nothing", () => {
+        const known = { uniqueVoltages: [225, 400], nominalVoltageMap: { VL400: 400, VL225: 225 } };
+        const open = render(makeDiagramsState({ ...known, voltageRange: [0, 400] }));
+        expect(open.result.current.branchLabels.voltageFilter).toBeNull();
+
+        const narrowed = render(makeDiagramsState({ ...known, voltageRange: [400, 400] }));
+        const test = narrowed.result.current.branchLabels.voltageFilter!;
+        expect(test('VL400')).toBe(true);
+        expect(test('VL225')).toBe(false);
     });
 });

@@ -31,6 +31,12 @@ reads in the same view (§ "The SLD overlay").
   window (`branchLabels.showValues`). The N tab has it too, under
   `MW | Loading %`. `🏷 VL` (voltage-level names) stays beside the Inspect
   field, bottom left (`components/DiagramLabelToggles.tsx`).
+- **The kV filter hides the labels with their branches.** A branch the filter
+  hides (both its voltage levels out of the range) loses its value labels and
+  its hover too — `useDiagrams` hides the elements, `BranchLabelLayer` (fed
+  `branchLabels.voltageFilter`) leaves the same branches unlabelled, by one
+  rule (`utils/voltageFilter.ts`: a branch stays while either end is in
+  range, so a 400 / 225 kV transformer is kept by both).
 - The top-right toggles and the legend keep clear of the **kV filter strip**
   on the right edge, whether folded (24 px) or open (62 px). The diagram area
   sets `--kv-filter-w` from the same CSS values as the strip (`App.css`,

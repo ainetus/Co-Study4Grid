@@ -494,7 +494,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                 {hasDiagramForTab && (
                     <BranchLabelLayer containerRef={tabContainerRef} diagram={tabDiagram} metaIndex={branchLabels?.metaIndexes[tabId] ?? null}
                         mode={tabViewMode} metric={flowMetricForTabFn(tabId)} monitoringFactor={monitoringFactor ?? 0.95} displayName={displayName}
-                        values={branchLabels?.showValues ?? true} />
+                        values={branchLabels?.showValues ?? true} voltageFilter={branchLabels?.voltageFilter} />
                 )}
                 {/* Top-right cluster: MW / Loading %, Flows / Impacts
                     and the value labels' switch. Only rendered when

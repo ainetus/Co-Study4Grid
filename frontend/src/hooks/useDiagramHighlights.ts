@@ -15,6 +15,7 @@ import {
 } from '../utils/svgUtils';
 import { computeActionOverloadHighlights, computeN1OverloadHighlights } from '../utils/overloadHighlights';
 import { interactionLogger } from '../utils/interactionLogger';
+import { vlInRangeTest } from '../utils/voltageFilter';
 import type { AnalysisResult, BranchLabelControls, DiagramData, FlowMetric, MetadataIndex, TabId, ViewMode } from '../types';
 import type { DiagramsState } from './useDiagrams';
 
@@ -318,10 +319,16 @@ export function useDiagramHighlights({
     interactionLogger.record('value_labels_toggled', { show });
     setShowValues(show);
   }, [setShowValues]);
+  // The kV filter hides the branches' elements in useDiagrams; their value labels follow it.
+  const { voltageRange, uniqueVoltages, nominalVoltageMap } = diagrams;
+  const voltageFilter = useMemo(
+    () => vlInRangeTest(voltageRange, uniqueVoltages, nominalVoltageMap),
+    [voltageRange, uniqueVoltages, nominalVoltageMap],
+  );
   const branchLabels = useMemo<BranchLabelControls>(() => ({
     metaIndexes: { n: diagrams.nMetaIndex, contingency: diagrams.n1MetaIndex, action: diagrams.actionMetaIndex },
-    showValues, onToggleValues,
-  }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues]);
+    showValues, onToggleValues, voltageFilter,
+  }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues, voltageFilter]);
 
   return { viewModeForTab, handleViewModeChangeForTab, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
 }

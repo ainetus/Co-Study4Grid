@@ -36,6 +36,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
     minLineDisconnections, setMinLineDisconnections,
     nPrioritizedActions, setNPrioritizedActions,
     nInitialSuggestions, setNInitialSuggestions,
+    requireFirstGuess, setRequireFirstGuess,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
     minRenewableCurtailmentActions, setMinRenewableCurtailmentActions,
@@ -326,6 +327,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
               </div>
               <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
                 Suggested cards the action feed lists at first; &ldquo;Show N more&rdquo; reveals as many again. Every suggestion keeps its pin on the overviews.
+              </span>
+            </div>
+            {/* Display-only (every model): lock "Show prioritized actions"
+                until the operator has made a first guess. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <input
+                  type="checkbox" id="requireFirstGuess" checked={requireFirstGuess}
+                  onChange={e => setRequireFirstGuess(e.target.checked)}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <label htmlFor="requireFirstGuess" style={{ fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer' }}>Require a first guess</label>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
+                &ldquo;Show prioritized actions&rdquo; stays locked until you have added an action yourself (&ldquo;Make a first guess&rdquo;), so the recommendations confront your own idea.
               </span>
             </div>
             {showField('ignore_reconnections') && (

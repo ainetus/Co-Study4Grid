@@ -721,7 +721,7 @@ function App() {
     minLineReconnections, minCloseCoupling, minOpenCoupling,
     minLineDisconnections, minPst, minLoadShedding,
     minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions,
-    nInitialSuggestions: settings.nInitialSuggestions,
+    nInitialSuggestions: settings.nInitialSuggestions, requireFirstGuess: settings.requireFirstGuess,
     linesMonitoringPath, monitoringFactor,
     preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode,
     selectedBranch: selectedContingency.join('+'),
@@ -739,7 +739,7 @@ function App() {
     networkPath, actionPath, layoutPath, outputFolderPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling,
     minLineDisconnections, minPst, minLoadShedding,
-    minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, settings.nInitialSuggestions,
+    minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, settings.nInitialSuggestions, settings.requireFirstGuess,
     linesMonitoringPath, monitoringFactor,
     preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode,
     selectedContingency, selectedOverloads, monitorDeselected,
@@ -767,7 +767,7 @@ function App() {
     setMinLineDisconnections, setMinPst, setMinLoadShedding,
     setMinRenewableCurtailmentActions, setMinRedispatch, setAllowedActionTypes, setNPrioritizedActions,
     setLinesMonitoringPath, setMonitoringFactor, setPreExistingOverloadThreshold,
-    setIgnoreReconnections, setPypowsyblFastMode, setNInitialSuggestions: settings.setNInitialSuggestions,
+    setIgnoreReconnections, setPypowsyblFastMode, setNInitialSuggestions: settings.setNInitialSuggestions, setRequireFirstGuess: settings.setRequireFirstGuess,
     setMonitorDeselected: analysis.setMonitorDeselected,
     setSelectedOverloads: analysis.setSelectedOverloads,
     setCommittedAdditionalLinesToCut: analysis.setCommittedAdditionalLinesToCut,
@@ -796,7 +796,7 @@ function App() {
     setMinLineDisconnections, setMinPst, setMinLoadShedding,
     setMinRenewableCurtailmentActions, setMinRedispatch, setAllowedActionTypes, setNPrioritizedActions,
     setLinesMonitoringPath, setMonitoringFactor, setPreExistingOverloadThreshold,
-    setIgnoreReconnections, setPypowsyblFastMode, settings.setNInitialSuggestions,
+    setIgnoreReconnections, setPypowsyblFastMode, settings.setNInitialSuggestions, settings.setRequireFirstGuess,
     analysis, actionsHook, setResult, setSelectedContingency, setPendingContingency, resetAllState,
     diagrams, setError, applyConfigResponse, setBranches, setVoltageLevels, setNameMap,
   ]);
@@ -828,11 +828,6 @@ function App() {
     setPendingContingency([]);
   }, [hasAnalysisState, clearContingencyState]);
 
-  // Full-fidelity snapshot of every parameter an agent would need to
-  // replay a config-loaded / settings-applied gesture. Per the
-  // interaction-logging replay contract each event must carry ALL
-  // inputs — "click Load Study" alone is not enough, the agent has
-  // to know which paths and recommender thresholds to type in first.
   // The details of `config_loaded` / `settings_applied`: the config
   // request itself (what reached /api/config, model + overflow-graph toggle
   // included) plus the two settings it does not carry. Pass the request
@@ -843,8 +838,9 @@ function App() {
       ...request,
       output_folder_path: outputFolderPath,
       n_initial_suggestions: settings.nInitialSuggestions,
+      require_first_guess: settings.requireFirstGuess,
     }),
-    [buildConfigRequest, outputFolderPath, settings.nInitialSuggestions],
+    [buildConfigRequest, outputFolderPath, settings.nInitialSuggestions, settings.requireFirstGuess],
   );
 
 
@@ -1111,9 +1107,12 @@ function App() {
   // the study so it doesn't depend on not-yet-flushed settings state.
   // Monitoring factor the current game study runs with: its resolution threshold.
   const gameMonitoringFactorRef = useRef<number | undefined>(undefined);
+  // The game session's first-guess lock, read from the bridge per study; never persisted (unlike the user's setting).
+  const [gameRequiresFirstGuess, setGameRequiresFirstGuess] = useState(false);
   const loadGameStudy = useCallback(async (study: GameStudy) => {
     setConfigLoading(true);
     resetAllState();
+    setGameRequiresFirstGuess(gameBridge.getRequireFirstGuess());
     // Reflect the study paths in Settings so save/persist stays coherent.
     setNetworkPath(study.networkPath);
     setActionPath(study.actionFilePath);
@@ -1673,6 +1672,7 @@ function App() {
             manuallyAddedIds={manuallyAddedIds}
             combinedActions={result?.combined_actions ?? null}
             pendingAnalysisResult={pendingAnalysisResult}
+            requireFirstGuess={settings.requireFirstGuess || gameRequiresFirstGuess}
             onDisplayPrioritizedActions={wrappedDisplayPrioritized}
             onRunAnalysis={wrappedRunAnalysis}
             onCancelAnalysis={analysis.cancelAnalysis}

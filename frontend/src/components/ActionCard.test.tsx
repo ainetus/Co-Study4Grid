@@ -132,6 +132,57 @@ describe('ActionCard', () => {
         expect(screen.queryByTestId('action-card-act_1-persistent-n')).not.toBeInTheDocument();
     });
 
+    describe('overload count (several lines still overloaded after the action)', () => {
+        // The N-2 contingency overloads three lines; the action leaves them
+        // all overloaded, the worst at 121.6 %.
+        const contingency = ['LAINO_ALIANO', 'ALIANO_PIQUAGE', 'GARAGUSO_MATERA'];
+        const several: ActionDetail = {
+            ...baseDetails,
+            rho_before: [1.055, 1.096, 1.216],
+            rho_after: [1.01, 1.1, 1.216],
+            max_rho: 1.216,
+            max_rho_line: 'GARAGUSO_MATERA',
+            is_rho_reduction: false,
+            lines_overloaded_after: ['LAINO_ALIANO', 'ALIANO_PIQUAGE', 'GARAGUSO_MATERA'],
+        };
+        const names: Record<string, string> = {
+            LAINO_ALIANO: 'Laino \u2014 Aliano',
+            ALIANO_PIQUAGE: 'Aliano \u2014 Piquage SE Garaguso',
+            GARAGUSO_MATERA: 'SE Garaguso \u2014 Matera',
+        };
+
+        it('says how many lines stay overloaded, with their loading on hover, on a card at rest', () => {
+            render(<ActionCard {...defaultProps} details={several} linesOverloaded={contingency}
+                displayName={id => names[id] ?? id} />);
+            const count = screen.getByTestId('action-card-act_1-overload-count');
+            expect(count).toHaveTextContent('3');
+            const tip = count.getAttribute('title')!;
+            expect(tip.split('\n')).toEqual([
+                '3 lines still overloaded after this action:',
+                '121.6%  SE Garaguso \u2014 Matera',
+                '110.0%  Aliano \u2014 Piquage SE Garaguso',
+                '101.0%  Laino \u2014 Aliano',
+            ]);
+            expect(count).toHaveAttribute('aria-label', tip);
+        });
+
+        it('is on the viewing card too', () => {
+            render(<ActionCard {...defaultProps} details={several} linesOverloaded={contingency} isViewing={true} />);
+            expect(screen.getByTestId('action-card-act_1-overload-count')).toHaveTextContent('3');
+        });
+
+        it('is left out when a single line stays overloaded', () => {
+            render(<ActionCard {...defaultProps} linesOverloaded={contingency}
+                details={{ ...several, rho_after: [0.5, 0.6, 1.216], lines_overloaded_after: ['GARAGUSO_MATERA'] }} />);
+            expect(screen.queryByTestId('action-card-act_1-overload-count')).not.toBeInTheDocument();
+        });
+
+        it('is left out when the action solves everything', () => {
+            render(<ActionCard {...defaultProps} />);
+            expect(screen.queryByTestId('action-card-act_1-overload-count')).not.toBeInTheDocument();
+        });
+    });
+
     it('marks the card with data-viewing="true" when isViewing is true', () => {
         // The viewing-state signal is now a higher-saturation left-edge
         // accent stripe + a `data-viewing` attribute on the card root,

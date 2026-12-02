@@ -43,7 +43,7 @@ const CONFIG_FIELDS = new Set([
   'pypowsybl_fast_mode', 'model', 'compute_overflow_graph',
 ]);
 // Display settings added after the original contract — absent from older logs.
-const CONFIG_OPTIONAL_FIELDS = new Set(['n_initial_suggestions']);
+const CONFIG_OPTIONAL_FIELDS = new Set(['n_initial_suggestions', 'require_first_guess']);
 
 const SPEC: Record<string, SpecRow> = {
   // --- Configuration & Study Loading ---

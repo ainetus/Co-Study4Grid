@@ -64,6 +64,12 @@ export interface GameSessionConfig {
    * study (from the shared solution base) in an in-play hints panel.
    */
   assistance?: boolean;
+  /**
+   * Lock "Show prioritized actions" until the player has made a first guess
+   * (an action of their own), so the recommender confronts their idea instead
+   * of replacing it. The config screen seeds it from the set (France 2025: on).
+   */
+  requireFirstGuess?: boolean;
   /** Ordered situations to play. */
   studies: GameStudy[];
 }

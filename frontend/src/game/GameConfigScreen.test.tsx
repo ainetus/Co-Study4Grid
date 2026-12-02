@@ -154,6 +154,8 @@ describe('GameConfigScreen landing', () => {
     expect(cfg.player).toBe('amarot');
     expect(cfg.sessionName).toBe('amarot — session 3');
     expect(cfg.assistance).toBe(true);
+    // Off unless the set asks for it (France 2025 does).
+    expect(cfg.requireFirstGuess).toBe(false);
     expect(cfg.timerSeconds).toBe(300);
     expect(cfg.studies.length).toBeGreaterThan(0);
   });
@@ -220,6 +222,30 @@ describe('GameConfigScreen — study checklist (curated sets)', () => {
     await enterPlayer();
     fireEvent.click(screen.getByTestId('game-start'));
     expect(onStart.mock.calls[0][0].timerSeconds).toBe(20 * 60);
+  });
+
+  it('the France 2025 mode ticks "Require a first guess", which the player may untick', async () => {
+    const onStart = vi.fn();
+    render(<GameConfigScreen onStart={onStart} />);
+    const box = () => within(screen.getByTestId('game-require-first-guess')).getByRole('checkbox') as HTMLInputElement;
+    expect(box().checked).toBe(false);
+    openModePicker();
+    fireEvent.click(screen.getByTestId('game-mode-france2025'));
+    expect(box().checked).toBe(true);
+    await enterPlayer();
+    fireEvent.click(screen.getByTestId('game-start'));
+    expect(onStart.mock.calls[0][0].requireFirstGuess).toBe(true);
+
+    fireEvent.click(box());
+    expect(box().checked).toBe(false);
+    fireEvent.click(screen.getByTestId('game-start'));
+    expect(onStart.mock.calls[1][0].requireFirstGuess).toBe(false);
+
+    // Back on the European set: unticked again, whatever the player did.
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    fireEvent.click(screen.getByTestId('game-mode-demo'));
+    expect(box().checked).toBe(false);
   });
 
   it('back on PyPSA-EUR, the European set and its 5 minutes return', () => {

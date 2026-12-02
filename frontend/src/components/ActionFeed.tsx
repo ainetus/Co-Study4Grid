@@ -95,6 +95,12 @@ interface ActionFeedProps {
      * all" bar; without it every suggestion is listed.
      */
     reveal?: SuggestionRevealControls;
+    /**
+     * "Show prioritized actions" stays locked until the operator has made a
+     * first guess (a manually added action) — the recommendations then
+     * confront their own idea instead of replacing it. Off by default.
+     */
+    requireFirstGuess?: boolean;
     onDisplayPrioritizedActions: () => void;
     onRunAnalysis: () => void;
     /** Abort an in-flight analysis run. When provided, a Cancel control
@@ -159,6 +165,9 @@ interface ActionFeedProps {
     onClearSuggested?: () => void;
 }
 
+/** Why "Show prioritized actions" is locked while a first guess is required. */
+const FIRST_GUESS_REQUIRED_HINT = 'Make a first guess to unlock the recommendations.';
+
 /** Subtitle of the "Show prioritized actions" button. */
 const foundLabel = (n: number): string =>
     n === 0 ? 'No prioritized action found' : `${n} prioritized action${n === 1 ? '' : 's'} found`;
@@ -173,6 +182,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     selectedActionIds,
     rejectedActionIds,
     pendingAnalysisResult,
+    requireFirstGuess = false,
     onDisplayPrioritizedActions,
     onRunAnalysis,
     onCancelAnalysis,
@@ -224,6 +234,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         enrichmentTime,
         wallClockTime,
     } = timing ?? {};
+    // A first guess = any action the operator added by hand (search dropdown,
+    // SLD edit, pin double-click, lever hint); the result's own entries are
+    // never in `manuallyAddedIds`.
+    const displayLocked = requireFirstGuess && manuallyAddedIds.size === 0;
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [combineModalOpen, setCombineModalOpen] = useState(false);
@@ -929,19 +943,18 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', margin: '5px 0 15px 0' }}>
                         <p style={{ color: colors.textTertiary, fontStyle: 'italic', fontSize: '13px', margin: 0 }}>Select an action manually or from suggested ones.</p>
-                        {/* "Make a first guess" is a pre-analysis shortcut.
-                            Once the operator has launched "Analyze & Suggest"
-                            (or the analysis has completed / is pending
-                            display), we stop offering the shortcut so the
-                            UI funnels the user through the Manual Selection
-                            dropdown (which now carries the score table).
-                            The button re-appears only after a full reset
+                        {/* "Make a first guess" stays on offer until the
+                            recommendations are shown — through the analysis
+                            run and while its result awaits "Show prioritized
+                            actions" (the operator can think while it runs,
+                            and a gated display asks for it). Showing them
+                            fills `actionScores` / `actions`, and the
+                            Manual Selection dropdown then carries the score
+                            table. The button re-appears after a full reset
                             (contingency change, study reload) — at which
                             point `actionScores` / `pendingAnalysisResult` /
                             `actions` are all cleared by `resetAllState`. */}
-                        {!analysisLoading
-                            && !pendingAnalysisResult
-                            && (!actionScores || Object.keys(actionScores).length === 0)
+                        {(!actionScores || Object.keys(actionScores).length === 0)
                             && Object.keys(actions).length === 0 && (
                             <button
                                 onClick={handleOpenSearch}
@@ -1145,18 +1158,28 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                                 <button
                                     data-testid="display-prioritized-actions"
                                     onClick={onDisplayPrioritizedActions}
+                                    disabled={displayLocked}
+                                    title={displayLocked ? FIRST_GUESS_REQUIRED_HINT : undefined}
                                     style={{
                                         width: '100%', padding: '10px 16px',
-                                        background: colors.success,
+                                        background: displayLocked ? colors.disabled : colors.success,
                                         color: colors.textOnBrand, border: 'none', borderRadius: '8px',
-                                        cursor: 'pointer', fontSize: '14px', fontWeight: 700,
-                                        boxShadow: '0 2px 8px rgba(39,174,96,0.3)', transition: 'transform 0.1s',
+                                        cursor: displayLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: 700,
+                                        boxShadow: displayLocked ? 'none' : '0 2px 8px rgba(39,174,96,0.3)', transition: 'transform 0.1s',
                                     }}
-                                    onMouseEnter={(e) => (e.target as HTMLButtonElement).style.transform = 'scale(1.02)'}
+                                    onMouseEnter={(e) => { if (!displayLocked) (e.target as HTMLButtonElement).style.transform = 'scale(1.02)'; }}
                                     onMouseLeave={(e) => (e.target as HTMLButtonElement).style.transform = 'scale(1)'}
                                 >
-                                    📊 Show prioritized actions
+                                    {displayLocked ? '🔒' : '📊'} Show prioritized actions
                                 </button>
+                                {displayLocked && (
+                                    <p
+                                        data-testid="first-guess-required-hint"
+                                        style={{ color: colors.warningText, fontSize: '13px', fontWeight: 600, margin: '6px 0 0 0', textAlign: 'center' }}
+                                    >
+                                        {FIRST_GUESS_REQUIRED_HINT}
+                                    </p>
+                                )}
                                 {/* How many were found, as an informative subtitle: the
                                     feed no longer lists them all at once ("Show N more"). */}
                                 <p
