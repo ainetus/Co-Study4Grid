@@ -1603,6 +1603,15 @@ describe('actionPassesOverviewFilter', () => {
         const detail = makeAction({ max_rho: null, is_islanded: true });
         expect(actionPassesOverviewFilter(detail, 0.95, cats({ grey: false }), 2.0)).toBe(false);
     });
+
+    it('never hides an action the operator played by hand, whatever it did', () => {
+        // 165 % past the 150 % cap, red category off: a recommendation would be hidden...
+        const overloading = { max_rho: 1.65 };
+        expect(actionPassesOverviewFilter(makeAction(overloading), 0.95, cats({ red: false }), 1.5)).toBe(false);
+        // ...the operator's own simulation is not.
+        expect(actionPassesOverviewFilter(makeAction({ ...overloading, is_manual: true }), 0.95, cats({ red: false }), 1.5)).toBe(true);
+        expect(actionPassesOverviewFilter(makeAction({ max_rho: null, is_islanded: true, is_manual: true }), 0.95, cats({ grey: false }), 1.0)).toBe(true);
+    });
 });
 
 describe('buildUnsimulatedActionPins', () => {

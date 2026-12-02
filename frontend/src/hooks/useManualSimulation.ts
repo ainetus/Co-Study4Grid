@@ -83,6 +83,7 @@ function detailFromMetrics(m: SimMetrics): ActionDetail {
         disconnected_mw: m.disconnected_mw,
         non_convergence: m.non_convergence,
         lines_overloaded_after: m.lines_overloaded_after,
+        lines_overloaded_after_rho: m.lines_overloaded_after_rho,
         half_open_overloads: m.half_open_overloads,
         // Carry the topology so the SLD/NAD highlight marks EVERY affected
         // feeder (e.g. a redispatch AND a load shedding at the same VL).
@@ -366,6 +367,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
                 disconnected_mw: m.disconnected_mw,
                 non_convergence: m.non_convergence,
                 lines_overloaded_after: m.lines_overloaded_after,
+                lines_overloaded_after_rho: m.lines_overloaded_after_rho,
                 half_open_overloads: m.half_open_overloads,
                 // Carry the topology so the SLD/NAD highlight marks EVERY affected
                 // feeder of a combined manual action (e.g. a generator redispatch

@@ -798,6 +798,7 @@ def serialize_action_result(action_id: str, action_data: dict) -> dict:
         "non_convergence": action_data.get("non_convergence"),
         "lines_overloaded": sanitize_for_json(action_data.get("lines_overloaded_after", [])),
         "lines_overloaded_after": sanitize_for_json(action_data.get("lines_overloaded_after", [])),
+        "lines_overloaded_after_rho": sanitize_for_json(action_data.get("lines_overloaded_after_rho", [])),
         "half_open_overloads": sanitize_for_json(action_data.get("half_open_overloads", {})),
         "is_estimated": False,
         "action_topology": action_data.get("action_topology"),

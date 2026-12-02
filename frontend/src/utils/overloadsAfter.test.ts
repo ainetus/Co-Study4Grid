@@ -37,6 +37,31 @@ describe('overloadsAfterAction', () => {
         expect(out).toEqual([{ line: 'NEW_LINE', rho: 1.216, preExisting: false }]);
     });
 
+    it('gives the loading of the lines the action newly overloads (lines_overloaded_after_rho)', () => {
+        // N-1 with ONE overload (BRUSCIANO_NOLA): the action solves it but overloads three others.
+        const out = overloadsAfterAction({
+            rho_after: [0.041], max_rho: 1.216, max_rho_line: 'GARAGUSO_MATERA',
+            lines_overloaded_after: ['GARAGUSO_MATERA', 'LAINO_ALIANO', 'ALIANO_PIQUAGE'],
+            lines_overloaded_after_rho: [1.216, 1.055, 1.096],
+        }, ['BRUSCIANO_NOLA'], MF);
+        expect(out).toEqual([
+            { line: 'GARAGUSO_MATERA', rho: 1.216, preExisting: false },
+            { line: 'ALIANO_PIQUAGE', rho: 1.096, preExisting: false },
+            { line: 'LAINO_ALIANO', rho: 1.055, preExisting: false },
+        ]);
+    });
+
+    it('keeps the card\'s own figure when both sources know a line, and falls back on a null', () => {
+        const out = overloadsAfterAction({
+            rho_after: [1.1], max_rho: 1.1, max_rho_line: 'A',
+            lines_overloaded_after: ['A', 'B'], lines_overloaded_after_rho: [1.1004, null],
+        }, ['A'], MF);
+        expect(out).toEqual([
+            { line: 'A', rho: 1.1, preExisting: false },
+            { line: 'B', rho: null, preExisting: false },
+        ]);
+    });
+
     it('names a line without a figure and sorts it last', () => {
         const out = overloadsAfterAction({
             rho_after: [1.1], max_rho: 1.1, max_rho_line: 'A',

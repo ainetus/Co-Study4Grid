@@ -7,6 +7,24 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — a manual action always shows a card; the overload count tells every rate
+
+- **A simulation the operator plays by hand is never hidden by the overview
+  filter** (severity / max-loading): with the 150 % cap, an action that pushed a
+  line to 165 % left no card, and the "hidden by the overview filter" hint
+  counted it as a hidden suggestion — which also removed **Analyze & Suggest**.
+  `actionPassesOverviewFilter` now lets `is_manual` actions through, for the
+  feed, its hint and the pins alike.
+- **Overload count on the action cards lists every rate.** The hover gave the
+  loading of the worst line and the contingency's own overloads, but `—` for the
+  lines the action *newly* overloads. The backend now sends
+  `lines_overloaded_after_rho` (parallel to `lines_overloaded_after`, from the
+  post-action observation, for suggestions and manual simulations), carried
+  through the session save / reload.
+- Tests: `svgUtils.test.ts`, `ActionFeed.test.tsx`, `ActionCard.test.tsx`,
+  `overloadsAfter.test.ts`; backend `test_analysis_helpers.py`,
+  `test_simulation_helpers.py`, `test_recommender_non_convergence.py`.
+
 ### Fixes and options — kV filter labels, first guess, overload count
 
 - **kV filter**: a branch the filter hides no longer keeps its value labels

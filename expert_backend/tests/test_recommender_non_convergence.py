@@ -48,6 +48,28 @@ class TestRecommenderNonConvergence:
         enriched = self.service._enrich_actions(prioritized)
         assert enriched["action_1"]["non_convergence"] == "Matrix is singular"
 
+    def test_enrich_actions_gives_the_loading_of_every_line_still_overloaded(self):
+        """rho_after only covers the contingency's overloads; the lines the action
+        newly overloads get their figure from the post-action observation."""
+        mock_obs = self.MockObs(converged=True, exception=None)
+        mock_obs.name_line = ["OVL", "NEW_1", "NEW_2"]
+        mock_obs.rho = [0.04, 1.2, 1.1]
+        prioritized = {
+            "action_1": {
+                "observation": mock_obs,
+                "description_unitaire": "Test Action",
+                "rho_before": [1.05],
+                "rho_after": [0.04],
+                "max_rho": 1.2,
+                "max_rho_line": "NEW_1",
+                "lines_overloaded_after": ["NEW_1", "NEW_2"],
+            }
+        }
+        enriched = self.service._enrich_actions(prioritized, lines_overloaded_names=["OVL"])["action_1"]
+        assert enriched["lines_overloaded_after"] == ["NEW_1", "NEW_2"]
+        rho = enriched["lines_overloaded_after_rho"]
+        assert len(rho) == 2 and rho[0] > rho[1] > 0
+
     def test_enrich_actions_handles_list_exception(self):
         """Verify that _enrich_actions handles list of exceptions."""
         mock_obs = self.MockObs(converged=False, exception=["Error 1", "Error 2"])

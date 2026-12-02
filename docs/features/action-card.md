@@ -77,8 +77,13 @@ After:
    the action newly overloads counts), read through `utils/overloadsAfter.ts`:
    a line the action leaves open at one end is not counted (its loading is
    charging current), one already overloaded in N is flagged `(already
-   overloaded in N)`. The Contingency state keeps its own list of the
-   overloads before any action (the sidebar summary).
+   overloaded in N)`. The loading of each line comes from the backend's
+   `lines_overloaded_after_rho` (parallel to `lines_overloaded_after`, read from
+   the action's post-action observation — `rho_after` only covers the
+   *contingency's* overloads, so a line the action newly overloads had no
+   figure and read `—`); a session saved before that field still shows `—` for
+   those. The Contingency state keeps its own list of the overloads before any
+   action (the sidebar summary).
 5. **The rest** — fault pills
    (load-flow failure, islanding, pre-existing N overloads), the parameter
    editors (shedding / curtailment / redispatch MW, PST tap — with the tap

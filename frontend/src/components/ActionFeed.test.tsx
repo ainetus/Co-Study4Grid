@@ -43,6 +43,7 @@ vi.mock('../utils/svg/actionPinData', async (importOriginal) => ({
 
 import ActionFeed from './ActionFeed';
 import { api } from '../api';
+import { actionPassesOverviewFilter } from '../utils/svg/actionPinData';
 import { getActionTargetVoltageLevels, getActionTargetLines } from '../utils/svgUtils';
 import type { ActionDetail, AnalysisResult, CombinedAction } from '../types';
 
@@ -3210,6 +3211,59 @@ describe('ActionFeed', () => {
             );
             expect(screen.queryByTestId('action-card-reco_GEN.PY762')).not.toBeInTheDocument();
             expect(screen.getByTestId('overview-filter-hint')).toBeInTheDocument();
+        });
+
+        describe('severity / max-loading filter (the real predicate)', () => {
+            // The file mocks `actionPassesOverviewFilter` to `() => true` to isolate the
+            // action-type tests; these two need the real rule.
+            beforeEach(async () => {
+                const real = await vi.importActual<typeof import('../utils/svg/actionPinData')>('../utils/svg/actionPinData');
+                vi.mocked(actionPassesOverviewFilter).mockImplementation(real.actionPassesOverviewFilter);
+            });
+            afterEach(() => {
+                vi.mocked(actionPassesOverviewFilter).mockImplementation(() => true);
+            });
+
+            it('never hides the operator\'s own simulation behind the filter, and keeps Analyze & Suggest on offer', () => {
+                // The player opens a breaker by hand: the action overloads a line to 165 %,
+                // past the 150 % max-loading cap. Its card must show, the feed must not
+                // claim anything is hidden, and the suggestions must stay one click away.
+                const manual: ActionDetail = {
+                    ...recoDetail, description_unitaire: 'Manoeuvre manuelle', max_rho: 1.65, rho_after: [1.65],
+                    is_rho_reduction: false, is_manual: true,
+                };
+                render(
+                    <ActionFeed
+                        {...defaultProps}
+                        actions={{ user_topo_VL_1: manual }}
+                        selectedActionIds={new Set(['user_topo_VL_1'])}
+                        manuallyAddedIds={new Set(['user_topo_VL_1'])}
+                        overviewFilters={DEFAULT_FILTERS}
+                        onOverviewFiltersChange={vi.fn()}
+                        canRunAnalysis
+                    />,
+                );
+                expect(screen.getByTestId('action-card-user_topo_VL_1')).toBeInTheDocument();
+                expect(screen.queryByTestId('overview-filter-hint')).not.toBeInTheDocument();
+                expect(screen.queryByTestId('no-actions-match-filter')).not.toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /Analyze & Suggest/ })).toBeInTheDocument();
+            });
+
+            it('still hides a recommendation past the cap, with the hint (only the operator\'s own actions are exempt)', () => {
+                const suggested: ActionDetail = { ...recoDetail, max_rho: 1.65, rho_after: [1.65], is_rho_reduction: false };
+                render(
+                    <ActionFeed
+                        {...defaultProps}
+                        actions={{ reco_GEN: suggested }}
+                        actionScores={{ line_reconnection: { scores: { reco_GEN: 0.04 } } }}
+                        overviewFilters={DEFAULT_FILTERS}
+                        onOverviewFiltersChange={vi.fn()}
+                        canRunAnalysis
+                    />,
+                );
+                expect(screen.queryByTestId('action-card-reco_GEN')).not.toBeInTheDocument();
+                expect(screen.getByTestId('overview-filter-hint')).toHaveTextContent('1 action hidden');
+            });
         });
 
         it('suppresses the Analyze & Suggest button and shows the no-match notice when the filter hides every action', () => {

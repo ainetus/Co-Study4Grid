@@ -745,6 +745,14 @@ class TestSerializeActionResult:
         assert result["lines_overloaded"] == ["L1"]
         assert result["lines_overloaded_after"] == ["L1"]
 
+    def test_carries_the_loading_of_each_overloaded_line(self):
+        result = serialize_action_result("act1", {
+            "lines_overloaded_after": ["L1", "L2"],
+            "lines_overloaded_after_rho": [1.216, None],
+        })
+        assert result["lines_overloaded_after_rho"] == [1.216, None]
+        assert serialize_action_result("act1", {})["lines_overloaded_after_rho"] == []
+
     def test_defaults_description_when_missing(self):
         result = serialize_action_result("act1", {})
         assert result["description_unitaire"] == "No description available"

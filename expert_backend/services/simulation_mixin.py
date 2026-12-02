@@ -25,6 +25,7 @@ from expert_op4grid_recommender.utils.superposition import (
 
 from typing import TYPE_CHECKING
 
+from expert_backend.services.analysis.action_enrichment import compute_lines_overloaded_after_rho
 from expert_backend.services.antenna_aggregates import (
     antenna_aggregate_descriptions,
     antenna_aggregate_entry,
@@ -349,6 +350,8 @@ class SimulationMixin(_Base):
             "n_components": metrics["n_components_after"],
             "non_convergence": non_convergence,
             "lines_overloaded_after": sanitize_for_json(metrics["lines_overloaded_after"]),
+            "lines_overloaded_after_rho": sanitize_for_json(compute_lines_overloaded_after_rho(
+                metrics["lines_overloaded_after"], obs_simu_action, monitoring_factor)),
             "persistent_n_overloads": sanitize_for_json(metrics.get("persistent_n_overloads", [])),
             "half_open_overloads": sanitize_for_json(half_open_overloads),
             "is_estimated": False,
