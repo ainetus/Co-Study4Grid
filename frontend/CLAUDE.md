@@ -910,9 +910,15 @@ duplicated tab gets its own seat), and `main.tsx` starts the seat's heartbeat
 (every minute, paused after 15 minutes in the background) and its release
 beacon on `pagehide`. Every request, the overflow-viewer iframe included,
 already goes through `API_BASE_URL`, so nothing else knows about sessions.
-`SERVER_FULL` (no seat left) and `SESSION_EXPIRED` (seat freed) reach the
-player through the usual error paths, e.g. the Game Mode load-failure screen
-with its Retry button.
+`SERVER_FULL` (no seat left) reaches the player through the Game Mode
+load-failure screen and its Retry button. The start screen shows the seats left
+for the selected set (`game/GameSeatsLine.tsx`, `api.getSeats`, null outside a
+multi-player build). A seat that ended (`410 SESSION_EXPIRED` on any request,
+or a heartbeat answering `seated: false` after a seat) calls
+`signalSessionExpired()` (once per seat, re-armed by the next `/api/config`).
+`useGameSession` then reloads the current study with the time that was left,
+clears the stale error toast and shows `GameSeatNotice`. The banner lives in the
+game shell because every study load clears the workspace's info toasts.
 
 ## Testing (Vitest + React Testing Library)
 

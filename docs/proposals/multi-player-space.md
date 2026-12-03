@@ -26,8 +26,13 @@ Verified end to end (2 vCPU, 16 GB budget):
   France 2025 (the July 2025 hour). They ran Analyze & Suggest at the same
   time, each with its own overflow graph and Context tab.
 
-Phase 3's Game Mode polish (a seats line, an automatic reload of the study on
-`SESSION_EXPIRED`) and the Docker load test are still to do.
+Phase 3's Game Mode polish is done too:
+- the start screen shows the seats left for the selected set (`GET /s/<sid>/gw/seats`);
+- a seat that ends mid-study reloads the study with the time that was left, with a banner.
+
+With the implemented budget (16 GiB − 1.5 GiB headroom − one warm worker), the
+French grids get **8** seats and the European one 2. Only the
+`docker run --cpus 2 --memory 16g` load test is still to do.
 
 The design PR shipped:
 

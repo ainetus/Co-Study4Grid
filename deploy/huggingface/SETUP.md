@@ -4,8 +4,8 @@ This scaffolds a **single-container** deployment: the multi-player gateway
 serves the built React frontend and the API (same origin) on port **7860**, with
 the sample grids bundled so Game Mode works out of the box.
 
-**Several players can play at once**, each in their own backend process: about
-7 on the French grids, 2 on the pan-European one, on the free tier. See
+**Several players can play at once**, each in their own backend process: up to
+8 on the French grids, 2 on the pan-European one, on the free tier. See
 "Several players per instance" at the bottom. For a private instance, a player
 clicks **Duplicate this Space**.
 
@@ -234,9 +234,12 @@ long game, and an out-of-memory kill ends one player's study, not the Space.
 
 A player is admitted while their grid's reservation fits in the container's
 memory: about 1.8 GB for the French grids and 5.8 GB for the pan-European one,
-which gives ~7 French or 2 European players on the free tier. When nothing
-fits, the study load answers `503 SERVER_FULL`, and the game shows it with a
-Retry button. Measurements and design: `docs/proposals/multi-player-space.md`.
+which gives up to 8 French or 2 European players on the free tier. The Game
+Mode start screen shows the seats left for the selected set
+(`GET /s/<sid>/gw/seats`). When nothing fits, the study load answers
+`503 SERVER_FULL`, and the game shows it with a Retry button. A seat that ends
+mid-study (idle, restart, out of memory) answers `410 SESSION_EXPIRED`; the game
+then reloads the study with the time that was left and tells the player. Measurements and design: `docs/proposals/multi-player-space.md`.
 
 Space variables to tune it (all optional):
 

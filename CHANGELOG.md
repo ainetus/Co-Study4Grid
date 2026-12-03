@@ -32,9 +32,17 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   every browser tab its own `expert_backend.main` process, fresh at each study
   load, so players can be on different networks and settings. A crash or
   out-of-memory kill ends one player's study, not the Space. Players are
-  admitted while their grid's memory reservation fits: ~7 on the French
+  admitted while their grid's memory reservation fits: up to 8 on the French
   grids, 2 on the pan-European one on the free tier. Beyond that the study
   load answers `503 SERVER_FULL`, and the game shows it with Retry.
+- **The start screen shows the seats left** for the selected set, re-read
+  every 15 s.
+- **A seat that ends mid-study reloads the study.** Ends happen on
+  inactivity, a server restart or a worker out of memory. The game reloads
+  the study with the time that was left (`game_study_started` logs
+  `reload_reason: 'session_expired'`) and explains it in a banner. It notices
+  from a `410` on any request, or from a heartbeat when the tab comes back
+  into view.
 - The frontend, built with `VITE_MULTI_SESSION=1`, sends every request under
   `/s/<session id>/` (a random UUID per page load), keeps its seat with a
   heartbeat and frees it when the tab closes. Local dev and the desktop app
@@ -44,7 +52,8 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   written atomically. The image sets `MALLOC_ARENA_MAX=2`, which cuts a
   process's memory growth from study to study by ~60 %.
 - Design and measurements: `docs/proposals/multi-player-space.md`. Tests:
-  `test_gateway.py`, `test_gateway_support.py`, `playerSession.test.ts`.
+  `test_gateway.py`, `test_gateway_support.py`, `playerSession.test.ts`,
+  `GameSeatsLine.test.tsx`, `useGameSession.test.ts`, `GameShell.test.tsx`.
 
 ### Fixes — a manual action always shows a card; the overload count tells every rate
 

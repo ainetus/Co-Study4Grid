@@ -171,6 +171,22 @@ class WorkerPool:
         seat.last_seen = self._clock()
         return True
 
+    def is_seated(self, sid: str) -> bool:
+        return sid in self._seats
+
+    def seats_left(self, sid: str, network_path: str) -> int:
+        """How many players studying ``network_path`` could still sit down.
+
+        ``sid``'s own seat counts as free: its next study load replaces it.
+        """
+        reservation = self.capacity.reservation_mb(network_path)
+        room = self.capacity.available_mb(self.reserved_mb(excluding=sid), self.warm)
+        seats = max(0, room // reservation)
+        if self.max_players:
+            others = sum(1 for k in self._seats if k != sid)
+            seats = min(seats, max(0, self.max_players - others))
+        return seats
+
     def has_ended(self, sid: str) -> bool:
         """``sid`` had a seat that is gone (as opposed to a tab yet to load a study)."""
         return sid in self._ended

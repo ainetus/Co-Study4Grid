@@ -17,12 +17,39 @@
  * seat is released when the page goes away for good. A tab left in the
  * background for more than `HIDDEN_GRACE_MS` stops its heartbeats, so the
  * gateway can hand its seat to someone else.
+ *
+ * A seat can still end under a player (idle, server restart, its process
+ * out of memory): the gateway then answers `410 SESSION_EXPIRED`, and a
+ * heartbeat says `seated: false`. Either one calls `signalSessionExpired`,
+ * and Game Mode reloads the study (`onSessionExpired`, in `useGameSession`).
  */
 
 export const HEARTBEAT_MS = 60_000;
 export const HIDDEN_GRACE_MS = 15 * 60_000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type ExpiryListener = () => void;
+const expiryListeners = new Set<ExpiryListener>();
+let expirySignalled = false;
+
+/** Be told when this tab's seat ends; returns the unsubscribe function. */
+export function onSessionExpired(listener: ExpiryListener): () => void {
+    expiryListeners.add(listener);
+    return () => { expiryListeners.delete(listener); };
+}
+
+/** The seat ended: tell the listeners, once until the next study load. */
+export function signalSessionExpired(): void {
+    if (expirySignalled) return;
+    expirySignalled = true;
+    expiryListeners.forEach((listener) => listener());
+}
+
+/** A study load succeeded: the tab has a seat again (re-arms the signal). */
+export function noteSessionSeated(): void {
+    expirySignalled = false;
+}
 
 /** A random v4 UUID — the gateway accepts nothing else as a session id. */
 export function newSessionId(): string {
@@ -42,20 +69,38 @@ export function isSessionId(id: string): boolean {
 }
 
 /**
- * Heartbeat every `HEARTBEAT_MS` to `<sessionBase>/gw/heartbeat`, and a
- * release beacon on `pagehide` (not when the page only goes to the
- * back/forward cache). Returns the function that stops both.
+ * Heartbeat every `HEARTBEAT_MS` to `<sessionBase>/gw/heartbeat` (and at
+ * once when the tab comes back into view), and a release beacon on
+ * `pagehide` (not when the page only goes to the back/forward cache). A
+ * heartbeat that finds the seat gone after it had one signals the expiry.
+ * Returns the function that stops both.
  */
 export function startSessionKeepAlive(sessionBase: string, win: Window = window): () => void {
     const doc = win.document;
     let hiddenSince: number | null = doc.visibilityState === 'hidden' ? Date.now() : null;
+    let seated = false;
 
-    const onVisibility = () => {
-        hiddenSince = doc.visibilityState === 'hidden' ? (hiddenSince ?? Date.now()) : null;
-    };
     const beat = () => {
         if (hiddenSince !== null && Date.now() - hiddenSince > HIDDEN_GRACE_MS) return;
-        win.fetch(`${sessionBase}/gw/heartbeat`, { method: 'POST', keepalive: true }).catch(() => undefined);
+        win.fetch(`${sessionBase}/gw/heartbeat`, { method: 'POST', keepalive: true })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((body: { seated?: boolean } | null) => {
+                if (body?.seated) {
+                    seated = true;
+                } else if (body?.seated === false && seated) {
+                    seated = false;
+                    signalSessionExpired();
+                }
+            })
+            .catch(() => undefined);
+    };
+    const onVisibility = () => {
+        if (doc.visibilityState === 'hidden') {
+            hiddenSince = hiddenSince ?? Date.now();
+        } else {
+            hiddenSince = null;
+            beat();
+        }
     };
     const onPageHide = (event: PageTransitionEvent) => {
         if (event.persisted) return;

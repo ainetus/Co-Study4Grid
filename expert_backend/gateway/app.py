@@ -13,8 +13,9 @@ cookies are blocked.
 
 The gateway answers some routes itself:
 
-- ``/gw/status``, and ``/s/<sid>/gw/heartbeat`` / ``gw/release``: the
-  seat's keep-alive and its release when the tab closes;
+- ``/gw/status``, and ``/s/<sid>/gw/heartbeat`` / ``gw/release`` /
+  ``gw/seats``: the seat's keep-alive, its release when the tab closes, and
+  the seats left for a grid (the Game Mode start screen);
 - ``/s/<sid>/api/game/*``: the shared solution base, kept in this one
   process so its thread lock still serializes every write;
 - ``/s/<sid>/api/user-config``: each player's own copy of the bundled
@@ -243,6 +244,17 @@ def create_app(settings: GatewaySettings | None = None, pool: WorkerPool | None 
     @app.post(SESSION_PREFIX + "/gw/heartbeat")
     def heartbeat(sid: str) -> dict:
         return {"seated": pool.touch(check_sid(sid))}
+
+    @app.get(SESSION_PREFIX + "/gw/seats")
+    def seats(sid: str, network_path: str = "") -> dict:
+        """Seats left for a player about to study ``network_path`` (the Game
+        Mode start screen shows it)."""
+        check_sid(sid)
+        return {
+            "players": pool.status()["players"],
+            "seats_left": pool.seats_left(sid, network_path),
+            "seated": pool.is_seated(sid),
+        }
 
     @app.post(SESSION_PREFIX + "/gw/release")
     async def release(sid: str) -> dict:

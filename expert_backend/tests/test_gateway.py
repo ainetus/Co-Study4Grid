@@ -272,6 +272,18 @@ def test_reservation_follows_the_network_size(tmp_path):
     assert not capacity.admits(1800 + 1800, 5300, spares=0)
 
 
+def test_seats_left_depend_on_the_grid_and_count_your_own_seat(project_root, tmp_path):
+    client, _ = make_gateway(project_root, budget_mb=5000, reservation_mb=1000, max_players=4)
+    a, b = sid(), sid()
+    with client:
+        assert client.get(f"/s/{a}/gw/seats", params={"network_path": "n.xiidm"}).json() == {
+            "players": 0, "seats_left": 4, "seated": False}, "max_players caps the memory's 5"
+        load_study(client, a)
+        assert client.get(f"/s/{b}/gw/seats").json() == {"players": 1, "seats_left": 3, "seated": False}
+        assert client.get(f"/s/{a}/gw/seats").json()["seats_left"] == 4, "a's next study replaces its seat"
+        assert client.get(f"/s/{a}/gw/seats").json()["seated"] is True
+
+
 def test_max_players(project_root):
     client, _ = make_gateway(project_root, max_players=1)
     with client:

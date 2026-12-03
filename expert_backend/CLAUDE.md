@@ -347,7 +347,8 @@ chosen over: [`docs/proposals/multi-player-space.md`](../docs/proposals/multi-pl
   gateway answers these itself: `/s/{sid}/api/game/*` (one writer process for
   the shared solution base), `/s/{sid}/api/user-config` (each player's copy of
   the bundled settings), `/s/{sid}/api/config-file-path` (read-only) and
-  `/gw/*`. Before its first study, a tab's GETs are answered by a warm
+  `/gw/*` (`gw/seats?network_path=` = `WorkerPool.seats_left`, the seats a
+  player about to study that grid would find, their own seat counted free). Before its first study, a tab's GETs are answered by a warm
   worker, as a fresh backend would answer them (the Context tab polls
   `/api/context-map` while `/api/config` runs and expects its "no study yet"
   404). A seat that ended (idle, released, dead worker) gets

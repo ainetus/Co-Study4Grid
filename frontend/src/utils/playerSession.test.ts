@@ -7,7 +7,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    HEARTBEAT_MS, HIDDEN_GRACE_MS, isSessionId, newSessionId, startSessionKeepAlive,
+    HEARTBEAT_MS, HIDDEN_GRACE_MS, isSessionId, newSessionId, noteSessionSeated, onSessionExpired,
+    signalSessionExpired, startSessionKeepAlive,
 } from './playerSession';
 
 describe('newSessionId', () => {
@@ -32,6 +33,25 @@ describe('newSessionId', () => {
     it('rejects anything but a lowercase UUID', () => {
         expect(isSessionId('../../etc')).toBe(false);
         expect(isSessionId('ABABABAB-ABAB-4BAB-ABAB-ABABABABABAB')).toBe(false);
+    });
+});
+
+describe('the expiry signal', () => {
+    afterEach(() => noteSessionSeated());
+
+    it('fires once until a study load seats the tab again', () => {
+        const listener = vi.fn();
+        const stop = onSessionExpired(listener);
+        signalSessionExpired();
+        signalSessionExpired();
+        expect(listener).toHaveBeenCalledTimes(1);
+        noteSessionSeated();
+        signalSessionExpired();
+        expect(listener).toHaveBeenCalledTimes(2);
+        stop();
+        noteSessionSeated();
+        signalSessionExpired();
+        expect(listener).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -77,6 +97,35 @@ describe('startSessionKeepAlive', () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        noteSessionSeated();
+    });
+
+    const seatedReply = (seated: boolean) => new Response(JSON.stringify({ seated }));
+
+    it('signals the expiry when a heartbeat finds the seat gone', async () => {
+        const listener = vi.fn();
+        const unsubscribe = onSessionExpired(listener);
+        fetchMock.mockResolvedValueOnce(seatedReply(false))  // before any study: no seat yet
+            .mockResolvedValueOnce(seatedReply(true))
+            .mockResolvedValueOnce(seatedReply(false));
+        const stop = startSessionKeepAlive('/s/abc');
+        await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 2);
+        expect(listener).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+        await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+        stop();
+        unsubscribe();
+    });
+
+    it('checks the seat at once when the tab comes back into view', async () => {
+        const stop = startSessionKeepAlive('/s/abc');
+        visibility = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(fetchMock).not.toHaveBeenCalled();
+        visibility = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        stop();
     });
 
     const pagehide = (persisted: boolean) =>
@@ -112,8 +161,9 @@ describe('startSessionKeepAlive', () => {
         expect(fetchMock.mock.calls.length).toBe(sent);
         visibility = 'visible';
         document.dispatchEvent(new Event('visibilitychange'));
-        vi.advanceTimersByTime(HEARTBEAT_MS);
         expect(fetchMock.mock.calls.length).toBe(sent + 1);
+        vi.advanceTimersByTime(HEARTBEAT_MS);
+        expect(fetchMock.mock.calls.length).toBe(sent + 2);
         stop();
     });
 });

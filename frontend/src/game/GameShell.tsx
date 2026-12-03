@@ -12,6 +12,7 @@ import GameConfigScreen from './GameConfigScreen';
 import GameHintsPanel from './GameHintsPanel';
 import GameHud from './GameHud';
 import GameNoveltyToast from './GameNoveltyToast';
+import GameSeatNotice from './GameSeatNotice';
 import GameResults from './GameResults';
 import GameTerminateDialog from './GameTerminateDialog';
 import { useGameSession } from './useGameSession';
@@ -94,6 +95,8 @@ export default function GameShell() {
       {game.noveltyToast && (
         <GameNoveltyToast feedback={game.noveltyToast} onDismiss={game.dismissNoveltyToast} />
       )}
+
+      {game.seatNotice && game.phase === 'playing' && <GameSeatNotice onDismiss={game.dismissSeatNotice} />}
 
       {game.phase === 'loading' && (
         <div style={{

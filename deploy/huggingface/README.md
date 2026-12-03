@@ -46,12 +46,14 @@ Codabench Python scorer, locked by unit tests on both sides.
 Each player gets their own backend process, started fresh for every study, so
 players never see or disturb each other's grid, settings or analysis, even on
 different studies or difficulty sets. How many can play at the same time
-depends on the grid: about **7** on the French studies (High, France 2025) and
+depends on the grid: up to **8** on the French studies (High, France 2025) and
 **2** on the pan-European grid (Medium) on the free CPU tier (2 vCPU / 16 GB).
-When every seat is taken, the game says so: retry a minute later, or use
-**Duplicate this Space** for a private instance. A seat is released when you
-close the tab, or after a few minutes without activity (a tab left in the
-background for more than 15 minutes counts as inactive). For a bigger event,
+The start screen shows the seats left for the set you picked. When every seat is
+taken, the game says so: retry a minute later, or use **Duplicate this Space**
+for a private instance. A seat is released when you close the tab, or after a
+few minutes without activity (a tab left in the background for more than 15
+minutes counts as inactive). If your seat ends while you play, the game reloads
+the study with the time you had left, and says so. For a bigger event,
 switch the Space to *CPU Upgrade* (8 vCPU / 32 GB), which about doubles the
 seats.
 
