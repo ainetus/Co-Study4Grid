@@ -215,7 +215,10 @@ expert_backend/
 │   │                              # reads by its end substations (get_element_names,
 │   │                              # SLD feeder labels, Context tab snapshot); a
 │   │                              # generator / load by its name, else its
-│   │                              # matched plant, else "Load — <VL>"; a switch
+│   │                              # matched plant, else "Load — <VL>" (a name
+│   │                              # shared at several VLs, e.g. the
+│   │                              # situations' "Exchange with GB", gets
+│   │                              # " — <VL>"); a switch
 │   │                              # by the feeder its bay serves; a nameless bus
 │   │                              # by the substations it ties ("Piquage A / B")
 │   ├── equipment_names.py         # Network readers applying those rules:

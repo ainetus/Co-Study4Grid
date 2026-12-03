@@ -6,9 +6,11 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import React, { useState } from 'react';
-import type { CombinedAction, AnalysisResult } from '../types';
+import type { ActionDetail, CombinedAction, AnalysisResult } from '../types';
 import { colors } from '../styles/tokens';
 import { redispatchTotal, totalReductionMw } from '../utils/injectionActions';
+import ActionName from './ActionName';
+import { idTooltip } from '../utils/actionLabels';
 
 interface SimulationFeedback {
     max_rho: number | null;
@@ -48,7 +50,11 @@ interface ExplorePairsTabProps {
      *  Left undefined for non-injection rows (and injection rows whose
      *  input is blank, which fall back to the recommender default). */
     onSimulateSingle: (actionId: string, targetMw?: number) => void;
+    /** Names the actions (their card title) and the lines; ids on hover. */
     displayName?: (id: string) => string;
+    /** The details of the actions simulated so far (defaults to the
+     *  analysis'): an action reads by what it acts on. */
+    actionDetails?: Record<string, ActionDetail>;
 }
 
 /** Injection action types whose MW setpoint is editable before
@@ -79,7 +85,9 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
     onSimulate,
     onSimulateSingle,
     displayName = (id: string) => id,
+    actionDetails = analysisResult?.actions,
 }) => {
+    const scoreTypeOf = (id: string) => scoredActionsList.find(item => item.actionId === id)?.type;
     // Per-row editable injection setpoint (target MW for LS/curtailment,
     // signed delta for redispatch), keyed by action id. Drives both the
     // input value and the MW passed to onSimulateSingle.
@@ -102,7 +110,8 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                     ) : (
                         Array.from(selectedIds).map(id => (
                             <div key={id} data-testid={`chip-${id}`} style={{ background: colors.brandSoft, color: colors.brand, padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', border: `1px solid ${colors.brand}`, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                {id}
+                                <ActionName id={id} displayName={displayName} details={actionDetails?.[id]}
+                                    actionScores={analysisResult?.action_scores} type={scoreTypeOf(id)} copy={false} />
                                 <span onClick={(e) => { e.stopPropagation(); onToggle(id); }} style={{ cursor: 'pointer', fontSize: '14px', lineHeight: '10px' }}>&times;</span>
                             </div>
                         ))
@@ -169,7 +178,10 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                                     <td style={{ width: '30px', padding: '8px 0 8px 12px' }}>
                                                         <input type="checkbox" checked={isSelected} readOnly style={{ cursor: 'pointer' }} />
                                                     </td>
-                                                    <td style={{ fontWeight: 'bold', fontSize: '12px' }}>{actionId}</td>
+                                                    <td style={{ fontWeight: 'bold', fontSize: '12px' }}>
+                                                        <ActionName id={actionId} displayName={displayName} details={actionDetails?.[actionId]}
+                                                            actionScores={analysisResult?.action_scores} type={type} testId={`explore-name-${actionId}`} />
+                                                    </td>
                                                     {injectionKind ? (
                                                         <td onClick={(e) => e.stopPropagation()} style={{ width: '72px', textAlign: 'right', paddingRight: '4px' }}>
                                                             <input
@@ -342,11 +354,11 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                                 <span style={{ marginLeft: '6px' }} title="Estimation suspect due to islanding">⚠️</span>
                                             )}
                                         </div>
-                                        <div style={{ fontSize: '12px', color: colors.textTertiary }}>
+                                        <div style={{ fontSize: '12px', color: colors.textTertiary }} title={idTooltip(preview.estimated_max_rho_line ?? preview.max_rho_line, displayName)}>
                                             Line: {displayName(preview.estimated_max_rho_line ?? preview.max_rho_line)}
                                         </div>
                                         {preview.target_max_rho != null && preview.target_max_rho_line && preview.target_max_rho_line !== 'N/A' && preview.target_max_rho_line !== (preview.estimated_max_rho_line ?? preview.max_rho_line) && (
-                                            <div style={{ fontSize: '11px', color: colors.textSecondary, marginTop: '6px', padding: '4px 8px', background: 'rgba(255,255,255,0.6)', borderRadius: '4px', display: 'inline-block' }} data-testid="target-max-rho">
+                                            <div style={{ fontSize: '11px', color: colors.textSecondary, marginTop: '6px', padding: '4px 8px', background: 'rgba(255,255,255,0.6)', borderRadius: '4px', display: 'inline-block' }} data-testid="target-max-rho" title={idTooltip(preview.target_max_rho_line, displayName)}>
                                                 Target overload: <strong style={{ color: (preview.target_max_rho ?? 0) <= monitoringFactor ? colors.success : colors.warningStrong }}>{((preview.target_max_rho ?? 0) * 100).toFixed(1)}%</strong> on {displayName(preview.target_max_rho_line)}
                                             </div>
                                         )}
@@ -364,7 +376,7 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                             <div style={{ fontSize: '13px', marginBottom: '4px' }}>
                                                 Actual Max Loading: <strong style={{ color: (simulationFeedback.max_rho ?? 1) <= monitoringFactor ? colors.success : colors.warningStrong, fontSize: '16px' }}>{simulationFeedback.max_rho != null ? `${(simulationFeedback.max_rho * 100).toFixed(1)}%` : 'N/A'}</strong>
                                             </div>
-                                            <div style={{ fontSize: '12px', color: colors.textTertiary }}>
+                                            <div style={{ fontSize: '12px', color: colors.textTertiary }} title={idTooltip(simulationFeedback.max_rho_line, displayName)}>
                                                 Line: {displayName(simulationFeedback.max_rho_line)}
                                             </div>
                                             {simulationFeedback.is_islanded && (

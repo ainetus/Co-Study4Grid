@@ -11,7 +11,7 @@ import type { ModelDescriptor } from '../api';
 import { colors, radius, text } from '../styles/tokens';
 import { clampRedispatchDelta, redispatchTotal } from '../utils/injectionActions';
 import { ACTION_TYPE_LABELS, classifyActionTypes, type ActionTypeKind } from '../utils/actionTypes';
-import { collectActionTargets, describeTarget, humanizeIds, type ActionLocation, type ActionTarget } from '../utils/actionLabels';
+import { collectActionTargets, groupTitleTargets, humanizeIds, type ActionLocation, type ActionTarget } from '../utils/actionLabels';
 import { overloadsAfterAction, overloadsTooltip } from '../utils/overloadsAfter';
 import { SeverityIcon, type SeverityKind } from './SeverityIcon';
 import { ActionTypeIcon } from './ActionTypeIcon';
@@ -174,31 +174,24 @@ const ActionCard: React.FC<ActionCardProps> = ({
     // elements of one type share its word (``Load - A, B``), a combined
     // action chains its parts (``Branch - A + Coupling - B``).
     const renderTitle = (): React.ReactNode => {
-        const shown = targets.title.length > 3 ? targets.title.slice(0, 2) : targets.title;
-        if (shown.length === 0) {
+        const { groups, hidden } = groupTitleTargets(targets.title, displayName);
+        if (groups.length === 0) {
             return typeKinds.length > 0 ? ACTION_TYPE_LABELS[typeKinds[0]] : id;
         }
         const sep = id.includes('+') ? ' + ' : ', ';
-        const groups: { type: string; items: { t: ActionTarget; name: string }[] }[] = [];
-        shown.forEach(t => {
-            const { type, name } = describeTarget(t, displayName);
-            const last = groups[groups.length - 1];
-            if (last && last.type === type) last.items.push({ t, name });
-            else groups.push({ type, items: [{ t, name }] });
-        });
         return (
             <>
                 {groups.map((g, gi) => (
-                    <React.Fragment key={`${g.type}-${g.items[0].t.id}`}>
+                    <React.Fragment key={`${g.type}-${g.items[0].target.id}`}>
                         {gi > 0 && ' + '}
                         <span data-testid={`action-card-${id}-title-type`}>{g.type}</span>{' - '}
-                        {g.items.map(({ t, name }, i) => <React.Fragment key={t.id}>{i > 0 && sep}{nameLink(t, name)}</React.Fragment>)}
+                        {g.items.map(({ target, name }, i) => <React.Fragment key={target.id}>{i > 0 && sep}{nameLink(target, name)}</React.Fragment>)}
                     </React.Fragment>
                 ))}
-                {targets.title.length > shown.length && (
+                {hidden.length > 0 && (
                     <span style={{ color: colors.textTertiary, fontWeight: 500 }}
-                        title={targets.title.slice(shown.length).map(t => displayName(t.id)).join(', ')}>
-                        {` +${targets.title.length - shown.length}`}
+                        title={hidden.map(t => displayName(t.id)).join(', ')}>
+                        {` +${hidden.length}`}
                     </span>
                 )}
             </>

@@ -121,6 +121,34 @@ class TestInjectionNames:
         names = injection_names(_network(), voltage_level_id="VL_RAW")
         assert names == {"G_ELSEWHERE": "Generator — VL_RAW"}
 
+    @staticmethod
+    def _exchanges() -> MagicMock:
+        """A situation's exchanges: GB lands at two voltage levels, CH at one."""
+        net = _network()
+        net.get_voltage_levels.return_value = _df({
+            VL: {"name": "MANDARINS 400kV"},
+            "VL_TOURBE": {"name": "TOURBE 400kV"},
+        }, ["name"])
+        net.get_loads.return_value = _df({
+            "X_GB_MANDA": {"name": "Exchange with GB", "voltage_level_id": VL},
+            "X_GB_TOURBE": {"name": "Exchange with GB", "voltage_level_id": "VL_TOURBE"},
+            "X_CH": {"name": "Exchange with CH", "voltage_level_id": VL},
+        }, ["name", "voltage_level_id"])
+        return net
+
+    def test_a_name_shared_by_several_voltage_levels_reads_with_each_one(self):
+        names = injection_names(self._exchanges())
+        assert names["X_GB_MANDA"] == "Exchange with GB — MANDARINS 400kV"
+        assert names["X_GB_TOURBE"] == "Exchange with GB — TOURBE 400kV"
+        # Alone of its name, an exchange keeps it.
+        assert names["X_CH"] == "Exchange with CH"
+        # The generators are another kind: their names are not compared to the loads'.
+        assert names["GEN_S"] == "MANDARINS 400kV Solar"
+
+    def test_one_voltage_level_still_sees_the_name_shared_elsewhere(self):
+        names = injection_names(self._exchanges(), voltage_level_id="VL_TOURBE")
+        assert names == {"X_GB_TOURBE": "Exchange with GB — TOURBE 400kV"}
+
     def test_pypowsybl_failure_gives_nothing(self):
         net = MagicMock()
         net.get_voltage_levels.side_effect = RuntimeError("boom")

@@ -445,4 +445,50 @@ describe('ExplorePairsTab', () => {
             expect(input.value).toBe('');
         });
     });
+
+    describe('readable names', () => {
+        const names: Record<string, string> = {
+            'VL_way_1271288345-400': 'MANDARINS 400kV',
+            'L_way_1271288345-400': 'Load — MANDARINS 400kV',
+            'relation_5674501-400': 'MANDAL71WARAN',
+        };
+        const displayName = (id: string) => names[id] ?? id;
+        const named = [
+            { actionId: 'open_coupler_VL_way_1271288345-400', score: 1038.25, type: 'open_coupling', mwStart: 1864.5 },
+            { actionId: 'load_shedding_L_way_1271288345-400', score: 0.51, type: 'load_shedding', mwStart: 107.4 },
+        ];
+
+        it('names each row by what it acts on, its id on hover, and still toggles and simulates it by its id', () => {
+            const onToggle = vi.fn();
+            const onSimulateSingle = vi.fn();
+            render(<ExplorePairsTab {...defaultProps} scoredActionsList={named} displayName={displayName}
+                onToggle={onToggle} onSimulateSingle={onSimulateSingle} />);
+            const coupling = screen.getByTestId('explore-name-open_coupler_VL_way_1271288345-400');
+            expect(coupling).toHaveTextContent('Coupling - MANDARINS 400kV');
+            expect(coupling).toHaveAttribute('title', 'open_coupler_VL_way_1271288345-400');
+            expect(screen.getByTestId('explore-name-load_shedding_L_way_1271288345-400')).toHaveTextContent('Load - MANDARINS 400kV');
+            fireEvent.click(coupling);
+            expect(onToggle).toHaveBeenCalledWith('open_coupler_VL_way_1271288345-400');
+            const row = coupling.closest('tr')!;
+            fireEvent.click(within(row).getByText('Simulate'));
+            expect(onSimulateSingle).toHaveBeenCalledWith('open_coupler_VL_way_1271288345-400', undefined);
+        });
+
+        it('names the selected chips, their ids on hover', () => {
+            render(<ExplorePairsTab {...defaultProps} scoredActionsList={named} displayName={displayName}
+                selectedIds={new Set(['open_coupler_VL_way_1271288345-400'])} />);
+            const chip = screen.getByTestId('chip-open_coupler_VL_way_1271288345-400');
+            expect(chip).toHaveTextContent('Coupling - MANDARINS 400kV');
+            expect(within(chip).getByTitle('open_coupler_VL_way_1271288345-400')).toBeInTheDocument();
+            // The chip's own ✕ sits beside the name: no copy button there.
+            expect(within(chip).queryByRole('button')).not.toBeInTheDocument();
+        });
+
+        it('names the lines of the comparison card, their ids on hover', () => {
+            render(<ExplorePairsTab {...defaultProps} displayName={displayName}
+                simulationFeedback={{ max_rho: 0.73, max_rho_line: 'relation_5674501-400', is_rho_reduction: true }} />);
+            const line = within(screen.getByTestId('simulation-feedback')).getByText('Line: MANDAL71WARAN');
+            expect(line).toHaveAttribute('title', 'relation_5674501-400');
+        });
+    });
 });

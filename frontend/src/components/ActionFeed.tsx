@@ -22,6 +22,7 @@ import SuggestionRevealBar from './SuggestionRevealBar';
 import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
+import { actionTitle, humanizeIds } from '../utils/actionLabels';
 
 /**
  * Per-stage analysis execution-time breakdown (seconds), grouped (D4)
@@ -357,6 +358,14 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     // the sidebar's global overviewFilters and the Combine modal's.
     const [dropdownFilters, setDropdownFilters] = useState<ActionOverviewFilters>(DEFAULT_ACTION_OVERVIEW_FILTERS);
 
+    // What a catalogue row reads by — its title and its description with
+    // ids named — indexed once per catalogue / name map, so the search
+    // finds an action by the names on screen as well as by id.
+    const catalogueNames = useMemo(() => new Map(availableActions.map(a => [
+        a.id,
+        `${actionTitle(a.id, displayName, a)?.text ?? ''}\n${humanizeIds(a.description || '', displayName)}`.toLowerCase(),
+    ])), [availableActions, displayName]);
+
     const filteredActions = useMemo(() => {
         const q = searchQuery.toLowerCase();
         const alreadyShown = new Set(Object.keys(actions));
@@ -366,9 +375,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         return availableActions
             .filter(a => !alreadyShown.has(a.id))
             .filter(a => matchesActionTypeFilter(dropdownFilters.actionType, a.id, a.description || null, a.type || null))
-            .filter(a => a.id.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q))
+            .filter(a => a.id.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q)
+                || !!catalogueNames.get(a.id)?.includes(q))
             .slice(0, 20);
-    }, [searchQuery, availableActions, actions, dropdownFilters.actionType]);
+    }, [searchQuery, availableActions, actions, dropdownFilters.actionType, catalogueNames]);
 
     // Whether the analysis has produced ANY scored action — independent
     // of the current chip-filter selection. Drives the wide-modal

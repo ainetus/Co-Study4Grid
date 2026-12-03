@@ -102,6 +102,13 @@ const CombinedActionsModal: React.FC<Props> = ({
         return m;
     }, [analysisResult]);
 
+    // What the tables name each action by: its details once simulated —
+    // in this modal, the feed or the analysis — else its id and score type.
+    const actionDetails = useMemo(
+        () => ({ ...analysisResult?.actions, ...simulatedActions }),
+        [analysisResult, simulatedActions],
+    );
+
     // Scored actions for exploration, derived from analysisResult.action_scores
     const scoredActionsList = useMemo(() => {
         if (!analysisResult?.action_scores) return [];
@@ -529,6 +536,8 @@ const CombinedActionsModal: React.FC<Props> = ({
                             simulating={simulating}
                             onSimulate={handleSimulate}
                             displayName={displayName}
+                            actionDetails={actionDetails}
+                            actionScores={analysisResult?.action_scores}
                         />
                     ) : (
                         <ExplorePairsTab
@@ -552,6 +561,7 @@ const CombinedActionsModal: React.FC<Props> = ({
                             onSimulate={() => handleSimulate()}
                             onSimulateSingle={handleSimulate}
                             displayName={displayName}
+                            actionDetails={actionDetails}
                         />
                     )}
                 </div>

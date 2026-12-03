@@ -43,7 +43,7 @@ describe('ActionSearchDropdown', () => {
 
     it('renders search input with placeholder', () => {
         render(<ActionSearchDropdown {...defaultProps} />);
-        expect(screen.getByPlaceholderText('Search action by ID or description...')).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Search action by name, ID or description...')).toBeInTheDocument();
     });
 
     it('renders the shared ActionFilterRings (severity + action-type rings)', () => {
@@ -80,7 +80,7 @@ describe('ActionSearchDropdown', () => {
     it('calls onSearchQueryChange when input changes', () => {
         const onSearchQueryChange = vi.fn();
         render(<ActionSearchDropdown {...defaultProps} onSearchQueryChange={onSearchQueryChange} />);
-        fireEvent.change(screen.getByPlaceholderText('Search action by ID or description...'), { target: { value: 'test' } });
+        fireEvent.change(screen.getByPlaceholderText('Search action by name, ID or description...'), { target: { value: 'test' } });
         expect(onSearchQueryChange).toHaveBeenCalledWith('test');
     });
 
@@ -1026,6 +1026,86 @@ describe('ActionSearchDropdown', () => {
             render(<ActionSearchDropdown {...defaultProps} wide onClose={onClose} />);
             // &times; → ×
             expect(screen.getByTestId('manual-selection-close').textContent).toBe('×');
+        });
+    });
+
+    describe('readable names (the action card title)', () => {
+        const names: Record<string, string> = {
+            'VL_way_1271288345-400': 'MANDARINS 400kV',
+            'X_GB_way_1271288345-400': 'Exchange with GB',
+            'G_way_85203486-400': 'WARANDE 400kV Solar',
+            'relation_5674501-400': 'MANDAL71WARAN',
+        };
+        const displayName = (id: string) => names[id] ?? id;
+        const scored = [
+            { type: 'open_coupling', actionId: 'open_coupler_VL_way_1271288345-400', score: 1038.25, mwStart: 1864.5 },
+            { type: 'load_shedding', actionId: 'load_shedding_X_GB_way_1271288345-400', score: 1, mwStart: 1550 },
+            { type: 'renewable_curtailment', actionId: 'curtail_G_way_85203486-400', score: 0.09, mwStart: 18.6 },
+        ];
+        const actionScores = {
+            open_coupling: { scores: { 'open_coupler_VL_way_1271288345-400': 1038.25 } },
+            load_shedding: { scores: { 'load_shedding_X_GB_way_1271288345-400': 1 } },
+            renewable_curtailment: { scores: { 'curtail_G_way_85203486-400': 0.09 } },
+        };
+
+        it('names each scored action by what it acts on, its id on hover', () => {
+            render(<ActionSearchDropdown {...defaultProps} scoredActionsList={scored} actionScores={actionScores} displayName={displayName} />);
+            const coupling = screen.getByTestId('action-name-open_coupler_VL_way_1271288345-400');
+            expect(coupling).toHaveTextContent('Coupling - MANDARINS 400kV');
+            expect(coupling).toHaveAttribute('title', 'open_coupler_VL_way_1271288345-400');
+            expect(screen.getByTestId('action-name-load_shedding_X_GB_way_1271288345-400')).toHaveTextContent('Exchange - with GB');
+            expect(screen.getByTestId('action-name-curtail_G_way_85203486-400')).toHaveTextContent('Solar - WARANDE 400kV');
+            expect(screen.queryByText('open_coupler_VL_way_1271288345-400')).not.toBeInTheDocument();
+        });
+
+        it('keeps the id one click away and still simulates the row by its id', () => {
+            const onAddAction = vi.fn();
+            render(<ActionSearchDropdown {...defaultProps} scoredActionsList={scored} actionScores={actionScores}
+                displayName={displayName} onAddAction={onAddAction} />);
+            const copy = screen.getByRole('button', { name: 'Copy action id open_coupler_VL_way_1271288345-400' });
+            fireEvent.click(copy);
+            expect(onAddAction).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByTestId('action-name-open_coupler_VL_way_1271288345-400'));
+            expect(onAddAction).toHaveBeenCalledWith('open_coupler_VL_way_1271288345-400', undefined, undefined);
+        });
+
+        it('reads a simulated row from its details, and its max-ρ line by name with the id on hover', () => {
+            const actions: Record<string, ActionDetail> = {
+                'curtail_G_way_85203486-400': {
+                    description_unitaire: 'Curtailment', rho_before: null, rho_after: null,
+                    max_rho: 1.05, max_rho_line: 'relation_5674501-400', is_rho_reduction: true,
+                    curtailment_details: [{ gen_name: 'G_way_85203486-400', voltage_level_id: 'VL_way_1271288345-400', curtailed_mw: 18.6 }],
+                } as ActionDetail,
+            };
+            render(<ActionSearchDropdown {...defaultProps} scoredActionsList={scored} actionScores={actionScores}
+                actions={actions} displayName={displayName} />);
+            expect(screen.getByTestId('action-name-curtail_G_way_85203486-400')).toHaveTextContent('Solar - WARANDE 400kV');
+            expect(screen.getByTestId('sim-max-rho-curtail_G_way_85203486-400'))
+                .toHaveAttribute('title', 'Max ρ on MANDAL71WARAN (relation_5674501-400)');
+            const line = screen.getByTestId('sim-line-curtail_G_way_85203486-400');
+            expect(line).toHaveTextContent('MANDAL71WARAN');
+            expect(line).toHaveAttribute('title', 'relation_5674501-400');
+        });
+
+        it('names the catalogue rows of a search and their description, the raw ones on hover', () => {
+            const onAddAction = vi.fn();
+            render(<ActionSearchDropdown {...defaultProps} searchQuery="mandarins" displayName={displayName} onAddAction={onAddAction}
+                filteredActions={[{
+                    id: 'open_coupler_VL_way_1271288345-400',
+                    description: "Ouverture du couplage 'VL_way_1271288345-400_COUPL' dans le poste 'VL_way_1271288345-400'",
+                    type: 'open_coupling',
+                }]} />);
+            expect(screen.getByTestId('action-name-open_coupler_VL_way_1271288345-400')).toHaveTextContent('Coupling - MANDARINS 400kV');
+            const description = screen.getByText("Ouverture du couplage 'VL_way_1271288345-400_COUPL' dans le poste 'MANDARINS 400kV'");
+            expect(description).toHaveAttribute('title', "Ouverture du couplage 'VL_way_1271288345-400_COUPL' dans le poste 'VL_way_1271288345-400'");
+            fireEvent.click(screen.getByTestId('action-card-open_coupler_VL_way_1271288345-400'));
+            expect(onAddAction).toHaveBeenCalledWith('open_coupler_VL_way_1271288345-400');
+        });
+
+        it('keeps the id of an action whose elements have no names', () => {
+            render(<ActionSearchDropdown {...defaultProps} scoredActionsList={scored} actionScores={actionScores} />);
+            expect(screen.getByTestId('action-name-open_coupler_VL_way_1271288345-400')).toHaveTextContent('open_coupler_VL_way_1271288345-400');
+            expect(screen.queryByRole('button', { name: /Copy action id/ })).not.toBeInTheDocument();
         });
     });
 });

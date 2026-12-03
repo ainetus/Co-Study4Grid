@@ -241,7 +241,9 @@ interface Props {
 ### Tab: Computed Pairs
 
 Displays pre-computed pairs from `analysisResult.combined_actions`. Each row shows:
-- Action 1 & 2 IDs
+- Action 1 & 2, by what they act on (`Coupling - MANDARINS 400kV`, the
+  action card's title — see [`action-card.md`](action-card.md) § *In the
+  tables*), the id on hover and behind a copy button
 - Betas coefficients
 - Estimated max loading (from superposition)
 - Simulated max rho (if already simulated, from `analysisResult.actions[pairId]`)
@@ -252,6 +254,10 @@ The Simulate button calls `handleSimulate(pairId)` which runs the full simulatio
 ### Tab: Explore Pairs
 
 Allows manual selection of any two non-combined actions. When exactly 2 are selected, a superposition preview is auto-fetched via `api.computeSuperposition()`.
+
+The rows and the selection chips read each action by name, as the Computed
+Pairs columns do; selecting, estimating and simulating still go by id. The
+lines of both tabs read by name, the id on hover.
 
 The preview section shows two columns side by side:
 

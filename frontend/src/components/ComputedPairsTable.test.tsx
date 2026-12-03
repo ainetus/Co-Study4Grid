@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import ComputedPairsTable, { type ComputedPairEntry } from './ComputedPairsTable';
+import type { ActionDetail } from '../types';
 
 describe('ComputedPairsTable', () => {
     const basePair: ComputedPairEntry = {
@@ -154,5 +155,56 @@ describe('ComputedPairsTable', () => {
         };
         render(<ComputedPairsTable {...defaultProps} computedPairsList={[islandedPair]} />);
         expect(screen.getByTitle('Islanding detected')).toBeInTheDocument();
+    });
+
+    describe('readable names', () => {
+        const names: Record<string, string> = {
+            'VL_way_1271288345-400': 'MANDARINS 400kV',
+            'G_way_85203486-400': 'WARANDE 400kV Solar',
+            'relation_5674501-400': 'MANDAL71WARAN',
+            'relation_6000-400': 'P.ORGL61RQROU',
+        };
+        const displayName = (id: string) => names[id] ?? id;
+        const pair: ComputedPairEntry = {
+            ...basePair,
+            id: 'curtail_G_way_85203486-400+open_coupler_VL_way_1271288345-400',
+            action1: 'open_coupler_VL_way_1271288345-400',
+            action2: 'curtail_G_way_85203486-400',
+            estimated_max_rho_line: 'relation_6000-400',
+            target_max_rho: 0.285,
+            target_max_rho_line: 'relation_5674501-400',
+        };
+
+        it('names both actions of a pair by what they act on, their ids on hover, and still simulates the pair by its id', () => {
+            const onSimulate = vi.fn();
+            render(<ComputedPairsTable {...defaultProps} computedPairsList={[pair]} onSimulate={onSimulate} displayName={displayName} />);
+            const first = screen.getByTestId(`pair-${pair.id}-action1`);
+            expect(first).toHaveTextContent('Coupling - MANDARINS 400kV');
+            expect(first).toHaveAttribute('title', 'open_coupler_VL_way_1271288345-400');
+            expect(screen.getByTestId(`pair-${pair.id}-action2`)).toHaveTextContent('Solar - WARANDE 400kV');
+            fireEvent.click(screen.getByText('Simulate'));
+            expect(onSimulate).toHaveBeenCalledWith(pair.id);
+        });
+
+        it('reads a simulated part from its details', () => {
+            // The backend's voltage-level hint rides on the topology.
+            const topology = { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, voltage_level_id: 'VL_way_1271288345-400' };
+            const coupling: ActionDetail = {
+                description_unitaire: "Ouverture du couplage dans le poste 'MANDARINS 400kV'", rho_before: null, rho_after: null,
+                max_rho: 0.7, max_rho_line: 'relation_6000-400', is_rho_reduction: true, action_topology: topology,
+            };
+            const actionDetails = { 'open_coupler_VL_way_1271288345-400': coupling };
+            render(<ComputedPairsTable {...defaultProps} computedPairsList={[pair]} displayName={displayName} actionDetails={actionDetails} />);
+            expect(screen.getByTestId(`pair-${pair.id}-action1`)).toHaveTextContent('Coupling - MANDARINS 400kV');
+        });
+
+        it('names the lines, their ids on hover', () => {
+            render(<ComputedPairsTable {...defaultProps} displayName={displayName}
+                computedPairsList={[{ ...pair, isSimulated: true, simulated_max_rho: 0.7, simulated_max_rho_line: 'relation_5674501-400' }]} />);
+            expect(screen.getByText('P.ORGL61RQROU').closest('td')).toHaveAttribute('title', 'relation_6000-400');
+            expect(screen.getByText(/target:.*28\.5%.*on MANDAL71WARAN/)).toHaveAttribute('title', expect.stringContaining('(relation_5674501-400)'));
+            const simulatedLine = screen.getAllByText('MANDAL71WARAN').find(el => el.tagName === 'TD');
+            expect(simulatedLine).toHaveAttribute('title', 'relation_5674501-400');
+        });
     });
 });
