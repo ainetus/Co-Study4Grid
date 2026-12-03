@@ -7,6 +7,38 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — Manual Selection and Combine Actions read actions by name
+
+- **Every action in the two modals reads by what it acts on, as its card
+  title does**: `Coupling - MANDARINS 400kV` instead of
+  `open_coupler_VL_way_1271288345-400`, `Exchange - with GB` instead of
+  `load_shedding_X_GB_way_1271288345-400`, `Solar - WARANDE 400kV` instead of
+  `curtail_G_way_85203486-400`. That covers the Manual Selection score tables
+  and search results, the Computed Pairs columns and the Explore Pairs rows
+  and selection chips. The raw id is the name's tooltip and sits behind a
+  copy button. An action not simulated yet is named from its id (the element
+  after the recommender's prefix, else the longest end of the id that is a
+  known element), a simulated one from its details, as on its card. An
+  action that names no element with a name of its own (a catalogue UUID, a
+  grid without names) keeps its id.
+- **The Manual Selection search also matches names**: the title, and the
+  description with its ids named (now shown that way under each result, the
+  raw text on hover). Searching by id still works, and so does
+  *Simulate manual ID*.
+- The lines of both modals already read by name (`MANDAL71WARAN` is that
+  line's own name); they now give their id on hover, the Simulated Max ρ
+  tooltip included.
+- Sorting, the type / severity filters, the simulate and re-simulate buttons,
+  the editable MW / tap columns, session save / reload and the interaction
+  log are unchanged: they all keep working on ids.
+- The card title and the tables share one rule: `utils/actionLabels`
+  (`groupTitleTargets`, `actionTitle`, `actionIdTargets`) and the
+  `ActionName` cell.
+- Tests: `actionLabels.test.ts`, `ActionName.test.tsx`,
+  `ActionSearchDropdown.test.tsx`, `ActionFeed.test.tsx`,
+  `ComputedPairsTable.test.tsx`, `ExplorePairsTab.test.tsx`,
+  `CombinedActionsModal.test.tsx`.
+
 ### Overflow Analysis — Geo view drawn on the N-1 network diagram
 
 - **Geo is the overflow graph over the NAD itself** — the map of the state

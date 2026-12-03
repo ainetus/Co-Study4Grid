@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect } from 'vitest';
-import { collectActionTargets, describeTarget, humanizeIds, manualActionVoltageLevel, type ActionTarget } from './actionLabels';
+import { actionIdTargets, actionTitle, collectActionTargets, describeTarget, groupTitleTargets, humanizeIds, idTooltip, manualActionVoltageLevel, type ActionTarget } from './actionLabels';
 import type { ActionDetail, EdgeMeta, NodeMeta } from '../types';
 
 const names: Record<string, string> = {
@@ -202,5 +202,125 @@ describe('describeTarget', () => {
         // A bare carrier word is the whole name, not a carrier suffix.
         expect(describeTarget(target('R', 'generator'), name)).toEqual({ type: 'Production', name: 'Run-Of-River' });
         expect(describeTarget(target('GEN.PY762', 'generator'), name)).toEqual({ type: 'Production', name: 'GEN.PY762' });
+    });
+});
+
+describe('actionIdTargets — an action named before it is simulated', () => {
+    // The ids of the PyPSA France 225/400 kV grid (OSM-derived) and the
+    // names `/api/branches` + `/api/voltage-levels` give them.
+    const gridNames: Record<string, string> = {
+        ...names,
+        'L_way_1271288345-400': 'Load — MANDARINS 400kV',
+        'G_way_85203486-400': 'WARANDE 400kV Solar',
+        'G_virtual_relation_19874522_0-400': 'Piquage A / B 400kV Wind Onshore',
+        'merged_relation_10264161-225_1': 'COUDOL62GARD7',
+        'PST_1': 'PST LA PRAZ',
+    };
+    const gridName = (id: string) => gridNames[id] ?? id;
+    const title = (id: string) => actionIdTargets(id, gridName);
+
+    it('reads the element after the recommender prefix, typed by it', () => {
+        expect(title('open_coupler_VL_way_1271288345-400')).toEqual([{ id: 'VL_way_1271288345-400', kind: 'vl', role: 'coupling' }]);
+        expect(title('disco_merged_relation_10264161-225_1')).toEqual([{ id: 'merged_relation_10264161-225_1', kind: 'line', role: 'branch' }]);
+        expect(title('load_shedding_X_GB_way_1271288345-400')).toEqual([{ id: 'X_GB_way_1271288345-400', kind: 'equipment', role: 'load' }]);
+        expect(title('curtail_G_virtual_relation_19874522_0-400')).toEqual([{ id: 'G_virtual_relation_19874522_0-400', kind: 'equipment', role: 'generator' }]);
+        expect(title('pst_tap_PST_1_inc2')).toEqual([{ id: 'PST_1', kind: 'line', role: 'phaseShifter' }]);
+    });
+
+    it('reads a dictionary id without a known prefix by its longest known suffix, typed by the kind of action', () => {
+        expect(actionIdTargets('ouverture_relation_5674501-400', gridName, { description: "Ouverture de la ligne 'MANDAL71WARAN'" }))
+            .toEqual([{ id: 'relation_5674501-400', kind: 'line', role: 'branch' }]);
+        expect(actionIdTargets('coupling_VL_way_1271288345-400', gridName, { type: 'open_coupling' }))
+            .toEqual([{ id: 'VL_way_1271288345-400', kind: 'vl', role: 'coupling' }]);
+    });
+
+    it('names nothing for an id that holds no element (a catalogue UUID)', () => {
+        expect(actionIdTargets('fb2a0db8-20cf-4ef7-940d-22dc59de7d9a', gridName, { description: 'Ouverture OC', type: 'open_line' })).toEqual([]);
+    });
+
+    it('reads the generators of an antenna aggregate from the score params', () => {
+        const actionScores = {
+            renewable_curtailment: {
+                scores: { curtail_antenna_WARANDE_1: 0.4 },
+                params: { curtail_antenna_WARANDE_1: { gen_names: ['G_way_85203486-400', 'G_virtual_relation_19874522_0-400'], target_p_MW: { 'G_way_85203486-400': 0, 'G_virtual_relation_19874522_0-400': 0 } } },
+            },
+        };
+        expect(actionIdTargets('curtail_antenna_WARANDE_1', gridName, { actionScores }).map(t => t.id))
+            .toEqual(['G_way_85203486-400', 'G_virtual_relation_19874522_0-400']);
+    });
+
+    it('reads each part of a combined id, and the voltage level of a manual manoeuvre', () => {
+        expect(title('disco_merged_relation_10264161-225_1+user_topo_VL_way_1271288345-400_1795338763679')).toEqual([
+            { id: 'merged_relation_10264161-225_1', kind: 'line', role: 'branch' },
+            { id: 'VL_way_1271288345-400', kind: 'vl', role: 'substation' },
+        ]);
+    });
+
+    it('classifies a combined part by its own score type, not the catalogue description of the whole', () => {
+        const actionScores = { open_coupling: { scores: { 'coupling_VL_way_1271288345-400': 1 } } };
+        expect(actionIdTargets('ouverture_relation_5674501-400+coupling_VL_way_1271288345-400', gridName, {
+            actionScores, description: "Ouverture de la ligne 'MANDAL71WARAN'",
+        })).toEqual([{ id: 'VL_way_1271288345-400', kind: 'vl', role: 'coupling' }]);
+    });
+
+    describe('actionTitle', () => {
+        it("gives the card's Type - Name title as text", () => {
+            expect(actionTitle('open_coupler_VL_way_1271288345-400', gridName)?.text).toBe('Coupling - MANDARINS 400kV');
+            expect(actionTitle('load_shedding_X_GB_way_1271288345-400', gridName)?.text).toBe('Exchange - with GB');
+            expect(actionTitle('load_shedding_L_way_1271288345-400', gridName)?.text).toBe('Load - MANDARINS 400kV');
+            expect(actionTitle('curtail_G_way_85203486-400', gridName)?.text).toBe('Solar - WARANDE 400kV');
+            expect(actionTitle('disco_merged_relation_10264161-225_1', gridName)?.text).toBe('Branch - COUDOL62GARD7');
+            expect(actionTitle('pst_tap_PST_1_dec3', gridName)?.text).toBe('Phase shifter - PST LA PRAZ');
+        });
+
+        it('chains the parts of a combined action', () => {
+            expect(actionTitle('disco_merged_relation_10264161-225_1+open_coupler_VL_way_1271288345-400', gridName)?.text)
+                .toBe('Branch - COUDOL62GARD7 + Coupling - MANDARINS 400kV');
+        });
+
+        it('reads a simulated action from its details, as its card does', () => {
+            const simulated = details({
+                load_shedding_details: [{ load_name: 'L_way_1271288345-400', voltage_level_id: 'VL_way_1271288345-400', shedded_mw: 10 }],
+            } as Partial<ActionDetail>);
+            expect(actionTitle('some_dictionary_id', gridName, { details: simulated })?.text).toBe('Load - MANDARINS 400kV');
+        });
+
+        it('falls back to the id when the details name nothing', () => {
+            expect(actionTitle('open_coupler_VL_way_1271288345-400', gridName, { details: details() })?.text)
+                .toBe('Coupling - MANDARINS 400kV');
+        });
+
+        it('is null when no element has a name of its own — the id is shown', () => {
+            expect(actionTitle('load_shedding_LOAD_1', (id: string) => id)).toBeNull();
+            expect(actionTitle('fb2a0db8-20cf-4ef7-940d-22dc59de7d9a', gridName)).toBeNull();
+        });
+
+        it('shows two of more than three elements, and lists the rest', () => {
+            const many = details({
+                curtailment_details: ['G_way_85203486-400', 'G_virtual_relation_19874522_0-400', 'G_3', 'G_4'].map(gen_name => ({
+                    gen_name, voltage_level_id: null, curtailed_mw: 1,
+                })),
+            } as Partial<ActionDetail>);
+            const t = actionTitle('curtail_antenna_1', gridName, { details: many });
+            expect(t?.text).toBe('Solar - WARANDE 400kV + Wind Onshore - Piquage A / B 400kV +2');
+            expect(t?.hidden).toEqual(['G_3', 'G_4']);
+        });
+    });
+});
+
+describe('groupTitleTargets', () => {
+    it('lets consecutive elements of one type share its word', () => {
+        const t = (id: string): ActionTarget => ({ id, kind: 'line', role: 'branch' });
+        const { groups, hidden } = groupTitleTargets([t('relation_5674501-400'), t('L2')], displayName);
+        expect(groups).toEqual([{ type: 'Branch', items: [{ target: t('relation_5674501-400'), name: 'MANDAL71WARAN' }, { target: t('L2'), name: 'L2' }] }]);
+        expect(hidden).toEqual([]);
+    });
+});
+
+describe('idTooltip', () => {
+    it('gives the id behind a name, nothing when the id is what shows', () => {
+        expect(idTooltip('relation_5674501-400', displayName)).toBe('relation_5674501-400');
+        expect(idTooltip('L2', displayName)).toBeUndefined();
+        expect(idTooltip(null, displayName)).toBeUndefined();
     });
 });

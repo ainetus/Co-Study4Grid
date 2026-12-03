@@ -121,6 +121,32 @@ elements of one type share its word (`Load - A, B`); a combined action
 chains its parts (`Branch - A + Coupling - B`). Past three elements the
 title shows the first two and `+N`.
 
+## In the tables — Manual Selection, Combine Actions
+
+The modals that list actions name them by the same title, as text:
+`Coupling - MANDARINS 400kV`, `Exchange - with GB`, `Solar - WARANDE
+400kV`, a pair's parts in the Computed Pairs columns. That covers the
+Manual Selection score tables and search results, and the Combine Actions
+Computed Pairs columns, Explore Pairs rows and selection chips.
+`ActionName` renders it: the raw id is its tooltip and sits behind a copy
+button.
+
+| The action | Its title comes from |
+|---|---|
+| simulated (in the feed, the analysis or the modal) | its details, as on its card (`collectActionTargets`) |
+| not simulated yet | its id (`actionIdTargets`): per `+` part, a manual manoeuvre's voltage level, an antenna aggregate's generators (score params), the element after the recommender's prefix (`open_coupler_`, `close_coupler_`, `disco_`, `reco_`, `pst_tap_` … `_inc2`, `load_shedding_`, `curtail_`, `redispatch_`), else the longest end of the id the name map knows, typed by the kind of action |
+
+When no element of the title has a name of its own (a catalogue UUID, a grid
+without names), the row keeps the action id: `Load - LOAD_1` would only
+restate it under a table section that already gives the type.
+
+The Manual Selection search matches the title and the description with its
+ids named (shown that way under each result, the raw text on hover), as well
+as the id and the raw description. The lines (*Simulated Line*, *Line
+(Est.)*, `target: … on …`, the comparison card) read by name with their id
+on hover. Everything the tables send or record stays an id: sorting, the
+filters, the simulate buttons, the session file and the interaction log.
+
 ## Design principles applied
 
 No design skill was available when this landed, so the redesign states its
@@ -177,7 +203,10 @@ they always carried; the action-type classifier still reads the description
 `Type - Name` convention for each kind of action, description, SLD chip
 position and its click / double-click, absent at rest, coupler and
 transformer chips, fallbacks, pictograms and their tooltips, the
-copy button), `utils/actionLabels.test.ts` (roles, `describeTarget`), the
-progressive-disclosure spec
+copy button), `utils/actionLabels.test.ts` (roles, `describeTarget`, the
+titles read from an id, `actionTitle`), the progressive-disclosure spec
 in `uxConsistency.test.tsx`, and the provenance end-to-end
-`App.actionOrigin.test.tsx`.
+`App.actionOrigin.test.tsx`. The tables: `ActionName.test.tsx`,
+`ActionSearchDropdown.test.tsx` and `ActionFeed.test.tsx` (Manual Selection
+rows, search by name), `ComputedPairsTable.test.tsx`,
+`ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`.

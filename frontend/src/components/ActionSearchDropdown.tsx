@@ -10,6 +10,8 @@ import type { ActionDetail, ActionOverviewFilters, AvailableAction } from '../ty
 import ActionFilterRings from './ActionFilterRings';
 import { colors } from '../styles/tokens';
 import { redispatchTotal, totalReductionMw } from '../utils/injectionActions';
+import { humanizeIds } from '../utils/actionLabels';
+import ActionName from './ActionName';
 
 export interface ScoredActionItem {
     type: string;
@@ -49,9 +51,9 @@ interface ActionSearchDropdownProps {
      *  "Simulated Max ρ" column matches the rest of the UI. */
     monitoringFactor: number;
     /** Resolve a pypowsybl element ID to its human-readable display
-     *  name. Used by the "Simulated Line" column so the operator
-     *  sees the friendly substation pair (e.g. ``BEON L31CPVAN``)
-     *  instead of the raw element identifier. Falls back to the ID. */
+     *  name. Names each action by what it acts on (the action card's
+     *  title, ``ActionName``) and the "Simulated Line" column by the
+     *  line's name, the raw ids on hover. Falls back to the ID. */
     displayName?: (id: string) => string;
     /** When true, render as a wide centered overlay (mirroring the
      *  Combine Actions modal layout) so the score table has room for
@@ -182,7 +184,7 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
                 <input
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Search action by ID or description..."
+                    placeholder="Search action by name, ID or description..."
                     value={searchQuery}
                     onChange={(e) => onSearchQueryChange(e.target.value)}
                     style={{
@@ -314,11 +316,14 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
                                 onMouseLeave={(e) => { if (simulating !== a.id) (e.currentTarget as HTMLDivElement).style.backgroundColor = 'transparent'; }}
                             >
                                 <div style={{ fontWeight: 600, fontSize: '12px', color: colors.textPrimary }}>
-                                    {simulating === a.id ? 'Simulating...' : a.id}
+                                    {simulating === a.id ? 'Simulating...' : (
+                                        <ActionName id={a.id} displayName={displayName} type={a.type} description={a.description}
+                                            testId={`action-name-${a.id}`} />
+                                    )}
                                 </div>
                                 {a.description && (
-                                    <div style={{ fontSize: '11px', color: colors.textTertiary, marginTop: '2px' }}>
-                                        {a.description}
+                                    <div style={{ fontSize: '11px', color: colors.textTertiary, marginTop: '2px' }} title={a.description}>
+                                        {humanizeIds(a.description, displayName)}
                                     </div>
                                 )}
                             </div>
@@ -529,7 +534,8 @@ const ScoreTable: React.FC<ScoreTableProps> = ({
                                                 background: (simulating === item.actionId || resimulating === item.actionId) ? colors.brandSoft : 'transparent',
                                             }}>
                                             <td style={{ padding: '4px 6px', fontWeight: 600, display: 'flex', alignItems: 'center' }}>
-                                                {item.actionId}
+                                                <ActionName id={item.actionId} displayName={displayName} details={actions[item.actionId]}
+                                                    actionScores={actionScores} type={type} testId={`action-name-${item.actionId}`} />
                                                 {isComputed && (
                                                     actions[item.actionId]?.non_convergence ? (
                                                         <span data-testid={`badge-divergent-${item.actionId}`} style={{ marginLeft: '4px', background: colors.danger, color: colors.textOnBrand, padding: '2px 4px', borderRadius: '4px', fontSize: '9px', fontWeight: 'bold' }} title={actions[item.actionId].non_convergence || undefined}>divergent</span>
@@ -661,6 +667,7 @@ const ScoreTable: React.FC<ScoreTableProps> = ({
                                                 actionId={item.actionId}
                                                 detail={isComputed ? actions[item.actionId] : null}
                                                 monitoringFactor={monitoringFactor}
+                                                displayName={displayName}
                                             />
                                             <SimulatedLineCell
                                                 actionId={item.actionId}
@@ -686,8 +693,8 @@ const ScoreTable: React.FC<ScoreTableProps> = ({
 // max-ρ percentage colour-coded against ``monitoringFactor`` with the
 // same green / orange / red severity rule the ActionCard severity
 // stripe uses (see ``components/ActionCard.tsx``: > mf → red, > mf
-// - 0.05 → orange, otherwise → green). Surfaces ``max_rho_line`` as
-// a native title tooltip so the operator can identify which line
+// - 0.05 → orange, otherwise → green). Surfaces ``max_rho_line`` (by
+// name, then id) as a native title tooltip so the operator can identify which line
 // drove the loading without leaving the modal. Non-convergent and
 // islanded simulations render the matching warning glyph instead of
 // a numeric value.
@@ -696,9 +703,10 @@ interface SimulatedMaxRhoCellProps {
     actionId: string;
     detail: ActionDetail | null;
     monitoringFactor: number;
+    displayName: (id: string) => string;
 }
 
-const SimulatedMaxRhoCell: React.FC<SimulatedMaxRhoCellProps> = ({ actionId, detail, monitoringFactor }) => {
+const SimulatedMaxRhoCell: React.FC<SimulatedMaxRhoCellProps> = ({ actionId, detail, monitoringFactor, displayName }) => {
     if (!detail) {
         return (
             <td
@@ -749,13 +757,17 @@ const SimulatedMaxRhoCell: React.FC<SimulatedMaxRhoCellProps> = ({ actionId, det
         <td
             data-testid={`sim-max-rho-${actionId}`}
             data-state={severity}
-            title={detail.max_rho_line ? `Max ρ on ${detail.max_rho_line}` : undefined}
+            title={detail.max_rho_line ? `Max ρ on ${namedLine(detail.max_rho_line, displayName)}` : undefined}
             style={{ padding: '4px 6px', textAlign: 'right', fontFamily: 'monospace', color: severityColor, fontWeight: 600 }}
         >
             {(maxRho * 100).toFixed(1)}%
         </td>
     );
 };
+
+/** ``MANDAL71WARAN (relation_5674501-400)`` — the id only when it differs. */
+const namedLine = (line: string, displayName: (id: string) => string): string =>
+    (displayName(line) !== line ? `${displayName(line)} (${line})` : line);
 
 // --- SimulatedLineCell ---
 //

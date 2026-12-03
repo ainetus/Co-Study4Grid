@@ -134,6 +134,8 @@ Co-Study4Grid/
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
 │       │                          # ActionSearchDropdown (editable Δ MW column
 │       │                          # for redispatch in score table),
+│       │                          # ActionName (an action's card title in the
+│       │                          # Manual Selection / Combine Actions tables),
 │       │                          # ActionTypeFilterChips,
 │       │                          # ActionFilterRings (shared severity + action-type +
 │       │                          # Max-loading ring strip, 0.8.0), ActionTypeIcon /
@@ -279,7 +281,7 @@ Co-Study4Grid/
 | `docs/features/sld-topology-edit.md` | Interactive SLD topology edit → manual action card |
 | `docs/features/sld-diagram-feeder-labels.md` | SLD feeders relabelled by far-end VL name (+ parallel index); generators / loads / busbars / switches / the title by display name (ids on hover / copy); overload-halo friendly-name↔IIDM-id bridge; the charging-current annotation explaining the "after" loading of a line opened at one end |
 | `docs/features/loading-view-and-flow-labels.md` | NAD views MW / Loading % × Flows / Impacts (none on N): per-end `branch_loading` against each end's limit, `loading_deltas`, the colour scale, readable CSS-px flow labels (`BranchLabelLayer`: mid-branch zoomed out, per end zoomed in, voltage-coloured outline), the `Values` switch under the view toggles, branch hover tooltip; the SLD overlay in the same view (each branch feeder's end loading, its change in Impacts) |
-| `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy |
+| `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy; the same titles name the actions of the Manual Selection and Combine Actions tables |
 | `docs/features/multi-player-space.md` | Several Game Mode players on one HuggingFace Space: the multi-player gateway (one backend process per player, fresh at each study load, `/s/<session id>/` routing), seats by memory, the start screen's seats line, the reload of a study whose seat ended, routes / errors / settings / tests. Design record + measurements: `docs/architecture/multi-player-space-design.md` |
 | `docs/features/context-tab.md` | Context tab (leftmost): the Carte-Front situation map ported in — region mesh (`regionCvg`) else countries, mix pies / consumption rings / transfers / neighbour badges, contingency + overload highlights, snapshot at `/api/config` + early read, layout georeferencing |
 | `docs/performance/canvas-gesture-proxy.md` | Default pan/zoom renderer on large grids: canvas gesture proxy design, time budget on the European grid, decision log (never restyle the canvas, pointer capture, settle on a pause), next levers, probes |

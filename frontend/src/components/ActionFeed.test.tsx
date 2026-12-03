@@ -92,9 +92,9 @@ describe('ActionFeed', () => {
         render(<ActionFeed {...defaultProps} />);
         // The dropdown search input is not present until the user
         // opens the search.
-        expect(screen.queryByPlaceholderText(/Search action by ID/)).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText(/Search action by name/)).not.toBeInTheDocument();
         fireEvent.click(screen.getByTestId('make-first-guess-button'));
-        expect(screen.getByPlaceholderText(/Search action by ID/)).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/Search action by name/)).toBeInTheDocument();
     });
 
     describe('"Make a first guess" stays until the recommendations are shown', () => {
@@ -697,6 +697,37 @@ describe('ActionFeed', () => {
         expect(screen.queryByText('line_reco_1')).not.toBeInTheDocument();
     });
 
+    it('finds a catalogue action by the names on screen, as well as by its id', async () => {
+        const names: Record<string, string> = {
+            'VL_way_1271288345-400': 'MANDARINS 400kV',
+            'merged_relation_10264161-225_1': 'COUDOL62GARD7',
+        };
+        const coupling = {
+            id: 'open_coupler_VL_way_1271288345-400',
+            description: "Ouverture du couplage 'VL_way_1271288345-400_COUPL'",
+            type: 'open_coupling',
+        };
+        const disco = { id: 'disco_merged_relation_10264161-225_1', description: "Ouverture de la ligne 'merged_relation_10264161-225_1'" };
+        vi.mocked(api.getAvailableActions).mockResolvedValueOnce([coupling, disco]);
+
+        render(<ActionFeed {...defaultProps} displayName={(id: string) => names[id] ?? id} />);
+        fireEvent.click(screen.getByText('+ Manual Selection'));
+        await waitFor(() => expect(screen.queryByText('Loading actions...')).not.toBeInTheDocument());
+        const searchInput = screen.getByPlaceholderText(/Search action/);
+
+        // By the title (the voltage level's name)…
+        fireEvent.change(searchInput, { target: { value: 'mandarins' } });
+        expect(await screen.findByTestId('action-name-open_coupler_VL_way_1271288345-400')).toHaveTextContent('Coupling - MANDARINS 400kV');
+        expect(screen.queryByTestId('action-card-disco_merged_relation_10264161-225_1')).not.toBeInTheDocument();
+        // …by the description with its ids named…
+        fireEvent.change(searchInput, { target: { value: "de la ligne 'coudol" } });
+        expect(await screen.findByTestId('action-card-disco_merged_relation_10264161-225_1')).toBeInTheDocument();
+        expect(screen.queryByTestId('action-card-open_coupler_VL_way_1271288345-400')).not.toBeInTheDocument();
+        // …and still by the raw id.
+        fireEvent.change(searchInput, { target: { value: 'VL_way_1271288345' } });
+        expect(await screen.findByTestId('action-card-open_coupler_VL_way_1271288345-400')).toBeInTheDocument();
+    });
+
     it('triggers manual simulation when "Simulate manual ID" is clicked', async () => {
         render(<ActionFeed {...defaultProps} />);
 
@@ -976,7 +1007,7 @@ describe('ActionFeed', () => {
         // Wait for actions to load
         await waitFor(() => expect(screen.queryByText('Loading actions...')).not.toBeInTheDocument());
 
-        const input = getByPlaceholderText('Search action by ID or description...');
+        const input = getByPlaceholderText('Search action by name, ID or description...');
         fireEvent.change(input, { target: { value: 'act1' } });
 
         const actionCard = await screen.findByTestId('action-card-act1');

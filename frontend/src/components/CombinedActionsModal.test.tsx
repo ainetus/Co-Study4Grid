@@ -629,4 +629,71 @@ describe('CombinedActionsModal', () => {
             expect(onClose).not.toHaveBeenCalled();
         });
     });
+
+    describe('readable names', () => {
+        const names: Record<string, string> = {
+            'VL_way_1271288345-400': 'MANDARINS 400kV',
+            'relation_5674501-400': 'MANDAL71WARAN',
+            'L_way_98890904-400': 'Load — PIEROLA 400kV',
+        };
+        const displayName = (id: string) => names[id] ?? id;
+        const topo = { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {} };
+        const disco = 'disco_relation_5674501-400';
+        const coupling = 'open_coupler_VL_way_1271288345-400';
+        const namedResult: AnalysisResult = {
+            ...mockAnalysisResult,
+            actions: {
+                [disco]: { description_unitaire: "Ouverture de la ligne 'relation_5674501-400'", max_rho: 0.8, rho_before: [0.8], rho_after: [0.7], max_rho_line: 'relation_5674501-400', is_rho_reduction: true, action_topology: topo },
+            },
+            combined_actions: {
+                [`${disco}+${coupling}`]: { ...mockAnalysisResult.combined_actions!['act1+act2'], action1_id: disco, action2_id: coupling, estimated_max_rho_line: 'relation_5674501-400' },
+            },
+            action_scores: {
+                line_disconnection: { scores: { [disco]: 10 } },
+                open_coupling: { scores: { [coupling]: 20 } },
+            },
+        };
+
+        it('names the actions of the Computed Pairs and Explore Pairs tabs', () => {
+            render(<CombinedActionsModal {...defaultProps} analysisResult={namedResult} displayName={displayName} />);
+            const pairId = `${disco}+${coupling}`;
+            expect(screen.getByTestId(`pair-${pairId}-action1`)).toHaveTextContent('Branch - MANDAL71WARAN');
+            expect(screen.getByTestId(`pair-${pairId}-action2`)).toHaveTextContent('Coupling - MANDARINS 400kV');
+            fireEvent.click(getExploreTab());
+            expect(screen.getByTestId(`explore-name-${disco}`)).toHaveTextContent('Branch - MANDAL71WARAN');
+            expect(screen.getByTestId(`explore-name-${coupling}`)).toHaveTextContent('Coupling - MANDARINS 400kV');
+        });
+
+        it('reads a part simulated in the feed (not in the analysis) from its details', () => {
+            const manual = 'fb2a0db8-20cf-4ef7-940d-22dc59de7d9a';
+            const result: AnalysisResult = {
+                ...namedResult,
+                combined_actions: { [`${disco}+${manual}`]: { ...namedResult.combined_actions![`${disco}+${coupling}`], action2_id: manual } },
+            };
+            const simulatedActions = {
+                [manual]: {
+                    description_unitaire: 'Effacement', max_rho: 0.9, rho_before: null, rho_after: null, max_rho_line: '', is_rho_reduction: true, action_topology: topo,
+                    load_shedding_details: [{ load_name: 'L_way_98890904-400', voltage_level_id: null, shedded_mw: 27.5 }],
+                },
+            };
+            render(<CombinedActionsModal {...defaultProps} analysisResult={result} simulatedActions={simulatedActions} displayName={displayName} />);
+            expect(screen.getByTestId(`pair-${disco}+${manual}-action2`)).toHaveTextContent('Load - PIEROLA 400kV');
+        });
+
+        it('still simulates a pair picked by name with its ids', async () => {
+            vi.mocked(api.simulateManualAction).mockResolvedValueOnce({
+                action_id: `${coupling}+${disco}`, max_rho: 0.7, max_rho_line: 'relation_5674501-400', is_rho_reduction: true,
+                description_unitaire: 'Combined', rho_before: [0.8], rho_after: [0.7], non_convergence: null, lines_overloaded: [],
+            } as SimulateResult);
+            render(<CombinedActionsModal {...defaultProps} analysisResult={namedResult} displayName={displayName} />);
+            fireEvent.click(getExploreTab());
+            fireEvent.click(screen.getByTestId(`explore-name-${disco}`));
+            fireEvent.click(screen.getByTestId(`explore-name-${coupling}`));
+            fireEvent.click(await screen.findByText('Simulate Combined'));
+            await waitFor(() => expect(api.simulateManualAction).toHaveBeenCalled());
+            expect(vi.mocked(api.simulateManualAction).mock.calls[0][0]).toBe(`${disco}+${coupling}`);
+            const feedback = await screen.findByTestId('simulation-feedback');
+            expect(within(feedback).getByText('Line: MANDAL71WARAN')).toHaveAttribute('title', 'relation_5674501-400');
+        });
+    });
 });

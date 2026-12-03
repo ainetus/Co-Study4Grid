@@ -8,6 +8,8 @@
 import React from 'react';
 import type { ActionDetail } from '../types';
 import { colors } from '../styles/tokens';
+import ActionName from './ActionName';
+import { idTooltip } from '../utils/actionLabels';
 
 interface SimulationFeedback {
     max_rho: number | null;
@@ -39,7 +41,13 @@ interface ComputedPairsTableProps {
     monitoringFactor: number;
     simulating: boolean;
     onSimulate: (actionId: string) => void;
+    /** Names the actions (their card title) and the lines; ids on hover. */
     displayName?: (id: string) => string;
+    /** The details of the actions simulated so far — a pair's parts read
+     *  by what they act on. */
+    actionDetails?: Record<string, ActionDetail>;
+    /** The analysis' score table: the score type of an unsimulated part. */
+    actionScores?: Record<string, object> | null;
 }
 
 const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
@@ -48,6 +56,8 @@ const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
     simulating,
     onSimulate,
     displayName = (id: string) => id,
+    actionDetails,
+    actionScores,
 }) => {
     return (
         <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
@@ -78,8 +88,12 @@ const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
 
                         return (
                             <tr key={p.id}>
-                                <td style={{ fontWeight: 'bold', fontSize: '12px' }}>{p.action1}</td>
-                                <td style={{ fontWeight: 'bold', fontSize: '12px' }}>{p.action2}</td>
+                                {[p.action1, p.action2].map((part, i) => (
+                                    <td key={i} style={{ fontWeight: 'bold', fontSize: '12px' }}>
+                                        <ActionName id={part} displayName={displayName} details={actionDetails?.[part]}
+                                            actionScores={actionScores} testId={`pair-${p.id}-action${i + 1}`} />
+                                    </td>
+                                ))}
                                 <td style={{ fontSize: '11px', fontFamily: 'monospace', color: colors.textTertiary }}>
                                     {p.betas ? p.betas.map(b => b.toFixed(2)).join(', ') : '-'}
                                 </td>
@@ -97,10 +111,10 @@ const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
                                         </span>
                                     ) : '—'}
                                 </td>
-                                <td style={{ fontSize: '11px', color: colors.textTertiary, fontStyle: 'italic' }}>
+                                <td style={{ fontSize: '11px', color: colors.textTertiary, fontStyle: 'italic' }} title={idTooltip(p.estimated_max_rho_line, displayName)}>
                                     {p.estimated_max_rho_line ? displayName(p.estimated_max_rho_line) : 'N/A'}
                                     {p.target_max_rho != null && p.target_max_rho_line && p.target_max_rho_line !== 'N/A' && p.target_max_rho_line !== p.estimated_max_rho_line && (
-                                        <div style={{ fontSize: '10px', color: colors.textTertiary, marginTop: '2px', fontStyle: 'normal' }} title="Max on the lines this pair was selected to resolve">
+                                        <div style={{ fontSize: '10px', color: colors.textTertiary, marginTop: '2px', fontStyle: 'normal' }} title={`Max on the lines this pair was selected to resolve${idTooltip(p.target_max_rho_line, displayName) ? ` (${p.target_max_rho_line})` : ''}`}>
                                             target: {(p.target_max_rho * 100).toFixed(1)}% on {displayName(p.target_max_rho_line)}
                                         </div>
                                     )}
@@ -121,7 +135,8 @@ const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
                                         <span style={{ color: colors.textTertiary, fontSize: '11px' }}>Not simulated</span>
                                     )}
                                 </td>
-                                <td style={{ fontSize: '11px', color: colors.textPrimary, fontWeight: isSimulated ? 'bold' : 'normal' }}>
+                                <td style={{ fontSize: '11px', color: colors.textPrimary, fontWeight: isSimulated ? 'bold' : 'normal' }}
+                                    title={isSimulated ? idTooltip(p.simulated_max_rho_line, displayName) : undefined}>
                                     {isSimulated && p.simulated_max_rho_line ? displayName(p.simulated_max_rho_line) : '-'}
                                 </td>
 
