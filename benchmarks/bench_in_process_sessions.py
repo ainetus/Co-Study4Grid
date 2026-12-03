@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: MPL-2.0
 
 """Can several studies share ONE backend process? (option (b) of
-``docs/proposals/multi-player-space.md``).
+``docs/architecture/multi-player-space-design.md``).
 
 Two questions, measured on the bundled grid:
 

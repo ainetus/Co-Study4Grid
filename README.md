@@ -167,6 +167,8 @@ Co-Study4Grid is a monorepo with a **Python FastAPI backend** and a **React + Ty
 Co-Study4Grid/
 ├── expert_backend/              # FastAPI backend (Python)
 │   ├── main.py                  # API endpoints and app configuration
+│   ├── gateway/                 # Multi-player gateway (the Space's CMD): one
+│   │                            # backend process per player, /s/<session id>/
 │   ├── recommenders/            # Pluggable model registry + canonical examples
 │   │   ├── registry.py              # register / build / list_models
 │   │   ├── random_basic.py          # RandomRecommender
@@ -336,15 +338,17 @@ Open the Vite dev-server URL shown in the terminal (typically `http://localhost:
 
 ## Deployment
 
-Co-Study4Grid can run as a **single-container online game** — the React
-SPA is built same-origin and served by the FastAPI backend from one
-process, so there is nothing to install client-side.
+Co-Study4Grid can run as a **single-container online game** for several
+players at once — the React SPA is built same-origin and served from the
+container, so there is nothing to install client-side.
 
 - **`Dockerfile`** (build context = repo root): a multi-stage build that
-  compiles the SPA with `VITE_API_BASE_URL=""` (relative `/api/...`) and
-  `VITE_GAME_MODE=1` (boots into [Game Mode](#game-mode-game1)), then runs a
-  Python image serving the API, the built SPA, and the bundled sample grids
-  on port `7860`.
+  compiles the SPA with `VITE_API_BASE_URL=""` (relative `/api/...`),
+  `VITE_GAME_MODE=1` (boots into [Game Mode](#game-mode-game1)) and
+  `VITE_MULTI_SESSION=1`. It then runs the **multi-player gateway**
+  (`python -m expert_backend.gateway`) on port `7860`. The gateway serves the
+  built SPA and gives each browser tab its own backend process, with the
+  bundled sample grids.
 
   ```bash
   docker build -t costudy4grid .
@@ -353,10 +357,14 @@ process, so there is nothing to install client-side.
 
 - **HuggingFace Docker Space**: the [`deploy/huggingface/`](deploy/huggingface/)
   folder holds the Space `README.md` (front-matter + how-to-play) and a
-  step-by-step [`SETUP.md`](deploy/huggingface/SETUP.md). Because the backend
-  keeps a **single active study** in module-level singletons, one Space
-  instance serves **one player at a time** — use *Duplicate this Space* for
-  more.
+  step-by-step [`SETUP.md`](deploy/huggingface/SETUP.md). The backend keeps
+  one study per process, so the gateway runs one process per player, fresh at
+  each study load. Players can be on different networks and settings: up to
+  8 on the French grids, 2 on the pan-European one, on the free tier. The
+  start screen shows the seats left, and a study whose seat ended is reloaded
+  with the time that was left. Reference:
+  [`docs/features/multi-player-space.md`](docs/features/multi-player-space.md).
+  *Duplicate this Space* still gives a private instance.
 
 - **Same-origin hosting elsewhere**: point `COSTUDY4GRID_FRONTEND_DIST` at a
   `vite build` output and the backend mounts it at `/` (after every `/api/*`

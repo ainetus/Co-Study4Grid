@@ -44,6 +44,13 @@ describe('GameSeatsLine', () => {
     expect(screen.queryByTestId('game-seats')).toBeNull();
   });
 
+  it('asks nothing while no study has a network yet', async () => {
+    render(<GameSeatsLine networkPath={undefined} />);
+    await act(async () => {});
+    expect(mockApi.getSeats).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('game-seats')).toBeNull();
+  });
+
   it('reads the seats again while the screen stays open', async () => {
     vi.useFakeTimers();
     mockApi.getSeats.mockResolvedValue({ players: 0, seats_left: 7, seated: false });

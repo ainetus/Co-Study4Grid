@@ -67,6 +67,20 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--uds", required=True)
     args = ap.parse_args()
+    # Misbehaving workers, for the start / stop failure tests.
+    mode = os.environ.get("CS4G_STUB_MODE", "")
+    if mode == "exit":
+        raise SystemExit(3)
+    if mode == "ignore-term":
+        import signal
+        import time
+
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        ready = os.environ.get("CS4G_STUB_READY_FILE")
+        if ready:  # tells the test SIGTERM is now ignored
+            open(ready, "w").close()
+        time.sleep(120)
+        return
     import uvicorn
 
     uvicorn.run(make_stub_app(f"pid{os.getpid()}"), uds=args.uds, log_level="warning")

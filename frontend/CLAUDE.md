@@ -45,8 +45,10 @@ frontend/
     │                         # assistance: community's most-used levers per
     │                         # contingency) / scoring / gameLog / solutionLog
     │                         # (solution capitalisation: levers + novelty bonus +
-    │                         # usage frequencies) / presets / types. See the Game
-    │                         # Mode section below +
+    │                         # usage frequencies) / presets / GameSeatsLine
+    │                         # (seats left on a multi-player server) /
+    │                         # GameSeatNotice (study reloaded after its seat
+    │                         # ended) / types. See the Game Mode section below +
     │                         # docs/features/game-mode-codabench.md
     ├── hooks/                # Custom hooks owning a slice of state
     │   ├── useSettings.ts          # All settings + setters → SettingsState
@@ -888,6 +890,17 @@ exactly as before.
   them winnable (the `scripts/game_mode/e2e_game_session.py` backend replay
   verifies `can_proceed=True`).
 
+- **Several players on one server** (multi-player build, see "Deployment
+  build" below): `GameSeatsLine` shows the seats left for the selected set
+  under *Start session* (`api.getSeats`, null outside a multi-player build).
+  `useGameSession` listens to `onSessionExpired`: a seat that ends mid-study
+  reloads the current study with the time that was left
+  (`loadStudyAt(index, resumeSeconds)`, also used by Retry after a failed
+  reload) and sets `seatNotice`, which `GameShell` shows as `GameSeatNotice`
+  until it is dismissed, the next study starts or the game is quit. The
+  reload's `game_study_started` carries `reload_reason: 'session_expired'`.
+  Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
+
 When you touch the workspace, do NOT special-case game mode inside
 components — route it through `gameBridge` so the bare app stays oblivious.
 Full contract: [`docs/features/game-mode-codabench.md`](../docs/features/game-mode-codabench.md).
@@ -919,6 +932,7 @@ or a heartbeat answering `seated: false` after a seat) calls
 `useGameSession` then reloads the current study with the time that was left,
 clears the stale error toast and shows `GameSeatNotice`. The banner lives in the
 game shell because every study load clears the workspace's info toasts.
+Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
 
 ## Testing (Vitest + React Testing Library)
 

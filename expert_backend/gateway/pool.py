@@ -8,7 +8,7 @@
 - A player takes a seat at their first study load (``POST /api/config``) and
   gets a **fresh worker at every study load**. That request wipes all study
   state anyway, and a worker's memory only grows from study to study and is
-  only returned when the process ends (``docs/proposals/multi-player-space.md``
+  only returned when the process ends (``docs/architecture/multi-player-space-design.md``
   §2). The previous worker stops once its in-flight requests are done.
 - ``warm`` workers are kept started ahead, so a study load does not wait for
   the ~3 s a worker takes to import the scientific stack.

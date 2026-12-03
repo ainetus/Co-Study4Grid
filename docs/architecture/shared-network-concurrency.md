@@ -123,7 +123,7 @@ the historical join only for bare-mixin test hosts that never ran
 
 On the HuggingFace Space, concurrent *visitors* no longer share this lock or
 the busy gate. The multi-player gateway (`expert_backend/gateway`, see
-[`../proposals/multi-player-space.md`](../proposals/multi-player-space.md))
+[`multi-player-space-design.md`](multi-player-space-design.md))
 gives each player their own backend process, so everything here now applies
 within one player's process. A `409 STUDY_BUSY` only happens when one player
 sends two study mutations at once.

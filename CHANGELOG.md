@@ -51,9 +51,14 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   (`COSTUDY4GRID_OVERFLOW_DIR`). The auto-generated `disco_*` action file is
   written atomically. The image sets `MALLOC_ARENA_MAX=2`, which cuts a
   process's memory growth from study to study by ~60 %.
-- Design and measurements: `docs/proposals/multi-player-space.md`. Tests:
-  `test_gateway.py`, `test_gateway_support.py`, `playerSession.test.ts`,
-  `GameSeatsLine.test.tsx`, `useGameSession.test.ts`, `GameShell.test.tsx`.
+- Tests:
+  `test_gateway.py`, `test_gateway_failures.py`, `test_gateway_support.py`
+  (99 % line coverage of the gateway package), `playerSession.test.ts`,
+  `api.multiSession.test.ts`, `GameSeatsLine.test.tsx`,
+  `useGameSession.test.ts`, `GameShell.test.tsx`.
+- Docs: feature reference `docs/features/multi-player-space.md`; the design
+  record and its measurements moved from `docs/proposals/` to
+  `docs/architecture/multi-player-space-design.md`.
 
 ### Fixes — a manual action always shows a card; the overload count tells every rate
 

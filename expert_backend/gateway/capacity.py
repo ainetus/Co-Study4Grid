@@ -6,7 +6,7 @@
 """How many players fit: the memory budget and each player's reservation.
 
 A player's worker peaks at one study's footprint, which grows with the grid
-(measured on 2 vCPU, ``docs/proposals/multi-player-space.md`` §2):
+(measured on 2 vCPU, ``docs/architecture/multi-player-space-design.md`` §2):
 1.4–1.8 GB on the French ``pypsa_eur_fr225_400`` (5.5–6.7 MB of XIIDM) and
 4.4–5.5 GB on the pan-European grid (21.8 MiB). ``RESERVATION_MB_PER_NETWORK_MB``
 × the network file size, floored at ``MIN_RESERVATION_MB``, covers both with a

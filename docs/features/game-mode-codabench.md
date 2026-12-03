@@ -242,8 +242,9 @@ under a persistent root, exact-duplicate dedup, the player name as author).
 ## Several players on one server
 
 On the HuggingFace Space each browser tab plays in its own backend process,
-behind the multi-player gateway (`expert_backend/gateway`; design in
-[`../proposals/multi-player-space.md`](../proposals/multi-player-space.md)).
+behind the multi-player gateway (`expert_backend/gateway`). Reference:
+[`multi-player-space.md`](multi-player-space.md); design and measurements:
+[`../architecture/multi-player-space-design.md`](../architecture/multi-player-space-design.md).
 Players can be on different sets, networks and settings. The game shows it in
 two places:
 
@@ -343,6 +344,14 @@ Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging
   + the shared golden-fixture parity block. `useGameSession.test.ts`,
   `GameHintsPanel.test.tsx` and `GameResults.test.tsx` pin the interaction log
   (one log per game, the `game_*` events, the ⬇ Interaction log download).
+- Several players on one server: `GameSeatsLine.test.tsx` and the seats cases
+  of `GameConfigScreen.test.tsx`. `useGameSession.test.ts` covers the reload
+  of a study whose seat ended (timer resumed, Retry, `reload_reason`, banner
+  lifetime), and `GameShell.test.tsx` the banner. Also
+  `utils/playerSession.test.ts`, `api.multiSession.test.ts` and, on the
+  backend, `test_gateway*.py`. The real-backend acceptance is
+  `scripts/game_mode/repro_two_player_interference.py --url … --session-prefix`
+  (exit 0). See [`multi-player-space.md`](multi-player-space.md) § Tests.
 - Codabench (in-repo): `scripts/game_mode/test_score.py` (pytest) — golden-
   fixture parity + `apply_reference` overlay/no-op. Runs in the CI
   `test-data-pipeline` job. Regenerate the fixture after a deliberate scorer

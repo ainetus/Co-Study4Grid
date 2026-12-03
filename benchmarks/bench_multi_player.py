@@ -6,7 +6,7 @@
 
 """Memory / CPU cost of one Game Mode player, and of K players in parallel.
 
-Backs ``docs/proposals/multi-player-space.md``. Each simulated player owns
+Backs ``docs/architecture/multi-player-space-design.md``. Each simulated player owns
 one backend process (the "one worker per player" shape): the script starts
 K uvicorn backends, optionally pinned with ``taskset`` to the same CPUs to
 mimic the HuggingFace free tier (2 vCPU), and drives each one through the

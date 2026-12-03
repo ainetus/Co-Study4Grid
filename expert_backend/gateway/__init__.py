@@ -19,5 +19,5 @@ one player's crash or out-of-memory kill ends only that player's study.
 - :mod:`.proxy` — streaming pass-through to a worker.
 - :mod:`.app` — the gateway's FastAPI app; ``python -m expert_backend.gateway``.
 
-Design and measurements: ``docs/proposals/multi-player-space.md``.
+Design and measurements: ``docs/architecture/multi-player-space-design.md``.
 """

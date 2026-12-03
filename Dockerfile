@@ -110,7 +110,7 @@ ENV COSTUDY4GRID_FRONTEND_DIST=/home/user/app/frontend/dist \
 # lockdown profile in expert_backend/main.py.
 # MALLOC_ARENA_MAX=2: a backend process's memory grows with every study it plays
 # and is not handed back; fewer malloc arenas cut that growth by ~60 %
-# (docs/proposals/multi-player-space.md §2).
+# (docs/architecture/multi-player-space-design.md §2).
 
 EXPOSE 7860
 

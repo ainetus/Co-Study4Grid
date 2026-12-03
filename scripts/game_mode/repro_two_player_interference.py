@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Two Game Mode players on one backend: do they disturb each other?
 
-The acceptance check of ``docs/proposals/multi-player-space.md``. Two players
+The acceptance check of ``docs/architecture/multi-player-space-design.md``. Two players
 play different contingencies of the same grid, interleaved the way two people
 on one Space would:
 

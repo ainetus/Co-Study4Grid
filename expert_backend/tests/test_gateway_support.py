@@ -31,11 +31,37 @@ def test_cgroup_limit_v2_v1_and_unlimited(tmp_path):
     assert cap.read_cgroup_limit_mb((str(unlimited), str(v2))) == 16384
 
 
+def test_cgroup_limit_skips_unreadable_content(tmp_path):
+    garbage, v2 = tmp_path / "garbage", tmp_path / "v2"
+    garbage.write_text("not a number")
+    v2.write_text(str(8 * 1024 ** 3))
+    assert cap.read_cgroup_limit_mb((str(garbage), str(v2))) == 8192
+
+
+def test_budget_is_the_smaller_of_the_cgroup_limit_and_the_ram(monkeypatch):
+    monkeypatch.setattr(cap, "read_cgroup_limit_mb", lambda: 16384)
+    monkeypatch.setattr(cap, "read_total_memory_mb", lambda: 12000)
+    assert cap.detect_budget_mb({}) == 12000
+    monkeypatch.setattr(cap, "read_cgroup_limit_mb", lambda: None)
+    monkeypatch.setattr(cap, "read_total_memory_mb", lambda: None)
+    assert cap.detect_budget_mb({}) == cap.FALLBACK_BUDGET_MB
+
+
+def test_network_size_unreadable(monkeypatch, tmp_path):
+    def broken(self):
+        raise OSError("no access")
+
+    monkeypatch.setattr(Path, "is_file", broken)
+    assert cap.network_size_mb("n.xiidm", tmp_path) is None
+
+
 def test_total_memory_from_meminfo(tmp_path):
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal:       32463572 kB\nMemFree: 1 kB\n")
     assert cap.read_total_memory_mb(str(meminfo)) == 31702
     assert cap.read_total_memory_mb(str(tmp_path / "missing")) is None
+    (tmp_path / "no_total").write_text("MemFree: 1 kB\n")
+    assert cap.read_total_memory_mb(str(tmp_path / "no_total")) is None
 
 
 def test_budget_env_override_wins():

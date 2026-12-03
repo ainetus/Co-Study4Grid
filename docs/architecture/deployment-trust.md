@@ -95,7 +95,7 @@ closure".
 ## Several players: session ids and seats (2026-12)
 
 The Space now runs the multi-player gateway (`expert_backend/gateway`,
-design in [`../proposals/multi-player-space.md`](../proposals/multi-player-space.md)).
+design in [`multi-player-space-design.md`](multi-player-space-design.md)).
 Each browser tab gets its own backend process (still under lockdown), reached
 under `/s/<session id>/`:
 

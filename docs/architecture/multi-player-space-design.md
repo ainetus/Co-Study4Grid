@@ -1,8 +1,12 @@
-# Several Game Mode players on one Hugging Face Space
+# Several Game Mode players on one Hugging Face Space — design and measurements
 
-Status (2026-12-03): **Phases 1 and 2 implemented** (the gateway,
-`expert_backend/gateway/`, is the Space's `CMD`). Differences from the plan
-below:
+Status (2026-12-03): **implemented** (PR ainetus/Co-Study4Grid#242; the gateway,
+`expert_backend/gateway/`, is the Space's `CMD`). This is the design record: the
+measurements, the options compared and the plan as it was proposed. How the
+shipped feature behaves, its settings, how to run it and its tests:
+[`../features/multi-player-space.md`](../features/multi-player-space.md).
+
+What changed from the plan below while implementing it:
 
 - the session id is new at every page load and never stored: a duplicated tab
   copies `sessionStorage` and would share its seat, and a reload restarts the
@@ -31,10 +35,11 @@ Phase 3's Game Mode polish is done too:
 - a seat that ends mid-study reloads the study with the time that was left, with a banner.
 
 With the implemented budget (16 GiB − 1.5 GiB headroom − one warm worker), the
-French grids get **8** seats and the European one 2. Only the
-`docker run --cpus 2 --memory 16g` load test is still to do.
+French grids get **8** seats and the European one 2. The §4 figures below (7
+French seats) are the plan's estimate. Only the `docker run --cpus 2 --memory 16g`
+load test is still to do.
 
-The design PR shipped:
+The design PR (#241) shipped:
 
 - the design;
 - the three benchmark scripts behind its numbers

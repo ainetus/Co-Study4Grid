@@ -33,6 +33,14 @@ const openModePicker = () => {
 };
 
 describe('GameConfigScreen landing', () => {
+  it("asks for the seats of the graded set's network in France THT mode", async () => {
+    render(<GameConfigScreen onStart={vi.fn()} />);
+    openModePicker();
+    fireEvent.click(screen.getByTestId('game-mode-tht'));
+    await waitFor(() => expect(mockApi.getSeats).toHaveBeenCalledWith(
+      expect.stringContaining('data/rte7000_tht/')));
+  });
+
   it("asks the server for seats on the first study's network", async () => {
     mockApi.getSeats.mockResolvedValue({ players: 2, seats_left: 3, seated: false });
     render(<GameConfigScreen onStart={vi.fn()} />);

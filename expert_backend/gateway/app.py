@@ -211,6 +211,7 @@ def default_pool(settings: GatewaySettings, run_dir: Path) -> WorkerPool:
 def create_app(settings: GatewaySettings | None = None, pool: WorkerPool | None = None) -> FastAPI:
     settings = settings or GatewaySettings.from_env()
     own_run_dir: Path | None = None
+    run_dir: Path | None = None
     if pool is None:
         run_dir = settings.run_dir
         if run_dir is None:
@@ -234,6 +235,8 @@ def create_app(settings: GatewaySettings | None = None, pool: WorkerPool | None 
 
     app = FastAPI(title="Co-Study4Grid multi-player gateway", lifespan=lifespan)
     app.state.pool = pool
+    # Where the workers' sockets and overflow folders live (None: an injected pool).
+    app.state.run_dir = run_dir
     install_error_handlers(app)
     app.add_middleware(GatewayHeadersMiddleware)
 

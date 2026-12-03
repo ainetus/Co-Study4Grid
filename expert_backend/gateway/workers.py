@@ -109,6 +109,9 @@ class ProcessWorker(Worker):
     ``module`` swaps the worker program (the tests start a small stub app).
     """
 
+    # How long a stopping worker gets after SIGTERM before SIGKILL.
+    STOP_TIMEOUT_S = 15.0
+
     def __init__(self, run_dir: Path, cwd: Path, python: str = sys.executable,
                  module: str = "expert_backend.gateway.worker") -> None:
         super().__init__()
@@ -153,7 +156,7 @@ class ProcessWorker(Worker):
             except ProcessLookupError:
                 pass
             try:
-                await asyncio.to_thread(self.proc.wait, 15)
+                await asyncio.to_thread(self.proc.wait, self.STOP_TIMEOUT_S)
             except subprocess.TimeoutExpired:
                 try:
                     os.killpg(self.proc.pid, signal.SIGKILL)

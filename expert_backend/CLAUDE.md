@@ -216,6 +216,10 @@ expert_backend/
 │   │                              # switch_names (node-breaker bay walk),
 │   │                              # manual_action_names (describe_manual_action).
 │   │                              # See docs/features/sld-diagram-feeder-labels.md § 4
+│   ├── atomic_io.py               # write_json_atomic: temp file + os.replace,
+│                                  # for data files several players' worker
+│                                  # processes read (the auto-generated disco_
+│                                  # action file)
 │   └── sanitize.py                # NumPy → native-Python recursive coercion
 │                                  # (`sanitize_for_json`)
 ├── recommenders/               # Pluggable recommendation-model subsystem:
@@ -303,8 +307,9 @@ why enabling that is unsafe for the FastAPI thread pool today.
 ## Concurrency ownership (D3, 2026-07)
 
 The single-user, single-flight assumption above no longer holds
-(FastAPI threadpool + frontend `Promise.all` batches + one-process
-multi-visitor HuggingFace Space). Three primitives in
+(FastAPI threadpool + frontend `Promise.all` batches; the HuggingFace Space
+once shared one process between its visitors, and now runs one process per
+player behind the gateway, see "Multi-player gateway" below). Three primitives in
 `services/service_lock.py` restore ownership — full rationale in
 [`docs/architecture/shared-network-concurrency.md`](../docs/architecture/shared-network-concurrency.md):
 
@@ -337,8 +342,10 @@ no-op when the lock is present.
 The singletons above hold ONE study per process. On the HuggingFace Space
 several people play at once, so the `Dockerfile` runs
 `python -m expert_backend.gateway`, which starts one `expert_backend.main`
-process (a *worker*) per player. Design, measurements and the options it was
-chosen over: [`docs/proposals/multi-player-space.md`](../docs/proposals/multi-player-space.md).
+process (a *worker*) per player. Feature reference (routes, errors,
+settings, how to run it): [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md);
+design, measurements and the options it was chosen over:
+[`docs/architecture/multi-player-space-design.md`](../docs/architecture/multi-player-space-design.md).
 
 - **Routing.** A `VITE_MULTI_SESSION=1` frontend sends everything under
   `/s/<session id>/` (a random UUID per page load). The gateway forwards it to
@@ -380,8 +387,9 @@ chosen over: [`docs/proposals/multi-player-space.md`](../docs/proposals/multi-pl
   service and in `reset()`. Data files several workers read must be
   written atomically (`services/atomic_io.write_json_atomic`).
 - Tests: `tests/test_gateway.py` (stub workers in process + a live gateway
-  with real worker processes), `tests/test_gateway_support.py`; real-backend
-  acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
+  with real worker processes), `tests/test_gateway_failures.py` (workers that
+  never start, die mid-request or ignore SIGTERM; draining, housekeeping,
+  entry points), `tests/test_gateway_support.py`; real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
   --session-prefix` (exit 0).
 
 ## API error contract (D2, 2026-07)

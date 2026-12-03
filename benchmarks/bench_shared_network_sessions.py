@@ -6,7 +6,7 @@
 
 """Memory held by one player's analysis state on a SHARED network.
 
-Backs option (b′) of ``docs/proposals/multi-player-space.md``: every player
+Backs option (b′) of ``docs/architecture/multi-player-space-design.md``: every player
 on the same loaded network, with only the per-contingency analysis state kept
 per session. The script loads the network once, then plays N contingencies
 (step 1 + step 2) one after the other, through the real app in process.

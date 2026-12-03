@@ -127,6 +127,40 @@ describe('useGameSession', () => {
       expect(result.current.secondsLeft).toBe(597);
     });
 
+    it('keeps the banner until it is closed, the next study starts or the game is quit', async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useGameSession());
+      const expire = async () => {
+        await act(async () => {
+          signalSessionExpired();
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        noteSessionSeated();
+      };
+      await act(async () => {
+        result.current.startSession(CONFIG);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      act(() => result.current.dismissSeatNotice());
+      expect(result.current.seatNotice).toBe(false);
+
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      await act(async () => {
+        result.current.advance();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.currentIndex).toBe(1);
+      expect(result.current.seatNotice).toBe(false);
+
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      act(() => result.current.quit());
+      expect(result.current.seatNotice).toBe(false);
+    });
+
     it('does nothing before the game is playing', async () => {
       const { result } = renderHook(() => useGameSession());
       act(() => signalSessionExpired());

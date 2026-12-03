@@ -50,8 +50,9 @@ Configuration in `frontend/vite.config.ts` (Vitest plugin).
 | `test_service_concurrency.py` | **D3 concurrency ownership** (`services/service_lock.py` + service wiring): re-entrant network lock, cross-thread study-gate release + HTTP-409 gate, `@with_network_lock[_stream]` serialization + per-`next()` lock release + no-op fallback, the contingency-variant LRU (eviction / reuse-reorder / never-evict-working / reset clears it), and the NAD-prefetch `_prefetch_generation` staleness discard (the lock-ordering deadlock fix). |
 | `test_recommender_service.py` | RecommenderService config updates and action enrichment |
 | `test_network_service.py` | NetworkService initialization, loading, and element lookup |
-| `test_gateway.py` | **Multi-player gateway** (`expert_backend/gateway`): stub workers in process (`gateway_stub_worker.make_stub_app` over `httpx.ASGITransport`) — a fresh worker per study load and the old one stopped, two players on different networks never crossing, `410 SESSION_EXPIRED` / `503 SERVER_FULL` / `max_players`, idle sweep vs heartbeats, a dead worker ending only its player, the memory watchdog, gateway-served game routes and per-player user-config, the `Referrer-Policy` — plus a live gateway with real worker processes on Unix sockets (`python -m expert_backend.tests.gateway_stub_worker`): own pid and overflow folder per player, the NDJSON stream relayed as it comes, gzip passed through, a released worker's process stopped. |
-| `test_gateway_support.py` | Gateway support: cgroup v1/v2 + meminfo budget detection, reservation from the (zipped) network size, `COSTUDY4GRID_OVERFLOW_DIR`, `write_json_atomic`, the worker's `oom_score_adj`, the bundled `config.json` copied once, the bounded per-player config store. |
+| `test_gateway.py` | **Multi-player gateway** (`expert_backend/gateway`, see `docs/features/multi-player-space.md`): stub workers in process (`gateway_stub_worker.make_stub_app` over `httpx.ASGITransport`) — a fresh worker per study load and the old one stopped, two players on different networks never crossing, `410 SESSION_EXPIRED` / `503 SERVER_FULL` / `max_players`, idle sweep vs heartbeats, a dead worker ending only its player, the memory watchdog, gateway-served game routes and per-player user-config, the `Referrer-Policy`, the seats left per grid (`/gw/seats`), a tab without a study answered like a fresh backend vs a seat that ended (`410`, `Cache-Control: no-store`) — plus a live gateway with real worker processes on Unix sockets (`python -m expert_backend.tests.gateway_stub_worker`): own pid and overflow folder per player, the NDJSON stream relayed as it comes, gzip passed through, a released worker's process stopped. |
+| `test_gateway_failures.py` | Gateway failure paths and entry points: a worker that never starts (`500`, seat freed), dies mid-request (`410`, nothing left in flight), exits while starting, ignores SIGTERM (SIGKILL after `STOP_TIMEOUT_S`); a retired worker stopped only once its requests end; the housekeeping loop surviving a failed sweep; dead spares replaced; the bounded memory of ended seats; `GatewaySettings.from_env`, the run directory (own one removed, a given one kept), the SPA mount, `/results` outside a session, bad session ids, and `python -m expert_backend.gateway` / the worker entry point. Misbehaving workers come from `gateway_stub_worker` via `CS4G_STUB_MODE=exit|ignore-term`. |
+| `test_gateway_support.py` | Gateway support: cgroup v1/v2 + meminfo budget detection (unreadable files, the smaller of cgroup and RAM, the 16 GB fallback), reservation from the (zipped) network size, `COSTUDY4GRID_OVERFLOW_DIR`, `write_json_atomic`, the worker's `oom_score_adj`, the bundled `config.json` copied once, the bounded per-player config store. |
 
 #### Analysis & Simulation
 | File | Description |
@@ -200,6 +201,8 @@ App-integration suite.
 | `mergeAnalysisResult.test.ts` | Step1+step2 field merging |
 | `overloadHighlights.test.ts` | N-1 overload classification |
 | `popoverPlacement.test.ts` | Pin-popover positioning |
+| `playerSession.test.ts` | Multi-player Space session (`utils/playerSession.ts`): the per-load UUID (and its `getRandomValues` fallback), the expiry signal (once per seat, re-armed by a study load), the keep-alive (heartbeat every minute, at once on coming back into view, paused after 15 min hidden, failed / error heartbeats ignored, `seated: false` after a seat → expiry) and the release beacon on `pagehide` (not for the back/forward cache, no crash without `sendBeacon`). |
+| `../api.multiSession.test.ts` | `api.ts` in a multi-player build (re-imported with `VITE_MULTI_SESSION` stubbed, a stub axios adapter): the `/s/<id>/gw/seats` call, a `410` from axios or from the three `fetch` calls signalling the ended seat once until `updateConfig` re-arms it, other errors left alone, and nothing of it in a single-player build. |
 | `apiError.test.ts` | The D2 unified-error extractor (`utils/apiError.ts`): axios `{detail, code}` envelope, the `ACTION_RESULT_UNAVAILABLE` / `STUDY_BUSY` discriminators, FastAPI 422 `detail`-array flattening, and the fallback chain (axios message → provided fallback → plain `Error`). |
 | `ndjsonStream.test.ts` | The D5 single NDJSON reader (`utils/ndjsonStream.ts`): chunk splitting + cross-chunk carry-over, trailing unterminated-line flush, blank/malformed-line skipping, null body, and abort (pre-aborted → nothing; mid-stream → stops without flushing the partial). |
 | `notifications.test.ts` | The D5 typed notification store (`utils/notifications.ts`): severity/sticky defaults, de-dupe, dismiss / clear / clearSeverity, subscriber notification, snapshot-reference stability (for `useSyncExternalStore`), and auto-expiry under fake timers. |
@@ -220,7 +223,14 @@ fallback) + the `buildLeverInteraction` mapping (injection levers →
 dynamic-action id) + wire payload/feedback mapping + bonus summation;
 `GameResults.test.tsx` covers the novelty-bonus / usage-frequency rendering;
 `GameConfigScreen.test.tsx` covers the landing (incl. the first-free session
-index over the recorded `session_names`, and the duplicate-name Start block);
+index over the recorded `session_names`, the duplicate-name Start block, and
+the seats asked for the first study's network — the graded set's in France THT
+mode); `GameSeatsLine.test.tsx` the seats line (seats left, full, nothing on a
+single-player server / a failed read / no network yet, re-read every 15 s);
+`useGameSession.test.ts` also the reload of a study whose seat ended (timer
+resumed, Retry keeping the time, stale error cleared, `reload_reason` logged,
+the banner until dismissed / next study / quit) and `GameShell.test.tsx` the
+`GameSeatNotice` banner;
 `GameHintsPanel.test.tsx` covers the beginner-assistance lever hints
 (category tags, collapse/reopen, hidden on empty base / failed fetch, the
 simulating→simulated feedback, the re-run block, cross-marking from the

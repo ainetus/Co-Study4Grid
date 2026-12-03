@@ -117,6 +117,27 @@ describe('startSessionKeepAlive', () => {
         unsubscribe();
     });
 
+    it('ignores a heartbeat that fails or answers an error', async () => {
+        const listener = vi.fn();
+        const unsubscribe = onSessionExpired(listener);
+        fetchMock.mockResolvedValueOnce(seatedReply(true))
+            .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+            .mockRejectedValueOnce(new Error('offline'));
+        const stop = startSessionKeepAlive('/s/abc');
+        await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(listener).not.toHaveBeenCalled();
+        stop();
+        unsubscribe();
+    });
+
+    it('does not break where the browser has no sendBeacon', () => {
+        Object.defineProperty(window.navigator, 'sendBeacon', { configurable: true, value: undefined });
+        const stop = startSessionKeepAlive('/s/abc');
+        expect(() => pagehide(false)).not.toThrow();
+        stop();
+    });
+
     it('checks the seat at once when the tab comes back into view', async () => {
         const stop = startSessionKeepAlive('/s/abc');
         visibility = 'hidden';

@@ -239,7 +239,8 @@ Mode start screen shows the seats left for the selected set
 (`GET /s/<sid>/gw/seats`). When nothing fits, the study load answers
 `503 SERVER_FULL`, and the game shows it with a Retry button. A seat that ends
 mid-study (idle, restart, out of memory) answers `410 SESSION_EXPIRED`; the game
-then reloads the study with the time that was left and tells the player. Measurements and design: `docs/proposals/multi-player-space.md`.
+then reloads the study with the time that was left and tells the player.
+Reference (routes, errors, every setting, logs): `docs/features/multi-player-space.md`. Measurements and design: `docs/architecture/multi-player-space-design.md`.
 
 Space variables to tune it (all optional):
 
