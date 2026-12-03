@@ -453,6 +453,16 @@ circle.nad-highlight {
     fill: var(--color-text-primary);
 }
 
+/* MW Flows: the pointer on the side the power runs to — black (white in dark
+   mode), with a surface-coloured edge, so it stands out of the voltage-coloured
+   line and outline it sits on. */
+.branch-label__pointer {
+    fill: var(--color-flow-pointer);
+    stroke: var(--color-surface);
+    stroke-width: 1.5px;
+    stroke-linejoin: round;
+}
+
 .branch-label--important text {
     font-size: 12px;
     font-weight: 700;

@@ -91,6 +91,22 @@ text`. Its arrows stay.
     larger magnitude. pypowsybl groups the thousands (`-1,297`): the value is
     read through `parsePrintedNumber`, or a 1 297 MW flow would read `-1`.
   - The hover keeps a decimal.
+- **Direction (MW Flows).** The values carry no arrow of their own — the
+  middle label shows a magnitude, and pypowsybl's arrows are specks at this
+  zoom — so a flow label stands a small **pointer** out of its box, on the
+  side the power runs to, along the branch (`pointerOf`, 10 px long). The box
+  and its text keep their size: the direction costs no width. It is **black**
+  (`--color-flow-pointer`, white in dark mode) with a surface-coloured edge, so
+  it stands out of the voltage-coloured line and outline it sits on.
+  - pypowsybl's sign: a positive end value leaves its node into the branch. An
+    end label points towards the middle if it leaves the node, towards the
+    node if it arrives at it; the middle label follows the larger end (the
+    value it shows), end 2's sign reversed (`flowHeading`).
+  - A value that reads `0` has no pointer, nor does a Loading % or Impacts
+    label — their value is no flow.
+  - The pointer counts in the label's footprint for the collision grid, and an
+    end label whose pointer faces pypowsybl's arrow sits one pointer further
+    from it.
 - **Voltage colour.** Every label is **outlined in its line's voltage colour**
   (2.5 px), so the voltage still reads in Loading % and Impacts.
   - The colour is each half's `--nad-vl-color`, read once per voltage class

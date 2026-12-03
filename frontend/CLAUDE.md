@@ -172,7 +172,8 @@ frontend/
     │   │                           # when long, coloured first (only those in
     │   │                           # Loading % and in Impacts), outlined in
     │   │                           # the voltage's colour (MW Flows: text
-    │   │                           # too), no overlap;
+    │   │                           # too, + a pointer on the side the power
+    │   │                           # runs to), no overlap;
     │   │                           # laid out on settle, hidden mid-gesture
     │   │                           # (so the canvas proxy draws no values);
     │   │                           # + the branch hover tooltip (both ends:

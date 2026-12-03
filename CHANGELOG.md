@@ -7,6 +7,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — flow labels point the way the power runs
+
+- **MW Flows: each value label carries a small pointer, along the branch, on
+  the side the power runs to.** The middle label only shows a magnitude and
+  pypowsybl's own arrows are specks at region zoom, so the direction was lost
+  until the operator zoomed far in. The pointer stands out of the label's box
+  (10 px, black — white in dark mode, `--color-flow-pointer` — with a
+  surface-coloured edge): the pill
+  and its text keep their size, so the labels stay as dense as before. An end
+  label follows its own sign (positive leaves the node), the middle label the
+  larger end; a value that reads `0`, and the Loading % / Impacts views (whose
+  value is no flow), have none. The pointer counts in the collision grid.
+- Tests: `branchLabels.test.ts` (headings, pointer geometry, footprint),
+  `BranchLabelLayer.test.tsx`.
+
 ### Fixes — a manual action always shows a card; the overload count tells every rate
 
 - **A simulation the operator plays by hand is never hidden by the overview

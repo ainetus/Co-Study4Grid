@@ -281,6 +281,11 @@ export default function BranchLabelLayer({
                 <g key={l.key} data-branch={l.id}
                     className={`branch-label branch-label--${l.tone}${l.important ? ' branch-label--important' : ''}`}
                     transform={`translate(${l.x.toFixed(1)},${l.y.toFixed(1)})`}>
+                    {/* MW Flows: where the power runs to, under the box so they join. */}
+                    {l.pointer && (
+                        <polygon className="branch-label__pointer" data-testid="flow-pointer"
+                            points={l.pointer.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} />
+                    )}
                     {/* Outlined in the line's voltage colour, whatever the view; MW Flows writes the text in it too. */}
                     <rect x={-l.w / 2} y={-LABEL_HEIGHT_PX / 2} width={l.w} height={LABEL_HEIGHT_PX} rx={4}
                         style={l.ink ? { stroke: l.ink, strokeWidth: 2.5 } : undefined} />

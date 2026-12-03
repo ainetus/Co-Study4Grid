@@ -96,6 +96,25 @@ describe('BranchLabelLayer', () => {
         expect(layer.queryByText('55')).toBeNull();
     });
 
+    it('MW: each label points the way the power runs; the other views have no pointer', async () => {
+        const { rerender } = render(<Harness metric="p" />);
+        const layer = within(screen.getByTestId('branch-label-layer'));
+        await waitFor(() => expect(layer.getByText('412')).toBeInTheDocument());
+        // LONG: +412 leaves node 1, -410 arrives at node 2 — the power runs left to right, so both point right.
+        for (const value of ['412', '-410']) {
+            const pointer = layer.getByText(value).closest('g')!.querySelector('polygon.branch-label__pointer')!;
+            expect(pointer).toBeInTheDocument();
+            const xs = pointer.getAttribute('points')!.split(' ').map(p => Number(p.split(',')[0]));
+            // The apex (first point) stands out of the box's right edge, its base on it.
+            expect(xs[0]).toBeGreaterThan(Math.max(xs[1], xs[2]));
+            expect(xs[0]).toBeGreaterThan(0);
+        }
+
+        rerender(<Harness metric="loading" />);
+        await waitFor(() => expect(layer.getByText('41%')).toBeInTheDocument());
+        expect(layer.queryAllByTestId('flow-pointer')).toHaveLength(0);
+    });
+
     it('Values off: no label at all, the hover still tells a branch', async () => {
         render(<Harness values={false} />);
         // The view is read when the layout pass runs (a timer after mount), labels or not.

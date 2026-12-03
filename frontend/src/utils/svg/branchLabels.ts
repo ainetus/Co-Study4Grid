@@ -12,7 +12,9 @@
  * view (Flows / Impacts × MW / Loading %) into label texts, and places them
  * in CSS px for the current viewBox: one label at the middle of a branch that
  * is short on screen (its larger end), one per end once it is long enough,
- * the coloured (non-grey) branches first, none over another.
+ * the coloured (non-grey) branches first, none over another. In MW Flows a
+ * label also carries a small pointer, along the branch, on the side the power
+ * runs to.
  */
 
 import type { DiagramData, FlowDelta, FlowMetric, MetadataIndex, ViewMode } from '../../types';
@@ -39,6 +41,17 @@ export interface BranchGeometry {
     nodes: [string, string];
 }
 
+/** The way a flow runs: +1 / -1, 0 for none (a value that reads 0, or no value). */
+export type Heading = -1 | 0 | 1;
+
+/** Where a branch's active power goes (MW Flows). pypowsybl's sign: positive leaves the node into the branch. */
+export interface FlowHeading {
+    /** Along the path: +1 end 1 → end 2, -1 end 2 → end 1. */
+    mid: Heading;
+    /** At each end: +1 towards the middle (leaves the node), -1 towards the node (arrives at it). */
+    ends: [Heading, Heading];
+}
+
 /** What a branch's label says in the current view. */
 export interface LabelItem {
     geom: BranchGeometry;
@@ -56,6 +69,8 @@ export interface LabelItem {
     midInk: string | null;
     /** The text in that colour too (MW Flows, where the lines keep their voltage colours). */
     inkText: boolean;
+    /** The way the power runs; absent in the views whose value is not a flow. */
+    flow?: FlowHeading;
 }
 
 export interface PlacedLabel {
@@ -72,9 +87,15 @@ export interface PlacedLabel {
     ink: string | null;
     /** The text in that colour too. */
     inkText: boolean;
+    /** The pointer's triangle, CSS px from the label's centre: apex first, on the side the power runs to. */
+    pointer: [Point, Point, Point] | null;
 }
 
 export const LABEL_HEIGHT_PX = 16;
+/** The pointer: how far it stands out of the label, how wide its base is, how far it sinks into the label's outline. */
+export const POINTER_LENGTH_PX = 10;
+const POINTER_HALF_BASE_PX = 6.5;
+const POINTER_SINK_PX = 1.5;
 /** A branch at least this long on screen carries a label at each end, otherwise one at its middle. */
 export const ENDS_MIN_PX = 180;
 /** A grey branch (or any, in MW) is labelled once this long on screen: the coloured ones always are. */
@@ -185,6 +206,17 @@ export const readBranchGeometry = (container: HTMLElement, metaIndex: MetadataIn
 };
 
 const formatMw = (v: number | null): string | null => (v === null ? null : `${Math.round(v)}`);
+
+/** The way a printed MW runs at its end; none for what the label reads 0. */
+const headingOf = (mw: number | null): Heading => (mw === null || Math.round(Math.abs(mw)) === 0 ? 0 : mw > 0 ? 1 : -1);
+
+/** The branch's power, as its larger end tells it (the middle label's own value); end 2's sign is the other way round. */
+const flowHeading = ([m1, m2]: [number | null, number | null]): FlowHeading => {
+    const h1 = headingOf(m1);
+    const h2 = headingOf(m2);
+    const larger1 = Math.abs(m1 ?? 0) >= Math.abs(m2 ?? 0);
+    return { mid: larger1 ? h1 : (h2 === 0 ? 0 : -h2 as Heading), ends: [h1, h2] };
+};
 const formatFlowChange = formatChange('');
 const formatLoadingChange = formatChange('%');
 
@@ -207,7 +239,7 @@ const deltaItem = (geom: BranchGeometry, d: FlowDelta, format: (v: number) => st
  * Impacts (MW or Loading %): the change, the same at both ends — only the
  * significant ones (coloured). The grey ones would only crowd the reading;
  * the hover still tells them. MW: each end's power as pypowsybl prints it,
- * the larger magnitude at the middle.
+ * the larger magnitude at the middle, and the way the power runs.
  */
 export const buildLabelItems = (
     geoms: readonly BranchGeometry[],
@@ -247,7 +279,7 @@ export const buildLabelItems = (
             // Written in the voltage's colour, as the line: the middle in its larger end's.
             items.push({
                 geom, ends: [formatMw(m1), formatMw(m2)], mid: `${Math.round(big)}`, tone: 'plain', important: false, weight: big,
-                inks: geom.inks, midInk: largerFlowInk(geom), inkText: true,
+                inks: geom.inks, midInk: largerFlowInk(geom), inkText: true, flow: flowHeading(geom.mw),
             });
         }
     }
@@ -293,12 +325,41 @@ export interface LayoutOptions {
     measure: (text: string, important: boolean) => number;
 }
 
+const unit = (from: Point, to: Point): Point | null => {
+    const d = dist(from, to);
+    return d > 1e-9 ? [(to[0] - from[0]) / d, (to[1] - from[1]) / d] : null;
+};
+
+/**
+ * The pointer of a label `w` px wide: a small triangle standing out of its box
+ * where the line through its centre, along `dir` (a unit vector), leaves it. The
+ * box and its text keep their size: the direction costs no width.
+ */
+const pointerOf = ([ux, uy]: Point, w: number): [Point, Point, Point] => {
+    const reach = Math.min(ux ? w / 2 / Math.abs(ux) : Infinity, uy ? LABEL_HEIGHT_PX / 2 / Math.abs(uy) : Infinity);
+    const base = reach - POINTER_SINK_PX;
+    const apex = reach + POINTER_LENGTH_PX;
+    return [
+        [ux * apex, uy * apex],
+        [ux * base - uy * POINTER_HALF_BASE_PX, uy * base + ux * POINTER_HALF_BASE_PX],
+        [ux * base + uy * POINTER_HALF_BASE_PX, uy * base - ux * POINTER_HALF_BASE_PX],
+    ];
+};
+
+/** The way the power runs at a branch's middle, on screen: along the branch there, its way if heading is +1, the other if -1. */
+const midHeading = (item: LabelItem, project: (p: Point) => Point): Point | null => {
+    const h = item.flow?.mid;
+    if (!h) return null;
+    const along = unit(project(pointAlong(item.geom.path, 0.45)), project(pointAlong(item.geom.path, 0.55)));
+    return along ? [along[0] * h, along[1] * h] : null;
+};
+
 /**
  * Where the labels go for the current view: every branch in view that is
  * coloured, or long enough on screen; the coloured ones first, by value,
  * then the rest; a label per end on a branch long enough to hold two (beside
  * pypowsybl's arrow, towards the middle), else one at its middle; none over
- * another.
+ * another. A flow label's pointer counts in its footprint.
  */
 export const layoutLabels = (items: readonly LabelItem[], opts: LayoutOptions): PlacedLabel[] => {
     const { width, height, project, pxPerUnit, measure } = opts;
@@ -318,12 +379,22 @@ export const layoutLabels = (items: readonly LabelItem[], opts: LayoutOptions): 
 
     const grid = new CollisionGrid();
     const placed: PlacedLabel[] = [];
-    const label = (item: LabelItem, key: string, centre: Point, text: string, ink: string | null): [PlacedLabel, Box] => {
+    const label = (
+        item: LabelItem, key: string, centre: Point, text: string, ink: string | null, heading: Point | null = null,
+    ): [PlacedLabel, Box] => {
         const w = measure(text, item.important) + 8;
         const h = LABEL_HEIGHT_PX;
+        const pointer = heading ? pointerOf(heading, w) : null;
+        const box: Box = { x0: centre[0] - w / 2, y0: centre[1] - h / 2, x1: centre[0] + w / 2, y1: centre[1] + h / 2 };
+        for (const [px, py] of pointer ?? []) {
+            box.x0 = Math.min(box.x0, centre[0] + px);
+            box.y0 = Math.min(box.y0, centre[1] + py);
+            box.x1 = Math.max(box.x1, centre[0] + px);
+            box.y1 = Math.max(box.y1, centre[1] + py);
+        }
         return [
-            { key, id: item.geom.id, x: centre[0], y: centre[1], w, text, tone: item.tone, important: item.important, ink, inkText: item.inkText },
-            { x0: centre[0] - w / 2, y0: centre[1] - h / 2, x1: centre[0] + w / 2, y1: centre[1] + h / 2 },
+            { key, id: item.geom.id, x: centre[0], y: centre[1], w, text, tone: item.tone, important: item.important, ink, inkText: item.inkText, pointer },
+            box,
         ];
     };
     const tryPlace = (labels: [PlacedLabel, Box][]): boolean => {
@@ -347,13 +418,17 @@ export const layoutLabels = (items: readonly LabelItem[], opts: LayoutOptions): 
                 const at = project(anchor);
                 const d = Math.hypot(mid[0] - at[0], mid[1] - at[1]) || 1;
                 const [pl] = label(item, '', at, text, null);
-                const shift = geom.arrow * pxPerUnit + 2 + pl.w / 2;
+                // The pointer of a flow arriving at the node faces pypowsybl's arrow: clear of it.
+                const heads = item.flow?.ends[end] ?? 0;
+                const shift = geom.arrow * pxPerUnit + 2 + pl.w / 2 + (heads < 0 ? POINTER_LENGTH_PX : 0);
                 const centre: Point = [at[0] + (mid[0] - at[0]) / d * shift, at[1] + (mid[1] - at[1]) / d * shift];
-                ends.push(label(item, `${geom.id}:${end}`, centre, text, item.inks[end]));
+                const toMid = unit(at, mid);
+                const heading: Point | null = heads && toMid ? [toMid[0] * heads, toMid[1] * heads] : null;
+                ends.push(label(item, `${geom.id}:${end}`, centre, text, item.inks[end], heading));
             }
             if (tryPlace(ends)) continue;
         }
-        tryPlace([label(item, `${geom.id}:mid`, mid, item.mid, item.midInk)]);
+        tryPlace([label(item, `${geom.id}:mid`, mid, item.mid, item.midInk, midHeading(item, project))]);
     }
     return placed;
 };
