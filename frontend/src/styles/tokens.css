@@ -52,6 +52,9 @@ remaining hex-literal count after each migration.
      are bright in both — unlike the *-text tokens which are tuned for
      the matching *-soft background and flip light in dark mode. */
   --color-text-on-bright: #1f2937;
+  /* The flow pointer on the MW value labels (BranchLabelLayer): black, to
+     stand out of the voltage-coloured line it sits on; white in dark mode. */
+  --color-flow-pointer: #000000;
 
   /* ----- Color: brand (Tailwind blue ramp) ----- */
   --color-brand: #1e40af;          /* blue-800 — primary links + active CTAs */
@@ -217,6 +220,7 @@ remaining hex-literal count after each migration.
   --color-text-secondary: #b5bac1;
   --color-text-tertiary: #8b9098;
   --color-text-on-brand: #ffffff;
+  --color-flow-pointer: #ffffff;
 
   /* Brand — lift the Tailwind blue one step so it stays vivid on dark. */
   --color-brand: #3b82f6;              /* blue-500 — primary CTAs */

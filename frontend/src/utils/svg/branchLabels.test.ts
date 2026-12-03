@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EdgeMeta, MetadataIndex } from '../../types';
 import {
-    applyAffine, BranchIndex, buildLabelItems, ENDS_MIN_PX, invertAffine, layoutLabels, PLAIN_MIN_PX,
+    applyAffine, BranchIndex, buildLabelItems, ENDS_MIN_PX, invertAffine, LABEL_HEIGHT_PX, layoutLabels, PLAIN_MIN_PX, POINTER_LENGTH_PX,
     readBranchGeometry, type Affine, type BranchGeometry, type LabelItem, type Point,
 } from './branchLabels';
 
@@ -149,6 +149,29 @@ describe('buildLabelItems', () => {
         expect(impact).toMatchObject({ midInk: 'rgb(211, 47, 47)', inkText: false });
     });
 
+    it("MW: the power's way — positive leaves the node; the middle follows the larger end, end 2's sign reversed", () => {
+        const flow = (mw: [number | null, number | null]) =>
+            buildLabelItems([geom('L1', [0, 0], [100, 0], { mw })], {}, 'network', 'p', 0.95)[0].flow;
+        // Node 1 → node 2: +100 leaves node 1, -98 arrives at node 2.
+        expect(flow([100, -98])).toEqual({ mid: 1, ends: [1, -1] });
+        // Node 2 → node 1, the larger end being end 1.
+        expect(flow([-120.4, 118])).toEqual({ mid: -1, ends: [-1, 1] });
+        // The larger end is end 2 (a transformer's losses): -250 arrives at node 2.
+        expect(flow([80, -250])).toEqual({ mid: 1, ends: [1, -1] });
+        // A branch open at one end still tells its way from the other.
+        expect(flow([null, 40])).toEqual({ mid: -1, ends: [0, 1] });
+        // What the label reads 0 has no way.
+        expect(flow([0.3, -0.2])).toEqual({ mid: 0, ends: [0, 0] });
+    });
+
+    it('Loading % and Impacts say nothing of the way: no flow on their labels', () => {
+        const g = geom('L1', [0, 0], [100, 0]);
+        const [loading] = buildLabelItems([g], { branch_loading: { L1: [96, 88] } }, 'network', 'loading', 0.95);
+        const [impact] = buildLabelItems([g], { flow_deltas: { L1: { delta: 40, category: 'positive' as const } } }, 'delta', 'p', 0.95);
+        expect(loading.flow).toBeUndefined();
+        expect(impact.flow).toBeUndefined();
+    });
+
     it('leaves out a branch with nothing to say', () => {
         expect(buildLabelItems([g], { branch_loading: {} }, 'network', 'loading', 0.95)).toEqual([]);
         expect(buildLabelItems([geom('L1', [0, 0], [1, 0], { mw: [null, null] })], {}, 'network', 'p', 0.95)).toEqual([]);
@@ -192,6 +215,58 @@ describe('layoutLabels', () => {
 
     it('skips the branches out of view', () => {
         expect(layoutLabels([item(geom('OUT', [2000, 2000], [2050, 2000]))], identity)).toEqual([]);
+    });
+
+    describe('pointer', () => {
+        const flowing = (mid: -1 | 0 | 1, ends: [-1 | 0 | 1, -1 | 0 | 1] = [0, 0]) => ({ flow: { mid, ends } });
+
+        it("a middle label stands a pointer out of its box on the side the power runs to, along the branch", () => {
+            const g = geom('S', [100, 100], [160, 100]);
+            const [right] = layoutLabels([item(g, flowing(1))], identity);
+            const [left] = layoutLabels([item(g, flowing(-1))], identity);
+            // The apex first, a base corner either side of the box's edge.
+            const [apex, c1, c2] = right.pointer!;
+            expect(apex[0]).toBeCloseTo(right.w / 2 + POINTER_LENGTH_PX);
+            expect(apex[1]).toBeCloseTo(0);
+            expect(c1[0]).toBeCloseTo(c2[0]);
+            expect(c1[0]).toBeLessThan(right.w / 2);
+            expect(Math.abs(c1[1] - c2[1])).toBeGreaterThan(8);
+            expect(left.pointer![0][0]).toBeCloseTo(-left.w / 2 - POINTER_LENGTH_PX);
+        });
+
+        it('follows a vertical branch out of the top / bottom of the box', () => {
+            // Screen y grows downwards: node 1 on top, the power runs down.
+            const [down] = layoutLabels([item(geom('V', [300, 100], [300, 160]), flowing(1))], identity);
+            expect(down.pointer![0][0]).toBeCloseTo(0);
+            expect(down.pointer![0][1]).toBeCloseTo(LABEL_HEIGHT_PX / 2 + POINTER_LENGTH_PX);
+        });
+
+        it('none where the way is unknown (a view whose value is no flow, a flow that reads 0)', () => {
+            const g = geom('S', [100, 100], [160, 100]);
+            expect(layoutLabels([item(g)], identity)[0].pointer).toBeNull();
+            expect(layoutLabels([item(g, flowing(0))], identity)[0].pointer).toBeNull();
+        });
+
+        it('a label per end: each end points with its own flow — towards the middle if it leaves the node', () => {
+            const g = geom('L', [100, 300], [100 + ENDS_MIN_PX + 100, 300]);
+            // Node 1 → node 2: leaves node 1 (towards the middle), arrives at node 2 (away from it).
+            const [a, b] = layoutLabels([item(g, flowing(1, [1, -1]))], identity);
+            expect(a.pointer![0][0]).toBeGreaterThan(0);
+            expect(b.pointer![0][0]).toBeGreaterThan(0);
+            // Node 2 → node 1: the other way round.
+            const [c, d] = layoutLabels([item(g, flowing(-1, [-1, 1]))], identity);
+            expect(c.pointer![0][0]).toBeLessThan(0);
+            expect(d.pointer![0][0]).toBeLessThan(0);
+        });
+
+        it("its footprint counts: a label whose box would fit beside it, its pointer does not, is refused", () => {
+            // A's box ends at x = 414.5, B's starts 3 px further (the gap), at 417.5 — free,
+            // unless A's pointer (POINTER_LENGTH_PX more) stands in the way.
+            const at = (id: string, mid: number, over: Partial<LabelItem>) => item(geom(id, [mid - 30, 400], [mid + 30, 400]), over);
+            const b = at('B', 432, { weight: 70 });
+            expect(layoutLabels([at('A', 400, { weight: 80 }), b], identity).map(p => p.id)).toEqual(['A', 'B']);
+            expect(layoutLabels([at('A', 400, { weight: 80, ...flowing(1) }), b], identity).map(p => p.id)).toEqual(['A']);
+        });
     });
 });
 
