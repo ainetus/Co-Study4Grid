@@ -40,6 +40,7 @@ jobs:
         # See docs/architecture/code-quality-analysis.md §20.
         run: >-
           pytest --ignore=expert_backend/tests/test_overflow_html_dim_logic.py
+          --ignore=expert_backend/tests/test_overflow_relayout_dot.py
           --cov=expert_backend --cov-report=xml --cov-report=term-missing
       - name: Upload backend coverage
         if: always()
@@ -160,4 +161,6 @@ jobs:
           # stack (pypowsybl already comes from co_study4grid's own deps).
           pip install --no-deps -r recommender-pin.txt
       - name: Run graphviz-dependent Pytest subset
-        run: pytest expert_backend/tests/test_overflow_html_dim_logic.py
+        run: >-
+          pytest expert_backend/tests/test_overflow_html_dim_logic.py
+          expert_backend/tests/test_overflow_relayout_dot.py

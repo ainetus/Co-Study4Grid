@@ -221,7 +221,7 @@ The groups, by responsibility:
   `/api/action-variant-diagram-patch`, `/api/focused-diagram`,
   `/api/action-variant-focused-diagram`, `/api/n-sld`,
   `/api/contingency-sld`, `/api/action-variant-sld`,
-  `/api/simulate-and-variant-diagram`, `/api/regenerate-overflow-graph`,
+  `/api/simulate-and-variant-diagram`, `/api/overflow-graph`,
   `/results/pdf/{filename}`.
 
 ### Optional same-origin SPA hosting (0.8.0)

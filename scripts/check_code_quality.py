@@ -77,13 +77,12 @@ FRONTEND_UTIL_MAX = 1000
 # Functions exempt from `BACKEND_FUNCTION_MAX`. The first is a
 # template f-string that produces the iframe overlay's <style>+<script>
 # block; AST sees it as a 900+-line function, but it is template content.
-# The second is the lxml geo-layout transform. New entries are NOT
-# welcome here. (The former `diagram_mixin.get_action_variant_diagram_patch`
+# New entries are NOT welcome here. (The lxml geo-layout transform,
+# exempt too, was retired with the server-side Geo view.) (The former `diagram_mixin.get_action_variant_diagram_patch`
 # overrun was retired in 0.8.0 — it is back under the ceiling after the
 # action_patch.py decomposition.)
 BACKEND_FUNCTION_EXEMPTIONS = {
     "expert_backend/services/overflow_overlay.py::_build_overlay_block",
-    "expert_backend/services/analysis/overflow_geo_transform.py::transform_html",
 }
 # Ratchets — frozen at the current count (see module docstring).
 BACKEND_LINT_SUPPRESSION_MAX = 3  # `noqa` / `type: ignore` markers
@@ -100,11 +99,7 @@ BACKEND_MISSING_RETURN_MAX = 60
 # toward the current maxima; lower over time, don't raise.
 BACKEND_FUNCTION_CC_MAX = 38       # current non-exempt max 35 (update_config)
 BACKEND_FUNCTION_NESTING_MAX = 8   # current non-exempt max 7
-BACKEND_CC_EXEMPTIONS = {
-    # lxml geo-layout transform — a long flat dispatch, already
-    # function-size-exempt. Decompose to retire.
-    "expert_backend/services/analysis/overflow_geo_transform.py::transform_html",
-}
+BACKEND_CC_EXEMPTIONS: set[str] = set()
 BACKEND_NESTING_EXEMPTIONS = {
     # recursive NumPy→native coercion; the depth is its recursion shape.
     "expert_backend/services/sanitize.py::sanitize_for_json",

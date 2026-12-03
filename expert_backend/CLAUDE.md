@@ -93,9 +93,7 @@ expert_backend/
 │   │   ├── mw_start_scoring.py    # - MW-at-start dispatcher + per-type math
 │   │   │                          #   (incl. the `redispatch` classify tag, 0.8.0)
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
-│   │   ├── pdf_watcher.py         # - overflow PDF glob + mtime filter
-│   │   └── overflow_geo_transform.py  # - hierarchical → geo SVG transform for
-│   │                              #   /api/regenerate-overflow-graph (0.7.0)
+│   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,
@@ -125,6 +123,23 @@ expert_backend/
 │   │                              # install_error_handlers(app). Uncaught
 │   │                              # exceptions → generic logged 500 (no str(e)
 │   │                              # path leak). See "API error contract" below.
+│   ├── overflow_labels.py         # Overflow-graph nodes labelled by the display
+│   │                              # names (VoltageLevelNames) when
+│   │                              # /results/pdf/{filename} serves the HTML —
+│   │                              # both layouts; a longer name set smaller,
+│   │                              # on two lines
+│   ├── overflow_relayout.py       # The hierarchical overflow HTML rebuilt from
+│   │                              # its embedded MODEL and run through dot
+│   │                              # again (upstream build_interactive_html):
+│   │                              # display names, NAD voltage rings, sqrt
+│   │                              # widths, constrained-path group, overload
+│   │                              # halo. Served once per file (cache); raw
+│   │                              # layout if dot fails
+│   ├── overflow_graph_model.py    # The overflow graph as data for the Geo view
+│   │                              # (GET /api/overflow-graph, overflow_graph_api.py)
+│   ├── overflow_readability.py    # <style>+<script> the overlay injects:
+│   │                              # report threshold, passive-chain folding,
+│   │                              # app font, label outlines; DELTA_* palette
 │   ├── overflow_overlay.py        # PR #116 (0.7.0) — pin / filter overlay
 │   │                              # injector for the interactive HTML overflow
 │   │                              # viewer. `inject_overlay(html)` grafts the
@@ -528,18 +543,15 @@ Analysis:
   recommender model (`_apply_model_settings`); no network reload, no
   action-dictionary rebuild. Leaves `_last_step2_signature` intact so
   the overflow-graph cache is reused across a model swap.
-- `POST /api/regenerate-overflow-graph` — toggle overflow-graph
-  layout between hierarchical (graphviz `dot`, produced by
-  `run_analysis_step2`) and geo (pure SVG transform that
-  repositions node groups using `grid_layout.json` coordinates
-  and redraws edges as straight lines). Non-streaming. Cache-
-  backed: the hierarchical path is seeded by `run_analysis_step2`
-  and the geo path is generated on first click, then cached.
-  Subsequent toggles in either direction return the cached file
-  instantly. Cache is cleared at the start of every fresh
-  `run_analysis_step2` and on `reset()`. The transform lives in
-  `services/analysis/overflow_geo_transform.py` (pure function,
-  lxml-based, fully unit-tested).
+- `GET /api/overflow-graph?file=` — the overflow graph of an overflow
+  HTML as data (`overflow_graph_api.py` →
+  `services/overflow_graph_model.py`): voltage-level nodes (display name,
+  production / consumption, flags), lines (`line` = the branch id the
+  NAD draws, report, colour, style, flags, loadings of an overload) and
+  the viewer's layers with their members. The Overflow tab's Geo view
+  (frontend `OverflowGeoView`) draws it over the N-1 NAD; it reads the
+  file, so it serves a reloaded session too. Replaces the server-side
+  geo SVG transform (`/api/regenerate-overflow-graph`, retired).
 - `POST /api/simulate-manual-action` — one-off simulation. Optional
   `voltage_level_id` field used to auto-name user-built manual actions in
   display names (`describe_manual_action`: `"Manoeuvre manuelle sur

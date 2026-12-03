@@ -182,8 +182,7 @@ Co-Study4Grid/
 │       ├── network_service.py       # Network loading and queries (pypowsybl)
 │       ├── recommender_service.py   # Analysis orchestration, PDF/SVG generation
 │       ├── diagram_mixin.py  +  diagram/    # NAD/SLD orchestrator + 7 helpers
-│       ├── analysis_mixin.py +  analysis/   # Two-step analysis + 5 helpers
-│       │                                    # (incl. overflow_geo_transform — 0.7.0)
+│       ├── analysis_mixin.py +  analysis/   # Two-step analysis + helpers
 │       ├── simulation_mixin.py + simulation_helpers.py  # Manual + combined actions
 │       ├── overflow_overlay.py      # Interactive overflow viewer overlay (0.7.0)
 │       └── sanitize.py              # NumPy → native-Python JSON coercion
@@ -806,7 +805,7 @@ The frontend picks up your model automatically:
 | `POST` | `/api/contingency-sld` | SLD in N-1 state with flow deltas |
 | `POST` | `/api/action-variant-sld` | SLD in post-action state |
 | `POST` | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
-| `POST` | `/api/regenerate-overflow-graph` | Toggle the overflow graph between hierarchical and geo layout (per-study cache, 0.7.0) |
+| `GET`  | `/api/overflow-graph?file=` | The overflow graph as data (nodes, lines and reports, layers) — the Overflow tab's Geo view draws it over the N-1 network diagram |
 | `GET`  | `/results/pdf/{filename}` | Serve overflow viewer files (interactive HTML by default, PDF on legacy installs) |
 
 ---

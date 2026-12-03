@@ -117,10 +117,8 @@ def test_build_report_against_repo_root():
     assert 0 < report.backend.code_lines < report.backend.total_lines
     assert 0 < report.frontend.code_lines < report.frontend.total_lines
     # Per-function complexity / nesting respect the gate ceilings
-    # (transform_html / sanitize_for_json are the documented exemptions).
-    cc_exempt = {
-        "expert_backend/services/analysis/overflow_geo_transform.py::transform_html"
-    }
+    # (sanitize_for_json's nesting is the documented exemption).
+    cc_exempt: set[str] = set()
     nest_exempt = {"expert_backend/services/sanitize.py::sanitize_for_json"}
     for fn in report.backend.all_functions:
         key = f"{fn.file}::{fn.name}"

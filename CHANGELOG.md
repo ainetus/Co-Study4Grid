@@ -7,6 +7,64 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Overflow Analysis — Geo view drawn on the N-1 network diagram
+
+- **Geo is the overflow graph over the NAD itself** — the map of the state
+  tabs, not a second one. The server-side geo SVG transform moved graphviz's
+  ellipses to geographic coordinates on their own scale; it is retired with
+  `/api/regenerate-overflow-graph` (and its two quality-gate exemptions).
+  The frontend (`OverflowGeoView`) now dims a copy of the N-1 diagram (as
+  the Action overview does, `utils/svg/dimmedNad.ts`) and draws over it,
+  from `GET /api/overflow-graph` (the graph as data):
+  - each line **along its branch**, oriented along the flow, in the Impacts
+    palette, width growing as the square root of the report (screen px),
+    an arrow at mid-length;
+  - the reports by `BranchLabelLayer` (`-48`, with its hover tooltip);
+  - the overloaded line under the NAD's orange halo (black counts as the
+    overload even without the flag), the constrained path on a dark casing;
+  - each node ringed on its voltage-level disk (production coral,
+    consumption blue), a hub in a diamond, its display name placed without
+    overlap.
+- **A React layers panel**: the recommender viewer's layers and rule,
+  *Dim reports under N MW*, the action pins toggle.
+- **As on the other tabs**: pan / zoom, hover name, click to zoom on a
+  voltage level, double-click for its SLD. The action pins sit where the
+  overview puts them and share the iframe's popover / SLD / simulate
+  gestures.
+- Switching Hierarchical ↔ Geo is a view change, without a server call
+  and without needing a `grid_layout.json`.
+- **Nodes named like everywhere else**: the served HTML labels each node by
+  its display name (`Piquage GIEN / TABARDERIE 225kV`, not
+  `virtual_way_86345552_1-225 225kV`), as a fallback when the relayout
+  below cannot run (`services/overflow_labels.py`), and the search matches
+  it.
+- **Flow redispatch in the Impacts palette** in the hierarchical view too:
+  positive orange, negative blue, on the edges and their legend swatches.
+- Tests: `test_overflow_graph_api.py`, `overflowGeo.test.ts`,
+  `overflowGeoRender.test.ts`, `dimmedNad.test.ts`,
+  `OverflowGeoView.test.tsx`, `test_overflow_labels.py`, plus the toggle
+  cases of `VisualizationPanel.test.tsx` / `useOverflowLayout.test.ts`.
+
+### Overflow Analysis — a hierarchical graph that reads like the NAD
+
+- **Laid out again with the app's codes** (`services/overflow_relayout.py`):
+  the served hierarchical graph is rebuilt from the model the viewer embeds
+  and run through `dot` again — nodes by display name (two lines when long,
+  sized for it), the app's sans font, a thicker ring in the NAD's colour for
+  the voltage, edge widths in the square root of the report (no more
+  saturated 15 px strokes), reports as `+29 MW` / `-62 MW`. Cached once per
+  file; the recommender's layout is served when `dot` is unavailable.
+- **The constrained path is a straight backbone** (one `dot` group), and
+  **an overload is one stroke under the NAD's orange halo** (a low-margin
+  line under a yellow one) instead of three parallel 15 px strokes.
+- **Readability controls in the viewer's sidebar**
+  (`services/overflow_readability.py`): *Dim reports under N MW* (overloads
+  stay), and *Fold passive chains* — runs of nodes with no production or
+  consumption drawn as one line with a `+k` badge, a click unfolds. Report
+  labels get an outline that reads across the strokes, in both themes.
+- Tests: `test_overflow_relayout.py`, `test_overflow_relayout_dot.py`
+  (graphviz lane), `test_overflow_readability.py`, plus a route case.
+
 ### Features — flow labels point the way the power runs
 
 - **MW Flows: each value label carries a small pointer, along the branch, on

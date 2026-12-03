@@ -41,6 +41,17 @@ export interface OverflowIframeState {
     setOverflowPopoverPin: React.Dispatch<React.SetStateAction<OverflowIframePopoverPin | null>>;
     overflowPopoverViewport: { width: number; height: number } | null;
     setOverflowPopoverViewport: React.Dispatch<React.SetStateAction<{ width: number; height: number } | null>>;
+    /** What a pin gesture does — from the iframe, or from the Geo view's pins on the NAD. */
+    overflowPinActions: OverflowPinActions;
+}
+
+export interface OverflowPinActions {
+    /** Single click: focus the feed card, open the popover at this screen point. */
+    click: (actionId: string, screenX: number, screenY: number) => void;
+    /** Double-click: the post-action SLD of that substation. */
+    doubleClick: (actionId: string, substation: string) => void;
+    /** Double-click on an un-simulated pin: simulate it. */
+    simulate: (actionId: string) => void;
 }
 
 interface UseOverflowIframeArgs {
@@ -124,6 +135,37 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
         setOverflowPopoverViewport(null);
     }, [pdfUrl]);
 
+    const pinActions = React.useMemo<OverflowPinActions>(() => ({
+        click: (actionId, screenX, screenY) => {
+            // Mirrors the Action-Overview pin: focus the feed card on the
+            // action AND show a floating ActionCardPopover anchored on the
+            // pin. Must NOT call `onActionSelect` — that would switch the
+            // active tab and prevent a follow-up double-click drill into
+            // the SLD overlay.
+            if (onOverflowPinPreview) onOverflowPinPreview(actionId);
+            interactionLogger.record('overflow_pin_clicked', { actionId });
+            if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+            const viewport = { width: window.innerWidth, height: window.innerHeight };
+            setOverflowPopoverPin({ id: actionId, screenX, screenY, ...decidePopoverPlacement(screenX, screenY, viewport) });
+            setOverflowPopoverViewport(viewport);
+        },
+        doubleClick: (actionId, substation) => {
+            // Drill into the SLD on the action sub-tab for that
+            // substation; the SLD overlay takes the focus from the popover.
+            setOverflowPopoverPin(null);
+            setOverflowPopoverViewport(null);
+            if (onOverflowPinDoubleClick) onOverflowPinDoubleClick(actionId, substation);
+        },
+        simulate: (actionId) => {
+            // Same path as the Action Overview's un-simulated pin; the
+            // simulation replaces this pin with a real one.
+            setOverflowPopoverPin(null);
+            setOverflowPopoverViewport(null);
+            if (onSimulateUnsimulatedAction) onSimulateUnsimulatedAction(actionId);
+            interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId });
+        },
+    }), [onOverflowPinPreview, onOverflowPinDoubleClick, onSimulateUnsimulatedAction]);
+
     React.useEffect(() => {
         const onMessage = (ev: MessageEvent) => {
             if (!isIframeMessage(ev?.data)) return;
@@ -133,66 +175,26 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
                     setOverlayReady(true);
                     break;
                 case 'cs4g:pin-clicked': {
-                    // Single click on an overflow pin mirrors the
-                    // Action-Overview pin: focus the feed card on the
-                    // matching action AND show a floating
-                    // ActionCardPopover anchored on the pin. Must NOT
-                    // call `onActionSelect` — that would switch the
-                    // active tab and prevent a follow-up double-click
-                    // drill into the SLD overlay.
-                    if (onOverflowPinPreview) onOverflowPinPreview(msg.actionId);
-                    interactionLogger.record('overflow_pin_clicked', { actionId: msg.actionId });
-                    // The pin's bounding rect is in iframe-screen
-                    // pixels; translate to parent-screen pixels by
-                    // adding the iframe's own offset so the popover
-                    // lands on the correct spot in the parent document.
+                    // The pin's bounding rect is in iframe-screen pixels;
+                    // translate to parent-screen pixels by adding the
+                    // iframe's own offset so the popover lands on the
+                    // correct spot in the parent document.
                     const iframeEl = overflowIframeRef.current;
                     const rect = msg.screenRect;
                     if (iframeEl && rect) {
                         const ifRect = iframeEl.getBoundingClientRect();
-                        const cx = ifRect.left + rect.left + rect.width / 2;
-                        const cy = ifRect.top + rect.top + rect.height / 2;
-                        const viewport = {
-                            width: window.innerWidth,
-                            height: window.innerHeight,
-                        };
-                        const placement = decidePopoverPlacement(cx, cy, viewport);
-                        setOverflowPopoverPin({
-                            id: msg.actionId,
-                            screenX: cx,
-                            screenY: cy,
-                            ...placement,
-                        });
-                        setOverflowPopoverViewport(viewport);
+                        pinActions.click(msg.actionId, ifRect.left + rect.left + rect.width / 2,
+                            ifRect.top + rect.top + rect.height / 2);
+                    } else {
+                        pinActions.click(msg.actionId, Number.NaN, Number.NaN);
                     }
                     break;
                 }
                 case 'cs4g:pin-double-clicked':
-                    // Drill into the SLD on the action sub-tab for
-                    // that substation. Double-click cancels any open
-                    // preview popover so the SLD overlay takes focus.
-                    setOverflowPopoverPin(null);
-                    setOverflowPopoverViewport(null);
-                    if (onOverflowPinDoubleClick) {
-                        onOverflowPinDoubleClick(msg.actionId, msg.substation);
-                    }
+                    pinActions.doubleClick(msg.actionId, msg.substation);
                     break;
                 case 'cs4g:overflow-unsimulated-pin-double-clicked':
-                    // Double-click on an un-simulated overflow pin
-                    // kicks off a manual simulation — same path the
-                    // Action Overview's renderUnsimulatedPin double-
-                    // click takes through
-                    // `handleSimulateUnsimulatedAction`. Drop the
-                    // popover first; the simulation will replace
-                    // this pin with a real one.
-                    setOverflowPopoverPin(null);
-                    setOverflowPopoverViewport(null);
-                    if (onSimulateUnsimulatedAction) {
-                        onSimulateUnsimulatedAction(msg.actionId);
-                    }
-                    interactionLogger.record('overview_unsimulated_pin_simulated', {
-                        action_id: msg.actionId,
-                    });
+                    pinActions.simulate(msg.actionId);
                     break;
                 case 'cs4g:overflow-filter-changed':
                     // The iframe sidebar carries a copy of the
@@ -257,9 +259,7 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
                 try { popup.removeEventListener('message', onMessage); } catch { /* popup torn down */ }
             }
         };
-    }, [onVlOpen, onOverflowPinPreview, onOverflowPinDoubleClick,
-        onOverviewFiltersChange, onOverflowPinsToggle,
-        onSimulateUnsimulatedAction, detachedWindow]);
+    }, [onVlOpen, pinActions, onOverviewFiltersChange, onOverflowPinsToggle, detachedWindow]);
 
     // Outside-click + Escape dismissal for the overflow pin popover —
     // mirrors `ActionOverviewDiagram`. Clicks INSIDE the iframe (the
@@ -375,5 +375,6 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
         setOverflowPopoverPin,
         overflowPopoverViewport,
         setOverflowPopoverViewport,
+        overflowPinActions: pinActions,
     };
 }

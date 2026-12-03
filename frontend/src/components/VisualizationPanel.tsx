@@ -13,6 +13,7 @@ import SldOverlay from './SldOverlay';
 import DetachableTabHost from './DetachableTabHost';
 import ActionOverviewDiagram from './ActionOverviewDiagram';
 import ActionCardPopover from './ActionCardPopover';
+import OverflowGeoView from './OverflowGeoView';
 import DiagramLegend from './DiagramLegend';
 import FlowViewToggles from './FlowViewToggles';
 import BranchLabelLayer from './BranchLabelLayer';
@@ -95,7 +96,6 @@ export interface DetachControls {
  */
 export interface OverflowControls {
     overflowLayoutMode?: 'hierarchical' | 'geo';
-    overflowLayoutLoading?: boolean;
     onOverflowLayoutChange?: (mode: 'hierarchical' | 'geo') => void;
     /** Single click on an overflow-graph action pin — focus the feed card. */
     onOverflowPinPreview?: (actionId: string) => void;
@@ -316,7 +316,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     } = detach ?? {};
     const {
         overflowLayoutMode,
-        overflowLayoutLoading,
         onOverflowLayoutChange,
         onOverflowPinPreview,
         onOverflowPinDoubleClick,
@@ -384,6 +383,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         setOverflowPopoverPin,
         overflowPopoverViewport,
         setOverflowPopoverViewport,
+        overflowPinActions,
     } = useOverflowIframe({
         pdfUrl: result?.pdf_url,
         overflowPinsEnabled,
@@ -938,14 +938,11 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         {/* Hierarchical / Geo layout toggle — mirrors the
                             Flows/Impacts segmented pill used on the N, N-1
                             and Remedial Action tabs. Only visible when an
-                            overflow file is present. Geo is disabled when
-                            no grid_layout.json is configured because the
-                            backend would silently fall back to
-                            hierarchical rendering. */}
+                            overflow file is present. Geo draws the graph
+                            over the N-1 NAD (OverflowGeoView): it needs it. */}
                         {result?.pdf_url && onOverflowLayoutChange && (() => {
                             const mode = overflowLayoutMode ?? 'hierarchical';
-                            const loading = !!overflowLayoutLoading;
-                            const hasLayout = !!layoutPath;
+                            const hasN1 = !!n1Diagram?.svg;
                             return (
                                 <div style={{
                                     position: 'absolute', top: '10px', right: '10px', zIndex: 100,
@@ -960,16 +957,14 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                         fontSize: '12px',
                                         fontWeight: 600,
                                         backgroundColor: colors.surface,
-                                        opacity: loading ? 0.7 : 1,
                                     }}>
                                         <button
                                             type="button"
                                             onClick={() => onOverflowLayoutChange('hierarchical')}
-                                            disabled={loading}
                                             aria-pressed={mode === 'hierarchical'}
                                             style={{
                                                 padding: '4px 12px', border: 'none',
-                                                cursor: loading ? 'wait' : 'pointer',
+                                                cursor: 'pointer',
                                                 backgroundColor: mode === 'hierarchical' ? colors.brand : colors.surface,
                                                 color: mode === 'hierarchical' ? colors.textOnBrand : colors.textSecondary,
                                                 transition: 'all 0.15s ease',
@@ -980,14 +975,14 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => onOverflowLayoutChange('geo')}
-                                            disabled={loading || !hasLayout}
+                                            disabled={!hasN1}
                                             aria-pressed={mode === 'geo'}
-                                            title={hasLayout ? '' : 'No grid_layout.json configured — set the Layout Path in Settings'}
+                                            title={hasN1 ? 'The overflow graph on the N-1 network diagram' : 'Select a contingency first — Geo draws on its N-1 diagram'}
                                             style={{
                                                 padding: '4px 12px', border: 'none', borderLeft: `1px solid ${colors.border}`,
-                                                cursor: (loading || !hasLayout) ? 'not-allowed' : 'pointer',
+                                                cursor: hasN1 ? 'pointer' : 'not-allowed',
                                                 backgroundColor: mode === 'geo' ? colors.brand : colors.surface,
-                                                color: mode === 'geo' ? colors.textOnBrand : (hasLayout ? colors.textSecondary : colors.borderStrong),
+                                                color: mode === 'geo' ? colors.textOnBrand : (hasN1 ? colors.textSecondary : colors.borderStrong),
                                                 transition: 'all 0.15s ease',
                                             }}
                                         >
@@ -1011,10 +1006,20 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 ref={overflowIframeRef}
                                 src={`${API_BASE_URL}${result.pdf_url}`}
                                 key={result.pdf_url}
-                                style={{ width: '100%', height: '100%', border: 'none' }}
+                                style={{ width: '100%', height: '100%', border: 'none', display: overflowLayoutMode === 'geo' ? 'none' : 'block' }}
                                 title="Overflow Graph"
                             />
                         ) : null}
+                        {result?.pdf_url && overflowLayoutMode === 'geo' && (
+                            <OverflowGeoView
+                                pdfUrl={result.pdf_url} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
+                                active={activeTab === 'overflow' || !!detachedTabs['overflow']}
+                                monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={onVlOpen}
+                                pins={overflowPins} pinsEnabled={overflowPinsEnabled} onPinsToggle={onOverflowPinsToggle}
+                                pinActions={overflowPinActions} actions={result.actions}
+                                selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
+                            />
+                        )}
                         {/* Floating ActionCard popover anchored on the
                             single-clicked overflow pin. Reuses the
                             exact same component the Action Overview
