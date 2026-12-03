@@ -41,13 +41,19 @@ line back under 100 %), **A** rewards using fewer actions, **T** rewards speed.
 Session score is the mean across studies. The in-browser scorer is a twin of the
 Codabench Python scorer, locked by unit tests on both sides.
 
-## One player per instance
+## Several players at once
 
-The backend keeps a **single active study** in memory (module-level
-singletons), so one running Space serves **one player at a time**. For multiple
-players, use the **Duplicate this Space** button (top-right) — each duplicate is
-an isolated instance. A genuinely concurrent multi-player deployment would need
-the backend refactored to be session-scoped; see the repo's deployment notes.
+Each player gets their own backend process, started fresh for every study, so
+players never see or disturb each other's grid, settings or analysis, even on
+different studies or difficulty sets. How many can play at the same time
+depends on the grid: about **7** on the French studies (High, France 2025) and
+**2** on the pan-European grid (Medium) on the free CPU tier (2 vCPU / 16 GB).
+When every seat is taken, the game says so: retry a minute later, or use
+**Duplicate this Space** for a private instance. A seat is released when you
+close the tab, or after a few minutes without activity (a tab left in the
+background for more than 15 minutes counts as inactive). For a bigger event,
+switch the Space to *CPU Upgrade* (8 vCPU / 32 GB), which about doubles the
+seats.
 
 ## Resources
 

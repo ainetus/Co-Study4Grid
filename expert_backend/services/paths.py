@@ -12,10 +12,19 @@ previously spelled three different ways across two anchors: `main.py` served
 `os.getcwd()`-relative. They only coincided because uvicorn happens to run from
 the repo root — a different CWD silently split read from write. Anchoring every
 caller here removes that latent dependency on the process CWD.
+
+``COSTUDY4GRID_OVERFLOW_DIR`` moves the anchor. The multi-player gateway
+(``expert_backend/gateway``) gives each player's worker its own folder: the
+graph file is named after the contingency and the step-2 stream picks the
+newest file in the folder, so two players sharing one folder would overwrite,
+or be shown, each other's graph.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 # Repo root = expert_backend/services/paths.py -> services -> expert_backend -> root.
-OVERFLOW_DIR = (Path(__file__).resolve().parent.parent.parent / "Overflow_Graph").resolve()
+_DEFAULT_OVERFLOW_DIR = Path(__file__).resolve().parent.parent.parent / "Overflow_Graph"
+
+OVERFLOW_DIR = Path(os.environ.get("COSTUDY4GRID_OVERFLOW_DIR") or _DEFAULT_OVERFLOW_DIR).resolve()

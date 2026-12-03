@@ -46,6 +46,7 @@ from expert_op4grid_recommender.action_evaluation.classifier import ActionClassi
 from expert_op4grid_recommender.environment import load_interesting_lines
 
 from expert_backend.services.sanitize import sanitize_for_json
+from expert_backend.services.atomic_io import write_json_atomic
 from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.diagram_mixin import DiagramMixin
 from expert_backend.services.analysis_mixin import AnalysisMixin
@@ -593,10 +594,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
                     }
                 logger.info(f"[RecommenderService] Auto-generated {len(branches)} disco_ actions")
 
-                # Save the raw entries (without content) so the core analysis engine can read them
-                import json
-                with open(config.ACTION_FILE_PATH, 'w') as f:
-                    json.dump(raw_dict_action, f, indent=2)
+                # Save the raw entries (without content) so the core analysis engine can read
+                # them — atomically: other players' workers may be reading the same file.
+                write_json_atomic(config.ACTION_FILE_PATH, raw_dict_action)
 
             # Wrap with LazyActionDict so 'content' is computed on demand from 'switches'
             from expert_backend.services.network_service import network_service

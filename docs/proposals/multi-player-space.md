@@ -1,6 +1,35 @@
 # Several Game Mode players on one Hugging Face Space
 
-Status (2026-12-03): **proposal — nothing implemented.** This PR ships:
+Status (2026-12-03): **Phases 1 and 2 implemented** (the gateway,
+`expert_backend/gateway/`, is the Space's `CMD`). Differences from the plan
+below:
+
+- the session id is new at every page load and never stored: a duplicated tab
+  copies `sessionStorage` and would share its seat, and a reload restarts the
+  game anyway;
+- the optional Phase-1 occupancy guard was dropped, since Phase 2 shipped with
+  it;
+- the per-client cap was left out: players at one event often share one
+  public IP;
+- `MAX_CONTINGENCY_VARIANTS` stays fixed: with a fresh worker per study, a
+  player views one contingency per worker;
+- before its first study, a tab's GETs are answered by a warm worker (what a
+  fresh backend says); only a seat that *ended* gets `410 SESSION_EXPIRED`.
+  Gateway errors carry `Cache-Control: no-store`, because a cached early 404 /
+  410 on `/api/context-map` hid the Context tab in the first browser run.
+
+Verified end to end (2 vCPU, 16 GB budget):
+- the repro exits 0 through the real gateway;
+- a second European player gets `503 SERVER_FULL` while two French players
+  and one European player hold seats, and gets in after a release;
+- in the browser, two tabs played the High set (base French network) and
+  France 2025 (the July 2025 hour). They ran Analyze & Suggest at the same
+  time, each with its own overflow graph and Context tab.
+
+Phase 3's Game Mode polish (a seats line, an automatic reload of the study on
+`SESSION_EXPIRED`) and the Docker load test are still to do.
+
+The design PR shipped:
 
 - the design;
 - the three benchmark scripts behind its numbers

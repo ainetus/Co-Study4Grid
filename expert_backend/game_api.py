@@ -29,10 +29,15 @@ from expert_backend.services.game_solution_models import (
 )
 
 
-def install_game_routes(app: FastAPI) -> None:
-    """Register the Game Mode routes on ``app`` (call once at import)."""
+def install_game_routes(app: FastAPI, prefix: str = "") -> None:
+    """Register the Game Mode routes on ``app`` (call once at import).
 
-    @app.post("/api/game/log-solution", response_model=LogGameSolutionResponse)
+    ``prefix`` puts them under a path prefix: the multi-player gateway
+    (``expert_backend/gateway``) serves them under ``/s/{sid}`` itself, so the
+    shared solution base keeps a single writer process.
+    """
+
+    @app.post(prefix + "/api/game/log-solution", response_model=LogGameSolutionResponse)
     def log_game_solution(request: LogGameSolutionRequest) -> dict:
         """Capitalise a Game Mode retained proposition into the shared
         solution base and report novelty (bonus points) + per-action usage
@@ -47,7 +52,7 @@ def install_game_routes(app: FastAPI) -> None:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-    @app.get("/api/game/lever-stats", response_model=GameLeverStatsResponse)
+    @app.get(prefix + "/api/game/lever-stats", response_model=GameLeverStatsResponse)
     def game_lever_stats(
         network_path: str = Query(""),
         contingency_id: str = Query(...),
@@ -62,7 +67,7 @@ def install_game_routes(app: FastAPI) -> None:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-    @app.get("/api/game/player-sessions", response_model=PlayerSessionsResponse)
+    @app.get(prefix + "/api/game/player-sessions", response_model=PlayerSessionsResponse)
     def game_player_sessions(player: str = Query("")) -> dict:
         """Distinct sessions a player has already recorded in the shared
         solution base — seeds the default session name / index on the Game

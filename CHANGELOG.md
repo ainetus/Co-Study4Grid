@@ -22,6 +22,30 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Tests: `branchLabels.test.ts` (headings, pointer geometry, footprint),
   `BranchLabelLayer.test.tsx`.
 
+### Several Game Mode players on one HuggingFace Space
+
+- **Each player gets their own backend process.** The Space used to hold one
+  study for everyone: a second player's study load replaced the first
+  player's network and analysis (reproduced by
+  `scripts/game_mode/repro_two_player_interference.py`). The image now runs
+  the multi-player gateway (`python -m expert_backend.gateway`). It gives
+  every browser tab its own `expert_backend.main` process, fresh at each study
+  load, so players can be on different networks and settings. A crash or
+  out-of-memory kill ends one player's study, not the Space. Players are
+  admitted while their grid's memory reservation fits: ~7 on the French
+  grids, 2 on the pan-European one on the free tier. Beyond that the study
+  load answers `503 SERVER_FULL`, and the game shows it with Retry.
+- The frontend, built with `VITE_MULTI_SESSION=1`, sends every request under
+  `/s/<session id>/` (a random UUID per page load), keeps its seat with a
+  heartbeat and frees it when the tab closes. Local dev and the desktop app
+  are unchanged.
+- Each worker writes overflow graphs to its own folder
+  (`COSTUDY4GRID_OVERFLOW_DIR`). The auto-generated `disco_*` action file is
+  written atomically. The image sets `MALLOC_ARENA_MAX=2`, which cuts a
+  process's memory growth from study to study by ~60 %.
+- Design and measurements: `docs/proposals/multi-player-space.md`. Tests:
+  `test_gateway.py`, `test_gateway_support.py`, `playerSession.test.ts`.
+
 ### Fixes — a manual action always shows a card; the overload count tells every rate
 
 - **A simulation the operator plays by hand is never hidden by the overview

@@ -17,11 +17,13 @@ from expert_backend.main import ConfigRequest
 from expert_op4grid_recommender import config
 
 class TestRecommenderService:
+    @patch("expert_backend.services.recommender_service.write_json_atomic")
     @patch("expert_backend.services.recommender_service.enrich_actions_lazy")
     @patch("expert_backend.services.recommender_service.load_actions")
     @patch("expert_backend.services.network_service.network_service")
     @patch("builtins.open", new_callable=mock_open)
-    def test_update_config_applies_settings(self, mock_file, mock_network_service, mock_load_actions, mock_enrich):
+    def test_update_config_applies_settings(self, mock_file, mock_network_service, mock_load_actions, mock_enrich,
+                                            mock_write):
         # Set up mocks
         mock_load_actions.return_value = {"existing_action": {}}
         mock_network_service.get_disconnectable_elements.return_value = ["line1", "line2"]
@@ -84,9 +86,12 @@ class TestRecommenderService:
 
         # Verify side effects (mocks)
         mock_load_actions.assert_called_once_with(Path(action_path))
-        # Since disco_ actions were not in mock_load_actions.return_value, it should have auto-generated them
-        # and called open(action_path, 'w')
-        mock_file.assert_called_with(Path(action_path), 'w')
+        # Since disco_ actions were not in mock_load_actions.return_value, it should have auto-generated
+        # them and written the file atomically (other players' workers may be reading it).
+        mock_write.assert_called_once()
+        written_path, written = mock_write.call_args.args
+        assert written_path == Path(action_path)
+        assert {"existing_action", "disco_line1", "disco_line2"} <= set(written)
 
     @patch("expert_backend.services.recommender_service.enrich_actions_lazy")
     @patch("expert_backend.services.recommender_service.load_actions")

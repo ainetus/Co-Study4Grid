@@ -278,6 +278,10 @@ frontend/
         ├── contextMapGeometry.ts      # Context tab geometry: Carte-Front point
         │                              # sizing (pies, arrows), matplotlib arc3
         │                              # arrows, pie slices, highlight box
+        ├── playerSession.ts           # Multi-player Space (VITE_MULTI_SESSION=1):
+        │                              # the tab's session id (random UUID per page
+        │                              # load — api.ts puts every request under
+        │                              # /s/<id>/) + heartbeat / release beacon
         ├── studyLoadSignal.ts         # 'start' / 'loaded' / 'failed' around
         │                              # api.updateConfig — lets the Context tab
         │                              # read its map before /api/config answers
@@ -897,6 +901,18 @@ the built `dist/` same-origin (see `expert_backend/CLAUDE.md` → static SPA
 mount). Local dev and the Vitest suite leave the env unset, so they keep
 hitting the standalone backend at `:8000`. Don't hardcode the origin
 anywhere — always go through `API_BASE_URL`.
+
+The Space also builds with `VITE_MULTI_SESSION=1`: several players share it,
+each with their own backend process behind the multi-player gateway
+(`expert_backend/gateway`). `API_BASE_URL` then ends in `/s/<session id>`
+(`utils/playerSession.ts`: a random UUID per page load, never stored, so a
+duplicated tab gets its own seat), and `main.tsx` starts the seat's heartbeat
+(every minute, paused after 15 minutes in the background) and its release
+beacon on `pagehide`. Every request, the overflow-viewer iframe included,
+already goes through `API_BASE_URL`, so nothing else knows about sessions.
+`SERVER_FULL` (no seat left) and `SESSION_EXPIRED` (seat freed) reach the
+player through the usual error paths, e.g. the Game Mode load-failure screen
+with its Retry button.
 
 ## Testing (Vitest + React Testing Library)
 

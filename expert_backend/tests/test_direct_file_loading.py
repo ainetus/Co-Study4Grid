@@ -28,11 +28,12 @@ class TestDirectFileLoading(unittest.TestCase):
         recommender_config.ENV_PATH = self.original_config['ENV_PATH']
         recommender_config.ACTION_FILE_PATH = self.original_config['ACTION_FILE_PATH']
 
+    @patch("expert_backend.services.recommender_service.write_json_atomic")
     @patch("expert_backend.services.recommender_service.load_actions")
     @patch("expert_backend.services.recommender_service.enrich_actions_lazy")
     @patch("expert_backend.services.network_service.network_service")
     @patch("builtins.open", new_callable=mock_open)
-    def test_update_config_with_xiidm_file(self, mock_file, mock_ns, mock_enrich, mock_load):
+    def test_update_config_with_xiidm_file(self, mock_file, mock_ns, mock_enrich, mock_load, mock_write):
         # Setup mock load_actions to return a real dict to avoid serialization issues
         mock_load.return_value = {"actions": {}}
         

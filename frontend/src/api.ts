@@ -7,6 +7,7 @@
 
 import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
+import { newSessionId } from './utils/playerSession';
 import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapUnavailable } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
@@ -14,8 +15,15 @@ import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, Diagram
 // every request becomes a relative `/api/...` URL. When the variable is
 // unset — local dev (`npm run dev` on :5173) and the Vitest suite — it falls
 // back to the standalone backend at :8000.
-export const API_BASE_URL: string =
+const SERVER_URL: string =
     (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://127.0.0.1:8000';
+
+// A multi-player build (`VITE_MULTI_SESSION=1`, the HuggingFace Space) talks
+// to the backend gateway, which gives each session its own backend process:
+// every request goes under `/s/<session id>/` (utils/playerSession.ts).
+export const MULTI_SESSION: boolean = import.meta.env.VITE_MULTI_SESSION === '1';
+
+export const API_BASE_URL: string = MULTI_SESSION ? `${SERVER_URL}/s/${newSessionId()}` : SERVER_URL;
 
 export interface UserConfig {
     network_path: string;
