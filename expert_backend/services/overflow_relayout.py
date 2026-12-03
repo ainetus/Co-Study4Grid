@@ -177,7 +177,7 @@ def build_dot_graph(
     for node in model.get("nodes", []):
         name = node["name"]
         attrs = node_attrs(name, node.get("attrs", {}), names, nominal_voltages)
-        graph.add_node(pydot.Node(_node_id(name), **{k: str(v) for k, v in attrs.items()}))
+        graph.add_node(pydot.Node(_node_id(name), **_dot_attrs(attrs)))
 
     edges = model.get("edges", [])
     max_report = max((abs(_report(e.get("attrs", {})) or 0.0) for e in edges), default=0.0)
@@ -185,9 +185,15 @@ def build_dot_graph(
         attrs = edge_attrs(edge.get("attrs", {}), max_report)
         graph.add_edge(pydot.Edge(
             _node_id(edge["source"]), _node_id(edge["target"]),
-            **{k: str(v) for k, v in attrs.items()},
+            **_dot_attrs(attrs),
         ))
     return graph
+
+
+def _dot_attrs(attrs: Mapping[str, Any]) -> dict[str, Any]:
+    """``attrs`` as the strings dot reads. Typed ``Any`` so mypy does not
+    match the ``**`` against pydot's ``obj_dict`` parameter."""
+    return {k: str(v) for k, v in attrs.items()}
 
 
 def node_attrs(
