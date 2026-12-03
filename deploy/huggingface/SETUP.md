@@ -1,12 +1,13 @@
 # Deploying the Co-Study4Grid game to a HuggingFace Docker Space
 
-This scaffolds a **single-container** deployment: one uvicorn process serves the
-FastAPI backend *and* the built React frontend (same origin) on port **7860**,
-with the sample grids bundled so Game Mode works out of the box.
+This scaffolds a **single-container** deployment: the multi-player gateway
+serves the built React frontend and the API (same origin) on port **7860**, with
+the sample grids bundled so Game Mode works out of the box.
 
-It is sized for **one player per running Space** (the backend holds a single
-active study — see the caveat at the bottom). For more players, each person
-clicks **Duplicate this Space** to get an isolated instance.
+**Several players can play at once**, each in their own backend process: up to
+8 on the French grids, 2 on the pan-European one, on the free tier. See
+"Several players per instance" at the bottom. For a private instance, a player
+clicks **Duplicate this Space**.
 
 ## What was wired up
 
@@ -220,10 +221,39 @@ Notes if you reproduce the build:
 - If a dependency lacks a prebuilt wheel on the build host, add `build-essential`
   to the `apt-get install` line in the runtime stage and rebuild.
 
-## Caveat: one active study per instance
+## Several players per instance
 
-`network_service` and `recommender_service` are module-level singletons holding
-one study's state, so a single Space is effectively **single-tenant**. Two
-players hitting the same Space concurrently will clobber each other's network
-load. For a public competition, prefer **Duplicate this Space** per player, or
-refactor the backend to be session-scoped before a shared multi-player launch.
+The backend holds one study in module-level singletons, so the image does not
+run it directly: `CMD` starts the **multi-player gateway**
+(`python -m expert_backend.gateway`, see `expert_backend/gateway/`). The gateway
+serves the SPA on `$PORT` and gives each browser tab its own backend process
+(`expert_backend.main` on a Unix socket). The tab sends its requests under
+`/s/<session id>/` (the frontend is built with `VITE_MULTI_SESSION=1`). Every
+study load gets a fresh process, so a player's memory never builds up over a
+long game, and an out-of-memory kill ends one player's study, not the Space.
+
+A player is admitted while their grid's reservation fits in the container's
+memory: about 1.8 GB for the French grids and 5.8 GB for the pan-European one,
+which gives up to 8 French or 2 European players on the free tier. The Game
+Mode start screen shows the seats left for the selected set
+(`GET /s/<sid>/gw/seats`). When nothing fits, the study load answers
+`503 SERVER_FULL`, and the game shows it with a Retry button. A seat that ends
+mid-study (idle, restart, out of memory) answers `410 SESSION_EXPIRED`; the game
+then reloads the study with the time that was left and tells the player.
+Reference (routes, errors, every setting, logs): `docs/features/multi-player-space.md`. Measurements and design: `docs/architecture/multi-player-space-design.md`.
+
+Space variables to tune it (all optional):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `COSTUDY4GRID_MAX_PLAYERS` | `0` (memory decides) | hard cap on concurrent players |
+| `COSTUDY4GRID_WARM_WORKERS` | `1` | backend processes started ahead (~0.4 GB each), so a study load does not wait for one to start |
+| `COSTUDY4GRID_IDLE_TIMEOUT_S` | `300` | a seat with no request or heartbeat for this long is freed |
+| `COSTUDY4GRID_MEMORY_BUDGET_MB` | the container's limit | memory the players share |
+| `COSTUDY4GRID_MEMORY_HEADROOM_MB` | `1536` | kept free for the system and the variance between studies |
+| `COSTUDY4GRID_PLAYER_RESERVATION_MB` | from the network file size | one fixed reservation for every player |
+
+`GET /gw/status` reports the players, the reserved and available memory.
+
+To serve a single player the old way, run `uvicorn expert_backend.main:app`
+instead and build the frontend without `VITE_MULTI_SESSION`.

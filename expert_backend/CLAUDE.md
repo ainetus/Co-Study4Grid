@@ -24,8 +24,18 @@ expert_backend/
 │                              # served from the snapshot taken at /api/config.
 │                              # See docs/features/context-tab.md
 ├── game_api.py                # Game Mode routes (log-solution / lever-stats),
-│                              # registered via install_game_routes(app) —
+│                              # registered via install_game_routes(app[, prefix]) —
 │                              # split out of main.py for the size ceiling
+├── gateway/                   # Multi-player gateway (the Space's CMD) — see
+│   ├── __main__.py            # "Multi-player gateway" below.
+│   ├── app.py                 # - FastAPI app: /s/{sid}/… routing, SPA, game
+│   │                          #   routes, per-player user-config, /gw/*
+│   ├── pool.py                # - seats, warm spares, fresh worker per study,
+│   │                          #   idle eviction, memory watchdog
+│   ├── workers.py             # - one expert_backend.main process on a Unix socket
+│   ├── worker.py              # - that process's entry point (oom_score_adj)
+│   ├── capacity.py            # - memory budget + per-grid reservation
+│   └── proxy.py               # - streaming pass-through (NDJSON, gzip)
 ├── test_backend.py            # Ad-hoc integration script (not part of pytest)
 ├── services/
 │   ├── __init__.py
@@ -206,6 +216,10 @@ expert_backend/
 │   │                              # switch_names (node-breaker bay walk),
 │   │                              # manual_action_names (describe_manual_action).
 │   │                              # See docs/features/sld-diagram-feeder-labels.md § 4
+│   ├── atomic_io.py               # write_json_atomic: temp file + os.replace,
+│                                  # for data files several players' worker
+│                                  # processes read (the auto-generated disco_
+│                                  # action file)
 │   └── sanitize.py                # NumPy → native-Python recursive coercion
 │                                  # (`sanitize_for_json`)
 ├── recommenders/               # Pluggable recommendation-model subsystem:
@@ -293,8 +307,9 @@ why enabling that is unsafe for the FastAPI thread pool today.
 ## Concurrency ownership (D3, 2026-07)
 
 The single-user, single-flight assumption above no longer holds
-(FastAPI threadpool + frontend `Promise.all` batches + one-process
-multi-visitor HuggingFace Space). Three primitives in
+(FastAPI threadpool + frontend `Promise.all` batches; the HuggingFace Space
+once shared one process between its visitors, and now runs one process per
+player behind the gateway, see "Multi-player gateway" below). Three primitives in
 `services/service_lock.py` restore ownership — full rationale in
 [`docs/architecture/shared-network-concurrency.md`](../docs/architecture/shared-network-concurrency.md):
 
@@ -322,6 +337,61 @@ multi-visitor HuggingFace Space). Three primitives in
 handled by the `_prefetch_generation` counter instead; the drain is a
 no-op when the lock is present.
 
+## Multi-player gateway
+
+The singletons above hold ONE study per process. On the HuggingFace Space
+several people play at once, so the `Dockerfile` runs
+`python -m expert_backend.gateway`, which starts one `expert_backend.main`
+process (a *worker*) per player. Feature reference (routes, errors,
+settings, how to run it): [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md);
+design, measurements and the options it was chosen over:
+[`docs/architecture/multi-player-space-design.md`](../docs/architecture/multi-player-space-design.md).
+
+- **Routing.** A `VITE_MULTI_SESSION=1` frontend sends everything under
+  `/s/<session id>/` (a random UUID per page load). The gateway forwards it to
+  that session's worker (`proxy.forward`: raw bytes, streamed, so step 2's
+  early `pdf` event and gzipped diagrams pass through unchanged). The
+  gateway answers these itself: `/s/{sid}/api/game/*` (one writer process for
+  the shared solution base), `/s/{sid}/api/user-config` (each player's copy of
+  the bundled settings), `/s/{sid}/api/config-file-path` (read-only) and
+  `/gw/*` (`gw/seats?network_path=` = `WorkerPool.seats_left`, the seats a
+  player about to study that grid would find, their own seat counted free). Before its first study, a tab's GETs are answered by a warm
+  worker, as a fresh backend would answer them (the Context tab polls
+  `/api/context-map` while `/api/config` runs and expects its "no study yet"
+  404). A seat that ended (idle, released, dead worker) gets
+  `410 SESSION_EXPIRED`. Gateway errors carry `Cache-Control: no-store`:
+  browsers may cache a 404 / 410, and a cached "no study yet" hid the
+  Context tab in the first end-to-end run.
+- **A fresh worker at every `POST /api/config`.** That request wipes the
+  study anyway, and a process's memory only grows from study to study
+  (`MALLOC_ARENA_MAX=2` slows it). `WorkerPool.bind` binds a warm spare
+  **before** forwarding (the Context tab polls `/api/context-map` while
+  `/api/config` runs) and stops the previous worker once its in-flight
+  responses end.
+- **Admission.** `capacity.Capacity`: the budget is the container's memory
+  limit minus headroom and the warm spares. A player's reservation is
+  265 MB per MiB of network file, at least 1.8 GB (1.8 GB French, 5.8 GB
+  European). Over budget → `503 SERVER_FULL`.
+- **Cleanup** (`WorkerPool.sweep`, every 30 s): seats idle for
+  `COSTUDY4GRID_IDLE_TIMEOUT_S` (the frontend heartbeats every minute while
+  the tab is open), dead workers, and workers over 1.5× their reservation.
+  Workers raise their own `oom_score_adj`, so the kernel kills a worker
+  before the gateway.
+- **Per-worker env**: `COSTUDY4GRID_LOCKDOWN=1`, its own
+  `COSTUDY4GRID_OVERFLOW_DIR` (overflow graphs are named after the
+  contingency and picked as "the newest file in the folder", so a shared
+  folder mixes players), `MALLOC_ARENA_MAX=2`.
+- **Inside a worker nothing changes**: the singletons, the network lock,
+  the busy gate and `reset()` all work as documented above, for that
+  worker's one player. Any NEW per-study state still belongs on the
+  service and in `reset()`. Data files several workers read must be
+  written atomically (`services/atomic_io.write_json_atomic`).
+- Tests: `tests/test_gateway.py` (stub workers in process + a live gateway
+  with real worker processes), `tests/test_gateway_failures.py` (workers that
+  never start, die mid-request or ignore SIGTERM; draining, housekeeping,
+  entry points), `tests/test_gateway_support.py`; real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
+  --session-prefix` (exit 0).
+
 ## API error contract (D2, 2026-07)
 
 Every error the API returns has ONE shape: `{"detail": <human string>,
@@ -332,7 +402,8 @@ follow-ups in
 
 - Raise a plain `HTTPException` for the common case — the handler derives
   a `code` from the status (`400→BAD_REQUEST`, `404→NOT_FOUND`,
-  `409→STUDY_BUSY`, `422→VALIDATION`, `500→INTERNAL`). `detail` is
+  `409→STUDY_BUSY`, `410→SESSION_EXPIRED`, `422→VALIDATION`,
+  `500→INTERNAL`, `503→SERVER_FULL`). `detail` is
   unchanged, so `code` is purely additive.
 - Raise `AppHTTPException(status, detail, code)` when a client **branches
   on the specific failure** — today that's the post-reload

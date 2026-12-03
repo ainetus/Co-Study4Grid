@@ -92,6 +92,27 @@ lockfile pinned on the wrong Python is worse than none. See
 [`SETUP.md`](../../deploy/huggingface/SETUP.md) → "Reproducible Python
 closure".
 
+## Several players: session ids and seats (2026-12)
+
+The Space now runs the multi-player gateway (`expert_backend/gateway`,
+design in [`multi-player-space-design.md`](multi-player-space-design.md)).
+Each browser tab gets its own backend process (still under lockdown), reached
+under `/s/<session id>/`:
+
+- **The session id is a capability.** It is a random v4 UUID made by the tab
+  (122 random bits). Knowing it is the only way to reach that player's
+  process, and the gateway accepts nothing but UUIDs (no path traversal). It
+  travels in the URL path (cookies are blocked inside the huggingface.co
+  iframe), so every gateway response carries `Referrer-Policy: same-origin`:
+  the id never leaves the site in a `Referer`.
+- **Seats are bounded by memory**, and released on tab close or after 5
+  minutes without a heartbeat. An anonymous visitor can still occupy seats.
+  There is deliberately no per-IP cap, because players at one event often
+  share a public IP. `COSTUDY4GRID_MAX_PLAYERS` caps the total.
+- **Settings stay per player.** `POST /api/user-config` (open under lockdown)
+  no longer rewrites the server's shared `config.json`: the gateway keeps a
+  copy per session.
+
 ## Remaining (tracked)
 
 - Generate + wire the `requirements.lock` (above).

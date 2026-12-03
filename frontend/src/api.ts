@@ -7,6 +7,7 @@
 
 import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
+import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
 import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapUnavailable } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
@@ -14,8 +15,34 @@ import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, Diagram
 // every request becomes a relative `/api/...` URL. When the variable is
 // unset — local dev (`npm run dev` on :5173) and the Vitest suite — it falls
 // back to the standalone backend at :8000.
-export const API_BASE_URL: string =
+const SERVER_URL: string =
     (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://127.0.0.1:8000';
+
+// A multi-player build (`VITE_MULTI_SESSION=1`, the HuggingFace Space) talks
+// to the backend gateway, which gives each session its own backend process:
+// every request goes under `/s/<session id>/` (utils/playerSession.ts).
+export const MULTI_SESSION: boolean = import.meta.env.VITE_MULTI_SESSION === '1';
+
+export const API_BASE_URL: string = MULTI_SESSION ? `${SERVER_URL}/s/${newSessionId()}` : SERVER_URL;
+
+// Only the gateway answers 410: this tab's seat ended (idle, server restart).
+// Game Mode reloads the study when it hears it (utils/playerSession).
+function noteGone(status: number | undefined): void {
+    if (MULTI_SESSION && status === 410) signalSessionExpired();
+}
+if (MULTI_SESSION) {
+    axios.interceptors.response.use(undefined, (err: { response?: { status?: number } }) => {
+        noteGone(err?.response?.status);
+        return Promise.reject(err);
+    });
+}
+
+/** Seats left on a multi-player server for a player about to study a grid. */
+export interface SeatsInfo {
+    players: number;
+    seats_left: number;
+    seated: boolean;
+}
 
 export interface UserConfig {
     network_path: string;
@@ -98,6 +125,7 @@ export const api = {
         try {
             const response = await axios.post(`${API_BASE_URL}/api/config`, config);
             signalStudyLoad('loaded');
+            if (MULTI_SESSION) noteSessionSeated();
             return response.data;
         } catch (err) {
             signalStudyLoad('failed');
@@ -162,6 +190,7 @@ export const api = {
     },
     getNetworkDiagram: async (): Promise<DiagramData & { svg: string }> => {
         const res = await fetch(`${API_BASE_URL}/api/network-diagram?format=text`);
+        noteGone(res.status);
         if (!res.ok) {
             const detail = await res.text().catch(() => '');
             const err = new Error(`HTTP ${res.status}: ${detail || res.statusText}`) as Error & { response?: unknown };
@@ -401,6 +430,7 @@ export const api = {
             }),
             signal,
         });
+        noteGone(response.status);
         if (!response.ok) {
             throw new Error(`Analysis Resolution failed: ${response.statusText}`);
         }
@@ -430,9 +460,21 @@ export const api = {
                 mode: params.mode ?? 'network',
             }),
         });
+        noteGone(response.status);
         if (!response.ok) {
             throw new Error(`Simulate-and-variant-diagram failed: ${response.statusText}`);
         }
         return response;
+    },
+    /**
+     * Seats left for a player about to study `networkPath` — null outside a
+     * multi-player build (no gateway to ask).
+     */
+    getSeats: async (networkPath: string): Promise<SeatsInfo | null> => {
+        if (!MULTI_SESSION) return null;
+        const response = await axios.get<SeatsInfo>(`${API_BASE_URL}/gw/seats`, {
+            params: { network_path: networkPath },
+        });
+        return response.data;
     },
 };

@@ -19,8 +19,12 @@ RUN npm ci
 COPY frontend/ ./
 # Empty base URL → relative `/api/...` requests, served by the backend below.
 # VITE_GAME_MODE=1 → the Space boots straight into the timed game shell.
+# VITE_MULTI_SESSION=1 → each tab sends its requests under /s/<session id>/,
+# which the multi-player gateway (CMD below) routes to that player's own
+# backend process.
 ENV VITE_API_BASE_URL="" \
-    VITE_GAME_MODE="1"
+    VITE_GAME_MODE="1" \
+    VITE_MULTI_SESSION="1"
 RUN npm run build
 
 # ---------------------------------------------------------------------------
@@ -98,20 +102,30 @@ COPY --chown=user frontend/src/utils/svg/pinGlyph.js ./frontend/src/utils/svg/pi
 ENV COSTUDY4GRID_FRONTEND_DIST=/home/user/app/frontend/dist \
     EXPERT_OP4GRID_REASSESSMENT_PARALLEL=0 \
     PORT=7860 \
-    COSTUDY4GRID_LOCKDOWN=1
+    COSTUDY4GRID_LOCKDOWN=1 \
+    MALLOC_ARENA_MAX=2
 # COSTUDY4GRID_LOCKDOWN=1 (D7): this is a public, anonymous-visitor
 # deployment, so the desktop-era filesystem RPCs (custom config path,
 # session save/list/load, native file picker) are disabled — see the
 # lockdown profile in expert_backend/main.py.
+# MALLOC_ARENA_MAX=2: a backend process's memory grows with every study it plays
+# and is not handed back; fewer malloc arenas cut that growth by ~60 %
+# (docs/architecture/multi-player-space-design.md §2).
 
 EXPOSE 7860
 
-# Liveness probe (QW25): the read-only app-config endpoint stays available even
-# under lockdown (D7), so it's a safe heartbeat. The long start-period covers
-# the slow first network load. Uses $PORT so it tracks a non-default port.
+# Liveness probe (QW25): the gateway's own status endpoint, which needs no
+# player worker. Uses $PORT so it tracks a non-default port.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD python -c "import os,sys,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/user-config' % os.environ.get('PORT','7860')).read(); sys.exit(0)"
+    CMD python -c "import os,sys,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/gw/status' % os.environ.get('PORT','7860')).read(); sys.exit(0)"
 
-# Shell form so ${PORT} expands (QW25: PORT was decorative before); `exec`
-# keeps uvicorn as PID 1 so it receives SIGTERM directly for clean shutdown.
-CMD ["sh", "-c", "exec uvicorn expert_backend.main:app --host 0.0.0.0 --port ${PORT:-7860}"]
+# Several players at once: the multi-player gateway (expert_backend/gateway)
+# listens on $PORT, serves the SPA and starts one backend process per player
+# (`expert_backend.main` on a Unix socket, a fresh one at each study load),
+# within the container's memory. Tunables: COSTUDY4GRID_MAX_PLAYERS,
+# COSTUDY4GRID_WARM_WORKERS, COSTUDY4GRID_IDLE_TIMEOUT_S, COSTUDY4GRID_MEMORY_*
+# (see expert_backend/gateway/__main__.py). For the former single-player
+# server, run `uvicorn expert_backend.main:app` and build without
+# VITE_MULTI_SESSION. `exec` keeps the gateway as PID 1 so it receives SIGTERM
+# and stops its workers.
+CMD ["sh", "-c", "exec python -m expert_backend.gateway --host 0.0.0.0 --port ${PORT:-7860}"]

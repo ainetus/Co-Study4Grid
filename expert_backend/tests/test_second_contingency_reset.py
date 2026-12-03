@@ -39,10 +39,11 @@ class TestDiscoActionContentIntegrity:
                 # Mock enrich_actions_lazy to pass through (don't wrap)
                 with patch('expert_backend.services.recommender_service.enrich_actions_lazy',
                            side_effect=lambda d, n: d):
-                    # Mock the JSON write
+                    # Mock the JSON write (atomic, through write_json_atomic)
                     from unittest.mock import mock_open
                     m = mock_open()
-                    with patch('builtins.open', m):
+                    with patch('builtins.open', m), \
+                            patch('expert_backend.services.recommender_service.write_json_atomic'):
                         settings = MagicMock()
                         settings.network_path = "/tmp/test/grid"
                         settings.action_file_path = "/tmp/test/actions.json"
@@ -71,7 +72,8 @@ class TestDiscoActionContentIntegrity:
                 with patch('expert_backend.services.recommender_service.enrich_actions_lazy',
                            side_effect=lambda d, n: d):
                     from unittest.mock import mock_open
-                    with patch('builtins.open', mock_open()):
+                    with patch('builtins.open', mock_open()), \
+                            patch('expert_backend.services.recommender_service.write_json_atomic'):
                         settings = MagicMock()
                         settings.network_path = "/tmp/test/grid"
                         settings.action_file_path = "/tmp/test/actions.json"

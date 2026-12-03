@@ -119,6 +119,15 @@ therefore a **no-op when the service lock is present** and falls back to
 the historical join only for bare-mixin test hosts that never ran
 `RecommenderService.__init__` (no lock).
 
+## Several players (2026-12)
+
+On the HuggingFace Space, concurrent *visitors* no longer share this lock or
+the busy gate. The multi-player gateway (`expert_backend/gateway`, see
+[`multi-player-space-design.md`](multi-player-space-design.md))
+gives each player their own backend process, so everything here now applies
+within one player's process. A `409 STUDY_BUSY` only happens when one player
+sends two study mutations at once.
+
 ## What is NOT changed
 
 - **Endpoints / frontend**: behaviour is identical for a single user;

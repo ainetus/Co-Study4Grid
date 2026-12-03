@@ -20,6 +20,7 @@ import {
   sampleMatpower,
 } from './presets';
 import type { GameSessionConfig, GameStudy } from './types';
+import GameSeatsLine from './GameSeatsLine';
 
 interface GameConfigScreenProps {
   onStart: (config: GameSessionConfig) => void;
@@ -297,6 +298,8 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
   const trimmedSession = sessionName.trim();
   const duplicateSession = trimmedSession.length > 0 && takenSessions.has(sessionKey(trimmedSession));
   const canStart = !needPlayer && studiesValid && timerValid && !duplicateSession;
+  // A seat's size depends on the grid: ask for the session's first study's.
+  const seatNetworkPath = graded ? gradedTier?.studies[0]?.networkPath : playStudies[0]?.networkPath;
 
   const start = () => {
     if (!canStart) return;
@@ -430,6 +433,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
               <span style={{ color: colors.textTertiary, fontSize: text.xs }}>{startHint}</span>
             )}
           </div>
+          <GameSeatsLine networkPath={seatNetworkPath} />
         </div>
 
         {/* Session preview — the configured studies + the network map. */}

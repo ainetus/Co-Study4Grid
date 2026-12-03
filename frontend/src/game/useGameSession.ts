@@ -8,6 +8,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { interactionLogger } from '../utils/interactionLogger';
+import { notifications } from '../utils/notifications';
+import { onSessionExpired } from '../utils/playerSession';
 import { gameBridge, type GameStudySnapshot } from './gameBridge';
 import { buildSessionLog } from './gameLog';
 import { buildSolutionLogRequest, toStudyFeedback } from './solutionLog';
@@ -21,6 +23,7 @@ import type {
 
 /** How long the in-play novelty banner stays up. */
 const NOVELTY_TOAST_MS = 8000;
+
 
 export interface GameSessionState {
   phase: GamePhase;
@@ -37,6 +40,12 @@ export interface GameSessionState {
    * when the proposition is new (a bonus was earned).
    */
   noveltyToast: StudySolutionFeedback | null;
+  /**
+   * The multi-player server ended the player's seat mid-study and the study
+   * was reloaded (timer resumed): `GameSeatNotice` tells the player, until
+   * dismissed or the next study starts.
+   */
+  seatNotice: boolean;
 
   startSession: (config: GameSessionConfig) => void;
   /** Commit the current study (player clicked "Next") and advance. */
@@ -50,6 +59,7 @@ export interface GameSessionState {
   /** Abandon the session and return to the config screen. */
   quit: () => void;
   dismissNoveltyToast: () => void;
+  dismissSeatNotice: () => void;
   /** Retry loading the current study after a `loadError` (QW24). */
   retryStudy: () => void;
   /**
@@ -79,6 +89,7 @@ export function useGameSession(): GameSessionState {
   const [endedAt, setEndedAt] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [noveltyToast, setNoveltyToast] = useState<StudySolutionFeedback | null>(null);
+  const [seatNotice, setSeatNotice] = useState(false);
 
   // Refs mirror state for use inside timer callbacks / async loads, where
   // the captured closure would otherwise read stale values.
@@ -88,6 +99,11 @@ export function useGameSession(): GameSessionState {
   const studyStartRef = useRef<number>(0);
   const resultsRef = useRef(results);
   const advancingRef = useRef(false);
+  const phaseRef = useRef(phase);
+  const secondsLeftRef = useRef(secondsLeft);
+  // Time left when the server ended the player's seat mid-study: the reload
+  // (and a Retry after a failed reload) resumes the timer from there.
+  const resumeSecondsRef = useRef<number | undefined>(undefined);
   // Bumped on start/quit so a late log-solution response from a previous
   // session cannot write feedback into the next one.
   const sessionSeqRef = useRef(0);
@@ -96,6 +112,8 @@ export function useGameSession(): GameSessionState {
   useEffect(() => { configRef.current = config; }, [config]);
   useEffect(() => { indexRef.current = currentIndex; }, [currentIndex]);
   useEffect(() => { resultsRef.current = results; }, [results]);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+  useEffect(() => { secondsLeftRef.current = secondsLeft; }, [secondsLeft]);
 
   // Mirror App's published physical snapshot into local state.
   useEffect(() => gameBridge.subscribe(setSnapshot), []);
@@ -110,6 +128,7 @@ export function useGameSession(): GameSessionState {
   );
 
   const dismissNoveltyToast = useCallback(() => setNoveltyToast(null), []);
+  const dismissSeatNotice = useCallback(() => setSeatNotice(false), []);
 
   // Auto-dismiss counts down only while the player can actually SEE the
   // banner (phase 'playing') — a multi-second study load must not eat the
@@ -143,9 +162,10 @@ export function useGameSession(): GameSessionState {
     setPhase('results');
   }, []);
 
-  // Load a study by index and (re)start its timer. Index out of range ends
-  // the session.
-  const loadStudyAt = useCallback(async (index: number) => {
+  // Load a study by index and (re)start its timer — from `resumeSeconds`
+  // when the study is reloaded because the server ended the player's seat.
+  // Index out of range ends the session.
+  const loadStudyAt = useCallback(async (index: number, resumeSeconds?: number) => {
     const cfg = configRef.current;
     if (!cfg) return;
     if (index >= cfg.studies.length) {
@@ -163,19 +183,29 @@ export function useGameSession(): GameSessionState {
       // Read before the study's network (and its names) is loaded.
       contingency_label: study.contingencyLabel ?? null,
       network_path: study.networkPath,
+      reload_reason: resumeSeconds === undefined ? null : 'session_expired',
     });
     setPhase('loading');
     setLoadError(null);
+    if (resumeSeconds === undefined) setSeatNotice(false);
     gameBridge.reset();
     setSnapshot(gameBridge.getSnapshot());
     try {
       await gameBridge.loadStudy(study);
-      studyStartRef.current = Date.now();
+      // A reloaded study keeps its start, so its duration stays the player's.
+      if (resumeSeconds === undefined) studyStartRef.current = Date.now();
+      resumeSecondsRef.current = undefined;
       interactionLogger.recordCompletion('game_study_ready', corrId, {
         study_id: study.id, timer_seconds: cfg.timerSeconds,
       }, startTs);
-      setSecondsLeft(cfg.timerSeconds);
+      setSecondsLeft(resumeSeconds ?? cfg.timerSeconds);
       setPhase('playing');
+      if (resumeSeconds !== undefined) {
+        // The request that met the ended seat left a raw "410" error behind;
+        // the reload answered it, and GameSeatNotice explains instead.
+        notifications.clearSeverity('error');
+        setSeatNotice(true);
+      }
     } catch (err) {
       const e = err as { message?: string };
       const message = e.message || 'Failed to load study';
@@ -371,6 +401,8 @@ export function useGameSession(): GameSessionState {
       });
     }
     sessionSeqRef.current += 1;
+    resumeSecondsRef.current = undefined;
+    setSeatNotice(false);
     setPhase('config');
     setConfig(null);
     configRef.current = null;
@@ -385,8 +417,17 @@ export function useGameSession(): GameSessionState {
   // Retry the current study after a load failure — reuses loadStudyAt's own
   // try/catch, so a transient failure clears loadError and reaches 'playing'.
   const retryStudy = useCallback(() => {
-    void loadStudyAt(indexRef.current);
+    void loadStudyAt(indexRef.current, resumeSecondsRef.current);
   }, [loadStudyAt]);
+
+  // On a multi-player server the player's seat can end mid-study (idle, a
+  // server restart, its process out of memory): the backend no longer holds
+  // the study. Reload it, with the time that was left.
+  useEffect(() => onSessionExpired(() => {
+    if (phaseRef.current !== 'playing') return;
+    resumeSecondsRef.current = secondsLeftRef.current;
+    void loadStudyAt(indexRef.current, resumeSecondsRef.current);
+  }), [loadStudyAt]);
 
   // Finish the session with whatever is already committed — a study that
   // can't load no longer nukes the completed ones.
@@ -402,11 +443,13 @@ export function useGameSession(): GameSessionState {
     sessionLog,
     loadError,
     noveltyToast,
+    seatNotice,
     startSession,
     advance,
     terminate,
     quit,
     dismissNoveltyToast,
+    dismissSeatNotice,
     retryStudy,
     finishEarly,
   };

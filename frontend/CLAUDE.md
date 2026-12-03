@@ -45,8 +45,10 @@ frontend/
     │                         # assistance: community's most-used levers per
     │                         # contingency) / scoring / gameLog / solutionLog
     │                         # (solution capitalisation: levers + novelty bonus +
-    │                         # usage frequencies) / presets / types. See the Game
-    │                         # Mode section below +
+    │                         # usage frequencies) / presets / GameSeatsLine
+    │                         # (seats left on a multi-player server) /
+    │                         # GameSeatNotice (study reloaded after its seat
+    │                         # ended) / types. See the Game Mode section below +
     │                         # docs/features/game-mode-codabench.md
     ├── hooks/                # Custom hooks owning a slice of state
     │   ├── useSettings.ts          # All settings + setters → SettingsState
@@ -278,6 +280,10 @@ frontend/
         ├── contextMapGeometry.ts      # Context tab geometry: Carte-Front point
         │                              # sizing (pies, arrows), matplotlib arc3
         │                              # arrows, pie slices, highlight box
+        ├── playerSession.ts           # Multi-player Space (VITE_MULTI_SESSION=1):
+        │                              # the tab's session id (random UUID per page
+        │                              # load — api.ts puts every request under
+        │                              # /s/<id>/) + heartbeat / release beacon
         ├── studyLoadSignal.ts         # 'start' / 'loaded' / 'failed' around
         │                              # api.updateConfig — lets the Context tab
         │                              # read its map before /api/config answers
@@ -884,6 +890,17 @@ exactly as before.
   them winnable (the `scripts/game_mode/e2e_game_session.py` backend replay
   verifies `can_proceed=True`).
 
+- **Several players on one server** (multi-player build, see "Deployment
+  build" below): `GameSeatsLine` shows the seats left for the selected set
+  under *Start session* (`api.getSeats`, null outside a multi-player build).
+  `useGameSession` listens to `onSessionExpired`: a seat that ends mid-study
+  reloads the current study with the time that was left
+  (`loadStudyAt(index, resumeSeconds)`, also used by Retry after a failed
+  reload) and sets `seatNotice`, which `GameShell` shows as `GameSeatNotice`
+  until it is dismissed, the next study starts or the game is quit. The
+  reload's `game_study_started` carries `reload_reason: 'session_expired'`.
+  Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
+
 When you touch the workspace, do NOT special-case game mode inside
 components — route it through `gameBridge` so the bare app stays oblivious.
 Full contract: [`docs/features/game-mode-codabench.md`](../docs/features/game-mode-codabench.md).
@@ -897,6 +914,25 @@ the built `dist/` same-origin (see `expert_backend/CLAUDE.md` → static SPA
 mount). Local dev and the Vitest suite leave the env unset, so they keep
 hitting the standalone backend at `:8000`. Don't hardcode the origin
 anywhere — always go through `API_BASE_URL`.
+
+The Space also builds with `VITE_MULTI_SESSION=1`: several players share it,
+each with their own backend process behind the multi-player gateway
+(`expert_backend/gateway`). `API_BASE_URL` then ends in `/s/<session id>`
+(`utils/playerSession.ts`: a random UUID per page load, never stored, so a
+duplicated tab gets its own seat), and `main.tsx` starts the seat's heartbeat
+(every minute, paused after 15 minutes in the background) and its release
+beacon on `pagehide`. Every request, the overflow-viewer iframe included,
+already goes through `API_BASE_URL`, so nothing else knows about sessions.
+`SERVER_FULL` (no seat left) reaches the player through the Game Mode
+load-failure screen and its Retry button. The start screen shows the seats left
+for the selected set (`game/GameSeatsLine.tsx`, `api.getSeats`, null outside a
+multi-player build). A seat that ended (`410 SESSION_EXPIRED` on any request,
+or a heartbeat answering `seated: false` after a seat) calls
+`signalSessionExpired()` (once per seat, re-armed by the next `/api/config`).
+`useGameSession` then reloads the current study with the time that was left,
+clears the stale error toast and shows `GameSeatNotice`. The banner lives in the
+game shell because every study load clears the workspace's info toasts.
+Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
 
 ## Testing (Vitest + React Testing Library)
 

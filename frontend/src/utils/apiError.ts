@@ -23,7 +23,11 @@ export type ApiErrorCode =
     | 'VALIDATION'
     | 'INTERNAL'
     | 'ACTION_RESULT_UNAVAILABLE'
-    | 'LOCKED_DOWN';
+    | 'LOCKED_DOWN'
+    // Multi-player gateway: no seat left, and a seat that ended (idle,
+    // released, its process stopped) — the detail tells the player what to do.
+    | 'SERVER_FULL'
+    | 'SESSION_EXPIRED';
 
 export interface ApiError {
     message: string;

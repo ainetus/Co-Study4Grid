@@ -53,14 +53,20 @@ CODE_ACTION_RESULT_UNAVAILABLE = "ACTION_RESULT_UNAVAILABLE"
 # A filesystem-touching RPC that is disabled on a locked-down (hosted,
 # non-local) deployment — see the D7 lockdown profile in main.py.
 CODE_LOCKED_DOWN = "LOCKED_DOWN"
+# Multi-player gateway (expert_backend/gateway): no room for one more player,
+# and a request from a player whose worker is gone (idle, released, died).
+CODE_SERVER_FULL = "SERVER_FULL"
+CODE_SESSION_EXPIRED = "SESSION_EXPIRED"
 
 _DEFAULT_CODE_BY_STATUS = {
     400: CODE_BAD_REQUEST,
     403: CODE_LOCKED_DOWN,
     404: CODE_NOT_FOUND,
     409: CODE_STUDY_BUSY,
+    410: CODE_SESSION_EXPIRED,
     422: CODE_VALIDATION,
     500: CODE_INTERNAL,
+    503: CODE_SERVER_FULL,
 }
 
 

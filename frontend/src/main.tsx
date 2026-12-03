@@ -14,11 +14,16 @@ import ErrorBoundary from './components/ErrorBoundary.tsx'
 import { interactionLogger } from './utils/interactionLogger'
 import { gameBridge } from './game/gameBridge'
 import GameShell from './game/GameShell.tsx'
+import { API_BASE_URL, MULTI_SESSION } from './api'
+import { startSessionKeepAlive } from './utils/playerSession'
 
 if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE_LOGGER) {
   (window as unknown as { __interactionLogger: typeof interactionLogger }).__interactionLogger
     = interactionLogger;
 }
+
+// On a multi-player deployment, keep this tab's seat while it is open.
+if (MULTI_SESSION) startSessionKeepAlive(API_BASE_URL);
 
 // Game Mode wraps the unchanged workspace in a timed, scored session shell.
 // Activated with `?game=1`; the bare workspace is the default.

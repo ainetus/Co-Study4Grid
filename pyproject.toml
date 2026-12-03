@@ -39,6 +39,9 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "python-multipart",
+    # The multi-player gateway (expert_backend/gateway) proxies each player's
+    # requests to their own backend process.
+    "httpx",
     # Required by the overflow-graph rendering pipeline. ``pydot`` is the
     # Python wrapper; the ``dot`` system binary it shells out to is
     # installed best-effort by ``setup.py`` via ``scripts/install_graphviz.py``

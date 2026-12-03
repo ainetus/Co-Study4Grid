@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import GameShell from './GameShell';
 import type { GameSessionState } from './useGameSession';
@@ -30,13 +30,31 @@ const CONFIG: GameSessionConfig = {
 const state = (over: Partial<GameSessionState> = {}): GameSessionState => ({
   phase: 'playing', config: CONFIG, currentIndex: 0, secondsLeft: 200,
   snapshot: { contingencyElementIds: [], baselineMaxRho: null, chosenActions: [], simulatedActionIds: [] } as never,
-  results: [], sessionLog: null, loadError: null, noveltyToast: null,
+  results: [], sessionLog: null, loadError: null, noveltyToast: null, seatNotice: false,
   startSession: vi.fn(), advance: vi.fn(), terminate: vi.fn(), quit: vi.fn(),
-  dismissNoveltyToast: vi.fn(), retryStudy: vi.fn(), finishEarly: vi.fn(),
+  dismissNoveltyToast: vi.fn(), dismissSeatNotice: vi.fn(), retryStudy: vi.fn(), finishEarly: vi.fn(),
   ...over,
 });
 
 const dialog = () => screen.queryByTestId('game-terminate-dialog');
+
+describe('GameShell — seat notice', () => {
+  afterEach(cleanup);
+
+  it('tells the player their study was reloaded, until they close it', () => {
+    session = state({ seatNotice: true });
+    render(<GameShell />);
+    expect(screen.getByTestId('game-seat-notice')).toHaveTextContent('reloaded with the time you had left');
+    fireEvent.click(within(screen.getByTestId('game-seat-notice')).getByRole('button', { name: 'Dismiss' }));
+    expect(session.dismissSeatNotice).toHaveBeenCalled();
+  });
+
+  it('stays hidden without a reload', () => {
+    session = state();
+    render(<GameShell />);
+    expect(screen.queryByTestId('game-seat-notice')).toBeNull();
+  });
+});
 
 describe('GameShell — Terminate', () => {
   beforeEach(() => { session = state(); });

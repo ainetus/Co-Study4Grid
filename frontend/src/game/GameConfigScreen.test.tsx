@@ -12,7 +12,7 @@ import GameConfigScreen from './GameConfigScreen';
 import { DEFAULT_SESSION_STUDIES, difficultyTier } from './presets';
 import type { GameStudy } from './types';
 
-const mockApi = vi.hoisted(() => ({ getPlayerSessions: vi.fn() }));
+const mockApi = vi.hoisted(() => ({ getPlayerSessions: vi.fn(), getSeats: vi.fn() }));
 vi.mock('../api', () => ({ api: mockApi }));
 
 beforeEach(() => {
@@ -20,6 +20,7 @@ beforeEach(() => {
     player: 'amarot', session_count: 2,
     session_names: ['amarot — session 1', 'amarot — session 2'],
   });
+  mockApi.getSeats.mockResolvedValue(null);
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -32,6 +33,21 @@ const openModePicker = () => {
 };
 
 describe('GameConfigScreen landing', () => {
+  it("asks for the seats of the graded set's network in France THT mode", async () => {
+    render(<GameConfigScreen onStart={vi.fn()} />);
+    openModePicker();
+    fireEvent.click(screen.getByTestId('game-mode-tht'));
+    await waitFor(() => expect(mockApi.getSeats).toHaveBeenCalledWith(
+      expect.stringContaining('data/rte7000_tht/')));
+  });
+
+  it("asks the server for seats on the first study's network", async () => {
+    mockApi.getSeats.mockResolvedValue({ players: 2, seats_left: 3, seated: false });
+    render(<GameConfigScreen onStart={vi.fn()} />);
+    expect(await screen.findByTestId('game-seats')).toHaveTextContent('3 seats left for this set');
+    expect(mockApi.getSeats).toHaveBeenCalledWith(DEFAULT_SESSION_STUDIES[0].networkPath);
+  });
+
   it('keeps Start disabled until a player name is entered', () => {
     render(<GameConfigScreen onStart={vi.fn()} />);
     expect(screen.getByTestId('game-start')).toBeDisabled();

@@ -9,8 +9,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { api } from '../api';
 import type { LogGameSolutionResponse } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
+import { noteSessionSeated, signalSessionExpired } from '../utils/playerSession';
 import { gameBridge } from './gameBridge';
 import { useGameSession } from './useGameSession';
+import { notifications, notifyError } from '../utils/notifications';
 import type { ChosenActionRecord, GameSessionConfig, GameStudy } from './types';
 
 vi.mock('../api', () => ({
@@ -66,7 +68,105 @@ describe('useGameSession', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     gameBridge.reset();
+    noteSessionSeated();
+  });
+
+  describe('a seat the multi-player server ended', () => {
+    it('reloads the study, its timer resuming where it was', async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => {
+        result.current.startSession(CONFIG);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.phase).toBe('playing');
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(result.current.secondsLeft).toBe(595);
+      const loads = vi.mocked(gameBridge.loadStudy).mock.calls.length;
+
+      await act(async () => {
+        signalSessionExpired();
+        // The request that met the ended seat fails too.
+        notifyError('Request failed with status code 410');
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(gameBridge.loadStudy).toHaveBeenCalledTimes(loads + 1);
+      expect(result.current.seatNotice).toBe(true);
+      expect(notifications.getSnapshot().filter((n) => n.severity === 'error')).toEqual([]);
+      expect(vi.mocked(gameBridge.loadStudy).mock.calls.at(-1)?.[0].id).toBe('s1');
+      expect(result.current.phase).toBe('playing');
+      expect(result.current.currentIndex).toBe(0);
+      expect(result.current.secondsLeft).toBe(595);
+      const started = interactionLogger.getLog().filter((e) => e.type === 'game_study_started');
+      expect(started.map((e) => e.details.reload_reason)).toEqual([null, 'session_expired']);
+    });
+
+    it('keeps the time left for a Retry after a failed reload', async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => {
+        result.current.startSession(CONFIG);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      vi.mocked(gameBridge.loadStudy).mockRejectedValueOnce(new Error('Every seat is taken'));
+      await act(async () => {
+        signalSessionExpired();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.phase).toBe('loading');
+      expect(result.current.loadError).toBe('Every seat is taken');
+      await act(async () => {
+        result.current.retryStudy();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.phase).toBe('playing');
+      expect(result.current.secondsLeft).toBe(597);
+    });
+
+    it('keeps the banner until it is closed, the next study starts or the game is quit', async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useGameSession());
+      const expire = async () => {
+        await act(async () => {
+          signalSessionExpired();
+          await vi.advanceTimersByTimeAsync(0);
+        });
+        noteSessionSeated();
+      };
+      await act(async () => {
+        result.current.startSession(CONFIG);
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      act(() => result.current.dismissSeatNotice());
+      expect(result.current.seatNotice).toBe(false);
+
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      await act(async () => {
+        result.current.advance();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.currentIndex).toBe(1);
+      expect(result.current.seatNotice).toBe(false);
+
+      await expire();
+      expect(result.current.seatNotice).toBe(true);
+      act(() => result.current.quit());
+      expect(result.current.seatNotice).toBe(false);
+    });
+
+    it('does nothing before the game is playing', async () => {
+      const { result } = renderHook(() => useGameSession());
+      act(() => signalSessionExpired());
+      expect(result.current.phase).toBe('config');
+      expect(gameBridge.loadStudy).not.toHaveBeenCalled();
+    });
   });
 
   /** Publish the player's chosen actions for the current study, then commit. */

@@ -239,6 +239,30 @@ under a persistent root, exact-duplicate dedup, the player name as author).
   per-study `solutionFeedback` field and the CSV `novelty_bonus` column are
   additive and ignored by the Codabench scorer.
 
+## Several players on one server
+
+On the HuggingFace Space each browser tab plays in its own backend process,
+behind the multi-player gateway (`expert_backend/gateway`). Reference:
+[`multi-player-space.md`](multi-player-space.md); design and measurements:
+[`../architecture/multi-player-space-design.md`](../architecture/multi-player-space-design.md).
+Players can be on different sets, networks and settings. The game shows it in
+two places:
+
+- **Start screen**: `GameSeatsLine` shows the seats left for the selected
+  set's first network (`api.getSeats` → `GET /s/<sid>/gw/seats`), re-read every
+  15 s. A seat's size depends on the grid: up to 8 on the French grids, 2 on
+  the pan-European one, on the free tier. When none is left, the line says so,
+  and a Start then ends on the load-failure screen (`503 SERVER_FULL`, Retry).
+- **During a study**: if the server ended the seat (inactivity, a restart, the
+  process out of memory), the next request answers `410` or a heartbeat
+  finds no seat (`utils/playerSession.ts` → `signalSessionExpired`).
+  `useGameSession` then reloads the current study. The timer resumes where it
+  was, and a Retry after a failed reload keeps it too. The stale error toast
+  is cleared and `GameSeatNotice` explains what happened. The study keeps its
+  start time, and `game_study_started` carries
+  `reload_reason: 'session_expired'`. The player's simulated and starred
+  actions are lost with the process, so the banner asks to redo them.
+
 ## Local end-to-end check
 
 `scripts/game_mode/e2e_game_session.py` drives the real FastAPI backend
@@ -320,6 +344,14 @@ Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging
   + the shared golden-fixture parity block. `useGameSession.test.ts`,
   `GameHintsPanel.test.tsx` and `GameResults.test.tsx` pin the interaction log
   (one log per game, the `game_*` events, the ⬇ Interaction log download).
+- Several players on one server: `GameSeatsLine.test.tsx` and the seats cases
+  of `GameConfigScreen.test.tsx`. `useGameSession.test.ts` covers the reload
+  of a study whose seat ended (timer resumed, Retry, `reload_reason`, banner
+  lifetime), and `GameShell.test.tsx` the banner. Also
+  `utils/playerSession.test.ts`, `api.multiSession.test.ts` and, on the
+  backend, `test_gateway*.py`. The real-backend acceptance is
+  `scripts/game_mode/repro_two_player_interference.py --url … --session-prefix`
+  (exit 0). See [`multi-player-space.md`](multi-player-space.md) § Tests.
 - Codabench (in-repo): `scripts/game_mode/test_score.py` (pytest) — golden-
   fixture parity + `apply_reference` overlay/no-op. Runs in the CI
   `test-data-pipeline` job. Regenerate the fixture after a deliberate scorer
