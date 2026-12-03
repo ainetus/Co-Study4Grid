@@ -489,17 +489,15 @@ graph), and any third-party model that implements the
 
 ## 8. Overflow graph modes
 
-Two layouts are available, switchable on the fly via
-`POST /api/regenerate-overflow-graph {mode}`:
+Two views, switched in the frontend (no server call):
 
-- **`hierarchical`** (default) — graphviz `dot` layout produced by
-  the lib during `run_analysis_step2`. Topological, no geographic
+- **Hierarchical** (default) — graphviz `dot` layout produced by the
+  lib during `run_analysis_step2`, laid out again for the app when
+  served (`services/overflow_relayout.py`). Topological, no geographic
   meaning.
-- **`geo`** — pure SVG transform (`services/analysis/overflow_geo_transform.py`)
-  that repositions node groups using `grid_layout.json` coordinates
-  and redraws edges as straight lines. Computed on first click, then
-  cached. Cache is cleared on every fresh `run_analysis_step2` and on
-  `reset()`.
+- **Geo** — the same graph drawn by the frontend over the N-1 network
+  diagram (`OverflowGeoView`), from `GET /api/overflow-graph` (the graph
+  as data). Each line follows its branch on the NAD.
 
 The interactive HTML viewer (`services/overflow_overlay.py`) is
 injected on top of the upstream `expert_op4grid_recommender` SVG

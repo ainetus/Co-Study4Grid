@@ -33,7 +33,7 @@ import {
     decidePopoverPlacement,
     computePopoverStyle,
 } from '../utils/popoverPlacement';
-import { resetFlowVisuals } from '../utils/svg/loadingVisuals';
+import { prepareDimmedNad } from '../utils/svg/dimmedNad';
 
 /** Measure a named code section and log it to the console + Performance timeline. */
 const perfMeasure = (name: string, startMark: string, endMark: string) => {
@@ -226,87 +226,16 @@ const ActionOverviewDiagram: React.FC<ActionOverviewDiagramProps> = ({
     // Pre-parse the SVG string into an SVGSVGElement so the layout
     // effect below can inject it with `replaceChildren()` — zero
     // extra parse, matching the MemoizedSvgContainer optimisation
-    // used by the N and N-1 tabs.  The dim-layer wrapping is done
-    // here as well (moving children into a `<g>` with reduced
-    // opacity) so the DOM mutation happens on the detached element
-    // before it enters the live document — no forced layout.
-    //
-    // When `svgSource` is already a pre-parsed SVGSVGElement — the
-    // case when the N-1 tab was populated via the svgPatch
-    // DOM-recycling path (see docs/performance/history/svg-dom-recycling.md)
-    // — skip the string round-trip entirely and clone the element.
+    // used by the N and N-1 tabs. `prepareDimmedNad` (shared with the
+    // Overflow tab's Geo view) also adds the dimming rect, on the
+    // detached element before it enters the live document — no forced
+    // layout — and clones an already-mounted SVGSVGElement (svgPatch
+    // DOM recycling, docs/performance/history/svg-dom-recycling.md).
     /* eslint-disable react-hooks/purity -- performance.now() is side-effect-free in practice (timing only) */
     const preparedSvg = useMemo<SVGSVGElement | null>(() => {
-        if (!svgSource) return null;
         const start = performance.now();
-        let svg: SVGSVGElement;
-        if (typeof svgSource === 'string') {
-            const parser = new DOMParser();
-            const doc = parser.parseFromString(svgSource, 'image/svg+xml');
-            svg = doc.documentElement as unknown as SVGSVGElement;
-        } else {
-            // Clone so we don't detach the element from the N-1 tab,
-            // without the N-1 tab's Impacts / Loading decoration.
-            svg = svgSource.cloneNode(true) as SVGSVGElement;
-            resetFlowVisuals(svg);
-        }
-        if (!svg || svg.nodeName !== 'svg') return null;
-
-        // Style the root so it fills the container; viewBox is the
-        // only thing usePanZoom manipulates.
-        svg.setAttribute('width', '100%');
-        svg.setAttribute('height', '100%');
-        svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-        // Guard: jsdom's DOMParser returns XML documents whose
-        // elements lack a `.style` property; real browsers always
-        // have it.
-        if (svg.style) {
-            svg.style.width = '100%';
-            svg.style.height = '100%';
-        }
-
-        // Dim the network background by inserting a semi-transparent
-        // white <rect> that covers the entire viewBox, placed AFTER
-        // all the original NAD content.  This dims everything behind
-        // it without applying `opacity` to any child element — which
-        // avoids creating stacking contexts (CSS per-child opacity)
-        // or SVG transparency groups (SVG opacity attribute on <g>),
-        // both of which force Chrome's Layerize step to composite
-        // each child individually (~25-31s on large grids).
-        //
-        // Visual stack (back to front):
-        //   1. highlight layer (inserted later by applyActionOverviewHighlights
-        //      at SVG start — behind NAD, matching N-1 tab behaviour)
-        //   2. original NAD content (full opacity)
-        //   3. white rect overlay (opacity 0.65 → dims NAD + highlights)
-        //   4. pin layer (inserted later by applyActionOverviewPins)
-        const SVG_NS = 'http://www.w3.org/2000/svg';
-        const vb = svg.getAttribute('viewBox');
-        if (vb) {
-            const parts = vb.split(/[\s,]+/).map(Number);
-            if (parts.length === 4) {
-                const dimRect = document.createElementNS(SVG_NS, 'rect');
-                dimRect.setAttribute('class', 'nad-overview-dim-rect');
-                // Extend 10% beyond viewBox on each side to cover any
-                // pan-zoom overshoot — the rect is cheap, and gaps at
-                // the edges look ugly.
-                const margin = Math.max(parts[2], parts[3]) * 0.1;
-                dimRect.setAttribute('x', String(parts[0] - margin));
-                dimRect.setAttribute('y', String(parts[1] - margin));
-                dimRect.setAttribute('width', String(parts[2] + 2 * margin));
-                dimRect.setAttribute('height', String(parts[3] + 2 * margin));
-                dimRect.setAttribute('fill', 'white');
-                dimRect.setAttribute('opacity', '0.65');
-                // pointer-events: none so clicks pass through to
-                // highlights/pins above OR the NAD content below.
-                dimRect.setAttribute('pointer-events', 'none');
-                svg.appendChild(dimRect);
-            }
-        }
-        // Mark the SVG so highlight/pin insertion code knows the
-        // dimming rect is present.
-        svg.classList.add('nad-overview-dimmed');
-        console.log(`[SVG] Action overview pre-parse took ${(performance.now() - start).toFixed(2)}ms`);
+        const svg = prepareDimmedNad(svgSource);
+        if (svg) console.log(`[SVG] Action overview pre-parse took ${(performance.now() - start).toFixed(2)}ms`);
         return svg;
     }, [svgSource]);
     /* eslint-enable react-hooks/purity */

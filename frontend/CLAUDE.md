@@ -65,7 +65,8 @@ frontend/
     │   │                           # orchestrator; composes the two D4 sub-
     │   │                           # hooks below behind the DiagramsState facade)
     │   ├── useOverflowLayout.ts    # D4 sub-hook of useDiagrams — overflow-graph
-    │   │                           # hierarchical/geo layout toggle
+    │   │                           # Hierarchical / Geo switch (a view change:
+    │   │                           # Geo = OverflowGeoView over the N-1 NAD)
     │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — prime-then-
     │   │                           # paint action-variant NAD cache (cleared on
     │   │                           # contingency change)
@@ -109,8 +110,9 @@ frontend/
     │   │                           # + the per-tab Flow/Impacts view-mode and
     │   │                           # MW / Loading % metric state
     │   ├── useOverflowIframe.ts    # Interactive overflow viewer: iframe
-    │   │                           # lifecycle, layer toggles, hierarchical ↔
-    │   │                           # geo switch, postMessage bridge, pin overlay
+    │   │                           # lifecycle, layer toggles, postMessage
+    │   │                           # bridge, pin overlay; its pin gestures
+    │   │                           # (overflowPinActions) serve the Geo view too
     │   ├── useTheme.ts             # Light/dark theme toggle + persistence
     │   │                           # (0.8.0; see docs/features/dark-mode.md)
     │   ├── useContextMap.ts        # Context tab data: the situation map, read
@@ -141,6 +143,10 @@ frontend/
     ├── components/           # Presentational components (no API calls)
     │   ├── Header.tsx, ActionFeed.tsx, OverloadPanel.tsx,
     │   ├── VisualizationPanel.tsx, ActionCard.tsx, ActionCardPopover.tsx,
+    │   ├── OverflowGeoView.tsx, OverflowGeoLayersPanel.tsx  # Overflow tab's
+    │   │                           # Geo view: the graph over the dimmed N-1 NAD
+    │   │                           # (utils/svg/overflowGeo*.ts, dimmedNad.ts),
+    │   │                           # docs/features/interactive-overflow-analysis.md § 4
     │   ├── ActionOverviewDiagram.tsx, ActionSearchDropdown.tsx,
     │   ├── ActionTypeIcon.tsx, SeverityIcon.tsx,   # action-type + severity
     │   │                               # pictograms (shared by cards / rings / pins)

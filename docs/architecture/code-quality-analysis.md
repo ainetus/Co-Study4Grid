@@ -1165,7 +1165,7 @@ Both are reported (top-5 each) and gated:
 
 | Metric | Ceiling | Current non-exempt max | Exemption |
 |--------|--------:|-----------------------:|-----------|
-| Cyclomatic complexity | **38** | 35 (`recommender_service.update_config`) | `overflow_geo_transform.transform_html` (49 — lxml transform, already size-exempt) |
+| Cyclomatic complexity | **38** | 35 (`recommender_service.update_config`) | none — `overflow_geo_transform.transform_html` (49) was retired with the server-side Geo view (2026-12) |
 | Nesting depth | **8** | 7 (`analysis_mixin._narrow_context_to_selected_overloads`) | `sanitize.sanitize_for_json` (9 — recursion shape) |
 
 Ratchets: lower over time; new offenders are not welcome.

@@ -128,13 +128,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
         self._prefetched_base_nad_error = None  # Exception if the prefetch thread failed
         self._prefetched_base_nad_event = None  # threading.Event signalling completion
         self._prefetched_base_nad_thread = None # threading.Thread handle (join on reset)
-        # Overflow-graph layout toggle (Hierarchical / Geo).
-        # `_overflow_layout_mode` holds the currently-rendered mode; the
-        # cache maps mode -> absolute path of the HTML file produced for
-        # that mode during the current Step-2 run so subsequent toggles
-        # are instant (no graphviz re-run). Cleared on reset() and at the
-        # start of each fresh run_analysis_step2.
-        self._overflow_layout_mode = "hierarchical"
+        # The overflow HTML the current Step-2 run produced
+        # (``{"hierarchical": path}``), reused when Step 2 re-runs on the
+        # same selection. Cleared on reset() and at each fresh Step 2.
         self._overflow_layout_cache: dict[str, str] = {}
         # Enriched Step-2 context (populated by `AnalysisMixin.run_analysis_step2`
         # after `run_analysis_step2_graph` returns). Preserved so
@@ -228,45 +224,11 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
         self._prefetched_base_nad_error = None
         self._prefetched_base_nad_event = None
         self._prefetched_base_nad_thread = None
-        # Overflow-graph toggle state: reset so a new study always starts
-        # in hierarchical mode with an empty file-path cache.
-        self._overflow_layout_mode = "hierarchical"
+        # A new study starts with no overflow file.
         self._overflow_layout_cache = {}
         self._last_step2_context = None
         self._last_step2_signature = None
         self._last_step1_time = None
-
-    # ------------------------------------------------------------------
-    # Overflow-graph layout (Hierarchical / Geo)
-    # ------------------------------------------------------------------
-
-    def _load_layout_coords(self) -> dict:
-        """Return ``{substation_id: (x, y)}`` from the cached
-        ``grid_layout.json`` DataFrame, or an empty dict when no
-        layout file is configured / readable.
-
-        Unlike the earlier ``_custom_layout_for_env`` helper (now
-        removed), this does NOT require alignment with
-        ``env.name_sub``.  The geo rendering is a pure SVG transform
-        over the already-produced hierarchical HTML — it only needs
-        coordinates for nodes that actually appear in the graph, and
-        silently leaves unknown nodes at their original position (see
-        ``services/analysis/overflow_geo_transform.py``).
-        """
-        df = self._load_layout()
-        if df is None or getattr(df, "empty", True):
-            logger.warning(
-                "Overflow geo layout unavailable: _load_layout() returned "
-                "empty/None. Check LAYOUT_FILE_PATH (current: %r).",
-                getattr(config, "LAYOUT_FILE_PATH", None),
-            )
-            return {}
-        # DataFrame shape from services/diagram/layout_cache.py:
-        # index=id, columns=[x, y]. Defensive 'id in columns' branch
-        # for callers that might build the DataFrame differently.
-        if "id" in df.columns:
-            return {row["id"]: (float(row["x"]), float(row["y"])) for _, row in df.iterrows()}
-        return {idx: (float(row["x"]), float(row["y"])) for idx, row in df.iterrows()}
 
     # ------------------------------------------------------------------
     # Concurrency ownership (D3, 2026-07) — see services/service_lock.py

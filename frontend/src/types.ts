@@ -399,6 +399,61 @@ export interface DiagramPatch {
 
 export type TabId = 'context' | 'n' | 'contingency' | 'action' | 'overflow';
 
+// ===== Overflow graph (Geo view over the N-1 NAD) =====
+
+/** A node of the overflow graph: a voltage level (GET /api/overflow-graph). */
+export interface OverflowGraphNode {
+    id: string;
+    /** Display name (the app's rule), else the recommender's label. */
+    name: string;
+    prod_or_load: 'prod' | 'load' | null;
+    /** Production − consumption, MW. */
+    value: number | null;
+    on_constrained_path: boolean;
+    in_red_loop: boolean;
+    in_evacuation_antenna: boolean;
+    is_hub: boolean;
+}
+
+/** An edge of the overflow graph: a line, oriented along the flow, with its report. */
+export interface OverflowGraphEdge {
+    id: string;
+    source: string;
+    target: string;
+    /** The branch id the NAD draws. */
+    line: string | null;
+    /** Flow redispatched on the line, MW (signed). */
+    report: number | null;
+    /** The recommender's colour: coral (+), blue (−), dimgray (null), black (overload), darkgoldenrod (antenna). */
+    color: string | null;
+    /** dashed (reconnectable), dotted (non-reconnectable), tapered (swapped flow). */
+    style: string | null;
+    loading_before: number | null;
+    loading_after: number | null;
+    on_constrained_path: boolean;
+    in_red_loop: boolean;
+    in_evacuation_antenna: boolean;
+    is_overload: boolean;
+    is_monitored: boolean;
+    is_extra_cut: boolean;
+}
+
+/** One of the recommender viewer's layers, with its members. */
+export interface OverflowGraphLayer {
+    key: string;
+    label: string;
+    section: string | null;
+    swatch: string | null;
+    nodes: string[];
+    edges: string[];
+}
+
+export interface OverflowGraph {
+    nodes: OverflowGraphNode[];
+    edges: OverflowGraphEdge[];
+    layers: OverflowGraphLayer[];
+}
+
 // ===== Context tab (Carte-Front situation map) =====
 // Payload of GET /api/context-map — see expert_backend/services/context_map.
 // Every position is already projected into the drawing frame (SVG user

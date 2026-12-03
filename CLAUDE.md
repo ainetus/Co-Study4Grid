@@ -46,6 +46,17 @@ Co-Study4Grid/
 │   │   ├── simulation_helpers.py  # Stateless helpers extracted from simulation_mixin (PR #104)
 │   │   ├── overflow_overlay.py    # Pin / filter overlay injector for the interactive
 │   │   │                          # HTML overflow viewer (PR #116, 0.7.0)
+│   │   ├── overflow_labels.py     # Overflow-graph nodes labelled by the display
+│   │   │                          # names, when the HTML is served
+│   │   ├── overflow_relayout.py   # Hierarchical overflow graph laid out again
+│   │   │                          # with dot from the viewer's MODEL: display
+│   │   │                          # names, NAD voltage rings, sqrt widths,
+│   │   │                          # constrained-path backbone, overload halo
+│   │   ├── overflow_readability.py # Viewer sidebar: report threshold + passive-
+│   │   │                          # chain folding; app font, label outlines
+│   │   ├── overflow_graph_model.py # The overflow graph as data (nodes, lines +
+│   │   │                          # reports + flags, layers) for the Geo view —
+│   │   │                          # GET /api/overflow-graph (overflow_graph_api.py)
 │   │   ├── context_map/           # Context tab — the Carte-Front situation map,
 │   │   │                          # ported: snapshot (captured at /api/config),
 │   │   │                          # aggregate (RTE-region mesh via regionCvg, else
@@ -79,9 +90,7 @@ Co-Study4Grid/
 │   │   │                          # end substations — contingency list, SLD
 │   │   │                          # feeders, Context tab
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
-│   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
-│   │   │                          # overflow_geo_transform (PR #116 — geo-layout SVG
-│   │   │                          # transform for /api/regenerate-overflow-graph)
+│   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
 │   │                              # obs_prewarm (post-contingency obs cache prewarm
@@ -113,7 +122,8 @@ Co-Study4Grid/
 │       │                          # path + full fallback) / useDiagramHighlights (per-tab
 │       │                          # highlight pipeline + Flow/Impacts view-mode state) /
 │       │                          # useOverflowIframe (PR #116 — iframe lifecycle, layer
-│       │                          # toggles, postMessage bridge, pin overlay payload) /
+│       │                          # toggles, postMessage bridge, pin overlay payload,
+│       │                          # the pin gestures the Geo view shares) /
 │       │                          # useSldTopologyEdit (interactive SLD switch-edit →
 │       │                          # manual action, 0.8.0) / useTheme (light/dark theme
 │       │                          # toggle + persistence, 0.8.0) / useContextMap
@@ -129,7 +139,9 @@ Co-Study4Grid/
 │       │                          # Max-loading ring strip, 0.8.0), ActionTypeIcon /
 │       │                          # SeverityIcon (action-type + severity pictograms),
 │       │                          # AdditionalLinesPicker,
-│       │                          # ActionOverviewDiagram, AppSidebar (collapsible
+│       │                          # ActionOverviewDiagram, OverflowGeoView +
+│       │                          # OverflowGeoLayersPanel (the Overflow tab's Geo
+│       │                          # view: the graph over the N-1 NAD), AppSidebar (collapsible
 │       │                          # shell — readability-feed PR), SidebarSummary
 │       │                          # (sticky strip — hosts Clear button + overload
 │       │                          # info bubble that absorbed the legacy
@@ -193,6 +205,10 @@ Co-Study4Grid/
 │                                  # it draws once readable)
 │                                  # + overflowOverlayRender + pinGlyph (PR #116 —
 │                                  # iframe-overlay pin pipeline)
+│                                  # + overflowGeo / overflowGeoRender (the Geo
+│                                  # view: lines along their NAD branch, rings,
+│                                  # layers, pins) + dimmedNad (dimmed N-1 copy,
+│                                  # shared with the Action overview)
 │                                  # + loadingVisuals (Loading % colours) +
 │                                  # branchLabels (label geometry / texts /
 │                                  # placement / hover index) + sldFlowVisuals
@@ -397,7 +413,7 @@ guards the reductions documented in
 | POST | `/api/action-variant-sld` | SLD in post-action state (with flow deltas, `changed_switches`, `switch_states`, `injections`, `feeder_labels`, `switch_labels`, `branch_loading` / `loading_deltas` vs N-1). |
 | POST | `/api/sld-topology-preview` | Target-topology preview SLD for the interactive SLD-edit feature: applies staged switch overrides on a throwaway variant and re-renders with topological colouring (no load flow; `stale_flows: true`). |
 | GET  | `/api/actions` | Return all available action IDs and descriptions |
-| POST | `/api/regenerate-overflow-graph` | Regenerate (or serve from cache) the overflow graph in hierarchical / geo layout — drives the toggle on the Overflow Analysis tab |
+| GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis tab's Geo view draws over the N-1 NAD |
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
 | POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
 | POST | `/api/compute-superposition` | Compute combined effect of two actions (superposition theorem) |
@@ -430,7 +446,7 @@ guards the reductions documented in
 - **Concurrency ownership (D3, 2026-07)**: a service-level re-entrant lock (`services/service_lock.py`, `@with_network_lock[_stream]`) serializes the variant-switching entry points on the shared `Network`; overlapping study mutations (config load / analysis) get **HTTP 409**. See [`docs/architecture/shared-network-concurrency.md`](docs/architecture/shared-network-concurrency.md).
 - **Mixin → helper-package decomposition (PR #104 / #106)**: `DiagramMixin`, `AnalysisMixin` and `SimulationMixin` are thin orchestrators. Pure numerics live in `services/diagram/`, `services/analysis/` and `services/simulation_helpers.py` respectively — dependency-injected so existing `@patch` tests keep working.
 - **SVG DOM recycling (PR #108)**: patch endpoints (`/api/contingency-diagram-patch`, `/api/action-variant-diagram-patch`) return per-branch deltas + optional VL-subtree splices so the frontend can clone the already-mounted N-state SVG instead of re-downloading the full NAD (~80 % faster tab switches on large grids).
-- **Interactive overflow viewer (PR #116, 0.7.0)**: `services/overflow_overlay.py` injects a Co-Study4Grid pin / filter overlay (`<style>` + `<script>` block) into the upstream `expert_op4grid_recommender` HTML viewer before serving it from `/results/pdf/{filename}`. `services/analysis/overflow_geo_transform.py` is a pure lxml transform that rewrites the hierarchical-layout SVG to geographic coordinates for the `/api/regenerate-overflow-graph` toggle; the geo cache is per-study and cleared on `reset()`.
+- **Interactive overflow viewer (PR #116, 0.7.0)**: `services/overflow_overlay.py` injects a Co-Study4Grid pin / filter overlay (`<style>` + `<script>` block) into the upstream `expert_op4grid_recommender` HTML viewer before serving it from `/results/pdf/{filename}`. The Geo view is not served: the frontend draws the graph (`GET /api/overflow-graph`) over the N-1 NAD (`OverflowGeoView`); the former server-side geo SVG transform is retired.
 - **Shared diagram helpers**: `RecommenderService` uses `_load_network()`, `_load_layout()`, `_default_nad_parameters()`, and `_generate_diagram()` to deduplicate diagram generation logic across endpoints
 - **Focused diagrams**: The `/api/focused-diagram` endpoint resolves an element to its voltage levels and generates a sub-diagram with configurable depth, useful for inspecting specific parts of large grids
 - **Ruff-gated**: `pyproject.toml` configures a narrow `E9` + `F` ruleset (real bugs only); stylistic rules deliberately off
@@ -446,7 +462,7 @@ guards the reductions documented in
   - **Presentational components** live in `components/` and `components/modals/`. They receive data and callbacks via typed props; all business logic stays in `App.tsx` or in hooks.
   - `hooks/useContingencyFetch.ts` owns the N-1 diagram fetch pipeline (svgPatch fast-path + `/api/contingency-diagram` fallback + contingency-change confirm routing).
   - `hooks/useDiagramHighlights.ts` owns the per-tab SVG highlight pipeline (overload halos, contingency highlight, action targets, delta visuals) + per-tab Flow/Impacts view-mode state.
-  - `hooks/useOverflowIframe.ts` (PR #116, 0.7.0) owns the interactive overflow viewer — iframe lifecycle, layer-toggle state, hierarchical ↔ geo layout switch, postMessage bridge to the host, and the action-pin overlay payload computation.
+  - `hooks/useOverflowIframe.ts` (PR #116, 0.7.0) owns the interactive overflow viewer — iframe lifecycle, layer-toggle state, postMessage bridge to the host, the action-pin overlay payload, and the pin gestures (`overflowPinActions`) the Geo view reuses. The Hierarchical / Geo switch (`useOverflowLayout`) is a view change: Geo is `components/OverflowGeoView.tsx`, the graph drawn over the N-1 NAD.
   - `hooks/useSldTopologyEdit.ts` (0.8.0) owns the interactive SLD edit flow — `editMode` (implicit while the SLD is open — no toggle button; read-only on close), staged `pendingStates` (switch toggles) + `pendingInjections` (load / generator active-power retunes), `toggle` / `removeSwitch(es)` / `setInjection` / `removeInjection` / `focusedSwitchId` — that turns clicked breakers AND injection retunes into one manual action card (`SldInjectionPopover` is the active-power editor bubble). See [`docs/features/sld-topology-edit.md`](docs/features/sld-topology-edit.md).
   - `useSettings.ts` exposes `SettingsState` (all settings values + setters), which is passed wholesale to `SettingsModal` to avoid 30+ prop-drilling.
 - **SVG DOM recycling (PR #108)**: `utils/svgPatch.ts` clones the already-mounted N-state `SVGSVGElement` and patches only per-branch deltas on N-1 / action tab switches, saving a 12–28 MB SVG re-download and re-parse.

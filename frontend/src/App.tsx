@@ -526,16 +526,6 @@ function App() {
     [diagrams, result, selectedContingency, voltageLevels.length, setResult, setError]
   );
 
-  // Overflow Analysis tab's Hierarchical / Geo toggle — the hook's
-  // handler needs `setResult` / `setError` to merge the new
-  // pdf_url back into `analysisHook.result`, same pattern as
-  // `handleActionSelect` above.
-  const wrappedOverflowLayoutChange = useCallback(
-    (mode: 'hierarchical' | 'geo') =>
-      diagrams.handleOverflowLayoutChange(mode, setResult, setError),
-    [diagrams, setResult, setError]
-  );
-
   // Force-select variant used after a (re)simulation. This skips the
   // "already selected → deselect" toggle path in handleActionSelect so the
   // newly-simulated action diagram is always re-fetched.
@@ -1752,8 +1742,7 @@ function App() {
             branchLabels={branchLabels}
             overflow={{
               overflowLayoutMode: diagrams.overflowLayoutMode,
-              overflowLayoutLoading: diagrams.overflowLayoutLoading,
-              onOverflowLayoutChange: wrappedOverflowLayoutChange,
+              onOverflowLayoutChange: diagrams.handleOverflowLayoutChange,
               onOverflowPinPreview: handlePinPreview,
               onOverflowPinDoubleClick: handleOverflowPinDoubleClick,
               overflowPins: allOverflowPins,

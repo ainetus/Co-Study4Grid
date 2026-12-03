@@ -61,7 +61,7 @@ Phase split:
 - **Phase A (upstream)** — `expert_op4grid_recommender` /
   `alphaDeesp` get the source-of-truth tagging.
 - **Phase B (Co-Study4Grid backend)** — overflow HTML serving, the
-  overlay injector, the geo transform.
+  overlay injector, the relayout, the graph as JSON for the Geo view.
 - **Phase C (Co-Study4Grid frontend)** — pin payload, popover,
   message routing (incl. the in-iframe pins toggle via
   `cs4g:overflow-pins-toggled`), filter sync.
@@ -219,36 +219,156 @@ made the layer membership for some edges flat-out wrong.
 
 ---
 
-## 4. Geo-mode SVG transform
+## 4. The Geo view: the graph on the N-1 network diagram
 
-The geo toggle calls `transform_html()` in
-`expert_backend/services/analysis/overflow_geo_transform.py` to
-re-place every node at its geographic coordinate (from
-`grid_layout.json`) and redraw edges as straight lines.
+Geo used to be a server-side SVG transform moving graphviz's ellipses to
+geographic coordinates (`overflow_geo_transform.py`, retired 2026-12): a
+second map, with its own scale, shapes and pan / zoom. It is now drawn by
+the frontend **over the N-1 NAD itself**, the map the operator reads on
+the state tabs (`components/OverflowGeoView.tsx`):
 
-### Edge rewriting
+- **Data.** `GET /api/overflow-graph?file=<overflow html>`
+  (`overflow_graph_api.py` → `services/overflow_graph_model.py`) reads the
+  model the recommender's viewer embeds: voltage-level nodes (display
+  name, production / consumption, flags), lines (`line` = the branch id
+  the NAD draws, the report, colour, style, the flags the layers read, an
+  overload's loadings) and the layers with their members. It reads the
+  file the hierarchical view serves, so a reloaded session works too.
+- **Background.** The N-1 tab's SVG, cloned and dimmed like the Action
+  overview (`utils/svg/dimmedNad.ts`, shared); the NAD's own VL labels are
+  hidden (the layer names the graph's nodes).
+- **Lines** (`utils/svg/overflowGeo.ts` → `overflowGeoRender.ts`): each
+  follows its branch's polyline (`readBranchGeometry`), oriented along the
+  flow — by voltage-level ids, else by the power printed at end 1; a line
+  the NAD lacks is a straight segment between its voltage levels, else
+  counted as off the map. Colour from the recommender's: + orange / −
+  blue (Impacts palette), null grey, antenna ochre, the overloaded line
+  black (red in dark mode) — **black counts as the overload even
+  without `is_overload`**. Width `2 + 10·sqrt(|report| / max)` screen px
+  (`non-scaling-stroke`), a chevron along the flow at mid-length, the
+  NAD's orange halo under an overload, yellow under a low-margin line, a
+  dark casing under the constrained path, dashes / dots for reconnectable
+  / non-reconnectable lines.
+- **Reports** are written by `BranchLabelLayer`, fed the reports as
+  `flow_deltas`: the Impacts reading (`-48`), its hover tooltip (both
+  ends, MW, loading, ΔP).
+- **Nodes**: a ring hugging the voltage level's disk as drawn (large
+  grids boost the disks by a transform: measured on screen), at least 7 px
+  — coral for production, blue for consumption (from 1 MW), grey
+  otherwise; a diamond for a hub; the name under it, placed by rank (hub,
+  constrained path, |production − consumption|) and left out when it
+  would overlap a placed one.
+- **Layers panel** (`OverflowGeoLayersPanel.tsx`, top-left): the
+  viewer's layers by section with their counts and the viewer's rule (all
+  ticked: nothing dims; else an element dims when none of its layers is
+  ticked), *Select all / Unselect all*, *Dim reports under N MW* (an
+  overload never), the **Action pins** toggle (greyed while there is
+  nothing to pin) and the count of lines off the map. Logged as in the
+  iframe: `overflow_layer_toggled`, `overflow_select_all_layers`,
+  `overflow_pins_toggled`.
+- **As on the other tabs**: pan / zoom (`usePanZoom`, no canvas proxy —
+  the layer would vanish under it), fit / zoom buttons; a voltage level's
+  hover name, click (zoom on it) and double-click (its SLD,
+  `overflow_node_double_clicked`); the action pins where the Action
+  overview puts them (`overflowPinsToMapPins`, from the hierarchical
+  view's pin payload), their click / double-click going through the same
+  `overflowPinActions` as the iframe's (popover, SLD, simulation).
+- **Switching** (`useOverflowLayout`) is a view change, no server call:
+  the iframe stays mounted (hidden) so the hierarchical view keeps its
+  state. Geo needs the N-1 diagram (the button says so when it is
+  missing), no `grid_layout.json`.
 
-For each edge group in the SVG:
-- Compute the new straight segment from source-node centre to
-  target-node centre (with a small `node_gap` pull-back so the
-  arrowhead tip lands on the node outline).
-- For a regular edge (`<path>` + `<polygon>` arrowhead):
-  - Rewrite the path's `d` to a single `M src L tgt`.
-  - Rewrite the arrowhead polygon's `points` via
-    `_arrowhead_points` (proportional to the edge stroke width).
-  - Zero its `stroke-width` (graphviz inherits a heavy stroke onto
-    the polygon that turns the triangle into a chunky blob).
-- For a **tapered** edge (`data-attr-style="tapered"` =
-  swapped-flow line):
-  - Detected upfront — graphviz emits TWO polygons (long ~21-vertex
-    body + 4-vertex arrowhead) and **no** path.
-  - `_rewrite_tapered_edge` rewrites the body polygon to a 4-vertex
-    tapered strip via `_tapered_strip_points` (wide at source,
-    narrow at target — same visual cue as the hierarchical layout).
-  - The second polygon stays the arrowhead.
-  - Without this special case the body polygon was overwritten with
-    a 3-vertex triangle and the swapped-flow line had no visible
-    body.
+---
+
+## 4b. Node names and redispatch colours (both layouts)
+
+- **Display names.** `GET /results/pdf/{filename}` runs
+  `relabel_overflow_nodes(html, overflow_node_names(network_service))`
+  (`expert_backend/services/overflow_labels.py`) before the overlay: a
+  node whose `data-name` (a voltage level id) has a display name
+  (`network_service.get_voltage_level_names()`, the `VoltageLevelNames`
+  rule every view shares — `Piquage GIEN / TABARDERIE 225kV`, not
+  `virtual_way_86345552_1-225 225kV`) is labelled by it, and
+  `data-attr-label` carries it (the viewer's tooltip and selection panel
+  list it). Graphviz sized the node for its old label: a longer name is
+  set smaller (ratio of lengths), on two lines — split after the ` / `
+  nearest the middle — when it is under 75 % of it, never under 60 % of
+  the font (cut with `…` past that). A node with no display name, or a
+  label graphviz already split, is left alone; nothing changes when no
+  network is loaded.
+- **Search by name.** The upstream search matches `data-name` only (the
+  raw id); the overlay adds a second `input` listener that also matches
+  `data-attr-label`.
+- **Impacts palette.** Upstream draws the flow redispatch coral (+) and
+  blue (−). The overlay CSS repaints the **edges** (paths, arrowheads,
+  tapered bodies) and their legend swatches with the NAD's Impacts colours
+  (`DELTA_POSITIVE` / `DELTA_NEGATIVE` = tokens.css
+  `--signal-delta-positive` / `--signal-delta-negative`, pinned by
+  `test_redispatch_colours_are_the_nads_impacts_palette`). Nodes keep
+  their coral production / light-blue consumption fills.
+
+## 4c. The hierarchical layout, laid out again for the app
+
+The recommender lays the graph out once, with graphviz `dot`, in its own
+vocabulary (Times 10 pt, raw ids, 2 px voltage border, edge widths linear
+in the report up to 15 px, an overload as three parallel 15 px strokes,
+a constrained path that zig-zags). `GET /results/pdf/{filename}` serves a
+overflow file through
+`relayout_for_network` (`expert_backend/services/overflow_relayout.py`)
+before the relabel and the overlay:
+
+- **Rebuilt from the viewer's own model.** The upstream HTML embeds
+  `const MODEL = {…}` — every node and edge with its graphviz attributes.
+  `build_dot_graph` turns it back into a `pydot` digraph (layout outputs
+  `pos` / `width` / `height` / `lp` dropped; the flags the layers read
+  kept), and the upstream `build_interactive_html` runs `dot` again — the
+  viewer, its layers, its `data-*` attributes and the SVG ↔ model edge-id
+  alignment stay the recommender's own.
+- **Nodes**: labelled by the display name (two lines, `\n`, split after
+  the ` / ` nearest the middle, past 26 characters) so `dot` sizes them
+  for it; laid out in Helvetica (the only sans font `dot` measures) and
+  shown in the app's stack (`Inter, system-ui, …`, overlay CSS); a 3.5 px
+  ring in the NAD's colour for the voltage (pypowsybl's default
+  `.nad-vl<low>to<high>` palette — 400 kV `#d32f2f`, 225 kV `#2e7d32`, …),
+  from `get_nominal_voltages()` else the `…kV` ending the label.
+- **Edges**: width `8 · sqrt(|report| / max |report|)`, at least 1.2 px, so
+  small reports stay readable without the large ones saturating (and the
+  arrowhead scaled back so it does not balloon with the stroke); reports
+  read `+29 MW` / `-62 MW` (an overload's HTML label likewise).
+- **Backbone**: the constrained-path nodes form one `dot` `group` — the
+  path is drawn as a straight vertical spine.
+- **Overload / low margin**: the `X:yellow:X` compound colour becomes a
+  single stroke; `add_halos` slides a translucent stroke under it — the
+  NAD's overload orange (`#ff8c00`) under an overload, yellow under a
+  low-margin line (class `cs4g-halo`). Black counts as the overload even
+  without the flag.
+- **Once per file**: `relayout_overflow_file` caches on the file's path,
+  mtime, size and number of display names (a network loaded later lays it
+  out again); `<!-- cs4g-relayout:1 -->` marks the result so it is never
+  laid out twice. Without a model, or when `dot` fails, the recommender's
+  layout is served unchanged (the § 4b relabel still names it).
+## 4d. Readability controls (iframe sidebar)
+
+`services/overflow_readability.py` ships a `<style>` + `<script>` block the
+overlay injects with its own (`READABILITY_BLOCK`). A **Readability**
+section sits above *Selection*:
+
+- **Dim reports under N MW** — a slider from 0 to the largest |report|: an
+  edge under it is dimmed (`cs4g-below`, the viewer's dim opacity), an
+  overload never; a node whose every edge is dimmed is too.
+- **Fold passive chains (k nodes)** — a passive node has under 1 MW of
+  production or consumption (`value`), is not a hub, and has exactly two
+  edges, drawn as strokes (a swapped-flow edge is polygons) and not an
+  overload. A run of them between two other nodes, edges all in one
+  direction, folds into one line: the chain's own strokes joined (each
+  following `M` turned into `L`), the last arrowhead, the first report,
+  and a `+k` badge on the middle node whose tooltip lists the folded
+  names; a click on the badge unfolds that chain, unticking unfolds all.
+  Folded elements are hidden with `visibility` so the pin overlay can
+  still measure them. The PyPSA grids put a load on every bus, so they
+  rarely have passive chains; RTE grids have many.
+- Edge labels get an outline of the canvas colour (`paint-order: stroke`),
+  dark in the dark theme.
 
 ---
 
@@ -811,7 +931,12 @@ enforce these field sets.
 | `alphaDeesp/core/interactive_html.py` | Layer-index builder, section grouping, JS template, CTM-safe SVG-edge-id alignment. |
 | `expert_backend/main.py` | Dynamic `GET /results/pdf/{filename}` route + path-traversal guard. |
 | `expert_backend/services/overflow_overlay.py` | `inject_overlay` + the entire overlay JS payload (filters panel, pin layer, click handlers, message router). |
-| `expert_backend/services/analysis/overflow_geo_transform.py` | Hierarchical → geo SVG rewrite, including tapered-edge body preservation. |
+| `expert_backend/overflow_graph_api.py`, `expert_backend/services/overflow_graph_model.py` | `GET /api/overflow-graph`: the graph as data for the Geo view (§ 4). |
+| `frontend/src/components/OverflowGeoView.tsx`, `OverflowGeoLayersPanel.tsx` | The Geo view over the N-1 NAD and its layers panel (§ 4). |
+| `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming / pins (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
+| `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
+| `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
+| `expert_backend/services/overflow_readability.py` | Report threshold, passive-chain folding, app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
 | `frontend/src/utils/svg/actionPinRender.ts` | Action Overview NAD pin renderer; calls the shared `createPinGlyph`. |
@@ -837,8 +962,20 @@ enforce these field sets.
   routes through `cs4g:overflow-unsimulated-pin-double-clicked`**,
   **`pin.title` is consumed when present (fallback to actionId
   otherwise)**.
-- `test_overflow_geo_transform.py` — geo-mode rewrites including
-  the tapered-edge body / arrowhead split.
+- `test_overflow_graph_api.py` — the graph as data (display names, no
+  grid source, lines with report / flags / loadings, layers' members),
+  the route's path guard and 404s.
+- `test_overflow_labels.py` — display-name relabel (one line smaller,
+  two lines, untouched nodes, names source).
+- `test_overflow_relayout.py` — graph rebuilt from the model (labels,
+  voltage colours, sqrt widths, backbone group, HTML labels, ids with a
+  colon), halos, two-line labels flattened, fallbacks, once-per-file
+  cache, names from the network.
+- `test_overflow_relayout_dot.py` (graphviz CI lane) — the real `dot` run:
+  straight backbone, names and rings, one-stroke overload under its halo,
+  layer membership and SVG ↔ model edge ids unchanged.
+- `test_overflow_readability.py` — block injected once, font parity with
+  `index.css`, threshold / fold rules, JS parses (`node --check`).
 - `test_overflow_html_dim_logic.py` — section grouping, member-
   ship-based dim model, edge-id alignment guard, `is_overload ⊂
   is_monitored` semantics.
@@ -855,8 +992,15 @@ enforce these field sets.
   with the simulated builder, multi-line `title` populated from
   `buildUnsimulatedPinTitle`, fallback to `actionId` when no score
   info is present.
-- `components/VisualizationPanel.test.tsx` — toolbar toggle gating,
-  message-router behaviour, popover state.
+- `components/VisualizationPanel.test.tsx` — toolbar toggle gating
+  (Geo needs the N-1 diagram, not a layout file), the Geo view mounted
+  with the iframe kept hidden, message-router behaviour, popover state.
+- `utils/svg/overflowGeo.test.ts`, `overflowGeoRender.test.ts`,
+  `dimmedNad.test.ts`, `components/OverflowGeoView.test.tsx` — the Geo
+  view: routing along branches and orientation, roles (black = overload),
+  widths, layers / threshold dimming, fit, pins on the NAD, the drawn
+  layer (halo / casing / arrow, rings, names placed without overlap), the
+  dimmed copy, the panel and its logging.
 - `hooks/useSldOverlay.test.ts` — `forceTab` override.
 - `utils/specConformance.test.ts` — every wire-format event has its
   required fields documented.
@@ -870,8 +1014,7 @@ enforce these field sets.
 - **Apply Settings / Load Study** clears `result`, which clears
   `overflowPinsAvailable`; an effect auto-disables
   `overflowPinsEnabled` when availability goes false.
-- **URL change on the iframe** (regenerate-overflow-graph or fresh
-  Step-2 PDF event) resets `overlayReady` (re-armed by the
+- **URL change on the iframe** (a fresh Step-2 PDF event) resets `overlayReady` (re-armed by the
   iframe's `cs4g:overlay-ready` handshake) AND drops any open
   popover.
 - **Overflow layout cache** — backend
@@ -890,7 +1033,7 @@ After any change in this feature:
 ```bash
 # Backend
 pytest expert_backend/tests/test_overflow_overlay.py
-pytest expert_backend/tests/test_overflow_geo_transform.py
+pytest expert_backend/tests/test_overflow_graph_api.py
 pytest expert_backend/tests/test_overflow_html_dim_logic.py
 
 # Frontend

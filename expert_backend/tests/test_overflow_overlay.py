@@ -620,3 +620,69 @@ def test_route_html_without_body_tag_serves_raw(overflow_dir: Path, caplog: pyte
     assert response.status_code == 200
     # The raw content was returned without injection.
     assert "cs4g-overlay" not in response.text
+
+
+# ---------------------------------------------------------------------
+# Impacts palette + search by name (overflow-graph batch 1)
+# ---------------------------------------------------------------------
+
+def test_redispatch_colours_are_the_nads_impacts_palette() -> None:
+    """Edges coral / blue are recoloured with tokens.css's
+    --signal-delta-positive / --signal-delta-negative, and so are their
+    legend swatches; nodes keep their production / consumption fills."""
+    from expert_backend.services.overflow_overlay import DELTA_NEGATIVE, DELTA_POSITIVE
+
+    tokens = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "styles" / "tokens.css").read_text()
+    assert re.search(rf"--signal-delta-positive:\s*{DELTA_POSITIVE};", tokens, re.IGNORECASE)
+    assert re.search(rf"--signal-delta-negative:\s*{DELTA_NEGATIVE};", tokens, re.IGNORECASE)
+
+    style = inject_overlay(_BASE_HTML)
+    assert 'g.edge path[stroke="coral"],' in style
+    assert f'g.edge polygon[fill="coral"] {{ fill: {DELTA_POSITIVE}; }}' in style
+    assert f'g.edge polygon[fill="blue"] {{ fill: {DELTA_NEGATIVE}; }}' in style
+    assert f'.swatch[style="background:coral"] {{ background: {DELTA_POSITIVE} !important; }}' in style
+    assert 'g.node ellipse[fill="coral"]' not in style
+
+
+def test_search_also_matches_the_display_name() -> None:
+    out = inject_overlay(_BASE_HTML)
+    assert "document.getElementById('search')" in out
+    assert "getAttribute('data-attr-label')" in out
+
+
+def test_route_names_nodes_like_the_rest_of_the_app(overflow_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import expert_backend.main as backend_main
+
+    fixture = overflow_dir / "Overflow_named.html"
+    fixture.write_text(
+        '<html><body><svg xmlns="http://www.w3.org/2000/svg"><g class="graph">'
+        '<g id="node1" class="node" data-name="VL_x" data-attr-label="way_1-225 225kV">'
+        '<title>VL_x</title><text x="0" y="0" font-size="10">way_1-225 225kV</text></g>'
+        '</g></svg></body></html>',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(backend_main, "overflow_node_names", lambda _service: {"VL_x": "Piquage A / B 225kV"})
+
+    response = TestClient(app).get("/results/pdf/Overflow_named.html")
+
+    assert response.status_code == 200
+    assert 'data-attr-label="Piquage A / B 225kV"' in response.text
+    assert '<script id="cs4g-overlay-script">' in response.text
+
+
+def test_route_lays_the_graph_out_again(overflow_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import expert_backend.main as backend_main
+
+    seen: list[str] = []
+
+    def spy(path: str, html: str, _service) -> str:
+        seen.append(Path(path).name)
+        return html.replace("<body>", "<body><!-- relaid -->")
+
+    monkeypatch.setattr(backend_main, "relayout_for_network", spy)
+    (overflow_dir / "Overflow_x.html").write_text(_BASE_HTML, encoding="utf-8")
+
+    response = TestClient(app).get("/results/pdf/Overflow_x.html")
+
+    assert seen == ["Overflow_x.html"]
+    assert "<!-- relaid -->" in response.text

@@ -455,7 +455,7 @@ These events trigger async API calls. The replay agent must wait for the operati
 | `settings_applied` | Network reloaded, branches refreshed. Same `model` / `compute_overflow_graph` semantics as `config_loaded`. |
 | `tab_detached` | Popup opened, React portal target mounted — or the event is skipped if the runner can't open real popups |
 | `tab_reattached` | Popup closed, content re-rendered in the main window |
-| `overflow_layout_mode_toggled` | Overflow iframe URL refreshes after the backend regenerates / serves the requested layout (`POST /api/regenerate-overflow-graph`); the matching `_completed` event carries `cached: bool` or `error: string`. |
+| `overflow_layout_mode_toggled` | The Overflow tab shows the requested view: the hierarchical iframe, or the Geo view drawn over the N-1 NAD (no server call, no `_completed` event). |
 | `overview_unsimulated_pin_simulated` | The dashed `?` pin is replaced by a coloured pin once the manual simulation lands in `result.actions`. |
 | `compute_overflow_graph_toggled` | As `recommender_model_changed`: pushed with the model via `POST /api/recommender-model` before the next analysis |
 | `network_path_changed` / `config_file_path_changed` | The Header field reflects the path / every setting is reloaded from the new config file |

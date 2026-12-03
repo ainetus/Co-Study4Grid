@@ -207,6 +207,52 @@ circle.nad-highlight {
     fill: var(--color-danger) !important;
 }
 
+/* ===== Overflow Analysis tab — Geo view (OverflowGeoView) =====
+   The overflow graph drawn over the dimmed N-1 NAD
+   (utils/svg/overflowGeoRender.ts). Strokes keep their screen width
+   whatever the zoom, as the overload halos do. */
+.nad-overflow-geo-layer {
+    pointer-events: none;
+}
+.nad-overflow-geo-layer path,
+.nad-overflow-geo-layer circle {
+    vector-effect: non-scaling-stroke;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.nad-overflow-edge--positive { --overflow-ink: var(--signal-delta-positive); }
+.nad-overflow-edge--negative { --overflow-ink: var(--signal-delta-negative); }
+.nad-overflow-edge--null { --overflow-ink: var(--signal-delta-neutral); }
+.nad-overflow-edge--antenna { --overflow-ink: var(--signal-overflow-antenna); }
+.nad-overflow-edge--overload { --overflow-ink: var(--signal-overflow-overload-line); }
+.nad-overflow-edge__line { stroke: var(--overflow-ink); }
+.nad-overflow-edge__line--dashed { stroke-dasharray: 9 6; }
+.nad-overflow-edge__line--dotted { stroke-dasharray: 2 6; }
+.nad-overflow-geo-layer .nad-overflow-edge__arrow {
+    fill: var(--overflow-ink);
+    stroke: var(--color-diagram-surface);
+    stroke-width: 1px;
+}
+.nad-overflow-edge__halo { stroke-opacity: 0.55; }
+.nad-overflow-edge__halo--overload { stroke: var(--signal-overload); }
+.nad-overflow-edge__halo--low-margin { stroke: var(--signal-overflow-low-margin); }
+/* The constrained path: a dark casing under its lines. */
+.nad-overflow-edge__casing { stroke: var(--color-text-primary); stroke-opacity: 0.45; }
+.nad-overflow-node__ring { stroke-width: 3px; stroke: var(--color-text-secondary); }
+.nad-overflow-node--none .nad-overflow-node__ring { stroke-width: 1.5px; }
+.nad-overflow-node--prod .nad-overflow-node__ring { stroke: var(--signal-overflow-prod); stroke-width: 4px; }
+.nad-overflow-node--load .nad-overflow-node__ring { stroke: var(--signal-overflow-load); stroke-width: 4px; }
+.nad-overflow-node__hub { stroke: var(--color-text-primary); stroke-width: 2px; }
+.nad-overflow-node__label {
+    fill: var(--color-text-primary);
+    stroke: var(--color-diagram-surface);
+    paint-order: stroke;
+    font-weight: 600;
+    font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+}
+.nad-overflow-geo-layer .is-dimmed { opacity: 0.12; }
+
 /* Highlight overloaded lines in orange (clone-based halo) */
 .nad-overloaded {
     opacity: 1 !important;

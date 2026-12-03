@@ -14,6 +14,12 @@ import VisualizationPanel from './VisualizationPanel';
 import type { DiagramData, AnalysisResult, TabId, ActionOverviewFilters } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 
+// The Geo view of the Overflow tab reads its graph from the backend.
+vi.mock('../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../api')>();
+    return { ...actual, api: { ...actual.api, getOverflowGraph: vi.fn().mockResolvedValue({ nodes: [], edges: [], layers: [] }) } };
+});
+
 // D4 consolidation: VisualizationPanel groups the detached-tabs, overflow,
 // and action-overview wiring into three cohesive object props (`detach`,
 // `overflow`, `actionOverview`) instead of ~30 flat props. Most of the
@@ -27,7 +33,7 @@ import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 // sldEdit tests for the same style); the flat-derived group is merged on top.
 const CLUSTER_KEYS: Record<string, readonly string[]> = {
     detach: ['detachedTabs', 'onDetachTab', 'onReattachTab', 'onFocusDetachedTab', 'isTabTied', 'onToggleTabTie'],
-    overflow: ['overflowLayoutMode', 'overflowLayoutLoading', 'onOverflowLayoutChange', 'onOverflowPinPreview', 'onOverflowPinDoubleClick', 'overflowPins', 'overflowPinsEnabled', 'onOverflowPinsToggle'],
+    overflow: ['overflowLayoutMode', 'onOverflowLayoutChange', 'onOverflowPinPreview', 'onOverflowPinDoubleClick', 'overflowPins', 'overflowPinsEnabled', 'onOverflowPinsToggle'],
     actionOverview: ['n1MetaIndex', 'onActionSelect', 'onActionFavorite', 'onActionReject', 'selectedActionIds', 'rejectedActionIds', 'onPinPreview', 'onOverviewPzChange', 'monitoringFactor', 'displayName', 'overviewFilters', 'onOverviewFiltersChange', 'sidebarCollapsed', 'hasActions', 'unsimulatedActionIds', 'unsimulatedActionInfo', 'onSimulateUnsimulatedAction', 'feedReveal'],
 };
 
@@ -832,9 +838,9 @@ describe('VisualizationPanel', () => {
                     actions: {}, action_scores: null, lines_overloaded: [],
                     message: '', dc_fallback: false,
                 } as AnalysisResult,
+                n1Diagram: { svg: '<svg></svg>', metadata: null },
                 overflow: {
                     overflowLayoutMode: 'hierarchical',
-                    overflowLayoutLoading: false,
                     onOverflowLayoutChange,
                 },
             })} />);
@@ -1161,9 +1167,11 @@ describe('VisualizationPanel', () => {
     });
 
     describe('Overflow Analysis tab — Hierarchical / Geo toggle', () => {
+        const N1: DiagramData = { svg: '<svg></svg>', metadata: null };
         const propsWithOverflow = (overrides: Record<string, unknown> = {}) =>
             createDefaultProps({
                 activeTab: 'overflow',
+                n1Diagram: N1,
                 result: {
                     pdf_url: '/results/pdf/overflow_hierarchi.html',
                     pdf_path: '/tmp/Overflow_Graph/overflow_hierarchi.html',
@@ -1177,39 +1185,40 @@ describe('VisualizationPanel', () => {
             });
 
         it('renders the segmented pill when pdf_url is set and handler provided', () => {
-            const onOverflowLayoutChange = vi.fn();
             render(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: false,
-                onOverflowLayoutChange,
-                layoutPath: '/tmp/grid_layout.json',
+                onOverflowLayoutChange: vi.fn(),
             })} />);
             expect(screen.getByRole('button', { name: 'Hierarchical' })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Geo' })).toBeInTheDocument();
         });
 
-        it('disables Geo button when no layoutPath is configured', () => {
+        it('disables Geo until the N-1 diagram it draws on is loaded — no layout file needed', () => {
             render(<VisualizationPanel {...propsWithOverflow({
+                n1Diagram: null,
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: false,
                 onOverflowLayoutChange: vi.fn(),
                 layoutPath: '',
             })} />);
             const geoBtn = screen.getByRole('button', { name: 'Geo' });
             expect(geoBtn).toBeDisabled();
-            expect(geoBtn).toHaveAttribute(
-                'title',
-                expect.stringContaining('grid_layout.json') as unknown as string,
-            );
+            expect(geoBtn).toHaveAttribute('title', expect.stringContaining('N-1 diagram') as unknown as string);
+        });
+
+        it('enables Geo without a grid_layout.json', () => {
+            render(<VisualizationPanel {...propsWithOverflow({
+                overflowLayoutMode: 'hierarchical',
+                onOverflowLayoutChange: vi.fn(),
+                layoutPath: '',
+            })} />);
+            expect(screen.getByRole('button', { name: 'Geo' })).toBeEnabled();
         });
 
         it('calls onOverflowLayoutChange with the target mode on click', () => {
             const onOverflowLayoutChange = vi.fn();
             render(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: false,
                 onOverflowLayoutChange,
-                layoutPath: '/tmp/grid_layout.json',
             })} />);
             fireEvent.click(screen.getByRole('button', { name: 'Geo' }));
             expect(onOverflowLayoutChange).toHaveBeenCalledWith('geo');
@@ -1220,30 +1229,30 @@ describe('VisualizationPanel', () => {
         it('marks the active mode via aria-pressed', () => {
             const { rerender } = render(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'geo',
-                overflowLayoutLoading: false,
                 onOverflowLayoutChange: vi.fn(),
-                layoutPath: '/tmp/grid_layout.json',
             })} />);
             expect(screen.getByRole('button', { name: 'Geo' })).toHaveAttribute('aria-pressed', 'true');
             expect(screen.getByRole('button', { name: 'Hierarchical' })).toHaveAttribute('aria-pressed', 'false');
             rerender(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: false,
                 onOverflowLayoutChange: vi.fn(),
-                layoutPath: '/tmp/grid_layout.json',
             })} />);
             expect(screen.getByRole('button', { name: 'Hierarchical' })).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('disables both buttons while loading (cache-miss regeneration)', () => {
-            render(<VisualizationPanel {...propsWithOverflow({
+        it('Geo draws the graph over the N-1 diagram; the hierarchical iframe stays mounted, hidden', () => {
+            const { rerender } = render(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: true,
                 onOverflowLayoutChange: vi.fn(),
-                layoutPath: '/tmp/grid_layout.json',
             })} />);
-            expect(screen.getByRole('button', { name: 'Hierarchical' })).toBeDisabled();
-            expect(screen.getByRole('button', { name: 'Geo' })).toBeDisabled();
+            expect(screen.queryByTestId('overflow-geo-view')).toBeNull();
+            expect(screen.getByTitle('Overflow Graph')).toHaveStyle({ display: 'block' });
+            rerender(<VisualizationPanel {...propsWithOverflow({
+                overflowLayoutMode: 'geo',
+                onOverflowLayoutChange: vi.fn(),
+            })} />);
+            expect(screen.getByTestId('overflow-geo-view')).toBeInTheDocument();
+            expect(screen.getByTitle('Overflow Graph')).toHaveStyle({ display: 'none' });
         });
 
         it('does not render the pill on other tabs', () => {
@@ -1259,9 +1268,7 @@ describe('VisualizationPanel', () => {
                     dc_fallback: false,
                 } as AnalysisResult,
                 overflowLayoutMode: 'hierarchical',
-                overflowLayoutLoading: false,
                 onOverflowLayoutChange: vi.fn(),
-                layoutPath: '/tmp/grid_layout.json',
             })} />);
             // The pill is rendered inside the overflow tab only, so
             // Hierarchical / Geo buttons must not be queryable when

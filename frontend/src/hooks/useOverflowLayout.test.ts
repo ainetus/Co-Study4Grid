@@ -4,52 +4,26 @@
 // you can obtain one at http://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useOverflowLayout } from './useOverflowLayout';
-import type { AnalysisResult } from '../types';
-
-const mockRegen = vi.fn();
-vi.mock('../api', () => ({ api: { regenerateOverflowGraph: (...args: unknown[]) => mockRegen(...args) } }));
+import { interactionLogger } from '../utils/interactionLogger';
 
 describe('useOverflowLayout', () => {
-    beforeEach(() => vi.clearAllMocks());
+    beforeEach(() => interactionLogger.clear());
 
-    it('starts hierarchical and not loading', () => {
+    it('starts hierarchical', () => {
         const { result } = renderHook(() => useOverflowLayout());
         expect(result.current.overflowLayoutMode).toBe('hierarchical');
-        expect(result.current.overflowLayoutLoading).toBe(false);
     });
 
-    it('regenerates, merges the new pdf url/path into result, and sets the mode', async () => {
-        mockRegen.mockResolvedValue({ pdf_url: '/results/pdf/geo.html', pdf_path: '/tmp/geo.html', cached: false });
+    it('switches the view and logs it — Geo is drawn by the frontend, no server round-trip', () => {
         const { result } = renderHook(() => useOverflowLayout());
-        const setResult = vi.fn();
-
-        await act(async () => {
-            await result.current.handleOverflowLayoutChange('geo', setResult, vi.fn());
-        });
-
-        expect(mockRegen).toHaveBeenCalledWith('geo');
+        act(() => result.current.handleOverflowLayoutChange('geo'));
         expect(result.current.overflowLayoutMode).toBe('geo');
-        expect(result.current.overflowLayoutLoading).toBe(false);
-        // The updater merges the pdf fields onto the prior result.
-        const updater = setResult.mock.calls.at(-1)![0] as (p: AnalysisResult | null) => AnalysisResult | null;
-        expect(updater({ actions: {} } as unknown as AnalysisResult)).toMatchObject({
-            pdf_url: '/results/pdf/geo.html', pdf_path: '/tmp/geo.html',
-        });
-    });
-
-    it('surfaces a regeneration failure via setError and clears loading', async () => {
-        mockRegen.mockRejectedValue(new Error('graphviz died'));
-        const { result } = renderHook(() => useOverflowLayout());
-        const setError = vi.fn();
-
-        await act(async () => {
-            await result.current.handleOverflowLayoutChange('geo', vi.fn(), setError);
-        });
-
-        expect(setError).toHaveBeenCalledWith(expect.stringContaining('graphviz died'));
-        expect(result.current.overflowLayoutLoading).toBe(false);
+        act(() => result.current.handleOverflowLayoutChange('hierarchical'));
+        expect(result.current.overflowLayoutMode).toBe('hierarchical');
+        const toggles = interactionLogger.getLog().filter(e => e.type === 'overflow_layout_mode_toggled');
+        expect(toggles.map(e => e.details)).toEqual([{ to: 'geo' }, { to: 'hierarchical' }]);
     });
 });

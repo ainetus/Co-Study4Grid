@@ -955,19 +955,6 @@
         "title": "RecommenderModelResponse",
         "type": "object"
       },
-      "RegenerateOverflowGraphRequest": {
-        "properties": {
-          "mode": {
-            "title": "Mode",
-            "type": "string"
-          }
-        },
-        "required": [
-          "mode"
-        ],
-        "title": "RegenerateOverflowGraphRequest",
-        "type": "object"
-      },
       "RestoreAnalysisContextRequest": {
         "properties": {
           "computed_pairs": {
@@ -2199,6 +2186,46 @@
         "summary": "Get Nominal Voltages"
       }
     },
+    "/api/overflow-graph": {
+      "get": {
+        "description": "Nodes (voltage levels), edges (lines, with their report and\nflags) and layers of an overflow graph.",
+        "operationId": "get_overflow_graph_api_overflow_graph_get",
+        "parameters": [
+          {
+            "description": "Overflow HTML file name, as /results/pdf/{file} serves it",
+            "in": "query",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "description": "Overflow HTML file name, as /results/pdf/{file} serves it",
+              "title": "File",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Overflow Graph"
+      }
+    },
     "/api/pick-path": {
       "get": {
         "operationId": "pick_path_api_pick_path_get",
@@ -2282,46 +2309,6 @@
           }
         },
         "summary": "Set Recommender Model"
-      }
-    },
-    "/api/regenerate-overflow-graph": {
-      "post": {
-        "operationId": "regenerate_overflow_graph_api_regenerate_overflow_graph_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegenerateOverflowGraphRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Regenerate Overflow Graph Api Regenerate Overflow Graph Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Regenerate Overflow Graph"
       }
     },
     "/api/restore-analysis-context": {

@@ -8,7 +8,7 @@
 import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
 import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
-import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapUnavailable } from './types';
+import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapUnavailable, OverflowGraph } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
 // frontend is served by the backend, e.g. on a HuggingFace Docker Space):
@@ -276,18 +276,10 @@ export const api = {
         );
         return response.data;
     },
-    regenerateOverflowGraph: async (mode: 'hierarchical' | 'geo'): Promise<{
-        pdf_url: string | null;
-        pdf_path: string | null;
-        mode: string;
-        cached: boolean;
-    }> => {
-        const response = await axios.post<{
-            pdf_url: string | null;
-            pdf_path: string | null;
-            mode: string;
-            cached: boolean;
-        }>(`${API_BASE_URL}/api/regenerate-overflow-graph`, { mode });
+    // The overflow graph as data — the Geo view draws it over the N-1 NAD.
+    // `file` is the overflow HTML's name, as /results/pdf/{file} serves it.
+    getOverflowGraph: async (file: string): Promise<OverflowGraph> => {
+        const response = await axios.get<OverflowGraph>(`${API_BASE_URL}/api/overflow-graph`, { params: { file } });
         return response.data;
     },
     pickPath: async (type: 'file' | 'dir'): Promise<string | null> => {

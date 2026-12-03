@@ -35,10 +35,13 @@ from expert_backend.services.gzip_response import (  # moved out for the size ce
     maybe_gzip_svg_text as _maybe_gzip_svg_text,
 )
 from expert_backend.context_map_api import install_context_map_routes
+from expert_backend.overflow_graph_api import install_overflow_graph_routes
 from expert_backend.game_api import install_game_routes
 from expert_backend.services.context_map import context_map_service
 from expert_backend.services.network_service import network_service
 from expert_backend.services.overflow_overlay import inject_overlay
+from expert_backend.services.overflow_labels import overflow_node_names, relabel_overflow_nodes
+from expert_backend.services.overflow_relayout import relayout_for_network
 from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.recommender_service import recommender_service
 
@@ -190,6 +193,8 @@ def _reject_when_locked_down() -> None:
 # now agree regardless of the process CWD. See services/paths.py.
 _OVERFLOW_DIR = OVERFLOW_DIR
 _OVERFLOW_DIR.mkdir(parents=True, exist_ok=True)
+# The overflow graph as JSON, for the Geo view drawn on the NAD.
+install_overflow_graph_routes(app, lambda: _OVERFLOW_DIR, network_service)
 
 
 @app.get("/results/pdf/{filename:path}")
@@ -208,6 +213,8 @@ def serve_overflow_artifact(filename: str) -> Response:
             html = candidate.read_text(encoding="utf-8")
         except OSError:
             raise HTTPException(status_code=500, detail="Cannot read overflow file")
+        html = relayout_for_network(str(candidate), html, network_service)
+        html = relabel_overflow_nodes(html, overflow_node_names(network_service))
         try:
             html = inject_overlay(html)
         except ValueError:
@@ -291,9 +298,6 @@ class AnalysisStep2Request(BaseModel):
     all_overloads: list[str] = []
     monitor_deselected: bool = False
     additional_lines_to_cut: list[str] = []
-
-class RegenerateOverflowGraphRequest(BaseModel):
-    mode: str
 
 class FocusedDiagramRequest(BaseModel):
     element_id: str
@@ -801,20 +805,6 @@ async def run_analysis_step2(request: AnalysisStep2Request) -> StreamingResponse
             recommender_service.end_study_mutation()
 
     return StreamingResponse(event_generator(), media_type="application/x-ndjson")
-
-@app.post("/api/regenerate-overflow-graph")
-def regenerate_overflow_graph(request: RegenerateOverflowGraphRequest) -> dict:
-    try:
-        result = recommender_service.regenerate_overflow_graph(request.mode)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        logger.exception("Backend error in /api/regenerate-overflow-graph")
-        raise HTTPException(status_code=500, detail=str(e))
-
-    if result.get("pdf_path"):
-        result["pdf_url"] = f"/results/pdf/{os.path.basename(result['pdf_path'])}"
-    return result
 
 @app.get("/api/network-diagram")
 def get_network_diagram(http_request: Request, format: str = Query("json")) -> Response:

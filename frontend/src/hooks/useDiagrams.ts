@@ -140,17 +140,11 @@ export interface DiagramsState {
   /** Bumped by every resetViewDefaults — per-window view state keyed on it resets. */
   viewResetGeneration: number;
 
-  // Overflow-graph layout toggle (Hierarchical / Geo).
-  // Per-session state; the backend keeps a cache keyed by mode so
-  // subsequent toggles are instant.
+  // Overflow-graph layout toggle (Hierarchical / Geo): a view change —
+  // Geo draws the graph over the N-1 NAD (OverflowGeoView).
   overflowLayoutMode: 'hierarchical' | 'geo';
   setOverflowLayoutMode: (v: 'hierarchical' | 'geo') => void;
-  overflowLayoutLoading: boolean;
-  handleOverflowLayoutChange: (
-    mode: 'hierarchical' | 'geo',
-    setResult: Dispatch<SetStateAction<AnalysisResult | null>>,
-    setError: (v: string) => void,
-  ) => Promise<void>;
+  handleOverflowLayoutChange: (mode: 'hierarchical' | 'geo') => void;
 
 
   // ViewBox
@@ -327,8 +321,7 @@ export function useDiagrams(
 
   // Overflow-graph layout toggle domain (D4) — self-contained sub-hook.
   const {
-    overflowLayoutMode, setOverflowLayoutMode,
-    overflowLayoutLoading, handleOverflowLayoutChange,
+    overflowLayoutMode, setOverflowLayoutMode, handleOverflowLayoutChange,
   } = useOverflowLayout();
 
   // ViewBox
@@ -1171,7 +1164,6 @@ export function useDiagrams(
     showValues, setShowValues,
     resetViewDefaults, viewResetGeneration,
     overflowLayoutMode, setOverflowLayoutMode,
-    overflowLayoutLoading,
     handleOverflowLayoutChange,
     originalViewBox, setOriginalViewBox,
     inspectQuery, setInspectQuery,
@@ -1206,7 +1198,7 @@ export function useDiagrams(
     flowMetric,
     showVoltageLevelNames,
     showValues, resetViewDefaults, viewResetGeneration,
-    overflowLayoutMode, setOverflowLayoutMode, overflowLayoutLoading, handleOverflowLayoutChange,
+    overflowLayoutMode, setOverflowLayoutMode, handleOverflowLayoutChange,
     originalViewBox, inspectQuery,
     nPZ, n1PZ, actionPZ,
     nMetaIndex, n1MetaIndex, actionMetaIndex,
