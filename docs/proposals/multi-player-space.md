@@ -1,8 +1,14 @@
 # Several Game Mode players on one Hugging Face Space
 
-Status (2026-12-03): **proposal — nothing implemented.** This PR ships the
-design and the two benchmark scripts behind its numbers
-(`benchmarks/bench_multi_player.py`, `benchmarks/bench_in_process_sessions.py`).
+Status (2026-12-03): **proposal — nothing implemented.** This PR ships:
+
+- the design;
+- the three benchmark scripts behind its numbers
+  (`benchmarks/bench_multi_player.py`, `benchmarks/bench_in_process_sessions.py`,
+  `benchmarks/bench_shared_network_sessions.py`);
+- the two-player interference repro that any chosen design must pass
+  (`scripts/game_mode/repro_two_player_interference.py`).
+
 A throwaway gateway prototype was run locally to check the routing and
 streaming claims; it is not part of the PR.
 
@@ -20,12 +26,17 @@ players on the French grids** ("High", "France 2025") and **2 on the
 pan-European grid** (the default "Medium" tier). Today the limit is one player
 for any tier.
 
-| | Today | Recommended (a, recycled per study) | In-process sessions (b) |
-|---|---|---|---|
-| French grid (fr225_400) | 1 | **7** (8 at best) | ~3–4 once a few studies have run (estimate: memory is never returned) |
-| Pan-European grid | 1 | **2** | 2 |
-| One player's crash or OOM | kills the game | kills **that** player's study | kills **every** player |
-| Work | — | ~2 weeks, no library change | 3–5 weeks + an upstream `expert_op4grid_recommender` refactor |
+| | Today | Recommended (a′): process per player, recycled per study | (b′) per-session state, one shared network | (b) per-session services in one process |
+|---|---|---|---|---|
+| French grid (fr225_400) | 1 | **7** (8 at best) | more at first, but the shared process grows toward the whole memory budget (+0.2 GB per analysis, never returned) | ~3–4 once a few studies have run |
+| Pan-European grid | 1 | **2** | 2 (step 2 one player at a time) | 2 |
+| Players on different networks or settings | — | yes | no | yes, after a library refactor |
+| One player's crash or OOM | kills the game | kills **that** player's study | kills **every** player | kills **every** player |
+| Work | — | ~2 weeks, no library change | ~1.5 weeks, plus locking Settings in game mode | 3–5 weeks + an upstream `expert_op4grid_recommender` refactor |
+
+The two-player interference this fixes is reproduced by
+[`scripts/game_mode/repro_two_player_interference.py`](../../scripts/game_mode/repro_two_player_interference.py)
+(§1), which is also the acceptance test.
 
 ---
 
@@ -59,6 +70,58 @@ for any tier.
   - the shared solution base (`services/game_solutions.py`) serializes its
     read-modify-write with a `threading.Lock`, which only works inside one
     process.
+
+### Reproduced: two players on different contingencies
+
+[`scripts/game_mode/repro_two_player_interference.py`](../../scripts/game_mode/repro_two_player_interference.py)
+plays the two-browser test on the real backend, with player A on
+`relation_8417719_a-225` and player B on `merged_way_1458387157-225_1`
+(fr225_400 presets s9 and s10). The calls are interleaved as two people on one
+Space would send them. This is today's backend, in process, ~15 s:
+
+```
+control  A alone: overloads ['relation_8417718-225', 'relation_8417720-225'] → 10 action(s), overflow graph Overflow_Graph_relation_8417719_a-225_…
+A step 1: ['relation_8417718-225', 'relation_8417720-225']
+B step 1: ['way_393286753-225']
+A step 2: status 200, lines_overloaded [], 0 action(s), overflow graph Overflow_Graph_merged_way_1458387157-225_1_…
+B step 2: status 200, lines_overloaded [], 0 action(s), overflow graph Overflow_Graph_merged_way_1458387157-225_1_…
+A action-variant-diagram(load_shedding_L_way_118400623-225) after B's analysis: 400
+INTERFERENCE:
+  - A's step 2 returned no action
+  - A's step 2 analysed [], not A's overloads ['relation_8417718-225', 'relation_8417720-225']
+  - A's overflow graph is not A's (Overflow_Graph_merged_way_1458387157-225_1_…)
+  - A's action diagram failed (400) after B's analysis
+```
+
+Why both players lose:
+
+- **B's study load wipes A's analysis.** Every game study goes through
+  `loadGameStudy` → `POST /api/config` → `recommender_service.reset()` + a
+  network reload.
+- **Step 2 runs on whoever ran step 1 last.** Its request carries no
+  contingency; it reads `self._analysis_context`, which B's step 1 set.
+- **A's step 2 also ruins B's.** `_narrow_context_to_selected_overloads`
+  narrows that one shared context **in place** to A's selected lines, which are
+  not in B's list. B's own step 2 then finds no overload either.
+- **The action diagram reads the last result.** `/api/action-variant-diagram`
+  reads `_last_result` (B's) through `_require_action`, and answers
+  `400 ACTION_RESULT_UNAVAILABLE`. The frontend catches that and silently
+  re-simulates the action live (`useDiagrams.ts`), so players never see the
+  conflict.
+- **Some requests stay correct.** Those that carry their contingency
+  (`simulate-manual-action`, `contingency-diagram`, `compute-superposition`)
+  keep working as long as both players are on the same network.
+
+Two browsers on the **same** study show nothing, because each one rewrites the
+shared state with identical values. That is why a quick same-study test looks
+fine.
+
+The script is the acceptance test for any multi-player design. It exits 0
+when player A is untouched, 1 on interference, and 2 when player B is refused
+(A is protected but B cannot play). Run it in process against today's app, or
+with `--url … --session-prefix` against a multi-player deployment. Run
+against the throwaway process-per-session gateway prototype (§2), it already
+exits 0.
 
 ## 2. Measurements
 
@@ -156,6 +219,7 @@ per-session uvicorn worker, binding a fresh pre-started worker on each
 | step-2 NDJSON through the proxy | `pdf` event at 0.9 s, `result` at 2.6 s | `pdf` at 5.2 s, `result` at 19.1 s |
 | second study → fresh worker, old one stopped | 1.37 GB → 0.65 GB | 5.4 GB → 1.6 GB |
 | request before any study | `410` | `410` |
+| `repro_two_player_interference.py --url … --session-prefix` | **exit 0**: A's step 2 → its own 2 overloads, 10 actions, its own overflow graph; B's → 9 actions; A's action diagram after B's analysis → 200 | |
 
 So proxying costs nothing measurable, and the stream is not buffered: the
 early overflow-graph event still arrives early.
@@ -215,6 +279,62 @@ Replace the singletons by a `SessionRegistry` (one `NetworkService` +
   `network_service` imports inside `RecommenderService.update_config` /
   `_get_base_network` injected, plus the library change. Highest risk, lowest
   isolation. **Not recommended.**
+
+### (b′) Per-session analysis state on one shared network
+
+A lighter version of (b). All players stay on the one loaded network.
+`/api/config` stops resetting and reloading when the network and settings are
+unchanged, and clears only the caller's state. Only the per-contingency state
+is keyed by session id: step-1 context, last result, cached N-1 observation,
+step-2 graph context and signature, overflow layout cache, computed pairs,
+about 13 `RecommenderService` attributes in all.
+
+Measured with `benchmarks/bench_shared_network_sessions.py` (one network
+loaded once, players' analyses one after the other, their state kept or
+dropped):
+
+| | fr225_400 | Pan-European |
+|---|---|---|
+| state kept per extra session (keep − drop) | ≲0.1 GB (within run-to-run noise) | ≲0.2 GB (noise: 0.9 GB on the same first analysis) |
+| shared process, analysis after analysis, no network reload | 1.18 → 2.26 (4) → 2.95 (8) → **3.70 GB (12)**, no plateau | 4.7–5.6 → 5.8–6.1 GB (3) |
+
+What it would give:
+
+- **Memory per extra player is small.** That is the attraction: the network,
+  its simulation environment and the base NAD are paid once.
+
+What it would cost:
+
+- **The process keeps growing.** It grows ~0.2 GB per analysis on fr225, by
+  whoever runs it, and never gives the memory back. Seven French players
+  playing eight studies each is ~56 analyses. Extrapolated linearly
+  (+0.23 GB per analysis), that takes the process to ~14 GB, the whole player
+  budget of §4, within one event. Getting the memory back means restarting
+  the process, which ends every player's game.
+- **It only works when everyone is on the same network file with the same
+  settings.** The three tiers use four network files. France 2025 alone switches
+  from its July starter to the January hour, so players moving at their own
+  pace are on different networks. The recommender `config` globals stay
+  shared, so Settings and the model dropdown would have to be locked in game
+  mode.
+- **Step 2 runs one player at a time.** The cached simulation environment
+  (`_cached_env_context`) and the network's working variant are shared. Today
+  the busy gate would answer the second player's step 2 with 409; it would
+  have to queue instead. On the Space, the second of two European players
+  waits ~31 s before their own ~31 s. Every diagram request also queues on the
+  one network lock.
+- **A bug looks like the repro.** Every forgotten attribute, every background
+  thread (the step-2 runner, the NAD prefetch) that loses track of the
+  session, and every in-place edit like `_narrow_context_to_selected_overloads`
+  leaks one player's analysis into another's. That is exactly the failure
+  above, and just as silent. The overflow folder would also have to be set
+  per call inside the serialized step 2.
+- **No fault isolation**, as in (b).
+
+Verdict: not instead of (a′). It could later become an optimisation *inside*
+(a′): one worker shared by the players on the same network. That only makes
+sense if memory, not CPU, becomes the limit on the French tiers, and only once
+the per-analysis growth is understood and bounded.
 
 ### (c) Other ideas
 
@@ -350,7 +470,9 @@ worker's one player.
 Tests: `test_paths.py` (env override), the atomic write in
 `test_recommender_service*.py`, and `TestSpaceOccupied` in
 `test_api_endpoints.py` (same sid passes, another sid gets 409, and it passes
-again after the idle window).
+again after the idle window). Acceptance: with the occupancy guard,
+`repro_two_player_interference.py --session-prefix` (in process) exits **2**:
+player B is refused, and player A's study is untouched.
 
 ### Phase 2: the gateway (~1 week)
 
@@ -380,6 +502,10 @@ Tests:
   interleave config and reads with no cross-talk (each stub echoes its pid).
 - Vitest: `sessionId.test.ts` (kept across reload, fallback when
   `sessionStorage` throws); `api` prefix on and off.
+- Acceptance on the real backend: start the gateway locally and run
+  `repro_two_player_interference.py --url http://127.0.0.1:7860 --session-prefix`.
+  It must exit **0**: A's step 2 matches its control run, A's overflow graph
+  is A's, and A's action diagram still opens after B's analysis.
 
 ### Phase 3: Game Mode UX, load test, docs, deploy (~3 days)
 
@@ -406,6 +532,10 @@ Tests:
 - CPU Upgrade hardware (a Space setting, no code).
 - A lobby across several Spaces (c1), once the solution base lives in a store
   that every Space can write to.
+- (b′) inside (a′): one worker shared by the players on the same network, with
+  per-session analysis state. This only pays if memory, not CPU, becomes the
+  limit on the French tiers, and only once the per-analysis growth is bounded.
+  The repro script guards it.
 - Upstream: find where step 2's memory goes and what the per-study creep is
   (GraalVM heap vs Python), then lower the reservations.
 
@@ -456,6 +586,17 @@ python benchmarks/bench_multi_player.py --app-root "$APP" --players 3 --cpus 0,1
 python benchmarks/bench_multi_player.py --app-root "$APP" --grid eur --players 2 --cpus 0,1 --studies 1
 MALLOC_ARENA_MAX=2 python benchmarks/bench_multi_player.py --app-root "$APP" --studies 6 --cpus 0,1
 (cd "$APP" && cp "$OLDPWD"/benchmarks/bench_in_process_sessions.py . && taskset -c 0,1 python bench_in_process_sessions.py)
+```
+
+The two-player interference repro (today it exits 1), and option (b′)'s
+measurement (each player's analysis state kept or dropped on one loaded
+network):
+
+```bash
+python scripts/game_mode/repro_two_player_interference.py --app-root "$APP"
+(cd "$APP" && taskset -c 0,1 python "$OLDPWD"/benchmarks/bench_shared_network_sessions.py --grid fr)
+(cd "$APP" && taskset -c 0,1 python "$OLDPWD"/benchmarks/bench_shared_network_sessions.py --grid fr --keep)
+(cd "$APP" && taskset -c 0,1 python "$OLDPWD"/benchmarks/bench_shared_network_sessions.py --grid fr --rounds 3)
 ```
 
 Use a copy of the app, never a backend someone is playing on: each
