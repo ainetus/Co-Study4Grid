@@ -9,6 +9,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useDetachedTabs } from './useDetachedTabs';
 
+const embedding = vi.hoisted(() => ({ inFrame: false, notify: vi.fn() }));
+vi.mock('../utils/embedding', () => ({
+    isInCrossOriginFrame: () => embedding.inFrame,
+    notifyDetachNeedsOwnTab: embedding.notify,
+}));
+
 interface FakePopup {
     document: Document;
     closed: boolean;
@@ -54,6 +60,8 @@ describe('useDetachedTabs', () => {
     let openSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
+        embedding.inFrame = false;
+        embedding.notify.mockClear();
         fakePopups = [];
         openSpy = vi.spyOn(window, 'open').mockImplementation(() => {
             const popup = createFakePopup();
@@ -101,7 +109,25 @@ describe('useDetachedTabs', () => {
         });
         expect(entry).toBeNull();
         expect(onPopupBlocked).toHaveBeenCalledTimes(1);
+        expect(embedding.notify).not.toHaveBeenCalled();
         expect(result.current.detachedTabs['action']).toBeUndefined();
+    });
+
+    it('in another site\'s frame, explains and links instead of opening a window', () => {
+        // The Hugging Face Space page (COOP same-origin) cuts every window a
+        // cross-origin frame opens off from it: one would stay blank, orphaned.
+        embedding.inFrame = true;
+        const onPopupBlocked = vi.fn();
+        const { result } = renderHook(() => useDetachedTabs({ onPopupBlocked }));
+        let entry;
+        act(() => {
+            entry = result.current.detach('overflow');
+        });
+        expect(entry).toBeNull();
+        expect(openSpy).not.toHaveBeenCalled();
+        expect(embedding.notify).toHaveBeenCalledTimes(1);
+        expect(onPopupBlocked).not.toHaveBeenCalled();
+        expect(result.current.isDetached('overflow')).toBe(false);
     });
 
     it('reattach closes the popup and removes the entry', () => {

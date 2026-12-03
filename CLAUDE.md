@@ -179,6 +179,8 @@ Co-Study4Grid/
 │                                  # notifications (typed toast store, D5),
 │                                  # playerSession (multi-player Space: the tab's
 │                                  # session id, heartbeat / release, expiry signal),
+│                                  # embedding (in another site's frame —
+│                                  # the HF Space page — no detachable tab),
 │                                  # fileRegistry (structure regression guard)
 │           └── svg/               # PR #104 decomposition — idMap, metadataIndex,
 │                                  # svgBoost, fitRect, deltaVisuals, actionPinData,

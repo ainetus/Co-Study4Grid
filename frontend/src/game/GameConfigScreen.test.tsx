@@ -15,7 +15,14 @@ import type { GameStudy } from './types';
 const mockApi = vi.hoisted(() => ({ getPlayerSessions: vi.fn(), getSeats: vi.fn() }));
 vi.mock('../api', () => ({ api: mockApi }));
 
+const embedding = vi.hoisted(() => ({ inFrame: false }));
+vi.mock('../utils/embedding', () => ({
+  isInCrossOriginFrame: () => embedding.inFrame,
+  ownTabUrl: () => 'https://owner-space.hf.space/?__theme=system',
+}));
+
 beforeEach(() => {
+  embedding.inFrame = false;
   mockApi.getPlayerSessions.mockResolvedValue({
     player: 'amarot', session_count: 2,
     session_names: ['amarot — session 1', 'amarot — session 2'],
@@ -46,6 +53,20 @@ describe('GameConfigScreen landing', () => {
     render(<GameConfigScreen onStart={vi.fn()} />);
     expect(await screen.findByTestId('game-seats')).toHaveTextContent('3 seats left for this set');
     expect(mockApi.getSeats).toHaveBeenCalledWith(DEFAULT_SESSION_STUDIES[0].networkPath);
+  });
+
+  it('shows no own-tab hint at the top level', () => {
+    render(<GameConfigScreen onStart={vi.fn()} />);
+    expect(screen.queryByTestId('game-own-tab-hint')).toBeNull();
+  });
+
+  it('in another site\'s frame (the Hugging Face page), links to the game in its own tab', () => {
+    embedding.inFrame = true;
+    render(<GameConfigScreen onStart={vi.fn()} />);
+    expect(screen.getByTestId('game-own-tab-hint')).toHaveTextContent('detaching');
+    const link = screen.getByTestId('game-own-tab-link');
+    expect(link).toHaveAttribute('href', 'https://owner-space.hf.space/?__theme=system');
+    expect(link).toHaveAttribute('target', '_blank');
   });
 
   it('keeps Start disabled until a player name is entered', () => {

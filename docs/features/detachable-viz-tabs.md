@@ -852,6 +852,29 @@ Vitest suites:
    popups (by design). We do not currently persist and restore detached
    state across reloads.
 
+## Inside another site's frame (the Hugging Face Space page)
+
+The Hugging Face page `huggingface.co/spaces/<owner>/<space>` embeds the app
+in an iframe served from another site (`<owner>-<space>.hf.space`) and sends
+`Cross-Origin-Opener-Policy: same-origin`. Under that policy the browser
+opens every window a **cross-origin frame** asks for without an opener:
+`window.open` returns `null` and the app can never reach the window (a
+blank, orphaned window may even stay open). The site's popup permission
+changes nothing, and the iframe's `allow-popups` sandbox flag is not the
+cause.
+
+So `useDetachedTabs.detach` does not even try in a cross-origin frame
+(`utils/embedding.ts` → `isInCrossOriginFrame`: `window.top` differs and its
+location cannot be read): it raises `notifyDetachNeedsOwnTab()` — an error
+toast that says why and links to the app in a tab of its own (`ownTabUrl()`,
+the frame's own address, opened by an `<a target="_blank">`, which the page's
+policy lets through) — and returns `null` without calling `onPopupBlocked`.
+A genuine popup refusal at the top level still calls `onPopupBlocked`
+(*Popup blocked by the browser…*). The Game Mode config screen shows the same link
+before the game starts (`game-own-tab-hint`), and the Space README opens on
+the direct `hf.space` URL. Opened there, the app is top-level and detaching
+works as everywhere else.
+
 ## Manual verification checklist
 
 Done during development against `npm run dev`:
@@ -867,6 +890,9 @@ Done during development against `npm run dev`:
   independent.
 - Block popups in the browser and click detach — error banner appears,
   state unchanged.
+- Open the Space page (`huggingface.co/spaces/…`) and click detach — the
+  toast explains the frame and links to the `hf.space` URL; no window opens.
+  From that URL, detaching works.
 
 ## Related files / further reading
 
