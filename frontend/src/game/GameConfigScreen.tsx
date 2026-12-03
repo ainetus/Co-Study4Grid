@@ -21,6 +21,7 @@ import {
 } from './presets';
 import type { GameSessionConfig, GameStudy } from './types';
 import GameSeatsLine from './GameSeatsLine';
+import { isInCrossOriginFrame, ownTabUrl } from '../utils/embedding';
 
 interface GameConfigScreenProps {
   onStart: (config: GameSessionConfig) => void;
@@ -346,6 +347,20 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
           name, untick any study you'd rather skip and press start — you can
           tune the timer, difficulty and studies under settings.
         </p>
+
+        {isInCrossOriginFrame() && (
+          <p data-testid="game-own-tab-hint" style={{
+            ...card, background: colors.brandSoft, fontSize: text.sm, margin: `0 0 ${space[3]}`,
+          }}>
+            Playing inside the Hugging Face page? The browser forbids detaching
+            the diagram tabs into windows of their own there.{' '}
+            <a data-testid="game-own-tab-link" href={ownTabUrl()} target="_blank" rel="noopener noreferrer"
+              style={{ color: colors.brand, fontWeight: 600 }}>
+              Open the game in its own tab ↗
+            </a>{' '}
+            before you start to use them.
+          </p>
+        )}
 
         {/* Landing — the only things a participant needs to start. */}
         <div style={card}>

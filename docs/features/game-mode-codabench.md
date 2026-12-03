@@ -26,7 +26,11 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    duplicate would merge two runs), the **beginner assistance** toggle, the
    **🔒 Require a first guess** toggle (see *Require a first guess* below) —
    both **locked, "set by this mode"**, on France 2025 — and
-   **▶ Start session**. Below it, a preview
+   **▶ Start session**. Embedded in another site's page — the Hugging Face
+   Space page — the landing also links to the game **in its own tab**
+   (`game-own-tab-hint`): in that frame the browser cuts off every window the
+   app opens, so the diagram tabs cannot be detached
+   (`docs/features/detachable-viz-tabs.md`). Below it, a preview
    card lists the configured studies and shows a map of the network you'll work
    on — the same thing the "Network (N)" NAD shows fully zoomed out (voltage
    levels from `grid_layout.json` with the transmission lines drawn as edges,

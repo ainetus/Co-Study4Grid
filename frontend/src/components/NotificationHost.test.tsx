@@ -26,6 +26,26 @@ describe('NotificationHost', () => {
         expect(screen.getByTestId('notification-success')).toHaveTextContent('done');
     });
 
+    it('offers a notification\'s link, opened in a new tab', () => {
+        render(<NotificationHost />);
+        act(() => {
+            notifications.notify('error', 'cannot detach here', {
+                link: { label: 'Open the app in its own tab ↗', href: 'https://app.example/?game=1' },
+            });
+        });
+        const link = screen.getByTestId('notification-link');
+        expect(link).toHaveTextContent('Open the app in its own tab ↗');
+        expect(link).toHaveAttribute('href', 'https://app.example/?game=1');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it('renders no link for a plain notification', () => {
+        render(<NotificationHost />);
+        act(() => { notifyError('plain'); });
+        expect(screen.queryByTestId('notification-link')).toBeNull();
+    });
+
     it('announces errors assertively (role=alert) and others politely (role=status)', () => {
         render(<NotificationHost />);
         act(() => { notifyError('boom'); notifyInfo('fyi'); });

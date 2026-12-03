@@ -11,6 +11,12 @@ license: mpl-2.0
 
 # Co-Study4Grid — Game Mode
 
+> **▶ Play in a tab of its own: <https://amarot-co-study4grid.hf.space>**
+> (on a duplicate of this Space: `https://<owner>-<space-name>.hf.space`).
+> This page embeds the game in a frame from another site, where the browser
+> forbids detaching the diagram tabs into windows of their own; in its own tab
+> they detach normally.
+
 A timed, scored power-grid contingency game built on
 [Co-Study4Grid](https://github.com/marota/Co-Study4Grid). Each **study** is a
 grid state with an N-1 line outage that pushes a line past 100 % loading. Your

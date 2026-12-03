@@ -332,6 +332,10 @@ frontend/
         │                              # NDJSON reader (buffer carry-over, trailing
         │                              # flush, AbortSignal) replacing five drifted
         │                              # reader-loop copies.
+        ├── embedding.ts               # In another site's frame (the Hugging
+        │                              # Face Space page)? isInCrossOriginFrame +
+        │                              # ownTabUrl + notifyDetachNeedsOwnTab —
+        │                              # no detachable tab there (COOP)
         ├── notifications.ts           # D5 (2026-07) — typed notification store
         │                              # singleton (severity/sticky/dismiss/de-dupe)
         │                              # + useNotifications() + notifyError/Info/
@@ -780,7 +784,10 @@ view. Full reference:
 
 `useDetachedTabs` opens diagram tabs in popup windows
 (`window.open`). When popups are blocked, the error surfaces via
-`onPopupBlocked` callback. The detached tab gets its own
+`onPopupBlocked` callback. In another site's frame (the Hugging Face Space
+page, COOP same-origin) no window the app opens can be reached, so detach
+does not try: it raises a toast linking to the app in its own tab
+(`utils/embedding.ts`). The detached tab gets its own
 `usePanZoom` viewBox state; `useTiedTabsSync` keeps the
 viewBoxes in sync. See `docs/features/detachable-viz-tabs.md`.
 

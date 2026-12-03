@@ -60,6 +60,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   record and its measurements moved from `docs/proposals/` to
   `docs/architecture/multi-player-space-design.md`.
 
+### Fixes — detaching a tab from the Hugging Face Space page
+
+- **The Space page cannot detach a tab, and now says why.** It embeds the
+  app in a frame from another site (`*.hf.space`) and sends
+  `Cross-Origin-Opener-Policy: same-origin`: the browser then opens every
+  window the frame asks for without an opener (`window.open` → `null`),
+  whatever the site's popup permission. The app showed *Popup blocked by the
+  browser…*. In another site's frame it no longer tries (no orphan blank
+  window): the toast explains the frame and links to the app **in its own
+  tab** (`utils/embedding.ts`; toasts can carry a link). The Game Mode config
+  screen shows that link before the game starts, and the Space README opens
+  on the direct `https://amarot-co-study4grid.hf.space` URL, where detaching
+  works.
+- Tests: `embedding.test.ts`, `useDetachedTabs.test.ts`,
+  `NotificationHost.test.tsx`, `GameConfigScreen.test.tsx`.
+
 ### Fixes — a manual action always shows a card; the overload count tells every rate
 
 - **A simulation the operator plays by hand is never hidden by the overview

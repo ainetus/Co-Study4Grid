@@ -47,7 +47,23 @@ function Toast({ item }: { item: Notification }) {
                 border: '1px solid rgba(255,255,255,0.2)',
             }}
         >
-            <span style={{ flex: 1, wordBreak: 'break-word' }}>{item.message}</span>
+            <span style={{ flex: 1, wordBreak: 'break-word' }}>
+                {item.message}
+                {item.link && (
+                    <>
+                        {' '}
+                        <a
+                            href={item.link.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid="notification-link"
+                            style={{ color: colors.textOnBrand, textDecoration: 'underline', whiteSpace: 'nowrap' }}
+                        >
+                            {item.link.label}
+                        </a>
+                    </>
+                )}
+            </span>
             <button
                 type="button"
                 aria-label="Dismiss notification"

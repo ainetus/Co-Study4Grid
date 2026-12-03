@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { TabId } from '../types';
 import { colors } from '../styles/tokens';
+import { isInCrossOriginFrame, notifyDetachNeedsOwnTab } from '../utils/embedding';
 
 /** Resolve the opener's current theme ('dark' | 'light'). */
 function currentTheme(): 'dark' | 'light' {
@@ -98,8 +99,9 @@ export interface UseDetachedTabsResult {
     isDetached: (tabId: TabId) => boolean;
     /**
      * Detach a tab into a new popup window. Returns the popup entry or null
-     * if window.open was blocked. Subsequent calls for the same tab focus
-     * the existing popup instead of creating a new one.
+     * if window.open was blocked, or if the app runs in another site's frame
+     * (see utils/embedding.ts). Subsequent calls for the same tab focus the
+     * existing popup instead of creating a new one.
      */
     detach: (tabId: TabId) => DetachedTabEntry | null;
     /** Close the popup for the given tab (if any) and fold it back inline. */
@@ -172,6 +174,14 @@ export function useDetachedTabs(
         if (existing && !existing.window.closed) {
             try { existing.window.focus(); } catch { /* ignore */ }
             return existing;
+        }
+
+        // Not even tried in another site's frame: the window would open
+        // blank, cut off from the app, and stay as an orphan. The toast
+        // tells why and links to the app in its own tab.
+        if (isInCrossOriginFrame()) {
+            notifyDetachNeedsOwnTab();
+            return null;
         }
 
         const popup = window.open('', `costudy4grid_tab_${tabId}`, DEFAULT_POPUP_FEATURES);

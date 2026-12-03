@@ -20,6 +20,12 @@ import { useSyncExternalStore } from 'react';
 
 export type NotificationSeverity = 'error' | 'success' | 'info';
 
+/** A link the toast offers (opened in a new tab). */
+export interface NotificationLink {
+    readonly label: string;
+    readonly href: string;
+}
+
 export interface Notification {
     /** Monotonic id, stable for the item's lifetime (used as React key). */
     readonly id: number;
@@ -27,6 +33,7 @@ export interface Notification {
     readonly message: string;
     /** Sticky items stay until dismissed; others auto-expire. */
     readonly sticky: boolean;
+    readonly link?: NotificationLink;
 }
 
 export interface NotifyOptions {
@@ -35,6 +42,7 @@ export interface NotifyOptions {
     /** Auto-dismiss delay for non-sticky items. Defaults to
      *  `DEFAULT_TIMEOUT_MS`. Ignored when sticky. */
     timeoutMs?: number;
+    link?: NotificationLink;
 }
 
 /** Non-sticky items auto-dismiss after this long by default. */
@@ -83,7 +91,7 @@ class NotificationStore {
         }
 
         const id = ++this.seq;
-        this.items = [...this.items, { id, severity, message: text, sticky }];
+        this.items = [...this.items, { id, severity, message: text, sticky, link: options.link }];
         if (!sticky) this.scheduleExpiry(id, options.timeoutMs);
         this.emit();
         return id;
