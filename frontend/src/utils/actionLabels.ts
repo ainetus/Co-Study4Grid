@@ -63,7 +63,10 @@ const CARRIER_SUFFIX = new RegExp(
 /** The fallback names the backend gives a generator / load that has none
  *  (``Load — MANDARINS 400kV``, see ``element_names.injection_display_name``). */
 const INJECTION_NOUN_PREFIX = /^(?:Load|Generator)\s+[—-]\s+/;
-const EXCHANGE_NAME = /^Exchange\s+(with\s+.+)$/;
+/** An exchange load — ``Exchange with GB``, or ``Exchange with GB —
+ *  MANDARINS 400kV`` when the country lands at several voltage levels
+ *  (``equipment_names.injection_names``). */
+const EXCHANGE_NAME = /^Exchange\s+(with\s+.+?)(?:\s+—\s+(.+))?$/;
 
 const TYPE_WORDS: Record<Exclude<TargetRole, 'load' | 'generator'>, string> = {
     coupling: 'Coupling',
@@ -76,16 +79,17 @@ const TYPE_WORDS: Record<Exclude<TargetRole, 'load' | 'generator'>, string> = {
  * One convention for every card title — the kind of element first, then the
  * name or location after a dash: ``Coupling - MANDARINS 400kV``,
  * ``Branch - MANDAL71PEUP5``, ``Load - MANDARINS 400kV``, ``Solar -
- * WARANDE 400kV``, ``Exchange - with GB``, ``Production - Blayais 1``.
- * A generator is typed by the carrier its name ends with, ``Production``
- * when it names none; a load / generator name that only restates the type
- * (``Load — …``) drops it.
+ * WARANDE 400kV``, ``Exchange - with GB at MANDARINS 400kV``, ``Production -
+ * Blayais 1``. A generator is typed by the carrier its name ends with,
+ * ``Production`` when it names none; a load / generator name that only
+ * restates the type (``Load — …``) drops it; an exchange says where it
+ * lands when its name does.
  */
 export const describeTarget = (t: ActionTarget, displayName: (id: string) => string): TargetLabel => {
     const name = displayName(t.id);
     if (t.role === 'load') {
         const exchange = EXCHANGE_NAME.exec(name);
-        if (exchange) return { type: 'Exchange', name: exchange[1] };
+        if (exchange) return { type: 'Exchange', name: exchange[2] ? `${exchange[1]} at ${exchange[2]}` : exchange[1] };
         return { type: 'Load', name: name.replace(INJECTION_NOUN_PREFIX, '') || name };
     }
     if (t.role === 'generator') {

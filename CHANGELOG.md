@@ -39,6 +39,23 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   `ComputedPairsTable.test.tsx`, `ExplorePairsTab.test.tsx`,
   `CombinedActionsModal.test.tsx`.
 
+### Fixes — the exchanges of one country no longer share a name
+
+- **An exchange load says where it lands when its country lands at several
+  voltage levels.** A PyPSA real-hour situation adds one exchange where each
+  country's cut border lines land, and names every one `Exchange with GB`.
+  On the France 225/400 kV situations that is 26 loads under 6 names, so two
+  shedding actions, their cards and their log entries read alike. Such a
+  load now reads `Exchange with GB — MANDARINS 400kV` everywhere the name
+  map reaches: the cards (`Exchange - with GB at MANDARINS 400kV`), the
+  Manual Selection and Combine Actions tables, the SLD and the interaction
+  log. An exchange alone of its name keeps it (`Exchange with CH`). The rule
+  is general (`equipment_names.injection_names`): a name that injections of
+  one kind carry at several voltage levels reads with each one's voltage
+  level. The networks are unchanged, and grids without named injections
+  (the RTE grid) read as before.
+- Tests: `test_equipment_names.py`, `actionLabels.test.ts`.
+
 ### Overflow Analysis — Geo view drawn on the N-1 network diagram
 
 - **Geo is the overflow graph over the NAD itself** — the map of the state

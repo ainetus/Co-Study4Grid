@@ -143,7 +143,15 @@ every view):
   capacity matched there: `Gravelines`, `Landivisiau`), else what it is and
   where: `Generator — MANDARINS 400kV`, `Load — MANDARINS 400kV`. Unnamed
   injections of one kind sharing a voltage level are numbered
-  (`Load 1 — X`, `Load 2 — X`).
+  (`Load 1 — X`, `Load 2 — X`). A name injections of one kind carry at
+  several voltage levels reads with where each one sits
+  (`equipment_names.injection_names`). On a PyPSA real-hour situation those
+  are the exchanges the pipeline adds where each country's cut border lines
+  land, all named `Exchange with GB`: they read
+  `Exchange with GB — MANDARINS 400kV`, `Exchange with GB — TOURBE 400kV`.
+  A country landing at one voltage level keeps `Exchange with CH`. The rule
+  is applied to the whole network, so the SLD of one voltage level shows the
+  same name as the name map.
 - *Switch* — `switch_display_name`, from the feeder its bay serves, found by
   walking the voltage level's node-breaker graph from the switch without
   crossing a busbar (`equipment_names.switch_names`): `disjoncteur

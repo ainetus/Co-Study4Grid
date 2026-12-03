@@ -108,7 +108,7 @@ type words.
 | a phase shifter | `Phase shifter - …` |
 | a voltage level, by a manual SLD manoeuvre | `Substation - MANDARINS 400kV` |
 | a load | `Load - MANDARINS 400kV` (the backend's `Load — …` fallback name drops its noun) |
-| an exchange (fictitious boundary load) | `Exchange - with GB` |
+| an exchange (fictitious boundary load) | `Exchange - with GB`; `Exchange - with GB at MANDARINS 400kV` when the country lands at several voltage levels (the name says where) |
 | a generator named after its carrier | `Solar - WARANDE 400kV`, `Reservoir - MALLEMORT 225kV` |
 | any other generator | `Production - Blayais 1` |
 

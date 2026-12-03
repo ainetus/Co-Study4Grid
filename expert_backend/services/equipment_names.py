@@ -243,7 +243,11 @@ def injection_names(
     Solar``, ``COQUAL61TOURB 225kV Solar``) takes that voltage level's display
     name instead (``Piquage EMALES(LES) / RANVILLE 225kV Solar``). Unnamed injections of
     one kind sharing a voltage level are numbered (``Load 1 — X`` /
-    ``Load 2 — X``) so the operator can tell them apart.
+    ``Load 2 — X``) so the operator can tell them apart. A name injections of
+    one kind carry at several voltage levels — the exchanges a situation adds
+    wherever the border lines it cut land, all ``Exchange with GB`` — reads
+    with where each one sits (``Exchange with GB — MANDARINS 400kV``). That
+    takes the whole network, so ``voltage_level_id`` only filters the result.
     """
     vl_names = vl_names or VoltageLevelNames(network)
     out: dict[str, str] = {}
@@ -251,8 +255,6 @@ def injection_names(
         df = _table(network, getter, ["name", "voltage_level_id"])
         if df is None or "voltage_level_id" not in getattr(df, "columns", []):
             continue
-        if voltage_level_id:
-            df = df[df["voltage_level_id"] == voltage_level_id]
         labels: dict[str, str] = {}
         by_place: dict[tuple[str, str], list[str]] = defaultdict(list)
         for eid, name, vl in zip(df.index, _column(df, "name"), _column(df, "voltage_level_id")):
@@ -266,11 +268,21 @@ def injection_names(
             labels[eid] = injection_display_name(eid, name, kind, vl_names.name(vl), plant)
             by_place[(vl, labels[eid])].append(eid)
         noun = INJECTION_NOUNS[kind]
-        for (_vl, label), ids in by_place.items():
-            if len(ids) > 1 and label.startswith(f"{noun} — "):
-                where = label[len(noun) + 3:]
-                for i, eid in enumerate(sorted(ids), start=1):
-                    labels[eid] = f"{noun} {i} — {where}"
+        places: dict[str, set[str]] = defaultdict(set)
+        for vl, label in by_place:
+            places[label].add(vl)
+        for (vl, label), ids in by_place.items():
+            if label.startswith(f"{noun} — "):
+                if len(ids) > 1:
+                    where = label[len(noun) + 3:]
+                    for i, eid in enumerate(sorted(ids), start=1):
+                        labels[eid] = f"{noun} {i} — {where}"
+            elif len(places[label]) > 1:
+                for eid in ids:
+                    labels[eid] = f"{label} — {vl_names.name(vl)}"
+        if voltage_level_id:
+            here = {eid for (vl, _label), ids in by_place.items() if vl == voltage_level_id for eid in ids}
+            labels = {eid: label for eid, label in labels.items() if eid in here}
         out.update(labels)
     return out
 

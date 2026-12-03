@@ -185,6 +185,12 @@ describe('describeTarget', () => {
         expect(describeTarget(target('X', 'load'), name)).toEqual({ type: 'Exchange', name: 'with GB' });
     });
 
+    it('says where an exchange lands when its name does (a country landing at several voltage levels)', () => {
+        const name = named({ X: 'Exchange with GB — MANDARINS 400kV', Y: 'Exchange with CH — Piquage KEMBS / SIERENTZ 400kV' });
+        expect(describeTarget(target('X', 'load'), name)).toEqual({ type: 'Exchange', name: 'with GB at MANDARINS 400kV' });
+        expect(describeTarget(target('Y', 'load'), name)).toEqual({ type: 'Exchange', name: 'with CH at Piquage KEMBS / SIERENTZ 400kV' });
+    });
+
     it('types a generator by the carrier its name ends with', () => {
         const name = named({
             S: 'WARANDE 400kV Solar', W: 'LE HAVRE 400kV Wind Offshore', H: 'MALLEMORT 225kV Reservoir',
@@ -271,6 +277,17 @@ describe('actionIdTargets — an action named before it is simulated', () => {
             expect(actionTitle('curtail_G_way_85203486-400', gridName)?.text).toBe('Solar - WARANDE 400kV');
             expect(actionTitle('disco_merged_relation_10264161-225_1', gridName)?.text).toBe('Branch - COUDOL62GARD7');
             expect(actionTitle('pst_tap_PST_1_dec3', gridName)?.text).toBe('Phase shifter - PST LA PRAZ');
+        });
+
+        it('tells apart the exchanges of one country landing at several voltage levels', () => {
+            const exchanges = (id: string) => ({
+                'X_GB_way_1271288345-400': 'Exchange with GB — MANDARINS 400kV',
+                'X_GB_virtual_relation_19874522_0-400': 'Exchange with GB — Piquage MANDARINS / TUNNEL 400kV',
+            } as Record<string, string>)[id] ?? id;
+            expect(actionTitle('load_shedding_X_GB_way_1271288345-400', exchanges)?.text)
+                .toBe('Exchange - with GB at MANDARINS 400kV');
+            expect(actionTitle('load_shedding_X_GB_virtual_relation_19874522_0-400', exchanges)?.text)
+                .toBe('Exchange - with GB at Piquage MANDARINS / TUNNEL 400kV');
         });
 
         it('chains the parts of a combined action', () => {
