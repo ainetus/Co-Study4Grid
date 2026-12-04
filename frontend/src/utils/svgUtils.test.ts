@@ -1690,6 +1690,21 @@ describe('buildUnsimulatedActionPins', () => {
         expect(pins).toHaveLength(0);
     });
 
+    it('pins an injection on the voltage level it was scored on: its id names a generator / load the index does not know', () => {
+        const info = {
+            redispatch_G_FAR_1: { type: 'redispatch', score: 0.08, rankInType: 6, countInType: 6, maxScoreInType: 1, substation: 'VL_FAR' },
+            load_shedding_L_GHOST: { type: 'load_shedding', score: 0.1, rankInType: 1, countInType: 1, maxScoreInType: 0.1, substation: 'VL_NOT_ON_THE_MAP' },
+        };
+        const pins = buildUnsimulatedActionPins(['redispatch_G_FAR_1', 'load_shedding_L_GHOST'], new Set(), metaIndex, info);
+        expect(pins.map(p => [p.id, p.x, p.y, p.unsimulated])).toEqual([['redispatch_G_FAR_1', 500, 500, true]]);
+    });
+
+    it('keeps the id-based anchor first: the scored node only stands in for it', () => {
+        const info = { LINE_A: { type: 'line_disconnection', score: 1, rankInType: 1, countInType: 1, maxScoreInType: 1, substation: 'VL_FAR' } };
+        const pins = buildUnsimulatedActionPins(['LINE_A'], new Set(), metaIndex, info);
+        expect([pins[0].x, pins[0].y]).toEqual([50, 0]);
+    });
+
     it('skips ids that are already simulated', () => {
         const pins = buildUnsimulatedActionPins(['LINE_A', 'LINE_B'], new Set(['LINE_A']), metaIndex);
         expect(pins.map(p => p.id)).toEqual(['LINE_B']);

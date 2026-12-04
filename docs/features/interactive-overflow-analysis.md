@@ -626,7 +626,11 @@ the simulated-pin builder but:
 - Sets `unsimulated: true` on the resulting `OverflowPin`.
 - Resolves the same anchor priority (load-shed / curtail → VL,
   primary lines → edge midpoint, VL targets → VL node,
-  `max_rho_line` last resort).
+  `max_rho_line` last resort); an id that resolves none of them — an
+  injection's, naming a generator / load — falls back on the voltage
+  level it was scored on (`scoreInfo[id].substation`, from the score
+  params), mapped to its substation through `vlToSubstation`, the
+  voltage level itself as node candidate.
 - Populates the `title` field with `buildUnsimulatedPinTitle(id,
   scoreInfo)` — the SAME helper consumed by the Action Overview pin
   layer (exported from `actionPinData.ts` for cross-module reuse).
@@ -635,8 +639,8 @@ the simulated-pin builder but:
 - Accepts the same optional `overviewFilters` argument as the
   simulated builder. When `overviewFilters.actionType !== 'all'`
   ids that don't match the active type chip are skipped before
-  anchor resolution — mirroring the Action Overview's
-  `unsimulatedPins` memo (`ActionOverviewDiagram.tsx:383-397`).
+  anchor resolution — mirroring the Geo view's
+  `unsimulatedPins` memo (`hooks/useOverviewPins.ts`).
   The match precedence is identical: prefer `scoreInfo[id].type`
   when supplied, fall back to id-based heuristics in
   `classifyActionType`. Without this the Overflow Analysis tab's

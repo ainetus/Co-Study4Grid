@@ -826,6 +826,18 @@ describe('buildOverflowUnsimulatedPinPayload', () => {
         expect(out.map(p => p.actionId)).toEqual(['disco_LINE_AB']);
     });
 
+    it('anchors an injection on the voltage level it was scored on, as its substation', () => {
+        const info = {
+            redispatch_G_V2_1: { type: 'redispatch', score: 0.08, rankInType: 6, countInType: 6, maxScoreInType: 1, substation: 'V2' },
+            redispatch_G_GHOST: { type: 'redispatch', score: 0.05, rankInType: 7, countInType: 7, maxScoreInType: 1 },
+        };
+        const out = buildOverflowUnsimulatedPinPayload(
+            ['redispatch_G_V2_1', 'redispatch_G_GHOST'], new Set(), meta, { V1: 'SUB_A', V2: 'SUB_B' }, info,
+        );
+        expect(out).toHaveLength(1);
+        expect(out[0]).toMatchObject({ actionId: 'redispatch_G_V2_1', substation: 'SUB_B', nodeCandidates: ['V2'], lineNames: [], unsimulated: true });
+    });
+
     it('returns [] when no metadata index is available', () => {
         const out = buildOverflowUnsimulatedPinPayload(
             ['load_shedding_V1'], new Set(), null, { V1: 'SUB_A' },

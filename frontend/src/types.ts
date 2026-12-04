@@ -1143,6 +1143,12 @@ export interface UnsimulatedActionScoreInfo {
     rankInType: number;
     countInType: number;
     maxScoreInType: number;
+    /**
+     * The recommender's node for the action (`action_scores[type].params[id].substation`):
+     * a voltage-level id on pypowsybl grids. Where an injection's pin sits —
+     * its id (`redispatch_<generator>`, `load_shedding_<load>`) names no voltage level.
+     */
+    substation?: string | null;
 }
 
 // =====================================================================
