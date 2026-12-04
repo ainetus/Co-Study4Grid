@@ -420,6 +420,7 @@ export function useSession(): SessionState {
             lines_overloaded_after: entry.lines_overloaded_after,
             lines_overloaded_after_rho: entry.lines_overloaded_after_rho,
             half_open_overloads: entry.half_open_overloads,
+            switched_branches: entry.switched_branches,
             load_shedding_details: entry.load_shedding_details,
             curtailment_details: entry.curtailment_details,
             redispatch_details: entry.redispatch_details,

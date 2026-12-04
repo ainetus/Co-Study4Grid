@@ -233,6 +233,7 @@ function App() {
         scores?: Record<string, number>;
         mw_start?: Record<string, number | null>;
         tap_start?: Record<string, { pst_name: string; tap: number; low_tap: number | null; high_tap: number | null } | null>;
+        params?: Record<string, { substation?: unknown } | null>;
       };
       const per = data.scores ?? {};
       const mwStartMap = data.mw_start ?? {};
@@ -247,11 +248,13 @@ function App() {
         if (simulated.has(id) || seen.has(id)) continue;
         seen.add(id);
         ids.push(id);
+        const node = data.params?.[id]?.substation;
         info[id] = {
           type,
           score,
           mwStart: mwStartMap[id] ?? null,
           tapStart: tapStartMap[id] ?? null,
+          substation: typeof node === 'string' ? node : null,
           rankInType: i + 1,
           countInType,
           maxScoreInType,
@@ -1198,7 +1201,7 @@ function App() {
 
 
 
-  const { viewModeForTab, handleViewModeChangeForTab, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
+  const { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
     diagrams,
     result,
     selectedContingency,
@@ -1712,6 +1715,7 @@ function App() {
             onViewModeChange={handleViewModeChange}
             viewModeForTab={viewModeForTab}
             onViewModeChangeForTab={handleViewModeChangeForTab}
+            onSldViewModeChange={handleSldViewModeChange}
             flowMetricForTab={flowMetricForTab}
             onFlowMetricChangeForTab={handleFlowMetricChangeForTab}
             branchLabels={branchLabels}

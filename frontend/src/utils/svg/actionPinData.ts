@@ -317,6 +317,19 @@ export const buildUnsimulatedPinTitle = (
 };
 
 /**
+ * The voltage level the recommender scored an action on (its score
+ * params' `substation`), as a pin anchor — for an injection, whose id
+ * names a generator / load the metadata index does not know.
+ */
+export const scoredNodeAnchor = (
+    info: UnsimulatedActionScoreInfo | undefined,
+    metaIndex: MetadataIndex,
+): { x: number; y: number } | null => {
+    const node = info?.substation ? metaIndex.nodesByEquipmentId.get(info.substation) : undefined;
+    return node && Number.isFinite(node.x) && Number.isFinite(node.y) ? { x: node.x, y: node.y } : null;
+};
+
+/**
  * Build pin descriptors for actions that appear in the score table but
  * have NOT yet been simulated. These are rendered as dimmed, dashed
  * pins the operator can double-click to trigger a manual simulation.
@@ -353,7 +366,7 @@ export const buildUnsimulatedActionPins = (
         if (!id || seen.has(id)) continue;
         seen.add(id);
         if (simulatedIds.has(id)) continue;
-        const anchor = resolveActionAnchor(id, stub, metaIndex);
+        const anchor = resolveActionAnchor(id, stub, metaIndex) ?? scoredNodeAnchor(scoreInfo?.[id], metaIndex);
         if (!anchor) continue;
         pins.push({
             id,

@@ -157,7 +157,7 @@ Scored-but-not-yet-simulated actions — those present in `result.action_scores`
 </g>
 ```
 
-Resolution: anchors go through `resolveActionAnchor` with a minimal `ActionDetail` stub, which falls back on edge/VL lookups keyed on the id alone — the same resolution the score table uses for line / coupling / PST actions. Items that cannot be resolved are silently skipped.
+Resolution: anchors go through `resolveActionAnchor` with a minimal `ActionDetail` stub, which falls back on edge/VL lookups keyed on the id alone — the same resolution the score table uses for line / coupling / PST actions. An injection's id names a generator or a load (`redispatch_G_…`, `load_shedding_L_…`, `curtail_…`), which the NAD's metadata does not know: such a pin sits on the voltage level the recommender scored it on, its score params' `substation` (`action_scores[type].params[id].substation`, a voltage-level id on pypowsybl grids), carried as `UnsimulatedActionScoreInfo.substation` (`scoredNodeAnchor`) — where the simulated pin will sit too (its `*_details[].voltage_level_id`). Before 2026-12 those pins were dropped, so a scored injection could not be simulated from the map. Items that resolve neither way are silently skipped.
 
 Behaviour:
 - The pin body uses the **grey** severity palette (no `rho_after` is available).
@@ -167,7 +167,7 @@ Behaviour:
 - A **single click** opens the standard `ActionCardPopover` preview (minimal since no card details exist yet).
 - A **double click** invokes `onUnsimulatedPinDoubleClick` → `onSimulateUnsimulatedAction(actionId)` in `App.tsx` → same code path as Manual Selection in the ActionFeed dropdown. After the simulation completes the pin is re-coloured with its real severity (regression-guarded by `OverflowGeoView.pins.test.tsx`).
 
-The score-info tooltip (`type`, `score`, `rankInType`, `countInType`, `maxScoreInType`, optional `mwStart` / `tapStart`) is wired by `App.tsx`, which flattens `result.action_scores` per type bucket, ranks within each bucket, and forwards the `UnsimulatedActionScoreInfo` map through `VisualizationPanel` → `OverflowGeoView` → `useOverviewPins` → `buildUnsimulatedActionPins`. When no score info is available the tooltip falls back to `"<id> — not yet simulated (double-click to run)"`.
+The score info (`type`, `score`, `rankInType`, `countInType`, `maxScoreInType`, optional `mwStart` / `tapStart` for the tooltip, `substation` for the anchor) is wired by `App.tsx`, which flattens `result.action_scores` per type bucket, ranks within each bucket, and forwards the `UnsimulatedActionScoreInfo` map through `VisualizationPanel` → `OverflowGeoView` → `useOverviewPins` → `buildUnsimulatedActionPins`. When no score info is available the tooltip falls back to `"<id> — not yet simulated (double-click to run)"`.
 
 ### Filter-dimmed constituent pin
 

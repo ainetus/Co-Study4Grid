@@ -7,6 +7,33 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — a scored injection gets its dashed pin
+
+- **Show unsimulated now pins the scored redispatch, load shedding and
+  curtailment candidates** on the voltage level the recommender scored them
+  on (the score params' `substation`): their ids name a generator or a load,
+  which the network diagram does not place, so their pins were dropped and
+  they could not be simulated from the map. On fr225_400 with Belle-Épine –
+  Domloup (`relation_8384686_g-225`), the remaining redispatch candidate now
+  shows as a dashed pin; double-clicking it simulates it without leaving
+  Overflow Analysis & Actions. Both views: the Geo map and the hierarchical
+  graph's overlay.
+- Tests: `svgUtils.test.ts`, `overflowPinPayload.test.ts`,
+  `OverflowGeoView.test.tsx`.
+
+### Fixes — a manoeuvre made in the SLD is highlighted on the action tab
+
+- **The line a breaker cuts**: a manoeuvre staged in the SLD reaches the
+  simulation as switches, which the network diagram does not draw, so the
+  action tab highlighted nothing. `simulate_manual_action` now compares each
+  line and transformer's ends with the N-1 state and returns the ones the
+  action disconnected or reconnected (`switched_branches`); the action tab
+  highlights them as it does a line opening.
+- **The manoeuvred voltage level**: read off the action's id
+  (`user_topo_<vl>_<timestamp>`), so a coupler opening highlights its
+  substation as a coupling action from the catalogue does.
+- Saved with the session. Tests: `test_switched_branches.py`,
+  `svgUtils.test.ts`.
 ### Features — Overflow Analysis & Actions: the actions overview on the Geo map
 
 - **The tabs follow the study's path**: Context | Network (N) | Contingency
@@ -39,6 +66,11 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   the graph's reports go — a lighter map where they and the pins crowd —
   their colours, widths and hover stay. The same switch as the network
   tabs'.
+- **Flows / Impacts from the SLD**: on its N-1 and action sub-tabs the SLD's
+  header switches the mode — the network views' toggle, in the overlay, so
+  both switch together. An SLD opened from Overflow Analysis & Actions, which
+  has no toggle, can read the Impacts too. Logged as `view_mode_changed`
+  with `scope: 'sld'`.
 - Interaction log: the overview's `overview_*` events keep their names and
   details, now emitted by the Geo view; a replay of an older log reads
   `diagram_tab_changed { tab: 'action' }` without a selected action as the

@@ -136,6 +136,13 @@ export interface ActionDetail {
      * current, not a residual overload. Backend: ``half_open_branch_reactive_from_obs``.
      */
     half_open_overloads?: Record<string, number>;
+    /**
+     * The branches (lines, 2-winding transformers) the action connected or
+     * disconnected at either end, compared with the N-1 state. A breaker opened
+     * in the SLD reaches the action as a switch — this names the line it cut, so
+     * the action tab highlights it. Backend: ``switched_branches_from_obs``.
+     */
+    switched_branches?: string[];
     load_shedding_details?: LoadSheddingDetail[];
     curtailment_details?: CurtailmentDetail[];
     redispatch_details?: RedispatchDetail[];
@@ -830,6 +837,13 @@ export interface SavedActionEntry {
      * current, not a residual overload. Backend: ``half_open_branch_reactive_from_obs``.
      */
     half_open_overloads?: Record<string, number>;
+    /**
+     * The branches (lines, 2-winding transformers) the action connected or
+     * disconnected at either end, compared with the N-1 state. A breaker opened
+     * in the SLD reaches the action as a switch — this names the line it cut, so
+     * the action tab highlights it. Backend: ``switched_branches_from_obs``.
+     */
+    switched_branches?: string[];
     load_shedding_details?: LoadSheddingDetail[];
     curtailment_details?: CurtailmentDetail[];
     redispatch_details?: RedispatchDetail[];
@@ -1129,6 +1143,12 @@ export interface UnsimulatedActionScoreInfo {
     rankInType: number;
     countInType: number;
     maxScoreInType: number;
+    /**
+     * The recommender's node for the action (`action_scores[type].params[id].substation`):
+     * a voltage-level id on pypowsybl grids. Where an injection's pin sits —
+     * its id (`redispatch_<generator>`, `load_shedding_<load>`) names no voltage level.
+     */
+    substation?: string | null;
 }
 
 // =====================================================================

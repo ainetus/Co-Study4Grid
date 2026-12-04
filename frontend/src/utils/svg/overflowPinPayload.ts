@@ -548,10 +548,12 @@ export const buildOverflowUnsimulatedPinPayload = (
             const scoreType = scoreInfo?.[id]?.type ?? null;
             if (!matchesActionTypeFilter(activeType, id, null, scoreType)) continue;
         }
+        const scoredVl = scoreInfo?.[id]?.substation;
+        // An injection's id names no voltage level: the one it was scored on.
         const anchor = resolveActionSubstation(
             id, stub, metaIndex, vlToSubstation,
             acceptAny ? new Set(Object.values(vlToSubstation)) : knownSet,
-        );
+        ) ?? (scoredVl ? { substation: vlToSubstation[scoredVl] ?? scoredVl, vlIds: [scoredVl], lineNames: [] } : null);
         if (!anchor) continue;
         out.push({
             actionId: id,

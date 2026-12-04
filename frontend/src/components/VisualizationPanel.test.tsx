@@ -819,6 +819,19 @@ describe('VisualizationPanel', () => {
             expect(screen.queryByTestId('sld-edit-panel')).not.toBeInTheDocument();
         });
 
+        it('switches Flows / Impacts from the SLD opened on Overflow Analysis & Actions', () => {
+            const onSldViewModeChange = vi.fn();
+            const vlOverlay = {
+                vlName: 'VL_A', actionId: 'act_1', svg: '<svg><g/></svg>',
+                sldMetadata: null, loading: false, error: null, tab: 'action' as TabId,
+            };
+            render(<VisualizationPanel {...createDefaultProps({
+                vlOverlay, activeTab: 'overflow', actionViewMode: 'network', onSldViewModeChange,
+            })} />);
+            fireEvent.click(screen.getByTestId('sld-view-mode-delta'));
+            expect(onSldViewModeChange).toHaveBeenCalledWith('action', 'delta');
+        });
+
         it('hands the overlay the main window\'s MW / Loading % metric', () => {
             const vlOverlay = {
                 vlName: 'VL_A', actionId: null, svg: '<svg><g/></svg>',

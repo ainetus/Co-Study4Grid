@@ -289,6 +289,21 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
         expect(diagrams.setActionViewMode).not.toHaveBeenCalled();
     });
 
+    it('the SLD\'s switch sets the main window\'s mode, the tab of the SLD detached or not', async () => {
+        const { interactionLogger } = await import('../utils/interactionLogger');
+        const record = vi.spyOn(interactionLogger, 'record');
+        const diagrams = makeDiagramsState({ activeTab: 'overflow' });
+        // The overlay lives in the main window: a detached N-1 tab keeps its own mode.
+        const { result } = render(diagrams, { contingency: {} });
+        act(() => result.current.handleSldViewModeChange('contingency', 'delta'));
+        expect(diagrams.setActionViewMode).toHaveBeenCalledWith('delta');
+        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'delta', tab: 'contingency', scope: 'sld' });
+        expect(result.current.viewModeForTab('contingency')).toBe('network');
+
+        act(() => result.current.handleSldViewModeChange('n', 'delta'));
+        expect(diagrams.setActionViewMode).toHaveBeenCalledTimes(1);
+    });
+
     it('routes the toggle to the main window, or to the detached tab only', () => {
         const diagrams = makeDiagramsState({ activeTab: 'n' });
         const { result } = render(diagrams, { action: {} });
