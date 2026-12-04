@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import ActionOverviewDiagram from './ActionOverviewDiagram';
+import OverflowGeoView from './OverflowGeoView';
 import { interactionLogger } from '../utils/interactionLogger';
 import type { ActionDetail, DiagramData, EdgeMeta, MetadataIndex, NodeMeta } from '../types';
 
@@ -107,13 +107,13 @@ const defaultProps = () => ({
     visible: true,
 });
 
-describe('ActionOverviewDiagram', () => {
+describe('OverflowGeoView — the actions overview', () => {
     afterEach(() => {
         cleanup();
     });
 
     it('injects the N-1 SVG as background into its own container', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         // The overview SVG (from innerHTML injection) should live
         // inside the nad-action-overview-container div.
         const host = container.querySelector('.nad-action-overview-container');
@@ -127,7 +127,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('marks the SVG with nad-overview-dimmed class and inserts a dim rect overlay', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         const host = container.querySelector('.nad-action-overview-container');
         const svg = host!.querySelector('svg');
         expect(svg!.classList.contains('nad-overview-dimmed')).toBe(true);
@@ -139,16 +139,16 @@ describe('ActionOverviewDiagram', () => {
 
     it('clears the container when n1Diagram becomes null', () => {
         const props = defaultProps();
-        const { container, rerender } = render(<ActionOverviewDiagram {...props} />);
+        const { container, rerender } = render(<OverflowGeoView {...props} />);
         const host = container.querySelector('.nad-action-overview-container')!;
         expect(host.querySelector('svg')).not.toBeNull();
 
-        rerender(<ActionOverviewDiagram {...props} n1Diagram={null as unknown as DiagramData} />);
+        rerender(<OverflowGeoView {...props} n1Diagram={null as unknown as DiagramData} />);
         expect(host.querySelector('svg')).toBeNull();
     });
 
     it('renders one pin per simulated action using the severity palette', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         const pins = container.querySelectorAll('g.nad-action-overview-pin');
         expect(pins.length).toBe(2);
         const fills = Array.from(pins).map(p => p.querySelector('path')?.getAttribute('fill'));
@@ -157,7 +157,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('draws pins WITHOUT a stroke outline', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         // path lives inside the inner .nad-action-overview-pin-body
         // wrapper so the rescaler can upscale it on unzoom.
         const paths = container.querySelectorAll('g.nad-action-overview-pin path');
@@ -169,7 +169,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('each pin displays the rounded max loading as its label', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         const texts = Array.from(container.querySelectorAll('g.nad-action-overview-pin text'))
             .map(t => t.textContent);
         // 0.5 → "50%", 1.1 → "110%"
@@ -177,7 +177,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('pin anchors on the asset highlighted by the corresponding card', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         const groups = Array.from(container.querySelectorAll('g.nad-action-overview-pin'));
         const byId = Object.fromEntries(groups.map(g => [
             g.getAttribute('data-action-id'),
@@ -189,22 +189,35 @@ describe('ActionOverviewDiagram', () => {
         expect(byId['coupling_VL_FAR']).toBe('translate(500 500)');
     });
 
-    it('double-clicking a pin invokes onActionSelect with its id (drill-down path)', () => {
-        // Semantics changed in the click-vs-dblclick split:
-        //  - single-click → opens the popover (separate test below)
-        //  - double-click → selects the action (this test)
+    it('double-clicking a pin opens its substation\'s post-action SLD', () => {
+        // Single click opens the popover (below); double-click, as on the
+        // hierarchical view, the SLD of the substation the action sits on.
         const onActionSelect = vi.fn();
+        const onPinDoubleClick = vi.fn();
+        const overflowPins = [{ actionId: 'disco_LINE_A', substation: 'SUB_1', label: '50%', severity: 'green' as const, isSelected: false, isRejected: false }];
         const { container } = render(
-            <ActionOverviewDiagram {...defaultProps()} onActionSelect={onActionSelect} />,
+            <OverflowGeoView {...defaultProps()} onActionSelect={onActionSelect} onPinDoubleClick={onPinDoubleClick} overflowPins={overflowPins} />,
         );
         const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
         expect(pin).not.toBeNull();
         fireEvent.doubleClick(pin!);
+        expect(onPinDoubleClick).toHaveBeenCalledWith('disco_LINE_A', 'SUB_1');
+        expect(onActionSelect).not.toHaveBeenCalled();
+    });
+
+    it('double-clicking a pin whose substation is unknown opens the action instead (drill-down)', () => {
+        const onActionSelect = vi.fn();
+        const onPinDoubleClick = vi.fn();
+        const { container } = render(
+            <OverflowGeoView {...defaultProps()} onActionSelect={onActionSelect} onPinDoubleClick={onPinDoubleClick} />,
+        );
+        fireEvent.doubleClick(container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]')!);
         expect(onActionSelect).toHaveBeenCalledWith('disco_LINE_A');
+        expect(onPinDoubleClick).not.toHaveBeenCalled();
     });
 
     it('auto-zooms to the fit rectangle on mount', () => {
-        const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { container } = render(<OverflowGeoView {...defaultProps()} />);
         // Fit rect unions:
         //   contingency LINE_C:  (0,0)..(0,100)
         //   overload   LINE_B:   (100,0)..(100,100)
@@ -221,7 +234,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('no longer renders the severity / action-type filter controls (driven by the sidebar rings)', () => {
-        const { queryByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { queryByTestId } = render(<OverflowGeoView {...defaultProps()} />);
         // Severity (action-card colour) toggles + bulk buttons removed —
         // they are redundant with the sidebar's ActionFilterRings.
         for (const c of ['green', 'orange', 'red', 'grey']) {
@@ -241,7 +254,7 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('shows the pin count in the header', () => {
-        const { getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
         // The counter is now a compact 📍<n> chip — the full
         // "on the N-1 network" phrasing moved to the title tooltip.
         const counter = getByTestId('overview-pin-counter');
@@ -251,7 +264,7 @@ describe('ActionOverviewDiagram', () => {
 
     it('badges the pins whose card the action feed lists, fades the hidden ones, counts the listed', () => {
         const { container, getByTestId } = render(
-            <ActionOverviewDiagram
+            <OverflowGeoView
                 {...defaultProps()}
                 feedReveal={{ displayedIds: new Set(['disco_LINE_A']), hiddenIds: new Set(['coupling_VL_FAR']) }}
             />,
@@ -267,14 +280,14 @@ describe('ActionOverviewDiagram', () => {
     });
 
     it('omits the feed legend when the feed ids are not wired', () => {
-        const { queryByTestId, container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+        const { queryByTestId, container } = render(<OverflowGeoView {...defaultProps()} />);
         expect(queryByTestId('overview-feed-legend')).not.toBeInTheDocument();
         expect(container.querySelector('.cs4g-pin-feed-badge')).toBeNull();
     });
 
     it('omits the feed legend while no pin carries the badge', () => {
         const { queryByTestId } = render(
-            <ActionOverviewDiagram
+            <OverflowGeoView
                 {...defaultProps()}
                 feedReveal={{ displayedIds: new Set(['not_on_the_map']), hiddenIds: new Set(['disco_LINE_A']) }}
             />,
@@ -284,29 +297,29 @@ describe('ActionOverviewDiagram', () => {
 
     it('hides itself when visible=false', () => {
         const { container } = render(
-            <ActionOverviewDiagram {...defaultProps()} visible={false} />,
+            <OverflowGeoView {...defaultProps()} visible={false} />,
         );
-        const root = container.querySelector('[data-testid="action-overview-diagram"]') as HTMLElement;
+        const root = container.querySelector('[data-testid="overflow-geo-view"]') as HTMLElement;
         expect(root.style.display).toBe('none');
     });
 
     it('shows the "no analysis yet" empty state when there are no actions', () => {
         const { getByText } = render(
-            <ActionOverviewDiagram {...defaultProps()} actions={{}} />,
+            <OverflowGeoView {...defaultProps()} actions={{}} />,
         );
         expect(getByText(/Run.*Analyze.*Suggest/)).toBeInTheDocument();
     });
 
     it('shows the "no background" empty state when no N-1 diagram is loaded', () => {
         const { getByText } = render(
-            <ActionOverviewDiagram {...defaultProps()} n1Diagram={null} />,
+            <OverflowGeoView {...defaultProps()} n1Diagram={null} />,
         );
-        expect(getByText(/Load a contingency first/)).toBeInTheDocument();
+        expect(getByText(/Trigger a contingency to see its N-1 network/)).toBeInTheDocument();
     });
 
     describe('local zoom controls', () => {
         it('clicking "+" shrinks the viewBox around its centre', () => {
-            const { container, getByTitle } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTitle } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const before = svg.getAttribute('viewBox')!.split(/\s+/).map(parseFloat);
             fireEvent.click(getByTitle('Zoom In'));
@@ -317,7 +330,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('clicking "-" grows the viewBox around its centre', () => {
-            const { container, getByTitle } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTitle } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const before = svg.getAttribute('viewBox')!.split(/\s+/).map(parseFloat);
             fireEvent.click(getByTitle('Zoom Out'));
@@ -327,7 +340,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('Fit button restores the auto-fit rectangle after panning', () => {
-            const { container, getByTitle } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTitle } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const fit = svg.getAttribute('viewBox')!;
             fireEvent.click(getByTitle('Zoom In'));
@@ -349,7 +362,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('typing an exact equipment id zooms onto it', () => {
-            const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const fitVb = svg.getAttribute('viewBox')!;
 
@@ -370,7 +383,7 @@ describe('ActionOverviewDiagram', () => {
             // the asset. The fix is `lastFocusedRef` — here we assert
             // that a subsequent zoom-out is preserved.
             const { container, getByTitle, getByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} />,
+                <OverflowGeoView {...defaultProps()} />,
             );
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const input = getByTestId('overview-inspect-input') as HTMLInputElement;
@@ -400,7 +413,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('clearing the inspect query returns the view to the auto-fit rectangle', () => {
-            const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const fitVb = svg.getAttribute('viewBox')!;
 
@@ -417,7 +430,7 @@ describe('ActionOverviewDiagram', () => {
             // focus again — the reset clears `lastFocusedRef` so the
             // consume-once guard no longer swallows the re-entry.
             const { container, getByTitle, getByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} />,
+                <OverflowGeoView {...defaultProps()} />,
             );
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const input = getByTestId('overview-inspect-input') as HTMLInputElement;
@@ -439,7 +452,7 @@ describe('ActionOverviewDiagram', () => {
 
     describe('pin sizing and screen-constant rescaling', () => {
         it('sizes pins from the VL circle radius (40 in the fixture)', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             // The teardrop path uses the VL circle radius R=40
             // from makeN1Diagram(), so the arc command must
             // reference "A 40 40" in its `d` attribute.
@@ -449,7 +462,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('wraps every pin glyph in a rescalable .nad-action-overview-pin-body', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const bodies = container.querySelectorAll('g.nad-action-overview-pin-body');
             expect(bodies.length).toBe(2);
             // Outer translate stays clean, body carries the scale.
@@ -463,7 +476,7 @@ describe('ActionOverviewDiagram', () => {
             // what keeps pins screen-constant during wheel/drag.
             // Directly mutating viewBox here simulates usePanZoom's
             // fast-path DOM writes and verifies the rescaler reacts.
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg') as unknown as SVGGraphicsElement;
             const svgContainer = container.querySelector('.nad-action-overview-container')!;
 
@@ -497,7 +510,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('does not upscale pins when VL circles are already big enough on screen', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svgContainer = container.querySelector('.nad-action-overview-container')!;
             const svg = svgContainer.querySelector('svg') as unknown as SVGGraphicsElement;
             // viewBox "0 0 100 100", clientWidth=200 → pxPerSvgUnit=2
@@ -522,7 +535,7 @@ describe('ActionOverviewDiagram', () => {
             // many times per frame; without rAF batching that would
             // call getScreenCTM (a forced layout) on every mutation
             // and freeze the page on large grids.
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg') as unknown as SVGGraphicsElement;
             let ctmCalls = 0;
             svg.getScreenCTM = (() => {
@@ -559,7 +572,7 @@ describe('ActionOverviewDiagram', () => {
         it('renders contingency + overload highlight clones via applyActionOverviewHighlights', () => {
             // The fixture sets contingency='LINE_C' and overloadedLines=['LINE_B'].
             // Both must produce a clone inside the .nad-overview-highlight-layer.
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const layer = container.querySelector('.nad-overview-highlight-layer');
             expect(layer).not.toBeNull();
             expect(layer!.querySelector('.nad-contingency-highlight')).not.toBeNull();
@@ -567,7 +580,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('highlight and pin layers are direct children of the SVG', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const highlightLayer = svg.querySelector(':scope > g.nad-overview-highlight-layer');
             const pinLayer = svg.querySelector(':scope > g.nad-action-overview-pins');
@@ -576,7 +589,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('places highlight layer BEFORE NAD content (at SVG start) and BEFORE dim rect and pins', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const children = Array.from(svg.children);
             const highlightIdx = children.findIndex(c => c.classList.contains('nad-overview-highlight-layer'));
@@ -591,13 +604,13 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('refreshes highlights when contingency changes', () => {
-            const { container, rerender } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, rerender } = render(<OverflowGeoView {...defaultProps()} />);
             const layer1 = container.querySelector('.nad-overview-highlight-layer');
             expect(layer1).not.toBeNull();
             // Change contingency to a non-resolvable id — the
             // highlight layer should be wiped (1 contingency lost),
             // leaving only the overload clone.
-            rerender(<ActionOverviewDiagram {...defaultProps()} contingency={null} />);
+            rerender(<OverflowGeoView {...defaultProps()} contingency={null} />);
             const layer2 = container.querySelector('.nad-overview-highlight-layer');
             expect(layer2).not.toBeNull();
             expect(layer2!.querySelector('.nad-contingency-highlight')).toBeNull();
@@ -611,7 +624,7 @@ describe('ActionOverviewDiagram', () => {
             // transparency group (Layerize: 31s). CSS per-child
             // opacity still created stacking contexts (25s). Now we
             // use a single white <rect> overlay — zero stacking contexts.
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const dimRect = svg.querySelector('rect.nad-overview-dim-rect');
             expect(dimRect).not.toBeNull();
@@ -623,7 +636,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('dim rect covers the viewBox with margin', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const dimRect = svg.querySelector('rect.nad-overview-dim-rect')!;
             // viewBox="-50 -50 700 700", margin = 700 * 0.1 = 70
@@ -638,14 +651,14 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('pin layer is a direct child of the SVG (not nested)', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const pinLayer = svg.querySelector(':scope > g.nad-action-overview-pins');
             expect(pinLayer).not.toBeNull();
         });
 
         it('visual stack order: highlights → NAD content → dim rect → pins', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const svg = container.querySelector('.nad-action-overview-container svg')!;
             const children = Array.from(svg.children);
             const highlightIdx = children.findIndex(c => c.classList.contains('nad-overview-highlight-layer'));
@@ -669,7 +682,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('opens an ActionCard popover on single-click (after the single-click delay)', async () => {
-            const { container, queryByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, queryByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             // Before clicking, no popover is mounted.
             expect(queryByTestId('action-overview-popover')).toBeNull();
 
@@ -691,7 +704,7 @@ describe('ActionOverviewDiagram', () => {
         it('does NOT open the popover when the user double-clicks the same pin', async () => {
             const onActionSelect = vi.fn();
             const { container, queryByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} onActionSelect={onActionSelect} />,
+                <OverflowGeoView {...defaultProps()} onActionSelect={onActionSelect} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             // Simulate the real browser sequence: click, click, dblclick.
@@ -706,7 +719,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('closes the popover when the ✕ button is clicked', async () => {
             const { container, getByTestId, queryByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} />,
+                <OverflowGeoView {...defaultProps()} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
@@ -718,7 +731,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('closes the popover when Escape is pressed', async () => {
-            const { container, queryByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, queryByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             act(() => { vi.advanceTimersByTime(300); });
@@ -732,7 +745,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('clicking inside the popover does NOT dismiss it (stopPropagation)', async () => {
             const { container, getByTestId, queryByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} />,
+                <OverflowGeoView {...defaultProps()} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
@@ -746,7 +759,7 @@ describe('ActionOverviewDiagram', () => {
         it('clicking the ActionCard body inside the popover activates the drill-down and closes the popover', async () => {
             const onActionSelect = vi.fn();
             const { container, getByTestId, queryByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} onActionSelect={onActionSelect} />,
+                <OverflowGeoView {...defaultProps()} onActionSelect={onActionSelect} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
@@ -761,14 +774,14 @@ describe('ActionOverviewDiagram', () => {
 
         it('does not render the popover when the overview is hidden', async () => {
             const { container, rerender, queryByTestId } = render(
-                <ActionOverviewDiagram {...defaultProps()} />,
+                <OverflowGeoView {...defaultProps()} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             act(() => { vi.advanceTimersByTime(300); });
             expect(queryByTestId('action-overview-popover')).not.toBeNull();
 
-            rerender(<ActionOverviewDiagram {...defaultProps()} visible={false} />);
+            rerender(<OverflowGeoView {...defaultProps()} visible={false} />);
             expect(queryByTestId('action-overview-popover')).toBeNull();
         });
 
@@ -778,7 +791,7 @@ describe('ActionOverviewDiagram', () => {
             // it to the bottom-right corner of the viewport
             // (1024x768 in jsdom by default) so the placement
             // helper picks above + end.
-            const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]') as SVGGElement;
             pin.getBoundingClientRect = (() => ({
                 left: 900, right: 920,
@@ -800,7 +813,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('renders the popover BELOW the pin when the pin is in the top of the viewport', async () => {
-            const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]') as SVGGElement;
             pin.getBoundingClientRect = (() => ({
                 left: 100, right: 120,
@@ -823,7 +836,7 @@ describe('ActionOverviewDiagram', () => {
         it('calls onPinPreview with the action id on single-click', () => {
             const onPinPreview = vi.fn();
             const { container } = render(
-                <ActionOverviewDiagram {...defaultProps()} onPinPreview={onPinPreview} />,
+                <OverflowGeoView {...defaultProps()} onPinPreview={onPinPreview} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
@@ -834,7 +847,7 @@ describe('ActionOverviewDiagram', () => {
         it('does NOT call onPinPreview on double-click (drill-down)', () => {
             const onPinPreview = vi.fn();
             const { container } = render(
-                <ActionOverviewDiagram {...defaultProps()} onPinPreview={onPinPreview} />,
+                <OverflowGeoView {...defaultProps()} onPinPreview={onPinPreview} />,
             );
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
@@ -860,19 +873,19 @@ describe('ActionOverviewDiagram', () => {
             interactionLogger.getLog().filter(e => e.type === type).pop();
 
         it('logs overview_shown when the component becomes visible', () => {
-            render(<ActionOverviewDiagram {...defaultProps()} />);
+            render(<OverflowGeoView {...defaultProps()} />);
             expect(lastLog('overview_shown')).toBeDefined();
             expect(lastLog('overview_shown')!.details).toHaveProperty('pin_count');
         });
 
         it('logs overview_hidden when visible flips false', () => {
-            const { rerender } = render(<ActionOverviewDiagram {...defaultProps()} />);
-            rerender(<ActionOverviewDiagram {...defaultProps()} visible={false} />);
+            const { rerender } = render(<OverflowGeoView {...defaultProps()} />);
+            rerender(<OverflowGeoView {...defaultProps()} visible={false} />);
             expect(lastLog('overview_hidden')).toBeDefined();
         });
 
         it('logs overview_pin_clicked on single-click (after the delay)', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             act(() => { vi.advanceTimersByTime(300); });
@@ -882,7 +895,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_pin_double_clicked on double-click', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             fireEvent.click(pin!);
@@ -896,7 +909,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_popover_closed with reason on close button', () => {
-            const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             act(() => { vi.advanceTimersByTime(300); });
@@ -907,7 +920,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_popover_closed with reason "escape" on Escape key', () => {
-            const { container } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { container } = render(<OverflowGeoView {...defaultProps()} />);
             const pin = container.querySelector('g.nad-action-overview-pin[data-action-id="disco_LINE_A"]');
             fireEvent.click(pin!);
             act(() => { vi.advanceTimersByTime(300); });
@@ -916,7 +929,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_zoom_in / overview_zoom_out / overview_zoom_fit on button clicks', () => {
-            const { getByTitle } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { getByTitle } = render(<OverflowGeoView {...defaultProps()} />);
             fireEvent.click(getByTitle('Zoom In'));
             expect(lastLog('overview_zoom_in')).toBeDefined();
             fireEvent.click(getByTitle('Zoom Out'));
@@ -926,7 +939,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_inspect_changed when an exact equipment match is typed', () => {
-            const { getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const input = getByTestId('overview-inspect-input') as HTMLInputElement;
             fireEvent.change(input, { target: { value: 'VL_FAR' } });
             const entry = lastLog('overview_inspect_changed');
@@ -935,7 +948,7 @@ describe('ActionOverviewDiagram', () => {
         });
 
         it('logs overview_inspect_changed with action "cleared" when query is cleared', () => {
-            const { getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+            const { getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
             const input = getByTestId('overview-inspect-input') as HTMLInputElement;
             fireEvent.change(input, { target: { value: 'VL_FAR' } });
             fireEvent.change(input, { target: { value: '' } });
@@ -949,7 +962,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('drops the threshold + category toggles + bulk buttons (severity / threshold rings now live in the sidebar)', () => {
             const { getByTestId, queryByTestId } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: false }}
                 />,
@@ -965,26 +978,26 @@ describe('ActionOverviewDiagram', () => {
             expect(getByTestId('filter-show-unsimulated')).toBeInTheDocument();
         });
 
-        it('header lays out the remaining filters on a single horizontal row (nowrap)', () => {
+        it('the remaining filters live in the map\'s panel, under the pins', () => {
             const { getByTestId } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: false }}
                 />,
             );
-            const header = getByTestId('action-overview-header');
-            expect(header.style.flexWrap).toBe('nowrap');
-            // Remaining filters (unsimulated, combined-only) sit as
-            // direct descendants of the single row.
-            expect(header.querySelector('[data-testid="filter-show-unsimulated"]')).toBeTruthy();
-            expect(header.querySelector('[data-testid="filter-combined-only"]')).toBeTruthy();
+            const panel = getByTestId('overflow-geo-layers');
+            expect(panel.querySelector('[data-testid="filter-show-unsimulated"]')).toBeTruthy();
+            expect(panel.querySelector('[data-testid="filter-combined-only"]')).toBeTruthy();
+            // No graph yet: the panel holds the pins only.
+            expect(panel.textContent).toContain('Action pins');
+            expect(panel.querySelector('input[data-layer]')).toBeNull();
         });
 
         it('disabling the red category hides red-severity pins from the overview', () => {
             // defaultProps has one red pin (coupling_VL_FAR max_rho=1.1) and
             // one green pin (disco_LINE_A max_rho=0.5).
             const { container, rerender } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 2.0, showUnsimulated: false }}
                 />,
@@ -993,7 +1006,7 @@ describe('ActionOverviewDiagram', () => {
             expect(pinsBefore.length).toBe(2);
 
             rerender(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{
                         categories: { ...allCategories, red: false },
@@ -1010,7 +1023,7 @@ describe('ActionOverviewDiagram', () => {
         it('threshold cap hides actions whose max_rho exceeds it', () => {
             // Threshold 1.0 keeps the green 0.5 pin; the red 1.1 pin is above cap.
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.0, showUnsimulated: false }}
                 />,
@@ -1026,7 +1039,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('does NOT render unsimulated pins when showUnsimulated is false', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: false }}
                     unsimulatedActionIds={['LINE_D']}
@@ -1038,7 +1051,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('renders dimmed, dashed pins when showUnsimulated is true', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: true }}
                     unsimulatedActionIds={['LINE_D']}
@@ -1054,7 +1067,7 @@ describe('ActionOverviewDiagram', () => {
             // LINE_A is already the target of `disco_LINE_A` in defaultProps;
             // the unsimulated builder should drop it.
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: true }}
                     unsimulatedActionIds={['disco_LINE_A', 'LINE_D']}
@@ -1072,7 +1085,7 @@ describe('ActionOverviewDiagram', () => {
             // Selection dropdown exposes — operator can triage
             // without leaving the overview.
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: true }}
                     unsimulatedActionIds={['LINE_D']}
@@ -1102,7 +1115,7 @@ describe('ActionOverviewDiagram', () => {
         it('double-clicking an unsimulated pin fires onSimulateUnsimulatedAction', () => {
             const onSimulateUnsimulatedAction = vi.fn();
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: true }}
                     unsimulatedActionIds={['LINE_D']}
@@ -1119,7 +1132,7 @@ describe('ActionOverviewDiagram', () => {
         it('logs overview_unsimulated_toggled when the checkbox is flipped', () => {
             const onFiltersChange = vi.fn();
             const { getByTestId } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 1.5, showUnsimulated: false }}
                     onFiltersChange={onFiltersChange}
@@ -1134,7 +1147,7 @@ describe('ActionOverviewDiagram', () => {
 
         // Regression: after the parent (App.tsx) resolves the
         // simulation triggered by a double-click and adds the action
-        // to `result.actions`, the ActionOverviewDiagram must (a)
+        // to `result.actions`, the Geo view must (a)
         // drop the dimmed dashed pin from the un-simulated layer AND
         // (b) render a fully-coloured pin for the id instead — same
         // treatment as any action simulated via the Manual Selection
@@ -1145,7 +1158,7 @@ describe('ActionOverviewDiagram', () => {
                 filters: { categories: allCategories, threshold: 1.5, showUnsimulated: true },
                 unsimulatedActionIds: ['LINE_D'] as readonly string[],
             };
-            const { container, rerender } = render(<ActionOverviewDiagram {...baseProps} />);
+            const { container, rerender } = render(<OverflowGeoView {...baseProps} />);
             // Before: a single dimmed un-simulated pin for LINE_D.
             const beforeUnsimulated = container.querySelectorAll('.nad-action-overview-pin-unsimulated');
             expect(beforeUnsimulated.length).toBe(1);
@@ -1167,7 +1180,7 @@ describe('ActionOverviewDiagram', () => {
                 }),
             };
             rerender(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...baseProps}
                     actions={actionsAfter}
                     unsimulatedActionIds={[]}
@@ -1197,7 +1210,7 @@ describe('ActionOverviewDiagram', () => {
                 filters: { categories: allCategories, threshold: 1.5, showUnsimulated: false },
                 unsimulatedActionIds: ['LINE_D'] as readonly string[],
             };
-            const { container, rerender } = render(<ActionOverviewDiagram {...baseProps} />);
+            const { container, rerender } = render(<OverflowGeoView {...baseProps} />);
             expect(container.querySelector('[data-action-id="LINE_D"]')).toBeNull();
 
             const actionsAfter: Record<string, ActionDetail> = {
@@ -1210,7 +1223,7 @@ describe('ActionOverviewDiagram', () => {
                 }),
             };
             rerender(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...baseProps}
                     actions={actionsAfter}
                     unsimulatedActionIds={[]}
@@ -1231,7 +1244,7 @@ describe('ActionOverviewDiagram', () => {
                 filters: { categories: allCategories, threshold: 1.5, showUnsimulated: true },
                 unsimulatedActionIds: ['LINE_D'] as readonly string[],
             };
-            const { container, rerender } = render(<ActionOverviewDiagram {...baseProps} />);
+            const { container, rerender } = render(<OverflowGeoView {...baseProps} />);
             const actionsAfter: Record<string, ActionDetail> = {
                 ...baseProps.actions,
                 LINE_D: makeAction({
@@ -1242,7 +1255,7 @@ describe('ActionOverviewDiagram', () => {
                 }),
             };
             rerender(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...baseProps}
                     actions={actionsAfter}
                     unsimulatedActionIds={[]}
@@ -1283,7 +1296,7 @@ describe('ActionOverviewDiagram', () => {
         it('hides pins whose classified type does not match the active chip', () => {
             // DISCO-only filter → disco_LINE_A stays, coupling_VL_FAR drops.
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithMixedTypes()}
                     filters={{ categories: allCategories, threshold: 2.0, showUnsimulated: false, actionType: 'disco' }}
                 />,
@@ -1295,7 +1308,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('ALL restores every pin', () => {
             const { container, rerender } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithMixedTypes()}
                     filters={{ categories: allCategories, threshold: 2.0, showUnsimulated: false, actionType: 'open' }}
                 />,
@@ -1304,7 +1317,7 @@ describe('ActionOverviewDiagram', () => {
             expect(container.querySelectorAll('.nad-action-overview-pin:not(.nad-action-overview-pin-unsimulated)').length).toBe(1);
 
             rerender(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithMixedTypes()}
                     filters={{ categories: allCategories, threshold: 2.0, showUnsimulated: false, actionType: 'all' }}
                 />,
@@ -1314,7 +1327,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('filters un-simulated pins by matching the score-info type', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{ categories: allCategories, threshold: 2.0, showUnsimulated: true, actionType: 'pst' }}
                     unsimulatedActionIds={['LINE_D', 'LINE_A']}
@@ -1373,7 +1386,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('places popover BELOW when the pin sits high in a tall viewport', () => {
             withViewport(1400, () => {
-                const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+                const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
                 clickFirstPin(container, 200);
                 const pop = getByTestId('action-overview-popover');
                 expect(pop.getAttribute('data-place-above')).toBe('false');
@@ -1382,7 +1395,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('places popover ABOVE when the pin sits low in a short viewport', () => {
             withViewport(500, () => {
-                const { container, getByTestId } = render(<ActionOverviewDiagram {...defaultProps()} />);
+                const { container, getByTestId } = render(<OverflowGeoView {...defaultProps()} />);
                 clickFirstPin(container, 400);
                 const pop = getByTestId('action-overview-popover');
                 expect(pop.getAttribute('data-place-above')).toBe('true');
@@ -1434,7 +1447,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('keeps constituent pins visible but DIMMED when only the combined pin passes the filter', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithCombined()}
                     filters={{
                         // Hide the red bucket — disco_LINE_B would
@@ -1464,7 +1477,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('DROPS constituent pins when neither the combined pin nor the unitary passes the filter', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithCombined()}
                     filters={{
                         // Hide red AND green — both the combined
@@ -1487,7 +1500,7 @@ describe('ActionOverviewDiagram', () => {
             // out. disco_LINE_B (red) is also out → it should simply
             // disappear, NOT appear dimmed.
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithCombined()}
                     filters={{
                         categories: { ...allCategories, green: false, red: false },
@@ -1547,7 +1560,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('renders the "Combined only" checkbox in the filter row', () => {
             const { getByTestId } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{
                         categories: allCategoriesCO,
@@ -1568,7 +1581,7 @@ describe('ActionOverviewDiagram', () => {
         it('clicking the checkbox fires onFiltersChange with showCombinedOnly: true', () => {
             const onFiltersChange = vi.fn();
             const { getByTestId } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...defaultProps()}
                     filters={{
                         categories: allCategoriesCO,
@@ -1589,7 +1602,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('hides the solo pin and dims the combined-pair constituents when toggled on', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithMix()}
                     filters={{
                         categories: allCategoriesCO,
@@ -1615,7 +1628,7 @@ describe('ActionOverviewDiagram', () => {
 
         it('keeps every pin at full strength when toggled off', () => {
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...propsWithMix()}
                     filters={{
                         categories: allCategoriesCO,
@@ -1637,7 +1650,7 @@ describe('ActionOverviewDiagram', () => {
         it('drops every un-simulated pin when toggled on (un-simulated never combined)', () => {
             const props = propsWithMix();
             const { container } = render(
-                <ActionOverviewDiagram
+                <OverflowGeoView
                     {...props}
                     unsimulatedActionIds={['LINE_D']}
                     filters={{

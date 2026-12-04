@@ -165,7 +165,7 @@ describe('ActionFilterRings', () => {
     });
 
     it('hosts a compact Max-loading threshold spinner alongside the rings', () => {
-        // Moved out of the ActionOverviewDiagram header into the
+        // Moved out of the the Overflow Geo view header into the
         // sidebar rings so the overview banner stays single-row; the
         // operator can adjust the threshold from the same control
         // surface that drives severity + action-type filtering.

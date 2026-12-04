@@ -4,8 +4,9 @@
  * Captures the rendered HTML of 3 stable surfaces and diffs against a
  * versioned text golden:
  *
- *   1. The Action Overview map (`[data-testid="action-overview-diagram"]`)
- *      after étape 10 — exercises every pin variant.
+ *   1. The actions overview map — the Overflow Analysis & Actions tab's
+ *      Geo view (`[data-testid="overflow-geo-view"]`) after étape 10 —
+ *      exercises every pin variant.
  *   2. The disco_BEON action card after étape 9 — exercises the rho
  *      block, severity pictogram, action chip rail.
  *   3. The Combine Actions modal body (`[data-testid="combine-modal-body"]`)
@@ -133,6 +134,11 @@ async function registerMockBackend(page: Page): Promise<void> {
         status: 200, contentType: 'application/json',
         body: JSON.stringify({ lines_overloaded: [SMALL_GRID.overload], message: 'ok', can_proceed: true }),
     }));
+    // The Overflow Analysis & Actions tab opens on its Geo view, which
+    // reads the overflow graph as data: an empty one keeps it deterministic.
+    await page.route('**/api/overflow-graph**', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json',
+            body: JSON.stringify({ nodes: [], edges: [], layers: [] }) }));
     await page.route('**/api/run-analysis-step2', (r) => r.fulfill({
         status: 200, contentType: 'application/x-ndjson',
         body: `${JSON.stringify({ type: 'pdf', pdf_url: '/results/pdf/m.html' })}\n${JSON.stringify({ type: 'result', actions: mockActionsPayload(), action_scores: {}, lines_overloaded: [SMALL_GRID.overload], combined_actions: {}, message: 'ok', dc_fallback: false, active_model: 'expert', compute_overflow_graph: true })}\n`,
@@ -278,10 +284,11 @@ test.describe('Demo visual snapshots', () => {
     });
 
     test('action overview map — structural snapshot', async ({ page }) => {
-        // Click into the action then back to overview so pins are rendered.
+        // Click into the action then back to the overview (the Overflow
+        // Analysis & Actions tab's Geo view) so pins are rendered.
         await page.locator(`[data-testid="action-card-${SMALL_GRID.discoBeon}"]`).click();
-        await page.locator('[data-testid="tab-button-action"]').click();
-        const html = await captureNormalisedHtml(page, '[data-testid="action-overview-diagram"]');
+        await page.locator('[data-testid="tab-button-overflow"]').click();
+        const html = await captureNormalisedHtml(page, '[data-testid="overflow-geo-view"]');
         expect(html).toMatchSnapshot('action-overview-map.txt');
     });
 

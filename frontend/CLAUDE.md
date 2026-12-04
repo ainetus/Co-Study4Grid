@@ -58,15 +58,24 @@ frontend/
     │   │                           # Show all) + the feed scroll target and
     │   │                           # pin-preview handler; as a FeedRevealState
     │   │                           # it badges (listed) / fades (hidden) the
-    │   │                           # overview + overflow pins
+    │   │                           # pins of Overflow Analysis & Actions
     │   │                           # (docs/features/action-overview-diagram.md)
     │   ├── useAnalysis.ts          # Two-step analysis flow (step1/step2)
     │   ├── useDiagrams.ts          # NAD fetching + tab management (thin-ish
     │   │                           # orchestrator; composes the two D4 sub-
     │   │                           # hooks below behind the DiagramsState facade)
     │   ├── useOverflowLayout.ts    # D4 sub-hook of useDiagrams — overflow-graph
-    │   │                           # Hierarchical / Geo switch (a view change:
-    │   │                           # Geo = OverflowGeoView over the N-1 NAD)
+    │   │                           # Geo / Hierarchical switch (a view change;
+    │   │                           # Geo — OverflowGeoView over the N-1 NAD —
+    │   │                           # by default: DEFAULT_OVERFLOW_LAYOUT)
+    │   ├── useOverflowGeoGraph.ts  # The Geo view's graph layer: GET
+    │   │                           # /api/overflow-graph, layers, threshold,
+    │   │                           # drawn while on screen (none before an analysis)
+    │   ├── useOverviewPins.ts      # The Geo view's action pins (the former
+    │   │                           # Remedial action overview's): three-pass
+    │   │                           # build under the shared ActionOverviewFilters
+    │   ├── usePinPopover.ts        # The pin card next to a clicked pin
+    │   │                           # (placement, Escape / outside-click close)
     │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — prime-then-
     │   │                           # paint action-variant NAD cache (cleared on
     │   │                           # contingency change)
@@ -103,7 +112,10 @@ frontend/
     │   │                           # with a Context tab (`contextFirst`) a new
     │   │                           # contingency opens THERE and
     │   │                           # useDiagrams.n1Attention makes the N-1 tab
-    │   │                           # glow (.tab-attention) until visited
+    │   │                           # glow (.tab-attention) until visited — as
+    │   │                           # actionAttention does the Remedial action
+    │   │                           # tab for an action simulated without leaving
+    │   │                           # Overflow Analysis & Actions
     │   ├── useDiagramHighlights.ts # Per-tab SVG highlight pipeline
     │   │                           # (overload halos, contingency highlight,
     │   │                           # action targets, delta / loading visuals)
@@ -143,11 +155,20 @@ frontend/
     ├── components/           # Presentational components (no API calls)
     │   ├── Header.tsx, ActionFeed.tsx, OverloadPanel.tsx,
     │   ├── VisualizationPanel.tsx, ActionCard.tsx, ActionCardPopover.tsx,
-    │   ├── OverflowGeoView.tsx, OverflowGeoLayersPanel.tsx  # Overflow tab's
-    │   │                           # Geo view: the graph over the dimmed N-1 NAD
+    │   ├── VisualizationTabBar.tsx # The tabs: Context | Network (N) |
+    │   │                           # Contingency (N-1) | Overflow Analysis &
+    │   │                           # Actions | Remedial action; the selected
+    │   │                           # action's ✕ chip; the attention glow
+    │   ├── OverflowGeoView.tsx, OverflowGeoLayersPanel.tsx  # Overflow
+    │   │                           # Analysis & Actions tab's Geo view (its
+    │   │                           # default): the actions pinned on the dimmed
+    │   │                           # N-1 NAD — the former Remedial action
+    │   │                           # overview: popover, filters, fit, inspect,
+    │   │                           # Tie — and the overflow graph over it
     │   │                           # (utils/svg/overflowGeo*.ts, dimmedNad.ts),
+    │   │                           # docs/features/action-overview-diagram.md +
     │   │                           # docs/features/interactive-overflow-analysis.md § 4
-    │   ├── ActionOverviewDiagram.tsx, ActionSearchDropdown.tsx,
+    │   ├── ActionSearchDropdown.tsx,
     │   ├── ActionTypeIcon.tsx, SeverityIcon.tsx,   # action-type + severity
     │   │                               # pictograms (shared by cards / rings / pins)
     │   ├── Glyph.tsx               # monochrome UI pictograms (loading, source,
@@ -198,7 +219,7 @@ frontend/
     │   │                               # compact Max-loading threshold
     │   │                               # spinner. Drives the shared
     │   │                               # ActionOverviewFilters object the
-    │   │                               # Action Feed, Action Overview NAD,
+    │   │                               # Action Feed, the Overflow Geo view's pins,
     │   │                               # Manual Selection modal, Combine
     │   │                               # Actions modal and the Overflow
     │   │                               # Analysis iframe all read from.
@@ -503,7 +524,7 @@ The sticky banner (`SidebarSummary`) hosts:
 `AppSidebar` accepts a `collapsed` flag; when set, the shell shrinks
 to a 32-px strip with an expand caret. The `VisualizationPanel`
 mirrors this by hosting an inline copy of `ActionFilterRings` on the
-left of its tab row (testid `viz-panel-overview-filters`) so the
+left of its tab row (`VisualizationTabBar`) (testid `viz-panel-overview-filters`) so the
 filter remains reachable without re-expanding the sidebar.
 
 Interaction-log events emitted by this flow:
@@ -601,9 +622,9 @@ performance levers are applied today:
 Pan/zoom is implemented directly by `usePanZoom` — it writes the SVG
 `viewBox` on the container (rAF-batched, cached CTM), with no pan/zoom
 library. Zoom state is owned by `usePanZoom` per tab (`nPZ`, `n1PZ`,
-`actionPZ`, plus `overviewPz` for the Action overview map). The
-`useTiedTabsSync` hook mirrors viewBox changes from the active tab
-to any "tied" detached tab.
+`actionPZ`, plus `overviewPz` for the Overflow Analysis & Actions tab's
+Geo view — the tie map's `'overflow'` slot). The `useTiedTabsSync` hook
+mirrors viewBox changes from the active tab to any "tied" detached tab.
 
 **Zoom-adaptive overload/action/contingency halo width.** The line
 halos are screen-space (`vector-effect: non-scaling-stroke`), so their
@@ -724,9 +745,9 @@ Modes:
     (`getBoundingClientRect`): the panel's integer `clientHeight` put it
     ~0.3 px off at the edges — invisible on lines, a visible 1 px jump on
     text at the swap.
-  - The overview's pins are not drawn, so `ActionOverviewDiagram` opts out
-    (`usePanZoom(..., { gestureProxy: false })`): its pins and dimming are
-    the point of that view.
+  - The pins are not drawn, so the Overflow Geo view (`OverflowGeoView`)
+    opts out (`usePanZoom(..., { gestureProxy: false })`): its pins, graph
+    and dimming are the point of that view.
   - Falls back to the classic path for a gesture when no proxy can be drawn:
     no `Path2D` / 2D context (jsdom — `usePanZoom.test.tsx` pins `'off'` for
     the classic cases), or a build that throws (not retried until the diagram

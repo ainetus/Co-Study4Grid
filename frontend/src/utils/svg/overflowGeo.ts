@@ -6,7 +6,7 @@
 
 /**
  * The overflow graph placed on the N-1 network diagram (the Overflow
- * Analysis tab's Geo view) — pure data, no DOM:
+ * Analysis & Actions tab's Geo view, under its action pins) — pure data, no DOM:
  *
  * - each edge follows the branch the NAD draws for its line (`line` =
  *   the branch id), oriented along the flow, else a straight segment
@@ -14,20 +14,13 @@
  * - its width grows as the square root of the report, in screen px;
  * - each node sits on its voltage level's disk;
  * - the recommender viewer's layers dim what they leave out, as upstream
- *   does (an element dims when none of its layers is ticked);
- * - the action pins of the hierarchical view, placed like the overview's.
+ *   does (an element dims when none of its layers is ticked).
  *
  * Drawn by `overflowGeoRender.ts`; see docs/features/interactive-overflow-analysis.md.
  */
 
-import type {
-    ActionDetail, MetadataIndex, OverflowGraph, OverflowGraphEdge, OverflowGraphNode, ViewBox,
-} from '../../types';
+import type { MetadataIndex, OverflowGraph, OverflowGraphEdge, OverflowGraphNode, ViewBox } from '../../types';
 import type { BranchGeometry, Point } from './branchLabels';
-import {
-    curveMidpoint, resolveActionAnchor, type ActionPinInfo, type CombinedPinInfo,
-} from './actionPinData';
-import type { OverflowPin } from './overflowPinPayload';
 import { pushEquipmentPoints } from './fitRect';
 
 export type OverflowEdgeRole = 'overload' | 'positive' | 'negative' | 'null' | 'antenna';
@@ -223,65 +216,4 @@ export const overflowGeoFitRect = (graph: OverflowGraph, metaIndex: MetadataInde
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     const pad = Math.max(x1 - x0, y1 - y0, 1) * padRatio;
     return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
-};
-
-export interface MapPins {
-    pins: ActionPinInfo[];
-    combinedPins: CombinedPinInfo[];
-    unsimulatedPins: ActionPinInfo[];
-    /** Action id → the substation the hierarchical view anchors it on (its SLD). */
-    substationOf: Map<string, string>;
-}
-
-const pinAnchorFromNames = (pin: OverflowPin, metaIndex: MetadataIndex): { x: number; y: number } | null => {
-    for (const id of [...(pin.nodeCandidates ?? []), pin.substation]) {
-        const n = metaIndex.nodesByEquipmentId.get(id);
-        if (n) return { x: n.x, y: n.y };
-    }
-    for (const line of pin.lineNames ?? []) {
-        const e = metaIndex.edgesByEquipmentId.get(line);
-        const [a, b] = [e && metaIndex.nodesBySvgId.get(e.node1), e && metaIndex.nodesBySvgId.get(e.node2)];
-        if (a && b) return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    }
-    return null;
-};
-
-/**
- * The hierarchical view's pins (`buildOverflowPinPayload`, anchored by
- * name) placed on the NAD: a simulated action where the overview puts it
- * (`resolveActionAnchor`), else on its voltage level / line; a combined
- * one between its two actions.
- */
-export const overflowPinsToMapPins = (
-    overflowPins: readonly OverflowPin[],
-    actions: Readonly<Record<string, ActionDetail>> | null | undefined,
-    metaIndex: MetadataIndex,
-): MapPins => {
-    const out: MapPins = { pins: [], combinedPins: [], unsimulatedPins: [], substationOf: new Map() };
-    const placed = new Map<string, { x: number; y: number }>();
-    for (const pin of overflowPins) {
-        if (pin.isCombined) continue;
-        const details = actions?.[pin.actionId];
-        const at = (details && resolveActionAnchor(pin.actionId, details, metaIndex)) ?? pinAnchorFromNames(pin, metaIndex);
-        if (!at) continue;
-        placed.set(pin.actionId, at);
-        out.substationOf.set(pin.actionId, pin.substation);
-        const info: ActionPinInfo = {
-            id: pin.actionId, x: at.x, y: at.y, severity: pin.severity, label: pin.label,
-            title: pin.title ?? pin.label, unsimulated: pin.unsimulated, dimmedByFilter: pin.dimmedByFilter,
-        };
-        (pin.unsimulated ? out.unsimulatedPins : out.pins).push(info);
-    }
-    for (const pin of overflowPins) {
-        if (!pin.isCombined || !pin.action1Id || !pin.action2Id) continue;
-        const [p1, p2] = [placed.get(pin.action1Id), placed.get(pin.action2Id)];
-        if (!p1 || !p2) continue;
-        const { midX, midY } = curveMidpoint(p1, p2);
-        out.substationOf.set(pin.actionId, pin.substation);
-        out.combinedPins.push({
-            pairId: pin.actionId, action1Id: pin.action1Id, action2Id: pin.action2Id,
-            p1, p2, x: midX, y: midY, label: pin.label, title: pin.title ?? pin.label, severity: pin.severity,
-        });
-    }
-    return out;
 };

@@ -168,12 +168,12 @@ sanity).
 
 Every presentational component has a colocated test file —
 `ActionCard`, `ActionCardPopover`, `ActionFeed`, `ActionFilterRings`,
-`ActionOverviewDiagram`, `ActionSearchDropdown`, `ActionTypeIcon`,
+`ActionSearchDropdown`, `ActionTypeIcon`,
 `AdditionalLinesPicker`, `AppSidebar`, `CombinedActionsModal`,
 `BranchLabelLayer`, `ComputedPairsTable`, `DetachableTabHost`,
 `DiagramLabelToggles`, `DiagramLegend`, `FlowViewToggles`,
 `ErrorBoundary`, `ExplorePairsTab`, `Header`, `MemoizedSvgContainer`,
-`NoticesPanel`, `NotificationHost`, `OverloadPanel`, `SeverityIcon`,
+`NoticesPanel`, `NotificationHost`, `OverflowGeoView` (+ `.pins.test.tsx`, the actions overview it absorbed), `OverloadPanel`, `SeverityIcon`,
 `SidebarSummary`, `SldEditPanel`, `SldOverlay`, `VisualizationPanel`,
 plus the three modals (`SettingsModal`, `ReloadSessionModal`,
 `ConfirmationDialog`).

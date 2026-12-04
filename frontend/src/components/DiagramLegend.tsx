@@ -11,8 +11,8 @@ import { colors, radius, space, text } from '../styles/tokens';
 
 interface DiagramLegendProps {
   /** Which diagram tab the legend overlays. Drives which entries
-   *  appear: contingency only on N-1 / action, action target only on
-   *  action. */
+   *  appear: contingency only on N-1 / Overflow Analysis & Actions (Geo) /
+   *  action, action target only on action. */
   tabId: TabId;
   /**
    * Voltage levels currently visible in the diagram (kV). Used to
@@ -65,7 +65,7 @@ export default function DiagramLegend({ tabId, uniqueVoltages, vlNamesHidden, fl
 
   const rows = useMemo<LegendRow[]>(() => {
     const list: LegendRow[] = [];
-    if (tabId === 'contingency' || tabId === 'action') {
+    if (tabId === 'contingency' || tabId === 'action' || tabId === 'overflow') {
       list.push({ color: 'var(--signal-contingency)', label: 'Contingency', detail: 'yellow halo on the disconnected element' });
     }
     if (tabId === 'action') {

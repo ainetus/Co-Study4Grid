@@ -160,6 +160,11 @@ async function registerMockBackend(page: Page): Promise<void> {
   );
 
   // NDJSON stream — two events.
+  // The Overflow Analysis & Actions tab opens on its Geo view, which
+  // reads the overflow graph as data: an empty one keeps it deterministic.
+  await page.route('**/api/overflow-graph**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ nodes: [], edges: [], layers: [] }) }));
   await page.route('**/api/run-analysis-step2', (route) => {
     const pdfEvent = JSON.stringify({ type: 'pdf', pdf_url: '/results/pdf/mock.pdf' });
     const resultEvent = JSON.stringify({

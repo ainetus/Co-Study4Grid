@@ -5,10 +5,10 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import OverflowGeoView from './OverflowGeoView';
-import type { DiagramData, MetadataIndex, OverflowGraph } from '../types';
+import type { ActionDetail, DiagramData, MetadataIndex, OverflowGraph } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 
@@ -59,15 +59,28 @@ const GRAPH: OverflowGraph = {
 
 const N1: DiagramData = { svg: SVG, metadata: null };
 
+// A load shedding at VL_B: pinned on its voltage level.
+const ACTIONS: Record<string, ActionDetail> = {
+    act1: {
+        description_unitaire: 'shed', rho_before: null, rho_after: null, max_rho: 0.9, max_rho_line: 'L_AB', is_rho_reduction: true,
+        load_shedding_details: [{ load_name: 'LOAD_B', voltage_level_id: 'VL_B', shedded_mw: 10 }],
+    } as ActionDetail,
+};
+
+const baseProps = (): React.ComponentProps<typeof OverflowGeoView> => ({
+    pdfUrl: '/results/pdf/Overflow_Graph_x.html',
+    n1Diagram: N1,
+    n1MetaIndex: META(),
+    visible: true,
+    monitoringFactor: 0.95,
+    onActionSelect: vi.fn(),
+    contingency: null,
+    overloadedLines: [],
+    inspectableItems: [],
+});
+
 const renderView = (props: Partial<React.ComponentProps<typeof OverflowGeoView>> = {}) => render(
-    <OverflowGeoView
-        pdfUrl="/results/pdf/Overflow_Graph_x.html"
-        n1Diagram={N1}
-        n1MetaIndex={META()}
-        active
-        monitoringFactor={0.95}
-        {...props}
-    />,
+    <OverflowGeoView {...baseProps()} {...props} />,
 );
 
 describe('OverflowGeoView', () => {
@@ -93,8 +106,8 @@ describe('OverflowGeoView', () => {
 
     it('lists the recommender layers; unticking one dims what it alone holds, and is logged', async () => {
         const { container } = renderView();
-        await screen.findByTestId('overflow-geo-layers');
-        expect(screen.getByText('Constrained path')).toBeInTheDocument();
+        // The panel shows the pins before the graph: wait for the graph's layers.
+        expect(await screen.findByText('Constrained path')).toBeInTheDocument();
         fireEvent.click(container.querySelector('input[data-layer="color:blue"]') as HTMLInputElement);
         // Still on the constrained path: not dimmed.
         expect(container.querySelector('[data-edge-id="edge1"]')?.classList.contains('is-dimmed')).toBe(false);
@@ -111,53 +124,65 @@ describe('OverflowGeoView', () => {
         const big = { ...GRAPH.edges[0], id: 'edge2', source: 'VL_B', target: 'VL_A', line: null, report: 300 };
         getOverflowGraph.mockResolvedValue({ ...GRAPH, edges: [...GRAPH.edges, big] });
         const { container } = renderView();
-        await screen.findByTestId('overflow-geo-layers');
-        fireEvent.change(screen.getByLabelText('Dim reports under (MW)'), { target: { value: '41' } });
+        fireEvent.change(await screen.findByLabelText('Dim reports under (MW)'), { target: { value: '41' } });
         expect(container.querySelector('[data-edge-id="edge1"]')?.classList.contains('is-dimmed')).toBe(true);
         expect(container.querySelector('[data-edge-id="edge2"]')?.classList.contains('is-dimmed')).toBe(false);
         expect(screen.getByText('41 MW')).toBeInTheDocument();
     });
 
-    it('shows the action pins when asked, and toggles them like the hierarchical view', async () => {
+    it('pins the actions by default, and toggles them like the hierarchical view', async () => {
         const onPinsToggle = vi.fn();
-        const pins = [{ actionId: 'act1', substation: 'VL_B', nodeCandidates: ['VL_B'], label: '90%', severity: 'green' as const, isSelected: false, isRejected: false }];
-        const { container, rerender } = renderView({ pins, pinsEnabled: false, onPinsToggle });
+        const { container, rerender } = renderView({ actions: ACTIONS, onPinsToggle });
         await screen.findByTestId('overflow-geo-layers');
-        expect(container.querySelector('.nad-action-overview-pins')).toBeNull();
+        expect(container.querySelector('.nad-action-overview-pin[data-action-id="act1"]')).not.toBeNull();
+        rerender(<OverflowGeoView {...baseProps()} actions={ACTIONS} pinsEnabled={false} onPinsToggle={onPinsToggle} />);
+        expect(container.querySelector('.nad-action-overview-pin')).toBeNull();
         fireEvent.click(screen.getByTestId('overflow-geo-pins-toggle'));
         expect(onPinsToggle).toHaveBeenCalledWith(true);
         expect(interactionLogger.getLog().find(e => e.type === 'overflow_pins_toggled')?.details).toEqual({ enabled: true });
-        rerender(
-            <OverflowGeoView pdfUrl="/results/pdf/Overflow_Graph_x.html" n1Diagram={N1} n1MetaIndex={META()}
-                active monitoringFactor={0.95} pins={pins} pinsEnabled onPinsToggle={onPinsToggle} />,
-        );
-        await waitFor(() => expect(container.querySelector('.nad-action-overview-pins')).not.toBeNull());
     });
 
-    it('sets the shared Show unsimulated / Combined only filters, as the overview does, only while the pins are on', async () => {
-        const onOverviewFiltersChange = vi.fn();
-        const pins = [{ actionId: 'act1', substation: 'VL_B', nodeCandidates: ['VL_B'], label: '90%', severity: 'green' as const, isSelected: false, isRejected: false }];
-        const overviewFilters = { ...DEFAULT_ACTION_OVERVIEW_FILTERS, showCombinedOnly: true };
-        const { rerender } = renderView({ pins, pinsEnabled: false, onPinsToggle: vi.fn(), overviewFilters, onOverviewFiltersChange });
-        expect(await screen.findByTestId('overflow-geo-show-unsimulated')).toBeDisabled();
-        expect(screen.getByTestId('overflow-geo-combined-only')).toBeChecked();
-        rerender(
-            <OverflowGeoView pdfUrl="/results/pdf/Overflow_Graph_x.html" n1Diagram={N1} n1MetaIndex={META()}
-                active monitoringFactor={0.95} pins={pins} pinsEnabled onPinsToggle={vi.fn()}
-                overviewFilters={overviewFilters} onOverviewFiltersChange={onOverviewFiltersChange} />,
-        );
-        fireEvent.click(screen.getByTestId('overflow-geo-show-unsimulated'));
-        expect(onOverviewFiltersChange).toHaveBeenLastCalledWith({ ...overviewFilters, showUnsimulated: true });
-        fireEvent.click(screen.getByTestId('overflow-geo-combined-only'));
-        expect(onOverviewFiltersChange).toHaveBeenLastCalledWith({ ...overviewFilters, showCombinedOnly: false });
+    it('sets the shared Show unsimulated / Combined only filters, as the overview did, only while the pins are on', async () => {
+        const onFiltersChange = vi.fn();
+        const filters = { ...DEFAULT_ACTION_OVERVIEW_FILTERS, showCombinedOnly: true };
+        const input = (testId: string) => screen.getByTestId(testId).querySelector('input') as HTMLInputElement;
+        const { rerender } = renderView({ actions: ACTIONS, pinsEnabled: false, onPinsToggle: vi.fn(), filters, onFiltersChange });
+        await screen.findByTestId('overflow-geo-layers');
+        expect(input('filter-show-unsimulated')).toBeDisabled();
+        expect(input('filter-combined-only')).toBeChecked();
+        rerender(<OverflowGeoView {...baseProps()} actions={ACTIONS} onPinsToggle={vi.fn()} filters={filters} onFiltersChange={onFiltersChange} />);
+        fireEvent.click(input('filter-show-unsimulated'));
+        expect(onFiltersChange).toHaveBeenLastCalledWith({ ...filters, showUnsimulated: true });
+        fireEvent.click(input('filter-combined-only'));
+        expect(onFiltersChange).toHaveBeenLastCalledWith({ ...filters, showCombinedOnly: false });
         const log = interactionLogger.getLog();
         expect(log.find(e => e.type === 'overview_unsimulated_toggled')?.details).toEqual({ enabled: true });
         expect(log.find(e => e.type === 'overview_filter_changed')?.details).toEqual({ kind: 'combined_only', enabled: false });
     });
 
     it('greys the pins toggle while there is no action to pin', async () => {
-        renderView({ pins: [], onPinsToggle: vi.fn() });
+        renderView({ actions: {}, onPinsToggle: vi.fn() });
         expect(await screen.findByTestId('overflow-geo-pins-toggle')).toBeDisabled();
+    });
+
+    it('before any analysis: the N-1 network and the pins, no graph, the panel reduced to the pins', () => {
+        const { container } = renderView({ pdfUrl: null, actions: ACTIONS });
+        expect(getOverflowGraph).not.toHaveBeenCalled();
+        expect(container.querySelector('.nad-overview-dim-rect')).not.toBeNull();
+        expect(container.querySelector('.nad-action-overview-pin[data-action-id="act1"]')).not.toBeNull();
+        const panel = screen.getByTestId('overflow-geo-layers');
+        expect(panel.textContent).toContain('Action pins');
+        expect(panel.querySelector('input[data-layer]')).toBeNull();
+        expect(screen.queryByLabelText('Dim reports under (MW)')).toBeNull();
+        expect(screen.queryByTestId('overflow-geo-status')).toBeNull();
+    });
+
+    it('says the analysis is running until its graph comes, and what to do before', () => {
+        renderView({ pdfUrl: null, actions: {}, analysisLoading: true });
+        expect(screen.getByTestId('overflow-geo-status').textContent).toMatch(/Processing analysis/);
+        cleanup();
+        renderView({ pdfUrl: null, actions: {} });
+        expect(screen.getByTestId('overflow-geo-status').textContent).toMatch(/Run .Analyze & Suggest/);
     });
 
     it('says why the map is empty', async () => {
@@ -165,6 +190,6 @@ describe('OverflowGeoView', () => {
         renderView();
         expect(await screen.findByText(/Overflow graph unavailable: No overflow graph/)).toBeInTheDocument();
         renderView({ n1Diagram: null, pdfUrl: '/results/pdf/other.html' });
-        expect(screen.getByText('The N-1 network diagram is not loaded yet.')).toBeInTheDocument();
+        expect(screen.getByText(/Trigger a contingency to see its N-1 network/)).toBeInTheDocument();
     });
 });

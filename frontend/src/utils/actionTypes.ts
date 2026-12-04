@@ -10,7 +10,7 @@
  *
  * Three call sites need the same taxonomy today:
  *   - ExplorePairsTab (filter chips on the combined-pair explorer),
- *   - ActionOverviewDiagram (filter chips on the pin overview),
+ *   - OverflowGeoView / useOverviewPins (the pins on Overflow Analysis & Actions),
  *   - ActionFeed (filter cards in Selected / Suggested / Rejected lists).
  *
  * Keeping the classifier here — and the chip tokens with it — means
@@ -29,7 +29,7 @@ export const ACTION_TYPE_FILTER_TOKENS: readonly ActionTypeFilterToken[] = [
  *
  * This is the single source of truth for the filter initial state
  * (App.tsx), the in-component fallback used when legacy call sites
- * do not pass the filters prop (ActionOverviewDiagram), and the
+ * do not pass the filters prop (OverflowGeoView), and the
  * merge base used when ActionFeed patches only the `actionType`
  * field through `onOverviewFiltersChange`.
  *

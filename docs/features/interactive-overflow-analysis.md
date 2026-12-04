@@ -1,11 +1,15 @@
 # Interactive Overflow Analysis
 
-The **Overflow Analysis** tab embeds the upstream alphaDeesp HTML viewer
-in an iframe and augments it with Co-Study4Grid–specific behaviour:
-semantic layer toggles, action pins synchronised with the Action
-Overview NAD, drill-down to the SLD on double-click, edge / line
-re-routing in geo mode, and a per-pin filter widget that mirrors the
-Action Overview filters.
+The **Overflow Analysis & Actions** tab — between Contingency (N-1) and
+Remedial action — shows the recommender's overflow graph two ways. Its
+default, **Geo** (§ 4), is the actions overview: the N-1 network diagram
+with the remedial actions pinned on it and, once an analysis has built
+one, the graph drawn over it ([action-overview-diagram.md](action-overview-diagram.md)).
+**Hierarchical** embeds the upstream alphaDeesp HTML viewer in an iframe
+and augments it with Co-Study4Grid–specific behaviour: semantic layer
+toggles, action pins synchronised with the Geo view's, drill-down to the
+SLD on double-click, and a per-pin filter widget that mirrors the shared
+action filters.
 
 This document is the contract for that feature. It collects every
 moving part — upstream tags, geo-transform behaviour, overlay
@@ -219,7 +223,16 @@ made the layer membership for some edges flat-out wrong.
 
 ---
 
-## 4. The Geo view: the graph on the N-1 network diagram
+## 4. The Geo view: the graph and the actions on the N-1 network diagram
+
+Geo is where the tab opens (`useOverflowLayout`, `DEFAULT_OVERFLOW_LAYOUT
+= 'geo'`, back to it at each new contingency) and, since 2026-12, the
+**actions overview** too: the Remedial action tab's former overview merged
+into it ([action-overview-diagram.md § Where it lives](action-overview-diagram.md#where-it-lives)).
+Before any graph exists — no analysis yet, or manual actions only — it
+shows the N-1 diagram and the pins, its panel reduced to the pins and no
+Hierarchical / Geo toggle (that needs an overflow file); while the
+analysis runs a notice says its graph will be drawn there.
 
 Geo used to be a server-side SVG transform moving graphviz's ellipses to
 geographic coordinates (`overflow_geo_transform.py`, retired 2026-12): a
@@ -234,9 +247,10 @@ the state tabs (`components/OverflowGeoView.tsx`):
   the NAD draws, the report, colour, style, the flags the layers read, an
   overload's loadings) and the layers with their members. It reads the
   file the hierarchical view serves, so a reloaded session works too.
-- **Background.** The N-1 tab's SVG, cloned and dimmed like the Action
-  overview (`utils/svg/dimmedNad.ts`, shared); the NAD's own VL labels are
-  hidden (the layer names the graph's nodes).
+- **Background.** The N-1 tab's SVG, cloned and dimmed
+  (`utils/svg/dimmedNad.ts`), the contingency and overloads haloed as on
+  the N-1 tab; with a graph the NAD's own VL labels are hidden (the layer
+  names the graph's nodes).
 - **Lines** (`utils/svg/overflowGeo.ts` → `overflowGeoRender.ts`): each
   follows its branch's polyline (`readBranchGeometry`), oriented along the
   flow — by voltage-level ids, else by the power printed at end 1; a line
@@ -262,22 +276,32 @@ the state tabs (`components/OverflowGeoView.tsx`):
   viewer's layers by section with their counts and the viewer's rule (all
   ticked: nothing dims; else an element dims when none of its layers is
   ticked), *Select all / Unselect all*, *Dim reports under N MW* (an
-  overload never), the **Action pins** toggle (greyed while there is
-  nothing to pin) with its two filters — *Show unsimulated* and
-  *Combined only*, the shared `overviewFilters` the Remedial action
-  overview and the iframe sidebar also set (inactive while the pins are
-  off) — and the count of lines off the map. Logged as in the iframe:
+  overload never), then the **📌 Action pins** toggle (on by default,
+  greyed while there is nothing to pin) with the pin counter, the feed
+  badge's legend and the two filters — *Show unsimulated* and *Combined
+  only*, the shared `overviewFilters` the action feed and the iframe
+  sidebar also read (inactive while the pins are off) — and the count of
+  lines off the map. Without a graph only the pins' part shows. Logged as in the iframe:
   `overflow_layer_toggled`, `overflow_select_all_layers`,
   `overflow_pins_toggled`; the two filters as on the overview
   (`overview_unsimulated_toggled`, `overview_filter_changed` with
   `kind: 'combined_only'`).
 - **As on the other tabs**: pan / zoom (`usePanZoom`, no canvas proxy —
-  the layer would vanish under it), fit / zoom buttons; a voltage level's
-  hover name, click (zoom on it) and double-click (its SLD,
-  `overflow_node_double_clicked`); the action pins where the Action
-  overview puts them (`overflowPinsToMapPins`, from the hierarchical
-  view's pin payload), their click / double-click going through the same
-  `overflowPinActions` as the iframe's (popover, SLD, simulation).
+  the layer would vanish under it), +, *Unzoom* (the fit: contingency,
+  overloads, pins and graph) and −, the asset focus field, the legend and,
+  detached, the Tie (the tied-tabs sync's `'overflow'` slot); a voltage
+  level's hover name, click (zoom on it) and double-click (its SLD,
+  `overflow_node_double_clicked`).
+- **Action pins** (`hooks/useOverviewPins.ts`, the overview's filtered
+  three-pass build; `applyActionOverviewPins`): click → the action's card
+  next to the pin (`usePinPopover`; a click on the card opens the action
+  on the Remedial action tab), double-click → its substation's
+  post-action SLD (the substation from the hierarchical view's pin
+  payload; the action itself when unknown), double-click on an
+  un-simulated pin → its simulation, the operator staying on the tab and
+  the Remedial action tab glowing until visited. Logged as the overview
+  was (`overview_*`), the SLD double-click as the iframe's
+  (`overflow_pin_double_clicked`).
 - **Switching** (`useOverflowLayout`) is a view change, no server call:
   the iframe stays mounted (hidden) so the hierarchical view keeps its
   state. Geo needs the N-1 diagram (the button says so when it is
@@ -568,7 +592,8 @@ re-broadcasts the pin payload + on/off state via the existing
 `cs4g:pins` envelope so the iframe UI re-syncs.
 
 State + posting:
-- `App.tsx` owns `overflowPinsEnabled: boolean` (default `false`),
+- `App.tsx` owns `overflowPinsEnabled: boolean` (default `true`, back
+  on with each study; it drives the Geo view's pins too),
   `overflowPinsAvailable: !!result.actions`, `overflowPins:
   OverflowPin[]` (memoised; rebuilt when actions / metaIndex /
   vlToSubstation / monitoringFactor / selectedIds / rejectedIds /
@@ -937,8 +962,9 @@ enforce these field sets.
 | `expert_backend/main.py` | Dynamic `GET /results/pdf/{filename}` route + path-traversal guard. |
 | `expert_backend/services/overflow_overlay.py` | `inject_overlay` + the entire overlay JS payload (filters panel, pin layer, click handlers, message router). |
 | `expert_backend/overflow_graph_api.py`, `expert_backend/services/overflow_graph_model.py` | `GET /api/overflow-graph`: the graph as data for the Geo view (§ 4). |
-| `frontend/src/components/OverflowGeoView.tsx`, `OverflowGeoLayersPanel.tsx` | The Geo view over the N-1 NAD and its layers panel (§ 4). |
-| `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming / pins (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
+| `frontend/src/components/OverflowGeoView.tsx`, `OverflowGeoLayersPanel.tsx` | The Geo view over the N-1 NAD — graph and action pins — and its panel (§ 4). |
+| `frontend/src/hooks/useOverflowGeoGraph.ts`, `useOverviewPins.ts`, `usePinPopover.ts` | The Geo view's graph layer (fetch, layers, threshold, draw), its pins (shared filters), its pin popover (§ 4). |
+| `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
 | `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
 | `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
 | `expert_backend/services/overflow_readability.py` | Report threshold, passive-chain folding, app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
@@ -998,14 +1024,18 @@ enforce these field sets.
   `buildUnsimulatedPinTitle`, fallback to `actionId` when no score
   info is present.
 - `components/VisualizationPanel.test.tsx` — toolbar toggle gating
-  (Geo needs the N-1 diagram, not a layout file), the Geo view mounted
-  with the iframe kept hidden, message-router behaviour, popover state.
+  (Geo needs the N-1 diagram, not a layout file; Geo listed first), both
+  views mounted, one shown at a time, the tab available with the N-1
+  diagram alone, message-router behaviour, popover state.
 - `utils/svg/overflowGeo.test.ts`, `overflowGeoRender.test.ts`,
   `dimmedNad.test.ts`, `components/OverflowGeoView.test.tsx` — the Geo
   view: routing along branches and orientation, roles (black = overload),
-  widths, layers / threshold dimming, fit, pins on the NAD, the drawn
-  layer (halo / casing / arrow, rings, names placed without overlap), the
-  dimmed copy, the panel and its logging.
+  widths, layers / threshold dimming, fit, the drawn layer (halo / casing
+  / arrow, rings, names placed without overlap), the dimmed copy, the
+  panel and its logging, pins by default, the view before any graph.
+- `components/OverflowGeoView.pins.test.tsx` — the actions overview it
+  absorbed (pins, popover, filters, fit, inspect, logging).
+- `hooks/useOverflowLayout.test.ts` — Geo by default.
 - `hooks/useSldOverlay.test.ts` — `forceTab` override.
 - `utils/specConformance.test.ts` — every wire-format event has its
   required fields documented.
@@ -1017,8 +1047,9 @@ enforce these field sets.
 ## 11. Reset / lifecycle invariants
 
 - **Apply Settings / Load Study** clears `result`, which clears
-  `overflowPinsAvailable`; an effect auto-disables
-  `overflowPinsEnabled` when availability goes false.
+  `overflowPinsAvailable` (the toggle greys); `overflowPinsEnabled`
+  goes back on, and the layout back to Geo (also at each new
+  contingency).
 - **URL change on the iframe** (a fresh Step-2 PDF event) resets `overlayReady` (re-armed by the
   iframe's `cs4g:overlay-ready` handshake) AND drops any open
   popover.
@@ -1060,11 +1091,12 @@ python -c "from expert_backend.services.overflow_overlay import inject_overlay; 
 Manual smoke (small grid):
 1. Load `data/bare_env_small_grid_test`, pick contingency
    `P.SAOL31RONCI`, run analysis to completion.
-2. Open Overflow Analysis tab — verify three layer sections plus a
-   Select-all / Unselect-all row above them, dim-instead-of-hide
-   behaviour.
-3. Toggle pins **on** from the iframe's "Action pins filters" header
-   (📌 checkbox; the old toolbar button is gone) → action pins appear:
+2. Open Overflow Analysis & Actions — it opens on Geo (the graph over
+   the N-1 diagram, the actions pinned on it); switch to Hierarchical —
+   verify three layer sections plus a Select-all / Unselect-all row
+   above them, dim-instead-of-hide behaviour.
+3. The pins are on by default (the iframe's "Action pins filters"
+   header 📌 checkbox toggles them, as the Geo panel's) → action pins:
    - line actions at edge midpoints, VL actions on substations,
    - severity colours match the Action Overview palette,
    - `📌 N` counter in the new "Action pins filters" section reflects
@@ -1074,7 +1106,7 @@ Manual smoke (small grid):
 5. Double-click the same pin → popover closes, SLD overlay opens
    with the action sub-tab selected and showing the post-action
    variant for that substation.
-6. Toggle a category chip in the iframe sidebar → Action Overview
+6. Toggle a category chip in the iframe sidebar → the Geo view's
    pins and Action Feed cards filter in lock-step.
 7. Tick **Show unsimulated** (parent overview OR iframe sidebar) →
    dashed grey "?" pins appear on top of the simulated set; hovering

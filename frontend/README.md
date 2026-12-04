@@ -56,7 +56,7 @@ src/
 │   └── usePanZoom.ts            # Per-tab viewBox, zoom-to-element
 ├── components/                  # Presentational components (no API calls)
 │   ├── Header, ActionFeed, ActionCard, ActionCardPopover,
-│   ├── ActionOverviewDiagram, ActionSearchDropdown,
+│   ├── OverflowGeoView, ActionSearchDropdown,
 │   ├── ActionTypeFilterChips,                              # Shared chip row
 │   ├── AppSidebar, SidebarSummary, StatusToasts,           # Sidebar layout
 │   ├── VisualizationPanel, OverloadPanel, CombinedActionsModal,

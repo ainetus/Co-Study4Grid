@@ -323,9 +323,10 @@ export function useAnalysis(): AnalysisState {
     interactionLogger.record('prioritized_actions_displayed', {
       n_actions: Object.keys(pendingAnalysisResult.actions).length,
     });
-    // Auto-switch to the Remedial Action tab so the operator sees the
-    // action overview with pins right after pressing the button.
-    setActiveTab?.('action');
+    // Auto-switch to Overflow Analysis & Actions so the operator sees the
+    // actions pinned on the network (its Geo view) right after pressing
+    // the button.
+    setActiveTab?.('overflow');
     setResult(prev => {
       // Preserve manually-added ("first guess") actions across the
       // analysis display step. We select them by the `is_manual`

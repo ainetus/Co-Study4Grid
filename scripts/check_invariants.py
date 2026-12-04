@@ -204,17 +204,22 @@ INVARIANTS: list[Invariant] = [
         },
     ),
     Invariant(
-        name="display_prioritized_switches_to_action_tab",
+        name="display_prioritized_switches_to_actions_overview",
         description=(
-            "`handleDisplayPrioritizedActions` must call setActiveTab('action') "
-            "so the operator lands on the Overview pin view the "
-            "moment the suggestions are merged.  Without this, the "
-            "button silently appends cards to the sidebar with no "
-            "visual cue and the user doesn't see the map (commit 3c7863b)."
+            "`handleDisplayPrioritizedActions` must switch to the tab "
+            "that pins the actions on the network, so the operator "
+            "lands on the pin view the moment the suggestions are "
+            "merged.  Without this, the button silently appends cards "
+            "to the sidebar with no visual cue and the user doesn't "
+            "see the map (commit 3c7863b).  The pin view is the "
+            "Overflow Analysis & Actions tab's Geo view since it "
+            "absorbed the Remedial action overview (React: 'overflow'; "
+            "the frozen legacy standalone still opens its 'action' "
+            "overview)."
         ),
         react={
             "file_hint": "frontend/src/hooks/useAnalysis.ts",
-            "pattern": r"handleDisplayPrioritizedActions[\s\S]*?setActiveTab\s*\?\.\s*\(\s*['\"]action['\"]\s*\)",
+            "pattern": r"handleDisplayPrioritizedActions[\s\S]*?setActiveTab\s*\?\.\s*\(\s*['\"]overflow['\"]\s*\)",
         },
         standalone={
             "file_hint": "standalone_interface.html",
@@ -226,9 +231,9 @@ INVARIANTS: list[Invariant] = [
         description=(
             "`handleActionSelect` deselect path (actionId === selectedActionId "
             "and !force) must NOT call setActiveTab('n-1') — the user "
-            "should fall through to the Overview on the same tab "
-            "(PR #93 / commit dbc05f8).  Otherwise unselecting a "
-            "pin snaps the view to N-1 and loses the pin map."
+            "stays on the same tab (PR #93 / commit dbc05f8): its "
+            "empty state, which points to the pins on Overflow "
+            "Analysis & Actions.  Snapping to N-1 lost the user's place."
         ),
         react={
             "file_hint": "frontend/src/hooks/useDiagrams.ts",
@@ -338,9 +343,11 @@ INVARIANTS: list[Invariant] = [
         ),
         react={
             # The React version uses a <rect> overlay with 0.65
-            # flood.  Check the className is used.
-            "file_hint": "frontend/src/components/ActionOverviewDiagram.tsx",
-            "pattern": r"nad-overview-dim",
+            # flood (utils/svg/dimmedNad.ts, under the Overflow Analysis
+            # & Actions tab's Geo view, which absorbed the Action
+            # Overview).  Reject anything under 0.65.
+            "file_hint": "frontend/src/utils/svg/dimmedNad.ts",
+            "pattern": r"nad-overview-dim-rect[\s\S]*?'opacity',\s*'(0\.(?:[7-9]\d?|6[5-9]))'",
         },
         standalone={
             "file_hint": "standalone_interface.html",

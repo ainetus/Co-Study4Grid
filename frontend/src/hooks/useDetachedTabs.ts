@@ -53,7 +53,7 @@ const TAB_TITLES: Record<TabId, string> = {
     'n': 'Network (N)',
     'contingency': 'Contingency (N-1)',
     'action': 'Remedial Action',
-    'overflow': 'Overflow Analysis',
+    'overflow': 'Overflow Analysis & Actions',
 };
 
 /**

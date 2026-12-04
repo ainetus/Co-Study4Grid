@@ -5,12 +5,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, it, expect } from 'vitest';
-import type { ActionDetail, MetadataIndex, OverflowGraph, OverflowGraphEdge, OverflowGraphNode } from '../../types';
+import type { MetadataIndex, OverflowGraph, OverflowGraphEdge, OverflowGraphNode } from '../../types';
 import type { BranchGeometry } from './branchLabels';
-import type { OverflowPin } from './overflowPinPayload';
 import {
     EDGE_MAX_PX, EDGE_MIN_PX, belowThreshold, dimmedByLayers, edgeRole, edgeWidthPx, halfWay,
-    overflowFileOf, overflowGeoFitRect, overflowPinsToMapPins, routeOverflowGraph, unplacedEdges,
+    overflowFileOf, overflowGeoFitRect, routeOverflowGraph, unplacedEdges,
 } from './overflowGeo';
 
 const node = (id: string, extra: Partial<OverflowGraphNode> = {}): OverflowGraphNode => ({
@@ -163,32 +162,5 @@ describe('dimming', () => {
         const all = belowThreshold({ ...graph, edges: graph.edges.slice(0, 2) }, 1000);
         expect([...all.nodes].sort()).toEqual(['A', 'B', 'C']);
         expect(belowThreshold(graph, 0).edges.size).toBe(0);
-    });
-});
-
-describe('overflowPinsToMapPins', () => {
-    const pin = (actionId: string, extra: Partial<OverflowPin> = {}): OverflowPin => ({
-        actionId, substation: 'VL_B', label: '95%', severity: 'green', isSelected: false, isRejected: false, ...extra,
-    });
-
-    it('places the pins on the NAD: by voltage level / line, combined between its two', () => {
-        const out = overflowPinsToMapPins([
-            pin('a1', { nodeCandidates: ['VL_A'], title: 'A1' }),
-            pin('a2', { substation: 'nowhere', lineNames: ['L_AB'] }),
-            pin('u1', { substation: 'VL_C', unsimulated: true }),
-            pin('a1+a2', { isCombined: true, action1Id: 'a1', action2Id: 'a2' }),
-            pin('lost', { substation: 'nowhere' }),
-        ], {}, meta());
-        expect(out.pins.map(p => [p.id, p.x, p.y, p.title])).toEqual([['a1', 0, 0, 'A1'], ['a2', 50, 0, '95%']]);
-        expect(out.unsimulatedPins.map(p => [p.id, p.x, p.y, p.unsimulated])).toEqual([['u1', 100, 100, true]]);
-        expect(out.combinedPins).toHaveLength(1);
-        expect(out.combinedPins[0]).toMatchObject({ pairId: 'a1+a2', p1: { x: 0, y: 0 }, p2: { x: 50, y: 0 } });
-        expect(out.substationOf.get('a2')).toBe('nowhere');
-    });
-
-    it('puts a simulated action where the Action overview does', () => {
-        const actions = { a1: { redispatch_details: [{ voltage_level_id: 'VL_C' }] } } as unknown as Record<string, ActionDetail>;
-        const out = overflowPinsToMapPins([pin('a1', { nodeCandidates: ['VL_A'] })], actions, meta());
-        expect([out.pins[0].x, out.pins[0].y]).toEqual([100, 100]);
     });
 });
