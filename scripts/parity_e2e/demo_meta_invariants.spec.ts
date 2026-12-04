@@ -126,7 +126,7 @@ async function assertNonDegenerateNadViewBoxes(page: Page, where: string): Promi
 
 async function assertPinCountConsistency(page: Page, where: string): Promise<void> {
     const counts = await page.evaluate(() => {
-        const root = document.querySelector('[data-testid="action-overview-diagram"]');
+        const root = document.querySelector('[data-testid="overflow-geo-view"]');
         if (!root) return null;
         const all = root.querySelectorAll('.nad-action-overview-pin').length;
         const unsim = root.querySelectorAll('.nad-action-overview-pin[data-unsimulated="true"]').length;

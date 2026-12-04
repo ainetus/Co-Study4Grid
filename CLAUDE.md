@@ -122,8 +122,10 @@ Co-Study4Grid/
 │       │                          # path + full fallback) / useDiagramHighlights (per-tab
 │       │                          # highlight pipeline + Flow/Impacts view-mode state) /
 │       │                          # useOverflowIframe (PR #116 — iframe lifecycle, layer
-│       │                          # toggles, postMessage bridge, pin overlay payload,
-│       │                          # the pin gestures the Geo view shares) /
+│       │                          # toggles, postMessage bridge, pin overlay payload) /
+│       │                          # useOverflowGeoGraph / useOverviewPins /
+│       │                          # usePinPopover (the Overflow Analysis & Actions
+│       │                          # tab's Geo view: graph layer, action pins, pin card) /
 │       │                          # useSldTopologyEdit (interactive SLD switch-edit →
 │       │                          # manual action, 0.8.0) / useTheme (light/dark theme
 │       │                          # toggle + persistence, 0.8.0) / useContextMap
@@ -141,9 +143,14 @@ Co-Study4Grid/
 │       │                          # Max-loading ring strip, 0.8.0), ActionTypeIcon /
 │       │                          # SeverityIcon (action-type + severity pictograms),
 │       │                          # AdditionalLinesPicker,
-│       │                          # ActionOverviewDiagram, OverflowGeoView +
-│       │                          # OverflowGeoLayersPanel (the Overflow tab's Geo
-│       │                          # view: the graph over the N-1 NAD), AppSidebar (collapsible
+│       │                          # VisualizationTabBar (Context | N | Contingency |
+│       │                          # Overflow Analysis & Actions | Remedial action, the
+│       │                          # attention glow), OverflowGeoView +
+│       │                          # OverflowGeoLayersPanel (the Overflow Analysis &
+│       │                          # Actions tab's Geo view, its default: the actions
+│       │                          # pinned on the N-1 NAD — the former Remedial action
+│       │                          # overview — and the overflow graph over it),
+│       │                          # AppSidebar (collapsible
 │       │                          # shell — readability-feed PR), SidebarSummary
 │       │                          # (sticky strip — hosts Clear button + overload
 │       │                          # info bubble that absorbed the legacy
@@ -209,8 +216,7 @@ Co-Study4Grid/
 │                                  # iframe-overlay pin pipeline)
 │                                  # + overflowGeo / overflowGeoRender (the Geo
 │                                  # view: lines along their NAD branch, rings,
-│                                  # layers, pins) + dimmedNad (dimmed N-1 copy,
-│                                  # shared with the Action overview)
+│                                  # layers) + dimmedNad (its dimmed N-1 copy)
 │                                  # + loadingVisuals (Loading % colours) +
 │                                  # branchLabels (label geometry / texts /
 │                                  # placement / hover index) + sldFlowVisuals
@@ -415,7 +421,7 @@ guards the reductions documented in
 | POST | `/api/action-variant-sld` | SLD in post-action state (with flow deltas, `changed_switches`, `switch_states`, `injections`, `feeder_labels`, `switch_labels`, `branch_loading` / `loading_deltas` vs N-1). |
 | POST | `/api/sld-topology-preview` | Target-topology preview SLD for the interactive SLD-edit feature: applies staged switch overrides on a throwaway variant and re-renders with topological colouring (no load flow; `stale_flows: true`). |
 | GET  | `/api/actions` | Return all available action IDs and descriptions |
-| GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis tab's Geo view draws over the N-1 NAD |
+| GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis & Actions tab's Geo view draws over the N-1 NAD, under the action pins |
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
 | POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
 | POST | `/api/compute-superposition` | Compute combined effect of two actions (superposition theorem) |
@@ -464,7 +470,8 @@ guards the reductions documented in
   - **Presentational components** live in `components/` and `components/modals/`. They receive data and callbacks via typed props; all business logic stays in `App.tsx` or in hooks.
   - `hooks/useContingencyFetch.ts` owns the N-1 diagram fetch pipeline (svgPatch fast-path + `/api/contingency-diagram` fallback + contingency-change confirm routing).
   - `hooks/useDiagramHighlights.ts` owns the per-tab SVG highlight pipeline (overload halos, contingency highlight, action targets, delta visuals) + per-tab Flow/Impacts view-mode state.
-  - `hooks/useOverflowIframe.ts` (PR #116, 0.7.0) owns the interactive overflow viewer — iframe lifecycle, layer-toggle state, postMessage bridge to the host, the action-pin overlay payload, and the pin gestures (`overflowPinActions`) the Geo view reuses. The Hierarchical / Geo switch (`useOverflowLayout`) is a view change: Geo is `components/OverflowGeoView.tsx`, the graph drawn over the N-1 NAD.
+  - `hooks/useOverflowIframe.ts` (PR #116, 0.7.0) owns the interactive overflow viewer — iframe lifecycle, layer-toggle state, postMessage bridge to the host, the action-pin overlay payload and its pin gestures (`overflowPinActions`). The Geo / Hierarchical switch (`useOverflowLayout`, **Geo by default**) is a view change: Geo is `components/OverflowGeoView.tsx` — the actions pinned on the N-1 NAD (the former Remedial action overview: `useOverviewPins`, `usePinPopover`) and the overflow graph drawn over it (`useOverflowGeoGraph`), shown from the moment the N-1 diagram exists.
+  - **Tabs** (`components/VisualizationTabBar.tsx`): Context | Network (N) | Contingency (N-1) | **Overflow Analysis & Actions** (`'overflow'`) | **Remedial action** (`'action'`, focused on the selected action; an empty state without one). A simulation that lands while the operator is on Overflow Analysis & Actions selects the action without leaving it and makes the Remedial action tab glow (`useDiagrams.actionAttention`, the `.tab-attention` the N-1 tab gets) until visited; a click on an action card still opens it. See `docs/features/action-overview-diagram.md` § Where it lives.
   - `hooks/useSldTopologyEdit.ts` (0.8.0) owns the interactive SLD edit flow — `editMode` (implicit while the SLD is open — no toggle button; read-only on close), staged `pendingStates` (switch toggles) + `pendingInjections` (load / generator active-power retunes), `toggle` / `removeSwitch(es)` / `setInjection` / `removeInjection` / `focusedSwitchId` — that turns clicked breakers AND injection retunes into one manual action card (`SldInjectionPopover` is the active-power editor bubble). See [`docs/features/sld-topology-edit.md`](docs/features/sld-topology-edit.md).
   - `useSettings.ts` exposes `SettingsState` (all settings values + setters), which is passed wholesale to `SettingsModal` to avoid 30+ prop-drilling.
 - **SVG DOM recycling (PR #108)**: `utils/svgPatch.ts` clones the already-mounted N-state `SVGSVGElement` and patches only per-branch deltas on N-1 / action tab switches, saving a 12–28 MB SVG re-download and re-parse.
@@ -482,9 +489,9 @@ guards the reductions documented in
    - Step 1: `POST /api/run-analysis-step1` detects overloads in N-1 state
    - User selects which overloads to resolve
    - Step 2: `POST /api/run-analysis-step2` streams PDF event + action results
-5. Frontend displays overflow PDF and action cards in ActionFeed panel
+5. Frontend opens the Overflow Analysis & Actions tab on its Geo view (the graph over the N-1 NAD); "Show prioritized actions" pins the action cards of the ActionFeed panel there
 6. User can star/reject actions, manually simulate others, compute combined pairs
-7. Action selection triggers `POST /api/action-variant-diagram` -> post-action diagram
+7. Action selection triggers `POST /api/action-variant-diagram` -> post-action diagram on the Remedial action tab
 8. Session save captures full snapshot to `session.json` + overflow PDF copy
 
 ### Session Save/Load
@@ -492,7 +499,7 @@ guards the reductions documented in
 - **Load**: `POST /api/load-session` reads `session.json` -> frontend restores all state without re-simulating actions
 - **Output folder**: `<output_folder>/costudy4grid_session_<contingency>_<timestamp>/` contains `session.json` + overflow PDF
 - **Interaction logging**: Every user interaction is logged as a timestamped, replay-ready event via `interactionLogger`. Saved as `interaction_log.json` alongside `session.json`.
-- See `docs/features/save-results.md` for session save/load, `docs/features/interaction-logging.md` for the replay contract, and `docs/features/action-overview-diagram.md` for the Remedial Action overview (pin overlay on N-1 network)
+- See `docs/features/save-results.md` for session save/load, `docs/features/interaction-logging.md` for the replay contract, and `docs/features/action-overview-diagram.md` for the actions overview (pins on the N-1 network — the Overflow Analysis & Actions tab's Geo view)
 
 ### SVG Visualization
 Both the React frontend and the auto-generated

@@ -103,6 +103,12 @@ export interface DiagramsState {
    */
   setN1Pending: (v: boolean) => void;
   n1Attention: boolean;
+  /**
+   * An action simulated while the operator was on Overflow Analysis &
+   * Actions is selected without leaving it: the Remedial action tab glows
+   * (`actionAttention`) until visited.
+   */
+  actionAttention: boolean;
 
   // Action variant
   selectedActionId: string | null;
@@ -266,6 +272,8 @@ export function useDiagrams(
   const [n1Pending, setN1Pending] = useState(false);
   // Visiting the N-1 tab is what the glow asked for.
   if (n1Pending && activeTab === 'contingency') setN1Pending(false);
+  const [actionPending, setActionPending] = useState(false);
+  if (actionPending && activeTab === 'action') setActionPending(false);
   const activeTabRef = useRef<TabId>(activeTab);
   useLayoutEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   const prevTabRef = useRef<TabId>(activeTab);
@@ -481,14 +489,11 @@ export function useDiagrams(
       interactionLogger.record('action_deselected', { previous_action_id: actionId });
       setSelectedActionId(null);
       setActionDiagram(null);
-      // Stay on the current tab. When the user was on the action tab,
-      // clearing `selectedActionId` naturally falls back to the
-      // ActionOverviewDiagram (pin view) — same UX as clicking the
-      // ✕ chip on the action tab header, which also just nulls the
-      // selection without switching tabs. We used to force-switch to
-      // N-1 here, which was surprising: it erased the pin overview
-      // the user had just returned to. See VisualizationPanel tab
-      // label for the matching ✕-chip path.
+      setActionPending(false);
+      // Stay on the current tab: on the action tab, its empty state
+      // points to the pins on Overflow Analysis & Actions (the ✕ chip
+      // on the tab label goes there directly). We used to force-switch
+      // to N-1 here, which lost the operator's place.
       return;
     }
 
@@ -512,6 +517,11 @@ export function useDiagrams(
       interactionLogger.record('action_selected', { action_id: actionId });
     }
     setSelectedActionId(actionId);
+    // A simulation that lands while the operator is on Overflow Analysis &
+    // Actions (forced: not a card click) keeps them there, its pin on the
+    // map; the Remedial action tab glows instead of opening.
+    const stayOnOverflow = force && activeTabRef.current === 'overflow';
+    setActionPending(stayOnOverflow && actionId !== null);
     // Do NOT clear actionDiagram synchronously here — the patch path
     // is fast enough that nulling the diagram just to repopulate
     // ~200-500 ms later causes a visible "blank flash" on large
@@ -530,7 +540,7 @@ export function useDiagrams(
     // When the action tab lives in a popup, keep the main window where the
     // user left it and let the popup pick up the new diagram via its
     // existing render path.
-    if (!isActionDetached) {
+    if (!isActionDetached && !stayOnOverflow) {
       setActiveTab('action');
     }
     // Fast path #0: ActionFeed may have already fetched and processed
@@ -1154,6 +1164,7 @@ export function useDiagrams(
     n1Loading, setN1Loading,
     setN1Pending,
     n1Attention: n1Pending && !!n1Diagram?.svg && activeTab !== 'contingency',
+    actionAttention: actionPending && !!selectedActionId && activeTab !== 'action',
     selectedActionId, setSelectedActionId,
     actionDiagram, setActionDiagram,
     actionDiagramLoading, setActionDiagramLoading,
@@ -1193,7 +1204,7 @@ export function useDiagrams(
     primeActionDiagram,
     refreshSldIfAction,
   }), [
-    activeTab, nDiagram, n1Diagram, n1Loading, n1Pending,
+    activeTab, nDiagram, n1Diagram, n1Loading, n1Pending, actionPending,
     selectedActionId, actionDiagram, actionDiagramLoading, actionViewMode, handleViewModeChange,
     flowMetric,
     showVoltageLevelNames,

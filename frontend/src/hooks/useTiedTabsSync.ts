@@ -41,7 +41,13 @@ export interface PZMap {
     'n': PZInstance;
     'contingency': PZInstance;
     'action': PZInstance;
+    /** The Overflow Analysis & Actions tab's Geo view — none in Hierarchical (an iframe). */
+    'overflow'?: PZInstance | null;
 }
+
+/** The tabs with a pan / zoom of their own. */
+const PZ_TABS = ['n', 'contingency', 'action', 'overflow'] as const;
+type PZTab = typeof PZ_TABS[number];
 
 export interface UseTiedTabsSyncResult {
     /** Which detached tabs are currently tied to the main window. */
@@ -57,8 +63,8 @@ export interface UseTiedTabsSyncResult {
 }
 
 /**
- * @param pzMap           the pan/zoom instances for the three tabs
- *                         that support it (n / n-1 / action).
+ * @param pzMap           the pan/zoom instances of the tabs that
+ *                         have one (n / n-1 / action, and overflow in Geo).
  * @param activeTab       the currently visible tab in the main window.
  * @param detachedTabs    the set of currently-detached tab IDs
  *                         (tying an undetached tab is a no-op).
@@ -77,10 +83,11 @@ export function useTiedTabsSync(
     // Snapshot of each tab's previous viewBox so we can tell which
     // side a change originated from — and therefore pick the
     // correct mirror direction (popup → main or main → popup).
-    const prevVbsRef = useRef<Record<'n' | 'contingency' | 'action', ViewBox | null>>({
+    const prevVbsRef = useRef<Record<PZTab, ViewBox | null>>({
         'n': null,
         'contingency': null,
         'action': null,
+        'overflow': null,
     });
     // Snapshot of the tied set from the previous effect run so we
     // can detect which tabs were JUST added. A newly-tied tab
@@ -130,6 +137,7 @@ export function useTiedTabsSync(
     const nVb = pzMap['n'].viewBox;
     const n1Vb = pzMap['contingency'].viewBox;
     const actionVb = pzMap['action'].viewBox;
+    const overflowVb = pzMap['overflow']?.viewBox ?? null;
 
     // ViewBox equality helper. Used to skip mirror writes that
     // wouldn't actually change anything on the target — essential
@@ -147,16 +155,12 @@ export function useTiedTabsSync(
         // Always refresh the snapshot on exit so the next run sees
         // the latest values.
         const prev = prevVbsRef.current;
-        const currentNVb = pzMap['n'].viewBox;
-        const currentN1Vb = pzMap['contingency'].viewBox;
-        const currentActionVb = pzMap['action'].viewBox;
+        const pzOf = (tab: TabId): PZInstance | null => (tab === 'context' ? null : pzMap[tab] ?? null);
+        const current = Object.fromEntries(PZ_TABS.map(t => [t, pzOf(t)?.viewBox ?? null])) as Record<PZTab, ViewBox | null>;
+        const vbOf = (tab: TabId): ViewBox | null => (tab === 'context' ? null : current[tab]);
 
         const commitSnapshot = () => {
-            prevVbsRef.current = {
-                'n': currentNVb,
-                'contingency': currentN1Vb,
-                'action': currentActionVb,
-            };
+            prevVbsRef.current = current;
         };
 
         // If this effect run was caused by our own mirror write,
@@ -168,7 +172,7 @@ export function useTiedTabsSync(
             return;
         }
 
-        if (tiedTabs.size === 0 || activeTab === 'overflow') {
+        if (tiedTabs.size === 0 || !pzOf(activeTab)) {
             commitSnapshot();
             prevTiedRef.current = new Set(tiedTabs);
             return;
@@ -189,10 +193,7 @@ export function useTiedTabsSync(
         // ViewBox object on a real change (and returns the previous
         // reference on a no-op) — so identity equality tells us
         // whether a given tab was updated in this render cycle.
-        const changedTabs: TabId[] = [];
-        if (currentNVb !== prev['n']) changedTabs.push('n');
-        if (currentN1Vb !== prev['contingency']) changedTabs.push('contingency');
-        if (currentActionVb !== prev['action']) changedTabs.push('action');
+        const changedTabs: TabId[] = PZ_TABS.filter(t => current[t] !== prev[t]);
 
         commitSnapshot();
 
@@ -214,34 +215,21 @@ export function useTiedTabsSync(
         for (const newTab of newlyTied) {
             if (!detachedTabs[newTab]) continue;
             if (newTab === activeTab) continue;
-            const seedVb = newTab === 'n' ? currentNVb
-                : newTab === 'contingency' ? currentN1Vb
-                    : newTab === 'action' ? currentActionVb
-                        : null;
+            const seedVb = vbOf(newTab);
             if (!seedVb) continue;
-            const targetPZ = activeTab === 'n' ? pzMap['n']
-                : activeTab === 'contingency' ? pzMap['contingency']
-                    : activeTab === 'action' ? pzMap['action']
-                        : null;
-            mirror(targetPZ, seedVb);
+            mirror(pzOf(activeTab), seedVb);
         }
 
         if (changedTabs.length === 0) return;
 
         for (const changed of changedTabs) {
-            const changedVb = changed === 'n' ? currentNVb
-                : changed === 'contingency' ? currentN1Vb
-                    : currentActionVb;
+            const changedVb = vbOf(changed);
             if (!changedVb) continue;
 
             // Case A: the change happened in a TIED+DETACHED popup
             // — mirror it into the main window's currently-active tab.
             if (tiedTabs.has(changed) && detachedTabs[changed] && changed !== activeTab) {
-                const targetPZ = activeTab === 'n' ? pzMap['n']
-                    : activeTab === 'contingency' ? pzMap['contingency']
-                        : activeTab === 'action' ? pzMap['action']
-                            : null;
-                mirror(targetPZ, changedVb);
+                mirror(pzOf(activeTab), changedVb);
                 continue;
             }
 
@@ -252,15 +240,11 @@ export function useTiedTabsSync(
                 for (const tiedTab of tiedTabs) {
                     if (!detachedTabs[tiedTab]) continue;
                     if (tiedTab === activeTab) continue;
-                    const targetPZ = tiedTab === 'n' ? pzMap['n']
-                        : tiedTab === 'contingency' ? pzMap['contingency']
-                            : tiedTab === 'action' ? pzMap['action']
-                                : null;
-                    mirror(targetPZ, changedVb);
+                    mirror(pzOf(tiedTab), changedVb);
                 }
             }
         }
-    }, [tiedTabs, activeTab, detachedTabs, pzMap, nVb, n1Vb, actionVb]);
+    }, [tiedTabs, activeTab, detachedTabs, pzMap, nVb, n1Vb, actionVb, overflowVb]);
 
     return { tiedTabs, isTied, tie, untie, toggleTie };
 }

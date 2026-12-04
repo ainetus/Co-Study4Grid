@@ -285,6 +285,21 @@ describe('interactionLogger.record — spec conformance', () => {
       .toEqual([]);
   });
 
+  it('the actions overview\'s events live on in the Overflow Analysis & Actions Geo view that absorbed it', () => {
+    const geoFiles = ['components/OverflowGeoView.tsx', 'hooks/usePinPopover.ts'];
+    const emittedByGeo = new Set(allSites
+      .filter((s) => geoFiles.some((f) => s.file.endsWith(f)))
+      .map((s) => s.eventType));
+    for (const type of [
+      'overview_shown', 'overview_hidden', 'overview_pin_clicked', 'overview_pin_double_clicked',
+      'overview_popover_closed', 'overview_zoom_in', 'overview_zoom_out', 'overview_zoom_fit',
+      'overview_view_settled', 'overview_inspect_changed', 'overview_filter_changed',
+      'overview_unsimulated_toggled', 'overview_unsimulated_pin_simulated',
+    ]) {
+      expect(emittedByGeo.has(type), `${type} has no emitter in the Geo view`).toBe(true);
+    }
+  });
+
   // Each event type gets its own per-call-site conformance check —
   // Vitest reports them individually, so a single drift doesn't mask
   // all the others.

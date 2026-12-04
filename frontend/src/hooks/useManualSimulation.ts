@@ -8,7 +8,7 @@
 // Owns the two operator-driven "simulate this action now" flows plus the
 // interactive SLD-edit state they share:
 //   - `handleSimulateUnsimulatedAction` — double-click an un-simulated
-//     recommender pin on the Action Overview → stream a variant + card;
+//     recommender pin on the Overflow Geo view → stream a variant + card;
 //   - the `useSldTopologyEdit` state, the implicit edit-mode sync, the
 //     debounced target-topology preview, and `handleSimulateSldEdit` —
 //     turn staged breaker toggles + injection retunes into one action.

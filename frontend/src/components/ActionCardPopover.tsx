@@ -77,7 +77,7 @@ interface ActionCardPopoverProps {
     testId?: string;
     /**
      * Optional data-attributes to forward onto the popover root —
-     * used by `ActionOverviewDiagram` to record the placement
+     * used by `OverflowGeoView` to record the placement
      * decision on the DOM for its unit tests.
      */
     extraDataAttributes?: Record<string, string>;

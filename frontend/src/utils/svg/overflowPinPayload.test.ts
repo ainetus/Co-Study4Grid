@@ -381,7 +381,7 @@ describe('buildOverflowPinPayload — anchor priority', () => {
         // it, but the combined pair ``ls_a+ls_b`` is below the
         // threshold. The Action Overview pipeline (the
         // ``protectedIds`` set in
-        // ActionOverviewDiagram.tsx:332) emits the combined pin
+        // useOverviewPins.ts:332) emits the combined pin
         // AND keeps the failing constituent visible with
         // ``dimmedByFilter: true``.
         const actions: Record<string, ActionDetail> = {
@@ -468,7 +468,7 @@ describe('buildOverflowPinPayload — anchor priority', () => {
 
 // ---------------------------------------------------------------------
 // Action-overview filter integration. ``buildOverflowPinPayload`` must
-// drop pins identically to ``ActionOverviewDiagram`` so the three
+// drop pins identically to ``the Overflow Geo view`` so the three
 // surfaces (Action Feed / overview NAD / overflow graph) stay in
 // lock-step.
 // ---------------------------------------------------------------------
@@ -935,7 +935,7 @@ describe('buildOverflowUnsimulatedPinPayload', () => {
     it('action-type chip prefers scoreInfo.type over id-based heuristics', () => {
         // When the score-info supplies a type, that wins over the
         // id-based `classifyActionType` fallback — same precedence
-        // ActionOverviewDiagram applies. Use a load_shedding score-
+        // the Overflow Geo view applies. Use a load_shedding score-
         // type on an id whose tokens ("ambiguous_id_V1") would not
         // otherwise classify as `ls`.
         const out = buildOverflowUnsimulatedPinPayload(

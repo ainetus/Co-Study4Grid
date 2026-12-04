@@ -994,7 +994,7 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
    the N-1 tab's background-layer pattern.  Pins sit on top.
    Visual stack: highlights → NAD content → dim rect → pins.
    No per-child opacity or stacking contexts needed.
-   See ActionOverviewDiagram.tsx preparedSvg. */
+   See utils/svg/dimmedNad.ts (the Overflow Geo view's NAD). */
 .nad-action-overview-container svg {
     display: block;
     /* Trade anti-aliasing quality for rendering speed.  On a

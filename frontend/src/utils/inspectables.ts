@@ -9,7 +9,7 @@
  * human-readable name (the label drawn on the diagram), so an element can
  * be found by the name the operator sees — e.g. "LESQUIVE 400kV" — and not
  * only by its raw id. Shared by every inspect surface (the N / N-1 / action
- * tabs and the Remedial-action overview) so they stay in lock-step.
+ * tabs and the Overflow Geo view) so they stay in lock-step.
  */
 export function filterInspectables(
     items: readonly string[],

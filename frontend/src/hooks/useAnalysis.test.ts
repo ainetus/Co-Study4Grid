@@ -453,7 +453,7 @@ describe('useAnalysis', () => {
             expect(result.current.pendingAnalysisResult).toBeNull();
         });
 
-        it('calls setActiveTab("action") when provided', () => {
+        it('switches to Overflow Analysis & Actions, where the actions are pinned, when provided', () => {
             const { result } = renderHook(() => useAnalysis());
 
             const pendingResult = {
@@ -481,7 +481,7 @@ describe('useAnalysis', () => {
                 result.current.handleDisplayPrioritizedActions(new Set(), setActiveTab);
             });
 
-            expect(setActiveTab).toHaveBeenCalledWith('action');
+            expect(setActiveTab).toHaveBeenCalledWith('overflow');
         });
 
         it('preserves manually selected actions during merge', async () => {

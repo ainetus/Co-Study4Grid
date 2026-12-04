@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react';
 
 /**
  * Pin-anchored popover placement helpers used by
- * `ActionOverviewDiagram`.
+ * `OverflowGeoView` (usePinPopover).
  *
  * Extracted into its own module so the component file only
  * exports React components — `react-refresh/only-export-components`

@@ -309,6 +309,60 @@ describe('useDiagrams — interaction logging', () => {
         });
     });
 
+    // A simulation from Overflow Analysis & Actions (the actions overview)
+    // lands as a forced select: the operator stays on the map, its pin
+    // shown, and the Remedial action tab glows until they go there. A
+    // card click (not forced) still opens the Remedial action tab.
+    describe('a simulation landing on Overflow Analysis & Actions', () => {
+        it('selects the action without leaving the tab, and makes the Remedial action tab glow until visited', async () => {
+            const { result } = renderHook(() => useDiagrams([], [], []));
+            act(() => { result.current.setActiveTab('overflow'); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_sim', null, '', 0, vi.fn(), vi.fn(), true);
+            });
+            expect(result.current.selectedActionId).toBe('act_sim');
+            expect(result.current.activeTab).toBe('overflow');
+            expect(result.current.actionAttention).toBe(true);
+            act(() => { result.current.setActiveTab('action'); });
+            expect(result.current.actionAttention).toBe(false);
+            act(() => { result.current.setActiveTab('overflow'); });
+            expect(result.current.actionAttention).toBe(false);
+        });
+
+        it('a card click (not forced) opens the Remedial action tab, no glow', async () => {
+            const { result } = renderHook(() => useDiagrams([], [], []));
+            act(() => { result.current.setActiveTab('overflow'); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_card', null, '', 0, vi.fn(), vi.fn());
+            });
+            expect(result.current.activeTab).toBe('action');
+            expect(result.current.actionAttention).toBe(false);
+        });
+
+        it('a simulation from another tab still opens the Remedial action tab', async () => {
+            const { result } = renderHook(() => useDiagrams([], [], []));
+            act(() => { result.current.setActiveTab('contingency'); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_sim', null, '', 0, vi.fn(), vi.fn(), true);
+            });
+            expect(result.current.activeTab).toBe('action');
+            expect(result.current.actionAttention).toBe(false);
+        });
+
+        it('stops glowing once the action is closed', async () => {
+            const { result } = renderHook(() => useDiagrams([], [], []));
+            act(() => { result.current.setActiveTab('overflow'); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_sim', null, '', 0, vi.fn(), vi.fn(), true);
+            });
+            await act(async () => {
+                await result.current.handleActionSelect('act_sim', null, '', 0, vi.fn(), vi.fn());
+            });
+            expect(result.current.selectedActionId).toBe(null);
+            expect(result.current.actionAttention).toBe(false);
+        });
+    });
+
     // No-blank-flash during the patch-fetch window. Before this guard
     // `handleActionSelect` called `setActionDiagram(null)` immediately
     // on click, which on large grids showed the action-tab container
@@ -600,13 +654,11 @@ describe('useDiagrams — interaction logging', () => {
                 expect(result.current.activeTab).toBe('n');
             });
 
-            it('stays on the action tab on deselect so the overview view takes over', async () => {
-                // Previous behaviour was to force-switch to n-1 on deselect,
-                // which erased the pin-overview view the user was effectively
-                // returning to. The new contract: deselect simply nulls
-                // selectedActionId and lets VisualizationPanel's action tab
-                // fall back to the ActionOverviewDiagram (pin view) — same
-                // UX as clicking the ✕ chip on the action tab header.
+            it('stays on the action tab on deselect, its empty state taking over', async () => {
+                // Deselect (clicking the selected card again) only nulls
+                // selectedActionId: the Remedial action tab then says where
+                // to pick an action — the ✕ chip is the gesture that also
+                // goes back to Overflow Analysis & Actions.
                 const { result } = renderHook(() => useDiagrams([], [], [], {}));
 
                 act(() => { result.current.setSelectedActionId('act_1'); });
@@ -962,10 +1014,11 @@ describe('useDiagrams — overflow layout toggle', () => {
         vi.clearAllMocks();
     });
 
-    it('handleOverflowLayoutChange switches the view without calling the backend', () => {
+    it('opens on Geo; handleOverflowLayoutChange switches the view without calling the backend', () => {
         const { result } = renderHook(() => useDiagrams([], [], []));
-        act(() => result.current.handleOverflowLayoutChange('geo'));
         expect(result.current.overflowLayoutMode).toBe('geo');
+        act(() => result.current.handleOverflowLayoutChange('hierarchical'));
+        expect(result.current.overflowLayoutMode).toBe('hierarchical');
     });
 
     it('emits overflow_layout_mode_toggled interaction event with the target mode', () => {
