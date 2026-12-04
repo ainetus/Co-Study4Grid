@@ -21,7 +21,9 @@ manoeuvre is described with the names the operator sees. A PyPSA virtual bus —
 a point on a line, whatever the pipeline named it after (its raw id, its line's
 code or name) — and a substation OSM never named read by the real substations
 they tie (``nameless_bus_name``: ``Piquage EMALES(LES) / RANVILLE 225kV``): a
-voltage-level label never shows a line's name.
+voltage-level label never shows a line's name. A line between two such buses
+that tie the same substations reads by them once (``corridor_name``:
+``Tronçon OTERO — LASTRAS``), not by two ends that read alike.
 """
 from __future__ import annotations
 
@@ -69,6 +71,14 @@ def branch_display_name(
         return end1 or end2
     raw = _text(name)
     return raw if raw and raw != str(element_id) else None
+
+
+def corridor_name(places: list[str]) -> str:
+    """The display name of a branch between two nameless buses that tie the
+    same substations — a stretch of the line between them, read by them once:
+    ``Tronçon OTERO — LASTRAS``, where its ends would read ``Piquage OTERO /
+    LASTRAS — Piquage OTERO / LASTRAS (2)``."""
+    return f"Tronçon {' — '.join(places)}"
 
 
 #: What an unnamed injection is, for its fallback display name.

@@ -4,13 +4,13 @@
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 
-"""Readable names of a network's voltage levels, generators, loads, busbars
-and switches.
+"""Readable names of a network's voltage levels, lines and transformers,
+generators, loads, busbars and switches.
 
 Readers over a pypowsybl ``Network``, no service state: the network service
-caches the voltage-level names and the generator / load names of the whole
-network (they ride the ``/api/voltage-levels`` and ``/api/branches`` name
-maps), the SLD endpoints name one voltage level's feeders, busbars and
+caches the voltage-level names and names the branches, generators and loads
+of the whole network (they ride the ``/api/voltage-levels`` and
+``/api/branches`` name maps, and the Context tab), the SLD endpoints name one voltage level's feeders, busbars and
 switches, and a manual manoeuvre is described with the same names
 (``describe_manual_action`` in ``simulation_helpers``). The naming rules
 themselves live in ``element_names``.
@@ -24,6 +24,8 @@ from typing import Any
 
 from expert_backend.services.element_names import (
     INJECTION_NOUNS,
+    branch_display_name,
+    corridor_name,
     injection_display_name,
     is_real_name,
     kv_label,
@@ -104,7 +106,9 @@ class VoltageLevelNames:
 
     Seen from a line (:meth:`seen_from`), a bus leaves out the substation at
     the line's other end and names its nearest others only, so the line from
-    RANVILLE to that tap reads ``RANVILLE — Piquage EMALES(LES)``. A name
+    RANVILLE to that tap reads ``RANVILLE — Piquage EMALES(LES)``. A line
+    between two nameless buses that tie the same substations runs along
+    their corridor (:meth:`corridor`, ``branch_names``). A name
     built from a nameless bus's (a generator's ``virtual_relation_… 225kV
     Solar``, a transformer's ``G.SOL - virtual_relation_…``) reads by its
     display name (:meth:`rewrite`, and ``injection_names``).
@@ -216,6 +220,18 @@ class VoltageLevelNames:
                 return seen
         return self._names.get(vl)
 
+    def corridor(self, vl: str, other_vl: str) -> list[str] | None:
+        """The substations a branch from ``vl`` to ``other_vl`` runs between
+        when both are nameless buses that tie the same ones — two taps on one
+        line, or two unnamed substations near the same places — sorted, so
+        every stretch of one corridor reads alike; ``None`` otherwise."""
+        if vl == other_vl or vl not in self._places or other_vl not in self._places:
+            return None
+        places = self._pick(self._places[vl])
+        if not places or set(places) != set(self._pick(self._places[other_vl])):
+            return None
+        return sorted(places, key=str.casefold)
+
     def as_dict(self) -> dict[str, str]:
         """``{vl id: display name}`` of every voltage level that has one."""
         return dict(self._names)
@@ -227,6 +243,47 @@ class VoltageLevelNames:
         if not self._raw_tokens:
             return text
         return _RAW_BUS_TOKEN.sub(lambda m: self._raw_tokens.get(m.group(0), m.group(0)), text)
+
+
+def branch_names(network: Any, vl_names: VoltageLevelNames | None = None) -> dict[str, str]:
+    """``{line / two-winding transformer id: display name}``.
+
+    ``branch_display_name`` with each end seen from the other (a tap leaves
+    out the substation at the far end: ``RANVILLE — Piquage EMALES(LES)``),
+    a nameless bus's raw name inside read by its display name. A branch with
+    no real name between two nameless buses that tie the same substations is
+    a stretch of the line between them: it reads by them once (``Tronçon
+    OTERO — LASTRAS``), not by two ends that read alike (``Piquage OTERO /
+    LASTRAS — Piquage OTERO / LASTRAS (2)``). Several on one corridor — its
+    successive stretches, or parallel circuits — are numbered in id order
+    (``Tronçon OTERO — LASTRAS (1)``, ``(2)``), as the SLD and the log
+    number parallel circuits. The numbers take every branch of the network,
+    so each view (contingency list, Context tab, log) reads the same ones.
+    """
+    vl_names = vl_names or VoltageLevelNames(network)
+    out: dict[str, str] = {}
+    stretches: dict[str, list[str]] = defaultdict(list)
+    for getter in ("get_lines", "get_2_windings_transformers"):
+        df = _table(network, getter, ["name", "voltage_level1_id", "voltage_level2_id"])
+        if df is None:
+            continue
+        for eid, name, vl1, vl2 in zip(df.index, _column(df, "name"),
+                                       _column(df, "voltage_level1_id"), _column(df, "voltage_level2_id")):
+            eid, vl1, vl2 = str(eid), str(vl1), str(vl2)
+            places = None if is_real_name(name, eid) else vl_names.corridor(vl1, vl2)
+            if places:
+                stretches[corridor_name(places)].append(eid)
+                continue
+            display = branch_display_name(eid, name, vl_names.seen_from(vl1, vl2), vl_names.seen_from(vl2, vl1))
+            if display:
+                out[eid] = vl_names.rewrite(display)
+    for name, ids in stretches.items():
+        if len(ids) == 1:
+            out[ids[0]] = name
+            continue
+        for i, eid in enumerate(sorted(ids), start=1):
+            out[eid] = f"{name} ({i})"
+    return out
 
 
 def injection_names(

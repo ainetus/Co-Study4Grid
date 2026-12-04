@@ -25,6 +25,7 @@ from expert_backend.services.context_map.plants import SCHEMA, _main_plant, load
 from expert_backend.services.diagram.sld_render import build_feeder_labels
 from expert_backend.services.equipment_names import (
     VoltageLevelNames,
+    branch_names,
     busbar_names,
     injection_names,
     manual_action_names,
@@ -519,6 +520,9 @@ class TestVoltageLevelNames:
         assert lines["L_TAP_B"] == "Piquage ALPHA — BRAVO"
         assert lines["L_B_POSTE"] == "BRAVO — Poste près de CHARLIE"
         assert lines["T_TAP"] == "G.SOL - Piquage ALPHA / BRAVO"
+        # Between two taps that read alike, the stretch reads by them once.
+        assert vls[FAR] == "Piquage ALPHA 225kV" and vls[NEAR] == "Piquage ALPHA (2) 225kV"
+        assert lines["L_FAR_NEAR"] == "Tronçon ALPHA"
         # A line keeps its own real name, even the one a virtual bus took.
         assert lines["L_CODE_C"] == "CHARLL61DELTA"
         assert vls[CODE_TAP] == "Piquage CHARLIE / DELTA 225kV"
@@ -531,6 +535,83 @@ class TestVoltageLevelNames:
         assert labels["L_A_TAP"]["other_vl"] == TAP
         # Without the names, a raw far end is no label: the branch's id stays.
         assert build_feeder_labels(net, "VL_A")["L_A_TAP"]["label"] is None
+
+
+# ---------------------------------------------------------------------------
+# A line between two taps on one corridor — read by the corridor, once
+# ---------------------------------------------------------------------------
+
+T1 = "VL_virtual_way_11_0-225"
+T2 = "VL_virtual_way_11_1-225"
+T3 = "VL_virtual_way_11_2-225"
+
+
+def _taps_network(lines: dict[str, tuple[str, str]], own_names: dict[str, str] | None = None) -> MagicMock:
+    """Substations ALPHA … DELTA and raw-named taps T1 … T3, tied by the
+    lines ``{id: (vl1, vl2)}`` — raw OSM names, unless ``own_names`` gives one."""
+    net = MagicMock()
+    vls = {f"VL_{w[0]}": {"name": f"{w} 225kV", "nominal_v": 225.0}
+           for w in ("ALPHA", "BRAVO", "CHARLIE", "DELTA")}
+    vls.update({t: {"name": f"{t[3:]} 225kV", "nominal_v": 225.0} for t in (T1, T2, T3)})
+    net.get_voltage_levels.return_value = _df(vls, ["name", "nominal_v"])
+    net.get_lines.return_value = _df({
+        lid: {"name": (own_names or {}).get(lid, f"way/{i}-225"), "voltage_level1_id": a, "voltage_level2_id": b}
+        for i, (lid, (a, b)) in enumerate(lines.items())
+    }, LINE_COLS)
+    net.get_2_windings_transformers.return_value = pd.DataFrame(columns=LINE_COLS)
+    return net
+
+
+class TestCorridorStretches:
+    def test_a_stretch_between_two_taps_reads_by_its_corridor_once(self):
+        """ALPHA — T1 — T2 — BRAVO: each tap names both substations (in its
+        own order, nearest first), so the stretch between them would read
+        ``Piquage ALPHA / BRAVO — Piquage BRAVO / ALPHA``."""
+        net = _taps_network({"L_A1": ("VL_A", T1), "L_12": (T1, T2), "L_2B": (T2, "VL_B")})
+        names = VoltageLevelNames(net)
+        assert names.name(T1) == "Piquage ALPHA / BRAVO 225kV"
+        assert names.name(T2) == "Piquage BRAVO / ALPHA 225kV"
+        assert names.corridor(T1, T2) == ["ALPHA", "BRAVO"]
+        assert branch_names(net, names) == {
+            "L_A1": "ALPHA — Piquage BRAVO",
+            "L_12": "Tronçon ALPHA — BRAVO",
+            "L_2B": "Piquage ALPHA — BRAVO",
+        }
+
+    def test_stretches_and_parallel_circuits_of_one_corridor_are_numbered(self):
+        """ALPHA — T1 = T2 — T3 — BRAVO: two circuits between T1 and T2 (the
+        taps read ``Piquage ALPHA / BRAVO`` and ``… (2)``), then T2 — T3."""
+        net = _taps_network({"L_A1": ("VL_A", T1), "L_12b": (T1, T2), "L_12a": (T2, T1),
+                             "L_23": (T2, T3), "L_3B": (T3, "VL_B")})
+        names = VoltageLevelNames(net)
+        assert names.name(T2) == "Piquage ALPHA / BRAVO (2) 225kV"
+        named = branch_names(net, names)
+        # In id order, whatever the direction of each circuit.
+        assert [named[lid] for lid in ("L_12a", "L_12b", "L_23")] == [
+            "Tronçon ALPHA — BRAVO (1)", "Tronçon ALPHA — BRAVO (2)", "Tronçon ALPHA — BRAVO (3)"]
+        assert named["L_A1"] == "ALPHA — Piquage BRAVO"
+
+    def test_a_stretch_with_a_name_of_its_own_keeps_it(self):
+        net = _taps_network({"L_A1": ("VL_A", T1), "L_12": (T1, T2), "L_2B": (T2, "VL_B")},
+                            own_names={"L_12": "Liaison 225 kV n°1 Alpha - Bravo"})
+        assert branch_names(net)["L_12"] == "Liaison 225 kV n°1 Alpha - Bravo"
+
+    def test_taps_on_two_corridors_keep_both_ends(self):
+        """T1 on ALPHA — BRAVO, T2 on CHARLIE — DELTA: no corridor to share."""
+        net = _taps_network({"L_A1": ("VL_A", T1), "L_1B": (T1, "VL_B"), "L_C2": ("VL_C", T2),
+                             "L_2D": (T2, "VL_D"), "L_12": (T1, T2)})
+        names = VoltageLevelNames(net)
+        assert names.corridor(T1, T2) is None
+        assert branch_names(net, names)["L_12"] == "Piquage ALPHA / BRAVO — Piquage CHARLIE / DELTA"
+
+    def test_a_grid_without_names_has_no_corridor(self):
+        """An RTE grid: no voltage level has a name of its own."""
+        net = _taps_network({"L_A1": ("VL_A", T1), "L_12": (T1, T2), "L_2B": (T2, "VL_B")})
+        net.get_voltage_levels.return_value["name"] = ""
+        names = VoltageLevelNames(net)
+        assert names.corridor(T1, T2) is None
+        # Nothing better than its raw name, as before.
+        assert branch_names(net, names)["L_12"] == "way/1-225"
 
 
 # ---------------------------------------------------------------------------

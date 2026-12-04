@@ -15,9 +15,9 @@ import threading
 import zipfile
 
 from expert_backend.services.context_map.plants import load_plant_names, resolve_plants_path
-from expert_backend.services.element_names import branch_display_name
 from expert_backend.services.equipment_names import (
     VoltageLevelNames,
+    branch_names,
     injection_names,
     manual_action_names,
 )
@@ -300,25 +300,14 @@ class NetworkService:
         name. A missing name, or one that is still a raw OSM identifier
         (``way/426020732-400``, or ``merged_way/214858102-400+4`` for a line
         PyPSA merged from several OSM ways), gives way to the voltage-level
-        names at each endpoint (e.g. ``CHARPENAY — ST-VULBAS-EST``) — the
-        rule every view shares (``services/element_names.py``).
+        names at each endpoint (e.g. ``CHARPENAY — ST-VULBAS-EST``), and a
+        stretch between two taps on one corridor reads by it once (``Tronçon
+        OTERO — LASTRAS``) — the rule every view shares
+        (``equipment_names.branch_names``).
         """
         if not self.network:
             raise ValueError("Network not loaded")
-
-        vl_names = self.voltage_level_namer()
-        name_map: dict[str, str] = {}
-        for table in (self.network.get_lines(), self.network.get_2_windings_transformers()):
-            if table is None or table.empty:
-                continue
-            for eid, row in table.iterrows():
-                vl1, vl2 = str(row.get('voltage_level1_id')), str(row.get('voltage_level2_id'))
-                display = branch_display_name(
-                    eid, row.get('name'), vl_names.seen_from(vl1, vl2), vl_names.seen_from(vl2, vl1),
-                )
-                if display:
-                    name_map[eid] = vl_names.rewrite(display)
-        return name_map
+        return branch_names(self.network, self.voltage_level_namer())
 
     def get_injection_names(self) -> dict[str, str]:
         """Return ``{generator / load id: display name}``: its own name, else

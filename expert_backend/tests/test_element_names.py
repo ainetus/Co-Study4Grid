@@ -11,6 +11,7 @@ import pytest
 
 from expert_backend.services.element_names import (
     branch_display_name,
+    corridor_name,
     injection_display_name,
     is_real_name,
     kv_label,
@@ -69,6 +70,12 @@ def test_nameless_bus_name():
     assert nameless_bus_name(["BEAUTOR", "CAPELLE (LA)"], False, "225kV") == \
         "Poste près de BEAUTOR / CAPELLE (LA) 225kV"
     assert nameless_bus_name(["FEUILLANE"], False) == "Poste près de FEUILLANE"
+
+
+def test_corridor_name():
+    # A stretch of the line between two substations, read by them once.
+    assert corridor_name(["OTERO", "LASTRAS"]) == "Tronçon OTERO — LASTRAS"
+    assert corridor_name(["G.SOL"]) == "Tronçon G.SOL"
 
 
 @pytest.mark.parametrize("name, plant, expected", [
