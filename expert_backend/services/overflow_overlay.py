@@ -64,6 +64,7 @@ from expert_backend.services.overflow_readability import (
     READABILITY_BLOCK,
     SCRIPT_ID as _READABILITY_SCRIPT_ID,
     STYLE_ID as _READABILITY_STYLE_ID,
+    expose_view_hook,
 )
 
 logger = logging.getLogger(__name__)
@@ -515,7 +516,8 @@ def _build_overlay_block() -> str:
       if (typeof name !== 'string' || !name) continue;
       const safe = (window.CSS && CSS.escape) ? CSS.escape(name) : name.replace(/(["\\\\])/g, '\\\\$1');
       const edge = root.querySelector('.edge[data-attr-name="' + safe + '"]');
-      if (!edge) continue;
+      // Hidden with an unticked evacuation antenna: no pin on it.
+      if (!edge || edge.classList.contains('cs4g-hidden')) continue;
 
       // Preferred path: walk the actual edge path's mid-arc.
       const path = edge.querySelector('path');
@@ -588,7 +590,7 @@ def _build_overlay_block() -> str:
       if (typeof name !== 'string' || !name) continue;
       const safe = (window.CSS && CSS.escape) ? CSS.escape(name) : name.replace(/(["\\\\])/g, '\\\\$1');
       const node = root.querySelector('.node[data-name="' + safe + '"]');
-      if (!node) continue;
+      if (!node || node.classList.contains('cs4g-hidden')) continue;
       try {{
         const bb = node.getBBox();
         // Pin tip lands at the TOP of the node so the body floats
@@ -1052,6 +1054,10 @@ def _build_overlay_block() -> str:
     render();
   }});
 
+  // The readability script hid or showed part of the graph (an evacuation
+  // antenna unticked or ticked again): the pins follow.
+  window.addEventListener('cs4g:graph-visibility', render);
+
   // Notify the parent that the overlay is wired up so it can post
   // pins immediately rather than waiting for a poll.
   window.addEventListener('load', function() {{
@@ -1109,7 +1115,7 @@ def inject_overlay(html: str) -> str:
             "Co-Study4Grid pin overlay."
         )
         return html
-    return html.replace(closing, block + closing, 1)
+    return expose_view_hook(html).replace(closing, block + closing, 1)
 
 
 __all__ = ["inject_overlay"]
