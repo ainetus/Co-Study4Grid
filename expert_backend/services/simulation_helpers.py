@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 import numpy as np
 
@@ -577,34 +577,72 @@ def half_open_overload_notes(
 def half_open_branch_reactive_from_obs(obs: Any) -> dict[str, float]:
     """Return ``{branch_id_or_name: live_end_reactive_mvar}`` for branches open at
     exactly one terminal in ``obs``'s post-action pypowsybl variant (see
-    :func:`build_half_open_reactive`).
+    :func:`build_half_open_reactive`). Best-effort — ``{}`` on any failure.
+    """
+    return _read_obs_variant(obs, build_half_open_reactive) or {}
 
-    Reads the SAME variant the SLD / NAD diagrams render
-    (``obs._network_manager`` on ``obs._variant_id``). Best-effort — returns
-    ``{}`` on any failure and always restores the network manager's working
-    variant so the shared network is never left mutated.
+
+def branch_connections(network: Any) -> dict[str, tuple[bool, bool]]:
+    """``{branch_id: (connected1, connected2)}`` for the lines and 2-winding
+    transformers of ``network``'s working variant (a failed table is skipped)."""
+    out: dict[str, tuple[bool, bool]] = {}
+    for getter in ("get_lines", "get_2_windings_transformers"):
+        try:
+            df = getattr(network, getter)(attributes=["connected1", "connected2"])
+            for eid, c1, c2 in zip(df.index, df["connected1"], df["connected2"]):
+                out[str(eid)] = (bool(c1), bool(c2))
+        except Exception as e:
+            logger.debug("branch_connections: %s failed: %s", getter, e)
+    return out
+
+
+def switched_branches_from_obs(obs_before: Any, obs_after: Any) -> list[str]:
+    """The branches an action connects or disconnects: an end open in one of
+    ``obs_before``'s (the N-1 state) and ``obs_after``'s (after the action)
+    variants and closed in the other.
+
+    A breaker opened in the SLD reaches the action as a switch, not a line —
+    this names the line it cuts, so the action tab highlights it as it does a
+    line opening. A coupler opening moves branches between buses without
+    cutting any: none listed. Best-effort — ``[]`` on any failure.
+    """
+    before = _read_obs_variant(obs_before, branch_connections) or {}
+    after = _read_obs_variant(obs_after, branch_connections) or {}
+    return sorted(b for b, ends in after.items() if b in before and before[b] != ends)
+
+
+_T = TypeVar("_T")
+
+
+def _read_obs_variant(obs: Any, read: Callable[[Any], _T]) -> _T | None:
+    """``read(network)`` on ``obs``'s pypowsybl variant — ``obs._network_manager``
+    on ``obs._variant_id``, the variant the SLD / NAD diagrams render.
+
+    ``None`` when the obs carries no variant or the read fails. Always restores
+    the network manager's working variant, so the shared network is never left
+    mutated.
     """
     nm = getattr(obs, "_network_manager", None)
     variant_id = getattr(obs, "_variant_id", None)
     network = getattr(nm, "network", None) if nm is not None else None
     if nm is None or network is None or variant_id is None:
-        return {}
+        return None
     try:
         original = network.get_working_variant_id()
     except Exception as e:
-        logger.debug("half_open_branch_reactive_from_obs: cannot read working variant: %s", e)
-        return {}
+        logger.debug("_read_obs_variant: cannot read working variant: %s", e)
+        return None
     try:
         nm.set_working_variant(variant_id)
-        return build_half_open_reactive(network)
+        return read(network)
     except Exception as e:
-        logger.debug("half_open_branch_reactive_from_obs: read failed: %s", e)
-        return {}
+        logger.debug("_read_obs_variant: read failed: %s", e)
+        return None
     finally:
         try:
             nm.set_working_variant(original)
         except Exception as e:
-            logger.debug("half_open_branch_reactive_from_obs: variant restore failed: %s", e)
+            logger.debug("_read_obs_variant: variant restore failed: %s", e)
 
 
 def compute_action_metrics(
@@ -622,7 +660,8 @@ def compute_action_metrics(
 
     Returns a dict with: ``rho_before``, ``rho_after``, ``max_rho``,
     ``max_rho_line``, ``is_rho_reduction``, ``is_islanded``,
-    ``n_components_after``, ``disconnected_mw``, ``lines_overloaded_after``.
+    ``n_components_after``, ``disconnected_mw``, ``lines_overloaded_after``,
+    ``persistent_n_overloads``, ``switched_branches``.
     Handles the non-convergence case by zeroing action-side fields.
     """
     mf = float(monitoring_factor)
@@ -642,10 +681,13 @@ def compute_action_metrics(
         "n_components_after": 1,
         "disconnected_mw": 0.0,
         "lines_overloaded_after": [],
+        "switched_branches": [],
     }
 
     if info_action.get("exception"):
         return result
+
+    result["switched_branches"] = switched_branches_from_obs(obs_simu_defaut, obs_simu_action)
 
     n_components_after = obs_simu_action.n_components
     result["n_components_after"] = n_components_after
@@ -800,6 +842,7 @@ def serialize_action_result(action_id: str, action_data: dict) -> dict:
         "lines_overloaded_after": sanitize_for_json(action_data.get("lines_overloaded_after", [])),
         "lines_overloaded_after_rho": sanitize_for_json(action_data.get("lines_overloaded_after_rho", [])),
         "half_open_overloads": sanitize_for_json(action_data.get("half_open_overloads", {})),
+        "switched_branches": list(action_data.get("switched_branches") or []),
         "is_estimated": False,
         "action_topology": action_data.get("action_topology"),
         "curtailment_details": action_data.get("curtailment_details"),
