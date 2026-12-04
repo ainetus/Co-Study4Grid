@@ -7,6 +7,20 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — a scored injection gets its dashed pin
+
+- **Show unsimulated now pins the scored redispatch, load shedding and
+  curtailment candidates** on the voltage level the recommender scored them
+  on (the score params' `substation`): their ids name a generator or a load,
+  which the network diagram does not place, so their pins were dropped and
+  they could not be simulated from the map. On fr225_400 with Belle-Épine –
+  Domloup (`relation_8384686_g-225`), the remaining redispatch candidate now
+  shows as a dashed pin; double-clicking it simulates it without leaving
+  Overflow Analysis & Actions. Both views: the Geo map and the hierarchical
+  graph's overlay.
+- Tests: `svgUtils.test.ts`, `overflowPinPayload.test.ts`,
+  `OverflowGeoView.test.tsx`.
+
 ### Features — Overflow Analysis & Actions: the actions overview on the Geo map
 
 - **The tabs follow the study's path**: Context | Network (N) | Contingency

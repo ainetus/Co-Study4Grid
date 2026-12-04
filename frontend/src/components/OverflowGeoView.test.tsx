@@ -160,6 +160,22 @@ describe('OverflowGeoView', () => {
         expect(log.find(e => e.type === 'overview_filter_changed')?.details).toEqual({ kind: 'combined_only', enabled: false });
     });
 
+    it('pins a scored injection on the voltage level it was scored on, and simulates it on a double-click', () => {
+        const onSimulateUnsimulatedAction = vi.fn();
+        const { container } = renderView({
+            pdfUrl: null, actions: ACTIONS,
+            filters: { ...DEFAULT_ACTION_OVERVIEW_FILTERS, showUnsimulated: true },
+            unsimulatedActionIds: ['redispatch_G_A_1'],
+            unsimulatedActionInfo: { redispatch_G_A_1: { type: 'redispatch', score: 0.08, rankInType: 6, countInType: 6, maxScoreInType: 1, substation: 'VL_A' } },
+            onSimulateUnsimulatedAction,
+        });
+        const pin = container.querySelector('.nad-action-overview-pin[data-action-id="redispatch_G_A_1"]');
+        expect(pin?.getAttribute('data-unsimulated')).toBe('true');
+        expect(screen.getByTestId('overview-pin-counter').textContent).toBe('1 (+1)');
+        fireEvent.doubleClick(pin as Element);
+        expect(onSimulateUnsimulatedAction).toHaveBeenCalledWith('redispatch_G_A_1');
+    });
+
     it('greys the pins toggle while there is no action to pin', async () => {
         renderView({ actions: {}, onPinsToggle: vi.fn() });
         expect(await screen.findByTestId('overflow-geo-pins-toggle')).toBeDisabled();
