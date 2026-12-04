@@ -502,6 +502,21 @@ describe('getActionTargetLines', () => {
 
 describe('getActionTargetVoltageLevels', () => {
 
+    it('reads the voltage level of a manoeuvre built in the SLD off its minted id', () => {
+        const detail: ActionDetail = {
+            description_unitaire: 'Manoeuvre manuelle sur CAZARIL 400kV: disjoncteur de couplage ouvert',
+            rho_before: null, rho_after: null, max_rho: null, max_rho_line: '',
+            is_rho_reduction: false,
+            action_topology: { switches: { 'CAZARIL_COUPL': true } },
+        } as ActionDetail;
+        const nodes = makeNodeMap('VL_way_110443404-400');
+        expect(getActionTargetVoltageLevels(detail, 'user_topo_VL_way_110443404-400_1795338763679', nodes))
+            .toEqual(['VL_way_110443404-400']);
+        // Combined with a catalogue action, per part.
+        expect(getActionTargetVoltageLevels(detail, 'disco_X+user_topo_VL_way_110443404-400_1795338763679', nodes))
+            .toEqual(['VL_way_110443404-400']);
+    });
+
     it('extracts the VL from a redispatch_details entry (gen highlight)', () => {
         const detail: ActionDetail = {
             description_unitaire: 'No description available',
@@ -1051,6 +1066,40 @@ describe('Highlight Layering', () => {
             const clones = container.querySelectorAll('.nad-highlight-clone.nad-action-target');
             expect(clones.length).toBe(2);
             expect((clones[0].parentNode as Element)?.id).toBe('nad-background-layer');
+        });
+
+        it('highlights the line a manoeuvre cut and its voltage level, from the simulation', () => {
+            const container = document.createElement('div');
+            container.innerHTML = `
+                <svg>
+                    <g id="nad-background-layer"></g>
+                    <path id="svg-MARS" class="line"></path>
+                    <path id="svg-OTHER" class="line"></path>
+                    <circle id="svg-PRAG" class="node"></circle>
+                </svg>
+            `;
+            const metaIndex = {
+                edgesByEquipmentId: new Map([
+                    ['MARSIL61PRAGN', { equipmentId: 'MARSIL61PRAGN', svgId: 'svg-MARS' } as EdgeMeta],
+                    ['OTHER', { equipmentId: 'OTHER', svgId: 'svg-OTHER' } as EdgeMeta],
+                ]),
+                nodesByEquipmentId: new Map([['VL_PRAG', { equipmentId: 'VL_PRAG', svgId: 'svg-PRAG' } as NodeMeta]]),
+                nodesBySvgId: new Map(),
+                edgesByNode: new Map(),
+            } as MetadataIndex;
+            // Switches only: neither the line nor the voltage level is in the topology.
+            const actionDetail = {
+                description_unitaire: 'Manoeuvre manuelle sur PRAGNERES 225kV: disjoncteur MARSIL61PRAGN ouvert',
+                action_topology: { switches: { 'MARSIL61PRAGN_DJ': true } },
+                switched_branches: ['MARSIL61PRAGN'],
+            } as unknown as ActionDetail;
+
+            applyActionTargetHighlights(container, metaIndex, actionDetail, 'user_topo_VL_PRAG_1795338763679');
+
+            expect(container.querySelector('#svg-MARS')?.classList.contains('nad-action-target-original')).toBe(true);
+            expect(container.querySelector('#svg-PRAG')?.classList.contains('nad-action-target-original')).toBe(true);
+            expect(container.querySelector('#svg-OTHER')?.classList.contains('nad-action-target-original')).toBe(false);
+            expect(container.querySelectorAll('.nad-highlight-clone.nad-action-target')).toHaveLength(2);
         });
 
         it('cleans up existing highlights and original classes before applying new ones', () => {

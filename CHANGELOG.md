@@ -7,6 +7,19 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — a manoeuvre made in the SLD is highlighted on the action tab
+
+- **The line a breaker cuts**: a manoeuvre staged in the SLD reaches the
+  simulation as switches, which the network diagram does not draw, so the
+  action tab highlighted nothing. `simulate_manual_action` now compares each
+  line and transformer's ends with the N-1 state and returns the ones the
+  action disconnected or reconnected (`switched_branches`); the action tab
+  highlights them as it does a line opening.
+- **The manoeuvred voltage level**: read off the action's id
+  (`user_topo_<vl>_<timestamp>`), so a coupler opening highlights its
+  substation as a coupling action from the catalogue does.
+- Saved with the session. Tests: `test_switched_branches.py`,
+  `svgUtils.test.ts`.
 ### Features — Overflow Analysis & Actions: the actions overview on the Geo map
 
 - **The tabs follow the study's path**: Context | Network (N) | Contingency

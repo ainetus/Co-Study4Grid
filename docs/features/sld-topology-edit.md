@@ -151,6 +151,26 @@ highlight reads `topo.gens_p` / `topo.loads_p` and clones a
 `sld-highlight-action` halo on each affected feeder — different feeders at
 the same substation are highlighted independently.
 
+**Highlighting a manoeuvre on the action tab.** The Remedial action tab's
+network diagram highlights what an action acts on
+(`applyActionTargetHighlights`): lines from its bus changes or its id,
+voltage levels from a `voltage_level_id` hint, its description or its id. A
+manoeuvre staged in the SLD carries none of that — its topology is
+`switches` only, and its minted id `user_topo_<vl>_<timestamp>` ends with a
+timestamp the id fallback never matched — so nothing was highlighted.
+- The voltage level is read off the minted id (`manualActionVoltageLevel`,
+  now in `utils/svg/highlights.ts`, used by `getActionTargetVoltageLevels`):
+  a coupler opening highlights its substation, as a dictionary coupling
+  action does.
+- The lines come from the simulation: `simulate_manual_action` compares the
+  terminals of every line and 2-winding transformer between the N-1 variant
+  and the post-action one (`switched_branches_from_obs`, in
+  `compute_action_metrics`) and returns those an end of which it opened or
+  closed as `switched_branches`. A breaker opened at a line's end highlights
+  that line, as a line opening does; a coupler opening, which only moves
+  branches between buses, lists none. The field rides the manual-action
+  `ActionDetail` and the saved session like `half_open_overloads`.
+
 Generator setpoints are clamped to `[min_p, max_p]` in the editor;
 loads have no capability bounds. Active-power values are read straight
 from the displayed network variant, so the baseline reflects the

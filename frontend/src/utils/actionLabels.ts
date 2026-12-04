@@ -18,6 +18,9 @@ import type { ActionDetail, EdgeMeta, NodeMeta } from '../types';
 import { classifyActionType, classifyActionTypes, type ActionTypeKind } from './actionTypes';
 import { antennaAggregateContent } from './injectionActions';
 import { getActionTargetLines, getActionTargetVoltageLevels, isCouplingAction } from './svgUtils';
+import { manualActionVoltageLevel } from './svg/highlights';
+
+export { manualActionVoltageLevel };
 
 /** What an element a card names is — the type word its title starts with. */
 export type TargetRole = 'coupling' | 'substation' | 'branch' | 'phaseShifter' | 'load' | 'generator';
@@ -143,13 +146,6 @@ export const humanizeIds = (text: string, displayName: (id: string) => string): 
  *  the element has no name of its own (the id is what shows). */
 export const idTooltip = (id: string | null | undefined, displayName: (id: string) => string): string | undefined =>
     (id && displayName(id) !== id ? id : undefined);
-
-/** The voltage level a user-built SLD manoeuvre acts on, from its minted id
- *  ``user_topo_<vl>_<timestamp>`` (``null`` for any other action). */
-export const manualActionVoltageLevel = (actionId: string): string | null => {
-    const m = /^user_topo_(.+)_\d+$/.exec(actionId);
-    return m ? m[1] : null;
-};
 
 const uniquePush = (list: ActionTarget[], seen: Set<string>, id: string | null | undefined, kind: ActionTarget['kind'], role: TargetRole) => {
     if (!id || seen.has(id)) return;

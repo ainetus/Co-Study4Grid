@@ -354,6 +354,7 @@ class SimulationMixin(_Base):
                 metrics["lines_overloaded_after"], obs_simu_action, monitoring_factor)),
             "persistent_n_overloads": sanitize_for_json(metrics.get("persistent_n_overloads", [])),
             "half_open_overloads": sanitize_for_json(half_open_overloads),
+            "switched_branches": metrics.get("switched_branches", []),
             "is_estimated": False,
         }
 
