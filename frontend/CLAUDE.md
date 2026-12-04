@@ -803,7 +803,8 @@ the N tab, the reference state), per tab and per window
 CSS px over the diagram — one label mid-branch when zoomed out, one per end
 when zoomed in, coloured branches first, no overlap, outlined in the voltage
 colour — and hovering a branch tells both its ends. The `Values` switch,
-under the view toggles, hides the labels. The backend sends `branch_loading` (per end, against each end's own
+under the view toggles (and under `Geo | Hierarchical` on the overflow
+graph's Geo view), hides the labels. The backend sends `branch_loading` (per end, against each end's own
 limit) and `loading_deltas` with every NAD. The SLD overlay follows the main
 window's toggles (`useSldFlowVisuals`) — and its header's `Flows | Impacts`
 switch is the main window's toggle (`useDiagramHighlights.handleSldViewModeChange`,

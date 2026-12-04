@@ -66,8 +66,9 @@ function Segmented<T extends string>({ options, value, onChange, testId }: {
  * The value labels on the branches, on or off: a switch whose knob slides
  * right (on, brand track) or left (off, grey track). Off, no value label at
  * all — a lighter reading: the colours stay and the hover tells any branch.
+ * Also under the Geo | Hierarchical toggle of Overflow Analysis & Actions.
  */
-function ValuesSwitch({ tabId, on, onChange }: {
+export function ValuesSwitch({ tabId, on, onChange }: {
     tabId: TabId;
     on: boolean;
     onChange: (show: boolean) => void;

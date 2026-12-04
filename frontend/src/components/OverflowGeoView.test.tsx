@@ -12,6 +12,12 @@ import type { ActionDetail, DiagramData, MetadataIndex, OverflowGraph } from '..
 import { interactionLogger } from '../utils/interactionLogger';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 
+const labelLayerProps = vi.hoisted(() => [] as Array<{ values?: boolean }>);
+vi.mock('./BranchLabelLayer', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./BranchLabelLayer')>()),
+    default: (props: { values?: boolean }) => { labelLayerProps.push(props); return null; },
+}));
+
 const getOverflowGraph = vi.fn();
 vi.mock('../api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../api')>();
@@ -118,6 +124,13 @@ describe('OverflowGeoView', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
         expect(container.querySelectorAll('.is-dimmed')).toHaveLength(0);
         expect(interactionLogger.getLog().some(e => e.type === 'overflow_select_all_layers')).toBe(true);
+    });
+
+    it('labels the graph\'s lines unless the Values switch is off', () => {
+        const { rerender } = render(<OverflowGeoView {...baseProps()} />);
+        expect(labelLayerProps.at(-1)?.values).toBe(true);
+        rerender(<OverflowGeoView {...baseProps()} values={false} />);
+        expect(labelLayerProps.at(-1)?.values).toBe(false);
     });
 
     it('dims the reports under the threshold', async () => {

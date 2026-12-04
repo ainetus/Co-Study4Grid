@@ -265,7 +265,10 @@ the state tabs (`components/OverflowGeoView.tsx`):
   / non-reconnectable lines.
 - **Reports** are written by `BranchLabelLayer`, fed the reports as
   `flow_deltas`: the Impacts reading (`-48`), its hover tooltip (both
-  ends, MW, loading, ΔP).
+  ends, MW, loading, ΔP). The `Values` switch under `Geo | Hierarchical`
+  hides them for a lighter map — the switch of the NAD tabs, one state for
+  all (`branchLabels.showValues`, `value_labels_toggled`); the colours,
+  widths and the hover stay.
 - **Nodes**: a ring hugging the voltage level's disk as drawn (large
   grids boost the disks by a transform: measured on screen), at least 7 px
   — coral for production, blue for consumption (from 1 MW), grey

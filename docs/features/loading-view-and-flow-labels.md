@@ -29,7 +29,9 @@ reads in the same view (§ "The SLD overlay").
   `ValuesSwitch`, `role="switch"`). Off, no value label at all, for a lighter
   reading. The colours and the hover tooltip stay. One state for every tab and
   window (`branchLabels.showValues`). The N tab has it too, under
-  `MW | Loading %`. `🏷 VL` (voltage-level names) stays beside the Inspect
+  `MW | Loading %`, and so does the Geo view of Overflow Analysis & Actions,
+  under `Geo | Hierarchical`: its graph's reports, with the pins on top, can
+  crowd a region. `🏷 VL` (voltage-level names) stays beside the Inspect
   field, bottom left (`components/DiagramLabelToggles.tsx`).
 - **The kV filter hides the labels with their branches.** A branch the filter
   hides (both its voltage levels out of the range) loses its value labels and

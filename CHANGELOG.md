@@ -62,6 +62,10 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   pin shows and the **Remedial action** tab glows, as the N-1 tab does,
   until you visit it. Clicking an action card (feed or pin card) still
   opens it on the Remedial action tab.
+- **The Geo view has the `Values` switch**, under Geo | Hierarchical: off,
+  the graph's reports go — a lighter map where they and the pins crowd —
+  their colours, widths and hover stay. The same switch as the network
+  tabs'.
 - **Flows / Impacts from the SLD**: on its N-1 and action sub-tabs the SLD's
   header switches the mode — the network views' toggle, in the overlay, so
   both switch together. An SLD opened from Overflow Analysis & Actions, which
