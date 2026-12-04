@@ -1198,7 +1198,7 @@ function App() {
 
 
 
-  const { viewModeForTab, handleViewModeChangeForTab, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
+  const { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
     diagrams,
     result,
     selectedContingency,
@@ -1712,6 +1712,7 @@ function App() {
             onViewModeChange={handleViewModeChange}
             viewModeForTab={viewModeForTab}
             onViewModeChangeForTab={handleViewModeChangeForTab}
+            onSldViewModeChange={handleSldViewModeChange}
             flowMetricForTab={flowMetricForTab}
             onFlowMetricChangeForTab={handleFlowMetricChangeForTab}
             branchLabels={branchLabels}

@@ -16,7 +16,7 @@ import {
 import { computeActionOverloadHighlights, computeN1OverloadHighlights } from '../utils/overloadHighlights';
 import { interactionLogger } from '../utils/interactionLogger';
 import { vlInRangeTest } from '../utils/voltageFilter';
-import type { AnalysisResult, BranchLabelControls, DiagramData, FlowMetric, MetadataIndex, TabId, ViewMode } from '../types';
+import type { AnalysisResult, BranchLabelControls, DiagramData, FlowMetric, MetadataIndex, SldTab, TabId, ViewMode } from '../types';
 import type { DiagramsState } from './useDiagrams';
 
 interface UseDiagramHighlightsArgs {
@@ -31,6 +31,8 @@ interface UseDiagramHighlightsArgs {
 interface UseDiagramHighlightsReturn {
   viewModeForTab: (tab: TabId) => 'network' | 'delta';
   handleViewModeChangeForTab: (tab: TabId, mode: 'network' | 'delta') => void;
+  /** Flows / Impacts switched from the SLD overlay (`tab` = its sub-tab): the main window's mode. */
+  handleSldViewModeChange: (tab: SldTab, mode: 'network' | 'delta') => void;
   flowMetricForTab: (tab: TabId) => FlowMetric;
   handleFlowMetricChangeForTab: (tab: TabId, metric: FlowMetric) => void;
   /** The readable flow labels: each NAD tab's metadata index and the value labels toggle. */
@@ -120,6 +122,15 @@ export function useDiagramHighlights({
       diagrams.setActionViewMode(mode);
     }
   }, [detachedTabs, diagrams]);
+
+  // The SLD overlay lives in the main window and reads its mode: its
+  // switch is the twin of the main window's toggle — and the only one on
+  // Overflow Analysis & Actions, which has none.
+  const handleSldViewModeChange = useCallback((tab: SldTab, mode: 'network' | 'delta') => {
+    if (tab === 'n') return;
+    interactionLogger.record('view_mode_changed', { mode, tab, scope: 'sld' });
+    diagrams.setActionViewMode(mode);
+  }, [diagrams]);
 
   // Active power vs loading rate: same window scoping as the view mode.
   const [detachedFlowMetrics, setDetachedFlowMetrics] = useState<Partial<Record<TabId, FlowMetric>>>({});
@@ -330,5 +341,5 @@ export function useDiagramHighlights({
     showValues, onToggleValues, voltageFilter,
   }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues, voltageFilter]);
 
-  return { viewModeForTab, handleViewModeChangeForTab, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
+  return { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
 }

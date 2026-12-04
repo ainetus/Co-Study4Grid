@@ -142,6 +142,15 @@ on whichever of its N / N-1 / action sub-tabs. The header says which:
 `Loading %` (when on) beside `Flows` / `Impacts`. Its N sub-tab reads Flows,
 like the N tab.
 
+On its N-1 and action sub-tabs, **`Flows | Impacts` is a switch**: it is the
+main window's toggle, in the overlay. Switching it switches the network
+views too, and the network views' toggle switches it — one mode. That is the
+way to read Impacts in an SLD opened from **Overflow Analysis & Actions**,
+which has no Flows / Impacts toggle of its own (its Geo view draws the
+overflow graph, its hierarchical view the recommender's). Logged as
+`view_mode_changed { scope: 'sld', tab: <its sub-tab> }`. `MW | Loading %`
+stays the label of the main window's metric.
+
 | | **Flows** | **Impacts** |
 |---|---|---|
 | **MW** | pypowsybl's own values | P and Q as their change (`Δ +12.3`), arrows turned to it |

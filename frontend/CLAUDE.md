@@ -805,7 +805,9 @@ when zoomed in, coloured branches first, no overlap, outlined in the voltage
 colour — and hovering a branch tells both its ends. The `Values` switch,
 under the view toggles, hides the labels. The backend sends `branch_loading` (per end, against each end's own
 limit) and `loading_deltas` with every NAD. The SLD overlay follows the main
-window's toggles (`useSldFlowVisuals`): in Loading %, each branch feeder reads
+window's toggles (`useSldFlowVisuals`) — and its header's `Flows | Impacts`
+switch is the main window's toggle (`useDiagramHighlights.handleSldViewModeChange`,
+the one on Overflow Analysis & Actions): in Loading %, each branch feeder reads
 its end's loading (Flows) or the branch's change (Impacts); loads and
 generators, with no limit, read `—` (their MW are in the MW view). Hovering a
 feeder (`SldFeederHover`, `utils/svg/sldFeederReading.ts`) tells its P / Q and,
