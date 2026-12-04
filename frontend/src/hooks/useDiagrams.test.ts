@@ -361,6 +361,46 @@ describe('useDiagrams — interaction logging', () => {
             expect(result.current.selectedActionId).toBe(null);
             expect(result.current.actionAttention).toBe(false);
         });
+
+        it('stays on the Contingency tab too when it shows the pins', async () => {
+            const { result } = renderHook(() => useDiagrams([], [], [], undefined, true));
+            act(() => { result.current.setActiveTab('contingency'); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_sim', null, '', 0, vi.fn(), vi.fn(), true);
+            });
+            expect(result.current.activeTab).toBe('contingency');
+            expect(result.current.actionAttention).toBe(true);
+            // Pins hidden there: the new action has nothing to show on N-1.
+            act(() => { result.current.handleContingencyPinsToggle(false); });
+            await act(async () => {
+                await result.current.handleActionSelect('act_other', null, '', 0, vi.fn(), vi.fn(), true);
+            });
+            expect(result.current.activeTab).toBe('action');
+        });
+    });
+
+    describe('the action pins on the Contingency tab', () => {
+        it('follows the setting until the Pins switch overrides it, logged, until the next study', () => {
+            const { result, rerender } = renderHook(({ byDefault }) => useDiagrams([], [], [], undefined, byDefault), {
+                initialProps: { byDefault: false },
+            });
+            expect(result.current.contingencyPinsShown).toBe(false);
+            rerender({ byDefault: true });
+            expect(result.current.contingencyPinsShown).toBe(true);
+
+            interactionLogger.clear();
+            act(() => { result.current.handleContingencyPinsToggle(false); });
+            expect(result.current.contingencyPinsShown).toBe(false);
+            expect(interactionLogger.getLog().map(e => [e.type, e.details])).toEqual([
+                ['contingency_pins_toggled', { enabled: false }],
+            ]);
+
+            // A new study goes back to the setting, which view_state records.
+            interactionLogger.clear();
+            act(() => result.current.resetViewDefaults({ sidebarCollapsed: false, detachedTabs: [] }));
+            expect(result.current.contingencyPinsShown).toBe(true);
+            expect(interactionLogger.getLog()[0].details).toMatchObject({ contingency_pins: true });
+        });
     });
 
     // No-blank-flash during the patch-fetch window. Before this guard
@@ -1136,7 +1176,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(log[0].type).toBe('view_state');
         expect(log[0].details).toMatchObject({
             view_mode: 'network', flow_metric: 'p', show_values: true, show_vl_names: true,
-            sidebar_collapsed: true, detached_tabs: ['action'],
+            sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false,
         });
         expect(typeof log[0].details.theme).toBe('string');
         expect(typeof log[0].details.pan_zoom_mode).toBe('string');

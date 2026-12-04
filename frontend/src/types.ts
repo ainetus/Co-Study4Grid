@@ -660,6 +660,7 @@ export interface SettingsBackup {
     nPrioritizedActions: number;
     nInitialSuggestions?: number;
     requireFirstGuess?: boolean;
+    showPinsOnContingency?: boolean;
     linesMonitoringPath: string;
     monitoringFactor: number;
     preExistingOverloadThreshold: number;
@@ -1009,6 +1010,7 @@ export type InteractionType =
     | 'flow_metric_changed'
     | 'overflow_layout_mode_toggled'
     | 'overflow_pins_toggled'
+    | 'contingency_pins_toggled'
     | 'overflow_pin_clicked'
     | 'overflow_pin_double_clicked'
     | 'overflow_layer_toggled'

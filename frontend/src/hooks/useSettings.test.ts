@@ -302,3 +302,37 @@ describe('useSettings — require a first guess', () => {
         expect(result.current.requireFirstGuess).toBe(false);
     });
 });
+
+describe('useSettings — action pins on the Contingency tab', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('is off by default', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.showPinsOnContingency).toBe(false);
+    });
+
+    it('loads the persisted value and saves changes to the user config', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ show_pins_on_contingency: true } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.showPinsOnContingency).toBe(true));
+        act(() => { result.current.setShowPinsOnContingency(false); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ show_pins_on_contingency: false }),
+        ));
+    });
+
+    it('is display-only: never sent to /api/config', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.buildConfigRequest()).not.toHaveProperty('show_pins_on_contingency');
+    });
+
+    it('Cancel restores the value the Settings modal opened with', () => {
+        const { result } = renderHook(() => useSettings());
+        act(() => { result.current.handleOpenSettings('configurations'); });
+        act(() => { result.current.setShowPinsOnContingency(true); });
+        act(() => { result.current.handleCloseSettings(); });
+        expect(result.current.showPinsOnContingency).toBe(false);
+    });
+});

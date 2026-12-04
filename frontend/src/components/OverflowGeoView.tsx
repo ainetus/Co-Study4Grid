@@ -11,23 +11,21 @@ import type {
 import { usePanZoom } from '../hooks/usePanZoom';
 import { useOverviewPins } from '../hooks/useOverviewPins';
 import { useOverflowGeoGraph } from '../hooks/useOverflowGeoGraph';
-import { usePinPopover } from '../hooks/usePinPopover';
+import { NO_PINS, useActionPinLayer } from '../hooks/useActionPinLayer';
 import { colors, radius, space, text } from '../styles/tokens';
 import { interactionLogger } from '../utils/interactionLogger';
 import { filterInspectables } from '../utils/inspectables';
 import { prepareDimmedNad } from '../utils/svg/dimmedNad';
 import { invalidateIdMapCache } from '../utils/svg/idMap';
-import { applyActionOverviewHighlights, applyActionOverviewPins, rescaleActionOverviewPins } from '../utils/svg/actionPinRender';
+import { applyActionOverviewHighlights } from '../utils/svg/actionPinRender';
 import { attachVlInteractions } from '../utils/svg/vlInteractions';
 import { computeActionOverviewFitRect, computeEquipmentFitRect } from '../utils/svg/fitRect';
 import { rescaleOverflowGeoLayer } from '../utils/svg/overflowGeoRender';
 import type { OverflowPin } from '../utils/svg/overflowPinPayload';
-import type { ActionPinInfo, CombinedPinInfo } from '../utils/svg/actionPinData';
-import { POPOVER_MAX_HEIGHT, POPOVER_WIDTH, computePopoverStyle } from '../utils/popoverPlacement';
-import ActionCardPopover from './ActionCardPopover';
 import BranchLabelLayer from './BranchLabelLayer';
 import InspectSearchField from './InspectSearchField';
 import OverflowGeoLayersPanel from './OverflowGeoLayersPanel';
+import PinCardPopover from './PinCardPopover';
 
 interface OverflowGeoViewProps {
     /** The overflow HTML the hierarchical view shows (`/results/pdf/<file>`) — none before an analysis. */
@@ -85,9 +83,6 @@ const scaleViewBox = (vb: ViewBox, factor: number): ViewBox => ({
     x: vb.x + (vb.w * (1 - factor)) / 2, y: vb.y + (vb.h * (1 - factor)) / 2, w: vb.w * factor, h: vb.h * factor,
 });
 const roundUnit = (v: number) => Math.round(v * 100) / 100;
-const NO_PINS: { pins: ActionPinInfo[]; combinedPins: CombinedPinInfo[]; unsimulatedPins: ActionPinInfo[] } = {
-    pins: [], combinedPins: [], unsimulatedPins: [],
-};
 const unionRect = (a: ViewBox | null, b: ViewBox | null): ViewBox | null => {
     if (!a || !b) return a ?? b;
     const x = Math.min(a.x, b.x);
@@ -181,31 +176,11 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
     const pz = usePanZoom(containerRef, initialViewBox, visible && svgReady, GEO_PZ_OPTIONS);
     useEffect(() => { onPzChange?.(pz); }, [pz, onPzChange]);
 
-    const popover = usePinPopover(containerRef);
-    const { open: openPopover, dismiss: dismissPopover, close: closePopover } = popover;
-    const handlePinClick = useCallback((actionId: string, screenPos: { x: number; y: number }) => {
-        interactionLogger.record('overview_pin_clicked', { action_id: actionId });
-        openPopover(actionId, screenPos);
-        onPinPreview?.(actionId);
-    }, [openPopover, onPinPreview]);
-    const substationOf = useMemo(() => new Map((overflowPins ?? []).map(p => [p.actionId, p.substation] as const)), [overflowPins]);
-    const handlePinDoubleClick = useCallback((actionId: string) => {
-        dismissPopover();
-        const substation = substationOf.get(actionId);
-        if (onPinDoubleClick && substation) {
-            onPinDoubleClick(actionId, substation);
-            return;
-        }
-        // No substation known: drill into the action instead.
-        interactionLogger.record('overview_pin_double_clicked', { action_id: actionId });
-        onActionSelect(actionId);
-    }, [dismissPopover, substationOf, onPinDoubleClick, onActionSelect]);
-    const handleUnsimulatedPinDoubleClick = useCallback((actionId: string) => {
-        interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId });
-        dismissPopover();
-        if (onSimulateUnsimulatedAction) onSimulateUnsimulatedAction(actionId);
-        else onActionSelect(actionId);
-    }, [dismissPopover, onSimulateUnsimulatedAction, onActionSelect]);
+    const popover = useActionPinLayer({
+        containerRef, svg: preparedSvg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
+        onPinPreview, onActionSelect, onPinDoubleClick, overflowPins, onSimulateUnsimulatedAction,
+        rescaleAlso: rescaleOverflowGeoLayer, rescaleKey: geo.graph,
+    });
 
     // The contingency + overload halos the N-1 tab shows, behind the NAD.
     useEffect(() => {
@@ -213,45 +188,6 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
         if (!svgReady || !container) return;
         applyActionOverviewHighlights(container, n1MetaIndex ?? null, contingency, overloadedLines);
     }, [svgReady, preparedSvg, n1MetaIndex, contingency, overloadedLines]);
-
-    // Appended to the SVG itself, so the viewBox pan / zoom moves them.
-    useEffect(() => {
-        const container = containerRef.current;
-        if (!svgReady || !container) return;
-        applyActionOverviewPins(container, shownPins, handlePinClick, handlePinDoubleClick, {
-            selectedActionIds, rejectedActionIds, feedReveal,
-            combinedPins: shownCombined, unsimulatedPins: shownUnsimulated,
-            onUnsimulatedPinDoubleClick: handleUnsimulatedPinDoubleClick,
-        });
-        rescaleActionOverviewPins(container);
-    }, [shownPins, shownCombined, shownUnsimulated, handlePinClick, handlePinDoubleClick, handleUnsimulatedPinDoubleClick,
-        svgReady, preparedSvg, selectedActionIds, rejectedActionIds, feedReveal]);
-
-    // Pins, arrows and names at a constant screen size whatever the zoom:
-    // usePanZoom writes the viewBox directly, so watch the attribute —
-    // one rescale per frame at most (getScreenCTM forces a layout).
-    useEffect(() => {
-        const container = containerRef.current;
-        const svg = container?.querySelector('svg');
-        if (!visible || !container || !svg) return;
-        let raf: number | null = null;
-        const rescale = () => {
-            if (raf !== null) return;
-            raf = requestAnimationFrame(() => {
-                raf = null;
-                rescaleOverflowGeoLayer(container);
-                rescaleActionOverviewPins(container);
-            });
-        };
-        rescaleOverflowGeoLayer(container);
-        rescaleActionOverviewPins(container);
-        const observer = new MutationObserver(rescale);
-        observer.observe(svg, { attributes: true, attributeFilter: ['viewBox'] });
-        return () => {
-            observer.disconnect();
-            if (raf !== null) cancelAnimationFrame(raf);
-        };
-    }, [visible, preparedSvg, geo.graph, shownPins]);
 
     const wasVisibleRef = useRef(false);
     useEffect(() => {
@@ -361,8 +297,6 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
         ? (analysisLoading ? '⚙️ Processing analysis… its overflow graph will be drawn here.'
             : !hasAnyAction ? 'Run “Analyze & Suggest” to draw the overflow graph and pin the prioritised remedial actions here.' : null)
         : null;
-    const popoverDetails = popover.popoverPin && actions ? actions[popover.popoverPin.id] : null;
-    const popoverIndex = popover.popoverPin && actions ? Math.max(0, Object.keys(actions).indexOf(popover.popoverPin.id)) : 0;
 
     return (
         <div data-testid="overflow-geo-view" style={{
@@ -472,30 +406,11 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
                     fontSize: text.sm, fontStyle: hint && !analysisLoading ? 'italic' : 'normal',
                 }}>{status ?? hint}</div>
             )}
-            {visible && popover.popoverPin && popoverDetails && (
-                <ActionCardPopover
-                    popoverRef={popover.popoverRef}
-                    testId="action-overview-popover"
-                    extraDataAttributes={{
-                        'data-place-above': popover.popoverPin.placeAbove ? 'true' : 'false',
-                        'data-horizontal-align': popover.popoverPin.horizontalAlign,
-                    }}
-                    actionId={popover.popoverPin.id}
-                    details={popoverDetails}
-                    index={popoverIndex}
-                    style={{
-                        ...computePopoverStyle(popover.popoverPin, popover.popoverViewport ?? undefined),
-                        width: POPOVER_WIDTH, maxHeight: POPOVER_MAX_HEIGHT, overflowY: 'auto',
-                    }}
-                    linesOverloaded={overloadedLines}
-                    monitoringFactor={monitoringFactor}
-                    metaIndex={n1MetaIndex ?? null}
-                    selectedActionIds={selectedActionIds}
-                    rejectedActionIds={rejectedActionIds}
-                    onActivateAction={id => { dismissPopover(); onActionSelect(id); }}
-                    onActionFavorite={onActionFavorite}
-                    onActionReject={onActionReject}
-                    onClose={() => closePopover('close_button')}
+            {visible && (
+                <PinCardPopover
+                    popover={popover} actions={actions} overloadedLines={overloadedLines} monitoringFactor={monitoringFactor}
+                    metaIndex={n1MetaIndex ?? null} selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
+                    onActionSelect={onActionSelect} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
                     displayName={displayName}
                 />
             )}

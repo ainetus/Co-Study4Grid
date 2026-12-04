@@ -76,6 +76,10 @@ frontend/
     │   │                           # build under the shared ActionOverviewFilters
     │   ├── usePinPopover.ts        # The pin card next to a clicked pin
     │   │                           # (placement, Escape / outside-click close)
+    │   ├── useActionPinLayer.ts    # The pin layer in a mounted NAD: drawn,
+    │   │                           # kept at screen size, click / double-click
+    │   │                           # — shared by the Geo view and the
+    │   │                           # Contingency tab's pins
     │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — prime-then-
     │   │                           # paint action-variant NAD cache (cleared on
     │   │                           # contingency change)
@@ -168,6 +172,11 @@ frontend/
     │   │                           # (utils/svg/overflowGeo*.ts, dimmedNad.ts),
     │   │                           # docs/features/action-overview-diagram.md +
     │   │                           # docs/features/interactive-overflow-analysis.md § 4
+    │   ├── ContingencyActionPins.tsx # The same pins on the Contingency (N-1)
+    │   │                           # tab — the setting, else its Pins switch
+    │   │                           # (useDiagrams.contingencyPinsShown); not
+    │   │                           # dimmed. PinCardPopover.tsx: the card a
+    │   │                           # clicked pin opens (both views)
     │   ├── ActionSearchDropdown.tsx,
     │   ├── ActionTypeIcon.tsx, SeverityIcon.tsx,   # action-type + severity
     │   │                               # pictograms (shared by cards / rings / pins)
@@ -194,7 +203,9 @@ frontend/
     │   │                           # state); per tab, per window —
     │   │                           # useDiagramHighlights; then the
     │   │                           # `Values` switch (the branch value
-    │   │                           # labels, sliding knob, every window)
+    │   │                           # labels, sliding knob, every window);
+    │   │                           # on the Contingency tab, once there
+    │   │                           # are pins, the `Pins` switch
     │   ├── DiagramLabelToggles.tsx # `🏷 VL` names toggle beside the
     │   │                           # Inspect field
     │   ├── BranchLabelLayer.tsx    # Readable flow labels over each NAD tab,
