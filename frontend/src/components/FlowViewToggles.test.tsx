@@ -25,6 +25,19 @@ describe('FlowViewToggles', () => {
         ]);
     });
 
+    it('adds the Pins switch under Values where the pins are wired (the Contingency tab)', () => {
+        const onPinsChange = vi.fn();
+        const { rerender } = render(<FlowViewToggles {...props} values onValuesChange={vi.fn()} pins={false} onPinsChange={onPinsChange} />);
+        const column = screen.getByTestId('flow-view-toggles-contingency');
+        expect([...column.children].map(c => c.getAttribute('data-testid')).at(-1)).toBe('pins-switch-contingency');
+        const sw = screen.getByRole('switch', { name: /Pins/ });
+        expect(sw).toHaveAttribute('aria-checked', 'false');
+        fireEvent.click(sw);
+        expect(onPinsChange).toHaveBeenCalledWith(true);
+        rerender(<FlowViewToggles {...props} values onValuesChange={vi.fn()} />);
+        expect(screen.queryByTestId('pins-switch-contingency')).toBeNull();
+    });
+
     it('is a switch: on, its knob to the right; a click turns it off', () => {
         const onValuesChange = vi.fn();
         render(<FlowViewToggles {...props} values onValuesChange={onValuesChange} />);

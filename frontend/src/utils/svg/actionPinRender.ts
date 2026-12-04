@@ -595,6 +595,15 @@ const renderUnsimulatedPin = (
  * given container's SVG. Calling this with an empty `pins` array and
  * no combined pins wipes the layer.
  */
+/**
+ * Drop the action-pin layer from an SVG. The Contingency tab can carry the
+ * pins in its live N-1 SVG, which the action-variant fast path and the Geo
+ * view clone: their copies start without them.
+ */
+export const removeActionPinLayers = (root: ParentNode) => {
+    root.querySelectorAll('.nad-action-overview-pins').forEach(el => el.remove());
+};
+
 export const applyActionOverviewPins = (
     container: HTMLElement | null,
     pins: ActionPinInfo[],
@@ -607,7 +616,7 @@ export const applyActionOverviewPins = (
     if (!svg) return;
 
     // Purge any existing layer so repeated calls stay idempotent.
-    svg.querySelectorAll('.nad-action-overview-pins').forEach(el => el.remove());
+    removeActionPinLayers(svg);
 
     const combinedPins = opts?.combinedPins ?? [];
     const unsimulatedPins = opts?.unsimulatedPins ?? [];

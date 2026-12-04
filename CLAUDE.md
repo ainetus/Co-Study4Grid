@@ -125,8 +125,10 @@ Co-Study4Grid/
 │       │                          # useOverflowIframe (PR #116 — iframe lifecycle, layer
 │       │                          # toggles, postMessage bridge, pin overlay payload) /
 │       │                          # useOverflowGeoGraph / useOverviewPins /
-│       │                          # usePinPopover (the Overflow Analysis & Actions
-│       │                          # tab's Geo view: graph layer, action pins, pin card) /
+│       │                          # usePinPopover / useActionPinLayer (the Overflow
+│       │                          # Analysis & Actions tab's Geo view: graph layer,
+│       │                          # action pins, pin card — the pin layer shared with
+│       │                          # the Contingency tab's optional pins) /
 │       │                          # useSldTopologyEdit (interactive SLD switch-edit →
 │       │                          # manual action, 0.8.0) / useTheme (light/dark theme
 │       │                          # toggle + persistence, 0.8.0) / useContextMap
@@ -151,6 +153,8 @@ Co-Study4Grid/
 │       │                          # Actions tab's Geo view, its default: the actions
 │       │                          # pinned on the N-1 NAD — the former Remedial action
 │       │                          # overview — and the overflow graph over it),
+│       │                          # ContingencyActionPins + PinCardPopover (the
+│       │                          # same pins on the N-1 tab: setting + Pins switch),
 │       │                          # AppSidebar (collapsible
 │       │                          # shell — readability-feed PR), SidebarSummary
 │       │                          # (sticky strip — hosts Clear button + overload
@@ -165,7 +169,9 @@ Co-Study4Grid/
 │       │                          # ExplorePairsTab, SldOverlay, SldEditPanel
 │       │                          # (interactive maneuver list, 0.8.0),
 │       │                          # SldInjectionPopover (SLD load/gen active-
-│       │                          # power editor bubble), DetachableTabHost,
+│       │                          # power editor bubble), SldViewSwitches (its
+│       │                          # header's MW | Loading % and Flows | Impacts —
+│       │                          # the network views' toggles), DetachableTabHost,
 │       │                          # MemoizedSvgContainer, ErrorBoundary, NoticesPanel
 │       │                          # (PR #122 tier system), DiagramLegend (PR #122),
 │       │                          # InspectSearchField + DetachedPlaceholder (PR #116

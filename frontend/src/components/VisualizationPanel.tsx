@@ -15,6 +15,7 @@ import ActionCardPopover from './ActionCardPopover';
 import OverflowGeoView from './OverflowGeoView';
 import DiagramLegend from './DiagramLegend';
 import FlowViewToggles, { ValuesSwitch } from './FlowViewToggles';
+import ContingencyActionPins from './ContingencyActionPins';
 import BranchLabelLayer from './BranchLabelLayer';
 import DiagramLabelToggles from './DiagramLabelToggles';
 import InspectSearchField from './InspectSearchField';
@@ -133,6 +134,9 @@ export interface ActionOverviewControls {
     onSimulateUnsimulatedAction?: (actionId: string) => void;
     /** Progressive reveal of the suggestions in the feed: badge listed pins, fade hidden ones. */
     feedReveal?: FeedRevealState;
+    /** The action pins on the Contingency tab too — the setting, or its Pins switch — and that switch. */
+    contingencyPins?: boolean;
+    onContingencyPinsToggle?: (enabled: boolean) => void;
 }
 
 interface VisualizationPanelProps {
@@ -178,6 +182,8 @@ interface VisualizationPanelProps {
     onViewModeChangeForTab?: (tab: TabId, mode: 'network' | 'delta') => void;
     /** Flows / Impacts switched from the SLD overlay — the main window's mode. Without it the overlay only shows it. */
     onSldViewModeChange?: (tab: SldTab, mode: 'network' | 'delta') => void;
+    /** MW / Loading % switched from the SLD overlay — the main window's metric. Without it the overlay only shows it. */
+    onSldFlowMetricChange?: (tab: SldTab, metric: FlowMetric) => void;
     /** Active power vs loading rate of a tab, and its toggle handler —
      *  window-scoped like the view mode. Without them: MW, no toggle effect. */
     flowMetricForTab?: (tab: TabId) => FlowMetric;
@@ -278,6 +284,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     viewModeForTab,
     onViewModeChangeForTab,
     onSldViewModeChange,
+    onSldFlowMetricChange,
     flowMetricForTab,
     onFlowMetricChangeForTab,
     branchLabels,
@@ -349,6 +356,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         unsimulatedActionInfo,
         onSimulateUnsimulatedAction,
         feedReveal,
+        contingencyPins = false,
+        onContingencyPinsToggle,
     } = actionOverview ?? {};
 
     // No-op fallbacks so conditional branches don't need to guard.
@@ -374,6 +383,9 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         () => n1Diagram?.lines_overloaded ?? result?.lines_overloaded ?? EMPTY_STRING_ARRAY,
         [n1Diagram?.lines_overloaded, result?.lines_overloaded],
     );
+    // Pins exist once an analysis or a manual simulation has given actions:
+    // the Contingency tab's Pins switch only shows then.
+    const hasPins = !!hasActions || !!unsimulatedActionIds?.length;
     const [warningDismissed, setWarningDismissed] = useState(false);
     const [voltageFilterExpanded, setVoltageFilterExpanded] = useState(false);
 
@@ -529,6 +541,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         impacts={tabId !== 'n'}
                         values={branchLabels?.showValues ?? true}
                         onValuesChange={branchLabels?.onToggleValues}
+                        pins={contingencyPins}
+                        onPinsChange={tabId === 'contingency' && hasPins ? onContingencyPinsToggle : undefined}
                     />
                 )}
 
@@ -998,6 +1012,17 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 Select a contingency element from the dropdown to view the N-1 state.
                             </div>
                         )}
+                        <ContingencyActionPins
+                            containerRef={n1SvgContainerRef} svg={n1Diagram?.svg}
+                            visible={activeTab === 'contingency' || !!detachedTabs['contingency']} enabled={contingencyPins}
+                            actions={result?.actions} n1MetaIndex={n1MetaIndex ?? null} monitoringFactor={monitoringFactor ?? 1}
+                            filters={overviewFilters} unsimulatedActionIds={unsimulatedActionIds} unsimulatedActionInfo={unsimulatedActionInfo}
+                            feedReveal={feedReveal} selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
+                            overloadedLines={overloadedLinesMemo} displayName={displayName}
+                            onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
+                            onPinPreview={onPinPreview} onPinDoubleClick={onOverflowPinDoubleClick} overflowPins={overflowPins}
+                            onSimulateUnsimulatedAction={onSimulateUnsimulatedAction}
+                        />
                         {renderTabOverlay('contingency', true)}
                         {n1Diagram?.svg && (
                             <DiagramLegend tabId="contingency" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} flowMetric={flowMetricForTabFn('contingency')} />
@@ -1175,6 +1200,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         vlOverlay={vlOverlay}
                         actionViewMode={actionViewMode}
                         onViewModeChange={onSldViewModeChange}
+                        onFlowMetricChange={onSldFlowMetricChange}
                         flowMetric={flowMetric}
                         onOverlayClose={onOverlayClose}
                         onOverlaySldTabChange={onOverlaySldTabChange}

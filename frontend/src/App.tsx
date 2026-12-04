@@ -126,7 +126,7 @@ function App() {
   });
   const { detachedTabs, detach: detachTab, reattach: reattachTab, focus: focusDetachedTab } = detachedTabsHook;
 
-  const diagrams = useDiagrams(branches, voltageLevels, selectedContingency, detachedTabs);
+  const diagrams = useDiagrams(branches, voltageLevels, selectedContingency, detachedTabs, settings.showPinsOnContingency);
 
   // ===== Overflow Geo view PZ (for tied-tab sync) =====
   // The Overflow Analysis & Actions tab's Geo view (the N-1 NAD with the
@@ -1201,7 +1201,7 @@ function App() {
 
 
 
-  const { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
+  const { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
     diagrams,
     result,
     selectedContingency,
@@ -1716,6 +1716,7 @@ function App() {
             viewModeForTab={viewModeForTab}
             onViewModeChangeForTab={handleViewModeChangeForTab}
             onSldViewModeChange={handleSldViewModeChange}
+            onSldFlowMetricChange={handleSldFlowMetricChange}
             flowMetricForTab={flowMetricForTab}
             onFlowMetricChangeForTab={handleFlowMetricChangeForTab}
             branchLabels={branchLabels}
@@ -1797,6 +1798,7 @@ function App() {
               unsimulatedActionInfo: unsimulatedActionInfo,
               onSimulateUnsimulatedAction: handleSimulateUnsimulatedAction,
               feedReveal: suggestionReveal.controls,
+              contingencyPins: diagrams.contingencyPinsShown, onContingencyPinsToggle: diagrams.handleContingencyPinsToggle,
             }}
             showVoltageLevelNames={showVoltageLevelNames}
             onToggleVoltageLevelNames={handleToggleVoltageLevelNames}

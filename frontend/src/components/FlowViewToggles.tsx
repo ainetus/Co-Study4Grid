@@ -62,27 +62,23 @@ function Segmented<T extends string>({ options, value, onChange, testId }: {
     );
 }
 
-/**
- * The value labels on the branches, on or off: a switch whose knob slides
- * right (on, brand track) or left (off, grey track). Off, no value label at
- * all — a lighter reading: the colours stay and the hover tells any branch.
- * Also under the Geo | Hierarchical toggle of Overflow Analysis & Actions.
- */
-export function ValuesSwitch({ tabId, on, onChange }: {
-    tabId: TabId;
+/** A labelled on / off switch: its knob slides right (on, brand track) or left (off, grey track). */
+function LabelledSwitch({ label, on, onChange, title, testId, knobTestId }: {
+    label: string;
     on: boolean;
-    onChange: (show: boolean) => void;
+    onChange: (on: boolean) => void;
+    title: string;
+    testId: string;
+    knobTestId: string;
 }) {
     return (
         <button
             type="button"
             role="switch"
             aria-checked={on}
-            data-testid={`values-switch-${tabId}`}
+            data-testid={testId}
             onClick={() => onChange(!on)}
-            title={on
-                ? 'Hide the value labels on the branches (lighter reading): the colours stay, hover a branch for its values'
-                : 'Show the value labels on the branches'}
+            title={title}
             style={{
                 display: 'flex', alignItems: 'center', gap: '8px',
                 padding: '4px 8px 4px 12px',
@@ -94,13 +90,13 @@ export function ValuesSwitch({ tabId, on, onChange }: {
                 fontSize: '12px', fontWeight: 600, cursor: 'pointer',
             }}
         >
-            Values
+            {label}
             <span aria-hidden="true" style={{
                 position: 'relative', flexShrink: 0, width: '30px', height: '16px', borderRadius: '8px',
                 backgroundColor: on ? colors.brand : colors.border,
                 transition: 'background-color 0.15s ease',
             }}>
-                <span data-testid={`values-switch-knob-${tabId}`} style={{
+                <span data-testid={knobTestId} style={{
                     position: 'absolute', top: '2px', left: '2px', width: '12px', height: '12px', borderRadius: '50%',
                     backgroundColor: colors.textOnBrand, boxShadow: '0 1px 2px rgba(0,0,0,0.35)',
                     transform: on ? 'translateX(14px)' : 'none',
@@ -112,15 +108,38 @@ export function ValuesSwitch({ tabId, on, onChange }: {
 }
 
 /**
+ * The value labels on the branches, on or off. Off, no value label at
+ * all — a lighter reading: the colours stay and the hover tells any branch.
+ * Also under the Geo | Hierarchical toggle of Overflow Analysis & Actions.
+ */
+export function ValuesSwitch({ tabId, on, onChange }: {
+    tabId: TabId;
+    on: boolean;
+    onChange: (show: boolean) => void;
+}) {
+    return (
+        <LabelledSwitch
+            label="Values" on={on} onChange={onChange}
+            testId={`values-switch-${tabId}`} knobTestId={`values-switch-knob-${tabId}`}
+            title={on
+                ? 'Hide the value labels on the branches (lighter reading): the colours stay, hover a branch for its values'
+                : 'Show the value labels on the branches'}
+        />
+    );
+}
+
+/**
  * Top-right toggles of a diagram tab, one under the other: MW / Loading %
  * (active power vs loading rate), Flows / Impacts (absolute state vs
  * change) — left out where there is no reference state to compare with
  * (the N tab) — and the value labels' switch, which reads them. The first
  * two are per tab and per window — the handlers route the change; the
- * switch is one state for every tab and window.
+ * switch is one state for every tab and window. On the Contingency tab,
+ * once there are action pins, a Pins switch shows or hides them there.
  */
 export default function FlowViewToggles({
     tabId, viewMode, onViewModeChange, metric, onMetricChange, impacts = true, values = true, onValuesChange,
+    pins = false, onPinsChange,
 }: {
     tabId: TabId;
     viewMode: ViewMode;
@@ -132,6 +151,9 @@ export default function FlowViewToggles({
     /** The value labels on the branches; the switch shows when the change is wired. */
     values?: boolean;
     onValuesChange?: (show: boolean) => void;
+    /** The action pins on this network (the Contingency tab); the switch shows when the change is wired. */
+    pins?: boolean;
+    onPinsChange?: (show: boolean) => void;
 }) {
     return (
         <div data-testid={`flow-view-toggles-${tabId}`} style={{
@@ -146,6 +168,15 @@ export default function FlowViewToggles({
                     onChange={m => onViewModeChange(tabId, m)} />
             )}
             {onValuesChange && <ValuesSwitch tabId={tabId} on={values} onChange={onValuesChange} />}
+            {onPinsChange && (
+                <LabelledSwitch
+                    label="Pins" on={pins} onChange={onPinsChange}
+                    testId={`pins-switch-${tabId}`} knobTestId={`pins-switch-knob-${tabId}`}
+                    title={pins
+                        ? 'Hide the remedial-action pins on this network'
+                        : 'Show the remedial-action pins on this network, as on Overflow Analysis & Actions'}
+                />
+            )}
         </div>
     );
 }

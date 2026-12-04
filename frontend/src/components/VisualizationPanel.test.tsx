@@ -34,7 +34,7 @@ vi.mock('../api', async (importOriginal) => {
 const CLUSTER_KEYS: Record<string, readonly string[]> = {
     detach: ['detachedTabs', 'onDetachTab', 'onReattachTab', 'onFocusDetachedTab', 'isTabTied', 'onToggleTabTie'],
     overflow: ['overflowLayoutMode', 'onOverflowLayoutChange', 'onOverflowPinPreview', 'onOverflowPinDoubleClick', 'overflowPins', 'overflowPinsEnabled', 'onOverflowPinsToggle'],
-    actionOverview: ['n1MetaIndex', 'onActionSelect', 'onActionFavorite', 'onActionReject', 'selectedActionIds', 'rejectedActionIds', 'onPinPreview', 'onOverviewPzChange', 'monitoringFactor', 'displayName', 'overviewFilters', 'onOverviewFiltersChange', 'sidebarCollapsed', 'hasActions', 'unsimulatedActionIds', 'unsimulatedActionInfo', 'onSimulateUnsimulatedAction', 'feedReveal'],
+    actionOverview: ['n1MetaIndex', 'onActionSelect', 'onActionFavorite', 'onActionReject', 'selectedActionIds', 'rejectedActionIds', 'onPinPreview', 'onOverviewPzChange', 'monitoringFactor', 'displayName', 'overviewFilters', 'onOverviewFiltersChange', 'sidebarCollapsed', 'hasActions', 'unsimulatedActionIds', 'unsimulatedActionInfo', 'onSimulateUnsimulatedAction', 'feedReveal', 'contingencyPins', 'onContingencyPinsToggle'],
 };
 
 const groupClusterOverrides = (overrides: Record<string, unknown>) => {
@@ -358,6 +358,25 @@ describe('VisualizationPanel', () => {
         expect(screen.queryByTestId('toggle-values')).toBeNull();
         await user.click(sw);
         expect(onToggleValues).toHaveBeenCalledWith(false);
+    });
+
+    it('shows the Pins switch on the Contingency tab once there are pins, and only there', () => {
+        const onContingencyPinsToggle = vi.fn();
+        const n1Diagram: DiagramData = { svg: '<svg>test</svg>', metadata: null };
+        const nDiagram: DiagramData = { svg: '<svg>n</svg>', metadata: null };
+        const props = (hasActions: boolean, activeTab: TabId = 'contingency') => createDefaultProps({
+            activeTab, n1Diagram, nDiagram, hasActions, contingencyPins: false, onContingencyPinsToggle,
+            branchLabels: { metaIndexes: {}, showValues: true, onToggleValues: vi.fn() },
+        });
+        const { rerender } = render(<VisualizationPanel {...props(false)} />);
+        expect(screen.queryByTestId('pins-switch-contingency')).toBeNull();
+        rerender(<VisualizationPanel {...props(true)} />);
+        const sw = screen.getByTestId('pins-switch-contingency');
+        expect(sw).toHaveAttribute('aria-checked', 'false');
+        fireEvent.click(sw);
+        expect(onContingencyPinsToggle).toHaveBeenCalledWith(true);
+        rerender(<VisualizationPanel {...props(true, 'n')} />);
+        expect(screen.queryByTestId('pins-switch-n')).toBeNull();
     });
 
     // Regression tests for the Tie button location (third
@@ -830,6 +849,20 @@ describe('VisualizationPanel', () => {
             })} />);
             fireEvent.click(screen.getByTestId('sld-view-mode-delta'));
             expect(onSldViewModeChange).toHaveBeenCalledWith('action', 'delta');
+        });
+
+        it('switches MW / Loading % from the SLD', () => {
+            const onSldFlowMetricChange = vi.fn();
+            const vlOverlay = {
+                vlName: 'VL_A', actionId: null, svg: '<svg><g/></svg>',
+                sldMetadata: null, loading: false, error: null, tab: 'n' as TabId,
+                branch_loading: { L1: [40, 41] },
+            };
+            render(<VisualizationPanel {...createDefaultProps({
+                vlOverlay, activeTab: 'overflow', flowMetric: 'p', onSldFlowMetricChange,
+            })} />);
+            fireEvent.click(screen.getByTestId('sld-flow-metric-loading'));
+            expect(onSldFlowMetricChange).toHaveBeenCalledWith('n', 'loading');
         });
 
         it('hands the overlay the main window\'s MW / Loading % metric', () => {

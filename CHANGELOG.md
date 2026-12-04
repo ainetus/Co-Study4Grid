@@ -32,6 +32,26 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   are 10 and 17 (`Tronçon G.SOL`).
 - Tests: `test_equipment_names.py`, `test_element_names.py`,
   `test_context_map.py`.
+### Features — the action pins on the Contingency (N-1) tab too
+
+- **The remedial-action pins can show on the Contingency tab**, over its
+  network — not dimmed, it stays the contingency state view: the same pins
+  as on Overflow Analysis & Actions' Geo view, with the same filters, feed
+  badges, card on a click, SLD on a double-click and simulation of an
+  un-simulated pin.
+- **If you prefer**: Settings → Configurations → *Action pins on the
+  Contingency tab* (off by default) shows them there.
+- **A Pins switch**, under Values on the Contingency tab, shows or hides
+  them once there are pins (an analysis, a manual simulation); it holds
+  until the next study. Logged as `contingency_pins_toggled`; `view_state`
+  records the setting.
+- A simulation that lands while the Contingency tab shows its pins keeps
+  you there and makes the Remedial action tab glow, as on Overflow Analysis
+  & Actions.
+- Code: the pin layer, its gestures and its card are shared by the Geo
+  view and the Contingency tab (`useActionPinLayer`, `PinCardPopover`,
+  `ContingencyActionPins`); the copies of the N-1 SVG (action-variant fast
+  path, Geo view) drop its pins.
 
 ### Features — the hierarchical overflow graph without its evacuation antennas
 
@@ -108,11 +128,13 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   the graph's reports go — a lighter map where they and the pins crowd —
   their colours, widths and hover stay. The same switch as the network
   tabs'.
-- **Flows / Impacts from the SLD**: on its N-1 and action sub-tabs the SLD's
-  header switches the mode — the network views' toggle, in the overlay, so
-  both switch together. An SLD opened from Overflow Analysis & Actions, which
-  has no toggle, can read the Impacts too. Logged as `view_mode_changed`
-  with `scope: 'sld'`.
+- **MW / Loading % and Flows / Impacts from the SLD**: the SLD's header
+  switches both — the network views' toggles, in the overlay, so both switch
+  together. An SLD opened from Overflow Analysis & Actions, which has
+  neither toggle, can read the loading and the Impacts too. `MW | Loading %`
+  is on every sub-tab (Loading % reads on N), `Flows | Impacts` on N-1 and
+  action. Logged as `flow_metric_changed` / `view_mode_changed` with
+  `scope: 'sld'`.
 - Interaction log: the overview's `overview_*` events keep their names and
   details, now emitted by the Geo view; a replay of an older log reads
   `diagram_tab_changed { tab: 'action' }` without a selected action as the
