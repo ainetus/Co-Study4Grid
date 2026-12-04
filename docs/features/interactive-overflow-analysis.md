@@ -187,7 +187,9 @@ nodes AND edges. The CSS rule is:
 ```
 
 (*not* `display: none` — pointer-events stay live, and the operator
-can still see the topology).
+can still see the topology). The one exception is **Evacuation
+antennas**: unticked, the antenna leaves the drawing and the view fits
+the rest — see § 4d.
 
 ### Membership-based dim model
 
@@ -399,6 +401,24 @@ section sits above *Selection*:
   Folded elements are hidden with `visibility` so the pin overlay can
   still measure them. The PyPSA grids put a load on every bus, so they
   rarely have passive chains; RTE grids have many.
+- **Evacuation antennas, unticked, leave the drawing.** An antenna is a
+  side branch: dimmed like the other layers, its nodes stayed fully drawn
+  (they are also production / consumption nodes) and kept the view as
+  wide as before. Unticked (`semantic:in_evacuation_antenna`), its edges
+  are hidden (`cs4g-hidden`, with `visibility`) — one also on a ticked
+  constrained path or red loop stays —, then every node left without a
+  visible edge (an antenna node without edges too; a node on a ticked
+  structural path stays), and the view fits what is left, 4 % + 8 units of
+  margin. The viewer's ⟲ then goes back to that fit. Ticked again — or
+  *Select all* —, the whole graph is back, in view and as ⟲. The pin
+  overlay skips hidden nodes and edges and redraws on the script's
+  `cs4g:graph-visibility` event, so their pins go with them.
+  The viewer keeps its pan / zoom box in a closure, and a box written on
+  the `<svg>` from outside would be undone by the next wheel or drag, so
+  `inject_overlay` splices a hook into the viewer's script
+  (`expose_view_hook`: `window.__cs4gSetView(box, home)` right after
+  `const initial = vb.slice();`). Another viewer, without that line, is
+  served unchanged: the antenna still leaves, the view stays.
 - Edge labels get an outline of the canvas colour (`paint-order: stroke`),
   dark in the dark theme.
 
@@ -974,7 +994,7 @@ enforce these field sets.
 | `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
 | `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
 | `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
-| `expert_backend/services/overflow_readability.py` | Report threshold, passive-chain folding, app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
+| `expert_backend/services/overflow_readability.py` | Report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
 | `frontend/src/utils/svg/actionPinRender.ts` | Action Overview NAD pin renderer; calls the shared `createPinGlyph`. |
@@ -1013,7 +1033,11 @@ enforce these field sets.
   straight backbone, names and rings, one-stroke overload under its halo,
   layer membership and SVG ↔ model edge ids unchanged.
 - `test_overflow_readability.py` — block injected once, font parity with
-  `index.css`, threshold / fold rules, JS parses (`node --check`).
+  `index.css`, threshold / fold rules, JS parses (`node --check`); the view
+  hook spliced once; an unticked antenna run in jsdom (skipped without
+  `frontend/node_modules`): its edges and stranded nodes hidden, an edge on
+  a ticked red loop kept, the fitted box and ⟲, everything back on
+  *Select all*.
 - `test_overflow_html_dim_logic.py` — section grouping, member-
   ship-based dim model, edge-id alignment guard, `is_overload ⊂
   is_monitored` semantics.

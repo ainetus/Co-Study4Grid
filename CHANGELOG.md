@@ -7,6 +7,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the hierarchical overflow graph without its evacuation antennas
+
+- **Unticking Evacuation antennas removes them**, in the hierarchical
+  overflow graph: their branches and the nodes they leave without a
+  branch disappear (a branch or node also on a ticked constrained path or
+  red loop stays), and the view fits what is left — its ⟲ too. Before,
+  the layer was only dimmed and its nodes stayed fully drawn, keeping the
+  view as wide. Ticking it again (or *Select all*) brings the whole graph
+  back. The action pins on the hidden nodes and branches go with them.
+- Code: `overflow_readability.py` (the antenna rule, the fit, and
+  `expose_view_hook`, spliced into the viewer's script by
+  `inject_overlay`: its pan / zoom box sits in a closure);
+  `overflow_overlay.py` (pins skip what is hidden, redraw on
+  `cs4g:graph-visibility`). Tests: `test_overflow_readability.py`,
+  including a jsdom run of the injected script.
+
 ### Fixes — a scored injection gets its dashed pin
 
 - **Show unsimulated now pins the scored redispatch, load shedding and

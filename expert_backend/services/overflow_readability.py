@@ -17,9 +17,17 @@
   joined, its first report, and a ``+k`` badge listing the folded nodes;
   a click on the badge unfolds that chain. Folded elements are hidden with
   ``visibility`` so the pin overlay still measures them.
+* **Evacuation antennas, unticked, leave the drawing** — the viewer's layer
+  toggle only dims, and an antenna's nodes stay drawn through their
+  production / consumption layers, so the antenna kept the view as wide.
+  Unticked, its edges are hidden (one also on a ticked structural path
+  stays), then every node left without a visible edge, and the view fits
+  what remains — its ⟲ too; ticked again, the whole graph is back. The
+  pin overlay skips what is hidden.
 
-The script reads the upstream viewer's ``MODEL`` (adjacency and node
-attributes) and touches nothing else of it.
+The script reads the upstream viewer's ``MODEL`` (adjacency, node
+attributes, layers) and its layer checkboxes; ``expose_view_hook`` gives it
+the viewer's pan / zoom state.
 """
 from __future__ import annotations
 
@@ -32,6 +40,10 @@ DELTA_NEGATIVE = "#2196f3"
 
 STYLE_ID = "cs4g-readability-style"
 SCRIPT_ID = "cs4g-readability-script"
+
+# alphaDeesp 0.3.4's layer of the evacuation antennas
+# expert_op4grid_recommender stamps (``in_evacuation_antenna``).
+ANTENNA_LAYER = "semantic:in_evacuation_antenna"
 
 FONT_STACK = "Inter, system-ui, Avenir, Helvetica, Arial, sans-serif"
 CANVAS_LIGHT = "#ffffff"
@@ -53,6 +65,7 @@ _STYLE = """<style id="__STYLE_ID__">
   html[data-cs4g-theme="dark"] #stage svg g.cs4g-fold text.cs4g-fold-report { fill: __TEXT_DARK__; }
   #stage svg .cs4g-below { opacity: var(--dim-opacity, 0.12); }
   #stage svg .cs4g-folded { visibility: hidden; pointer-events: none; }
+  #stage svg .cs4g-hidden { visibility: hidden; pointer-events: none; }
   #stage svg g.cs4g-fold .cs4g-fold-badge { cursor: pointer; }
   #stage svg g.cs4g-fold .cs4g-fold-badge circle {
     fill: __CANVAS_LIGHT__; stroke-width: 2px;
@@ -254,6 +267,7 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
     root.appendChild(group);
     f.group = group;
     group.classList.toggle('cs4g-below', isBelow(f.edges[0]));
+    group.classList.toggle('cs4g-hidden', edgeEls[f.edges[0]].classList.contains('cs4g-hidden'));
   }
   function unfold(f) {
     if (!f.group) return;
@@ -298,6 +312,95 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
   section.querySelector('input[data-fold]').addEventListener('change', function(ev) {
     folds.forEach(ev.target.checked ? fold : unfold);
   });
+
+  // ---- An unticked evacuation antenna leaves the drawing ---------------
+  const antenna = (MODEL.layers || []).find(function(l) { return l.key === '__ANTENNA_LAYER__'; });
+  if (!antenna) return;
+  const paths = MODEL.layers.filter(function(l) {
+    return l !== antenna && !!l.section && l.section === antenna.section;
+  });
+  const antennaNodes = new Set(antenna.nodes || []);
+  function checkbox(l) {
+    return document.getElementById('layer-' + l.key.replace(/[^a-z0-9]/gi, '-'));
+  }
+  const wholeGraph = (svg.getAttribute('viewBox') || '').trim().split(/[\\s,]+/).map(Number);
+  let antennaOff = false;
+
+  function applyAntenna() {
+    const box = checkbox(antenna);
+    const off = !!box && !box.checked;
+    if (!off && !antennaOff) return;
+    // What a ticked structural path (constrained path, red loops) holds stays.
+    const keptNodes = new Set(), keptEdges = new Set();
+    paths.forEach(function(l) {
+      const b = checkbox(l);
+      if (!b || !b.checked) return;
+      (l.nodes || []).forEach(function(n) { keptNodes.add(n); });
+      (l.edges || []).forEach(function(e) { keptEdges.add(e); });
+    });
+    const hidden = new Set();
+    if (off) (antenna.edges || []).forEach(function(id) { if (!keptEdges.has(id)) hidden.add(id); });
+    Object.keys(edgeEls).forEach(function(id) { edgeEls[id].classList.toggle('cs4g-hidden', hidden.has(id)); });
+    Object.keys(nodeEls).forEach(function(name) {
+      const adj = adjacency[name] || [];
+      const stranded = adj.length
+        ? adj.every(function(a) { return hidden.has(a.edge); })
+        : antennaNodes.has(name);
+      nodeEls[name].classList.toggle('cs4g-hidden', off && stranded && !keptNodes.has(name));
+    });
+    folds.forEach(function(f) {
+      if (f.group) f.group.classList.toggle('cs4g-hidden', hidden.has(f.edges[0]));
+    });
+    // The pin overlay drops the pins of what is hidden.
+    window.dispatchEvent(new Event('cs4g:graph-visibility'));
+    if (off !== antennaOff) {
+      antennaOff = off;
+      fitView(off ? visibleBox() : wholeGraph);
+    }
+  }
+
+  // The box of what is drawn, in the <svg>'s user space (the viewBox's).
+  function visibleBox() {
+    try {
+      const base = root.getCTM().inverse();
+      const rootTransform = root === svg ? null : root.transform.baseVal.consolidate();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      root.querySelectorAll('g.node, g.edge, g.cs4g-fold').forEach(function(g) {
+        if (g.classList.contains('cs4g-hidden') || g.classList.contains('cs4g-folded')) return;
+        const b = g.getBBox();
+        if (!(b.width || b.height)) return;
+        let m = base.multiply(g.getCTM());
+        if (rootTransform) m = rootTransform.matrix.multiply(m);
+        [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]
+          .forEach(function(p) {
+            const x = m.a * p[0] + m.c * p[1] + m.e, y = m.b * p[0] + m.d * p[1] + m.f;
+            x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+          });
+      });
+      if (!isFinite(x0) || !isFinite(y0)) return null;
+      const pad = Math.max(x1 - x0, y1 - y0) * 0.04 + 8;
+      return [x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad];
+    } catch (e) {
+      return null;
+    }
+  }
+  // Through the viewer's own pan / zoom state (``expose_view_hook``), as
+  // its home too: a box written on the <svg> would be undone by the next
+  // wheel or drag.
+  function fitView(target) {
+    if (!target || target.length !== 4 || !target.every(isFinite)) return;
+    if (typeof window.__cs4gSetView === 'function') window.__cs4gSetView(target, true);
+  }
+
+  // After the viewer's own handlers (on the box, on the buttons).
+  document.addEventListener('change', function(ev) {
+    const t = ev.target;
+    if (t && t.id && t.id.indexOf('layer-') === 0) applyAntenna();
+  });
+  document.addEventListener('click', function(ev) {
+    const t = ev.target;
+    if (t && (t.id === 'layers-select-all' || t.id === 'layers-select-none')) applyAntenna();
+  });
 })();
 </script>
 """
@@ -313,6 +416,30 @@ READABILITY_BLOCK = (
     .replace("__TEXT_DARK__", TEXT_DARK)
     .replace("__DELTA_POSITIVE__", DELTA_POSITIVE)
     .replace("__DELTA_NEGATIVE__", DELTA_NEGATIVE)
+    .replace("__ANTENNA_LAYER__", ANTENNA_LAYER)
 )
 
-__all__ = ["DELTA_NEGATIVE", "DELTA_POSITIVE", "READABILITY_BLOCK", "SCRIPT_ID", "STYLE_ID"]
+# The viewer's pan / zoom keeps its box in a closure (``vb``, and the
+# ``initial`` box its ⟲ button goes back to): a box written on the <svg> from
+# outside is undone by the next wheel or drag. The hook, spliced after that
+# line of the viewer's script, sets both.
+VIEW_ANCHOR = "const initial = vb.slice();"
+VIEW_HOOK = (
+    " /* cs4g-view-hook */ window.__cs4gSetView = function(box, home) {"
+    " vb = box.slice(); if (home) initial.splice(0, 4, box[0], box[1], box[2], box[3]); setVB(); };"
+)
+
+
+def expose_view_hook(html: str) -> str:
+    """Give the readability script the viewer's pan / zoom state
+    (``window.__cs4gSetView(box, home)``). Unchanged when the viewer's
+    script differs (no refit then) or already has the hook."""
+    if "/* cs4g-view-hook */" in html or VIEW_ANCHOR not in html:
+        return html
+    return html.replace(VIEW_ANCHOR, VIEW_ANCHOR + VIEW_HOOK, 1)
+
+
+__all__ = [
+    "ANTENNA_LAYER", "DELTA_NEGATIVE", "DELTA_POSITIVE", "READABILITY_BLOCK", "SCRIPT_ID", "STYLE_ID",
+    "VIEW_ANCHOR", "VIEW_HOOK", "expose_view_hook",
+]
