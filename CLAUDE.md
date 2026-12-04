@@ -88,7 +88,8 @@ Co-Study4Grid/
 │   │   ├── element_names.py       # Display-name rule every view shares: a raw
 │   │   │                          # OSM id (way/…, merged_way/…) reads by its
 │   │   │                          # end substations — contingency list, SLD
-│   │   │                          # feeders, Context tab
+│   │   │                          # feeders, Context tab; a stretch between two
+│   │   │                          # taps by its corridor (Tronçon A — B)
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
@@ -407,8 +408,8 @@ guards the reductions documented in
 | POST | `/api/config` | Set network path, action file path, and all recommender parameters (incl. `model` and `compute_overflow_graph`) |
 | GET  | `/api/models` | List registered recommendation models with their `params_spec()` and capability flags |
 | POST | `/api/recommender-model` | Lightweight swap of the active recommender model (no network reload) — fired by the model dropdowns in Settings and above Analyze & Suggest |
-| GET  | `/api/branches` | List disconnectable elements (lines + 2-winding transformers); its `name_map` gives the display names of the branches AND the generators / loads (`network_service.get_display_names`) |
-| GET  | `/api/voltage-levels` | List voltage levels in the network; its `name_map` gives their display names — a nameless bus (PyPSA virtual bus) by the substations it ties (`Piquage EMALES(LES) / RANVILLE 225kV`) |
+| GET  | `/api/branches` | List disconnectable elements (lines + 2-winding transformers); its `name_map` gives the display names of the branches AND the generators / loads (`network_service.get_display_names`) — a raw-named line by its ends, a stretch between two taps on one corridor by that corridor once (`Tronçon A — B`, numbered when several: `equipment_names.branch_names`) |
+| GET  | `/api/voltage-levels` | List voltage levels in the network; its `name_map` gives their display names — a nameless bus (PyPSA virtual bus) by the substations it ties (`Piquage EMALES(LES) / RANVILLE 225kV`); two taps on one line read alike but for a number (`… (2)`), and the line between them reads by its corridor instead (`Tronçon …`, `/api/branches`) |
 | GET  | `/api/nominal-voltages` | Map voltage level IDs to nominal voltages (kV) |
 | GET  | `/api/element-voltage-levels` | Resolve equipment ID to its voltage level IDs |
 | GET  | `/api/voltage-level-substations` | Map voltage level IDs to their parent substation IDs (used by the SLD overlay and overflow pin pipeline) |

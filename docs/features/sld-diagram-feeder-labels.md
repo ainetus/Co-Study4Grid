@@ -179,7 +179,18 @@ every view):
   (`Piquage CHANCEAUX (2) 225kV`). Seen from a line (`seen_from`), it leaves
   out the substation at the line's other end: in RANVILLE's SLD the feeder
   to that tap reads `Piquage EMALES(LES) 225kV`, and the raw-named line
-  reads `RANVILLE — Piquage EMALES(LES)`. Names the pipeline built from the
+  reads `RANVILLE — Piquage EMALES(LES)`. A line with no name of its own
+  between two nameless buses that tie the same substations — two taps on
+  one line, in either order (`Piquage A / B` and `Piquage B / A`), or two
+  unnamed substations near the same places — is a stretch of their
+  corridor. It reads by it once (`corridor`, `branch_names`: `Tronçon
+  Subestación de Lastras del Pozo — Subestación Eléctrica Otero de
+  Herreros`), not by two ends that read alike but for a number. Several on
+  one corridor, its successive stretches or parallel circuits, are numbered
+  in id order (`… (1)`, `… (2)`), over the whole network, so the contingency
+  list, the Context tab and the log read the same numbers. In the SLD of
+  either tap, the feeder still reads by the far-end tap (`Piquage … (2)
+  400kV 1`). Names the pipeline built from the
   bus's name follow (`rewrite`, `injection_names`): the generators `Piquage
   EMALES(LES) / RANVILLE 225kV Solar`, a transformer's `G.SOL - Piquage G.SOL
   (2)`; a line keeps its own name. One namer

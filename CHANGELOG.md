@@ -7,6 +7,31 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — a line between two taps reads by its corridor, once
+
+- **A line between two taps on one corridor no longer reads its place
+  twice.** PyPSA puts taps (virtual buses) on its lines, and a tap reads by
+  the real substations it ties (`Piquage Subestación Eléctrica Otero de
+  Herreros / Subestación de Lastras del Pozo`). Two taps on one line tie the
+  same substations, so the stretch between them read the same place at both
+  ends, once with `(2)`. Two parallel circuits between those taps read
+  alike, so the sidebar could not tell the contingency from the overload on
+  its twin circuit. Such a stretch now reads by its corridor, once:
+  `Tronçon Subestación de Lastras del Pozo — Subestación Eléctrica Otero de
+  Herreros`. Several on one corridor (its successive stretches, or parallel
+  circuits) are numbered in id order: `… (1)`, `… (2)`.
+- The rule covers any line with no name of its own between two nameless
+  buses that tie the same substations, in either order (`Piquage A / B —
+  Piquage B / A`), and two unnamed substations near the same places. It is
+  one function (`equipment_names.branch_names`), so the contingency list,
+  the overloads, the Context tab and the interaction log read the same names
+  and numbers. A line with a name of its own keeps it, and so does a grid
+  without names (the RTE grid).
+- On the European 380/400 kV grid, 83 lines read two alike ends and 122
+  stretches now read by their corridor. On France 225/400 kV the figures
+  are 10 and 17 (`Tronçon G.SOL`).
+- Tests: `test_equipment_names.py`, `test_element_names.py`,
+  `test_context_map.py`.
 ### Features — the action pins on the Contingency (N-1) tab too
 
 - **The remedial-action pins can show on the Contingency tab**, over its

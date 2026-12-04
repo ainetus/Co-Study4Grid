@@ -362,6 +362,31 @@ class TestCountryMesh:
         assert snap.names["relation_1_a-400"] == "PONTEAU \u2014 Piquage REALTOR"
         assert snap.names["relation_1_b-400"] == "Piquage PONTEAU \u2014 REALTOR"
 
+    def test_a_stretch_between_two_taps_reads_by_its_corridor(self):
+        """Two taps on the PONTEAU — REALTOR line and two circuits between
+        them: each reads by the corridor, numbered as in the contingency list."""
+        tap2 = "VL_virtual_relation_1_a_2-400"
+        net = FakeNetwork(
+            substations={"S_FR": {"name": "", "country": "FR", "regionCvg": None},
+                         "S_DE": {"name": "", "country": "DE", "regionCvg": None},
+                         "SS_TAP": {"name": "", "country": "FR", "regionCvg": None},
+                         "SS_TAP2": {"name": "", "country": "FR", "regionCvg": None}},
+            vls={"V_FR": "S_FR", "V_DE": "S_DE", TAP: "SS_TAP", tap2: "SS_TAP2"},
+            vl_names={"V_FR": "PONTEAU 400kV", "V_DE": "REALTOR 400kV",
+                      TAP: "virtual_relation_1_a_1-400 400kV", tap2: "virtual_relation_1_a_2-400 400kV"},
+            lines={
+                "relation_1_a-400": dict(_line("V_FR", TAP, -50.0, 50.0), name="relation/1:a-400"),
+                "relation_1_b-400": dict(_line(TAP, tap2, -25.0, 25.0), name="relation/1:b-400"),
+                "relation_1_c-400": dict(_line(TAP, tap2, -25.0, 25.0), name="relation/1:c-400"),
+                "relation_1_d-400": dict(_line(tap2, "V_DE", -50.0, 50.0), name="relation/1:d-400"),
+            },
+            generators={"G1": _gen("V_DE", -500.0)},
+        )
+        snap = capture_snapshot(net)
+        assert snap.names["relation_1_b-400"] == "Tron\u00e7on PONTEAU \u2014 REALTOR (1)"
+        assert snap.names["relation_1_c-400"] == "Tron\u00e7on PONTEAU \u2014 REALTOR (2)"
+        assert snap.names["relation_1_a-400"] == "PONTEAU \u2014 Piquage REALTOR"
+
 
 class TestPrerequisite:
     """No Context tab for a network that cannot place two zones on the map."""

@@ -221,7 +221,9 @@ expert_backend/
 │   │                              # situations' "Exchange with GB", gets
 │   │                              # " — <VL>"); a switch
 │   │                              # by the feeder its bay serves; a nameless bus
-│   │                              # by the substations it ties ("Piquage A / B")
+│   │                              # by the substations it ties ("Piquage A / B");
+│   │                              # a line between two that tie the same ones
+│   │                              # by that corridor once ("Tronçon A — B")
 │   ├── equipment_names.py         # Network readers applying those rules:
 │   │                              # VoltageLevelNames (nameless buses — PyPSA
 │   │                              # virtual buses — walked to their nearest real
@@ -230,6 +232,9 @@ expert_backend/
 │   │                              # network, under a lock, by
 │   │                              # network_service.voltage_level_namer — the
 │   │                              # Context tab snapshot reads that one),
+│   │                              # branch_names (→ get_element_names and the
+│   │                              # Context tab: a corridor's stretches and
+│   │                              # parallel circuits numbered, "(1)", "(2)"),
 │   │                              # injection_names (→ get_display_names → the
 │   │                              # /api/branches name map), busbar_names,
 │   │                              # switch_names (node-breaker bay walk),

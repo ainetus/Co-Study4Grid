@@ -37,7 +37,7 @@ from expert_backend.services.context_map.consignations import COLUMNS as CONSIGN
 from expert_backend.services.context_map.consignations import detect_consignations
 from expert_backend.services.context_map.plants import PlantMatching
 from expert_backend.services.element_names import branch_display_name
-from expert_backend.services.equipment_names import VoltageLevelNames
+from expert_backend.services.equipment_names import VoltageLevelNames, branch_names
 
 logger = logging.getLogger(__name__)
 
@@ -270,14 +270,21 @@ def capture_snapshot(network: Any, vl_names: VoltageLevelNames | None = None) ->
     # Voltage levels and branches read as everywhere else in the app: a
     # nameless bus by the substations it ties (``Piquage EMALES(LES) /
     # RANVILLE 225kV``), a missing or raw OSM line name by its ends
-    # (``PONTEAU — REALTOR``).
+    # (``PONTEAU — REALTOR``), a stretch between two taps by its corridor
+    # (``Tronçon OTERO — LASTRAS (2)``). Lines and transformers take the
+    # contingency list's names, numbers included; tie lines and HVDC, which
+    # it does not list, follow the same rule one by one.
     vl_names = vl_names or VoltageLevelNames(network)
     snap.names.update(vl_names.as_dict())
+    listed = branch_names(network, vl_names)
     branches_df = snap.branches
     for bid, name, vl1, vl2 in zip(branches_df.index, branches_df["name"],
                                    branches_df["vl1"], branches_df["vl2"]):
-        display = branch_display_name(bid, name, vl_names.seen_from(str(vl1), str(vl2)),
-                                      vl_names.seen_from(str(vl2), str(vl1)))
+        display = listed.get(str(bid))
+        if display is None:
+            display = branch_display_name(bid, name, vl_names.seen_from(str(vl1), str(vl2)),
+                                          vl_names.seen_from(str(vl2), str(vl1)))
+            display = display and vl_names.rewrite(display)
         if display:
-            snap.names[str(bid)] = vl_names.rewrite(display)
+            snap.names[str(bid)] = display
     return snap
