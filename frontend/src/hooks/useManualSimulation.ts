@@ -85,6 +85,7 @@ function detailFromMetrics(m: SimMetrics): ActionDetail {
         lines_overloaded_after: m.lines_overloaded_after,
         lines_overloaded_after_rho: m.lines_overloaded_after_rho,
         half_open_overloads: m.half_open_overloads,
+        switched_branches: m.switched_branches,
         // Carry the topology so the SLD/NAD highlight marks EVERY affected
         // feeder (e.g. a redispatch AND a load shedding at the same VL).
         action_topology: m.action_topology,
@@ -369,6 +370,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
                 lines_overloaded_after: m.lines_overloaded_after,
                 lines_overloaded_after_rho: m.lines_overloaded_after_rho,
                 half_open_overloads: m.half_open_overloads,
+                switched_branches: m.switched_branches,
                 // Carry the topology so the SLD/NAD highlight marks EVERY affected
                 // feeder of a combined manual action (e.g. a generator redispatch
                 // AND a load shedding at the same VL get highlighted, not just one).

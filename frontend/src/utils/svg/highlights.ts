@@ -197,6 +197,13 @@ export const getActionTargetLines = (
     return [...targets];
 };
 
+/** The voltage level a user-built SLD manoeuvre acts on, from its minted id
+ *  ``user_topo_<vl>_<timestamp>`` (``null`` for any other action). */
+export const manualActionVoltageLevel = (actionId: string): string | null => {
+    const m = /^user_topo_(.+)_\d+$/.exec(actionId);
+    return m ? m[1] : null;
+};
+
 /**
  * Extract the voltage level name for nodal actions.
  */
@@ -215,6 +222,12 @@ export const getActionTargetVoltageLevels = (
     if (topo?.voltage_level_id && nodesByEquipmentId.has(topo.voltage_level_id)) {
         targets.add(topo.voltage_level_id);
     }
+    // A manoeuvre built in the SLD names its voltage level in its minted id,
+    // which the id-suffix fallback below never matches (the timestamp ends it).
+    actionId?.split('+').forEach(part => {
+        const vl = manualActionVoltageLevel(part);
+        if (vl && nodesByEquipmentId.has(vl)) targets.add(vl);
+    });
     // Per-generator / per-load detail arrays carry an explicit
     // ``voltage_level_id`` — the authoritative target for load-shedding,
     // curtailment and redispatch actions (no string heuristics needed).
@@ -362,7 +375,12 @@ export const applyActionTargetHighlights = (
         }
     });
 
-    const targetLines = getActionTargetLines(actionDetail, actionId, edgesByEquipmentId);
+    // The lines it acts on, plus the branches the simulation found it
+    // connected or disconnected: a breaker opened in the SLD names no line.
+    const targetLines = new Set([
+        ...getActionTargetLines(actionDetail, actionId, edgesByEquipmentId),
+        ...(actionDetail.switched_branches ?? []),
+    ]);
     targetLines.forEach(lineName => {
         const edge = edgesByEquipmentId.get(lineName);
         if (edge && edge.svgId) {
