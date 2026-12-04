@@ -46,6 +46,7 @@
 import type { DiagramData, DiagramPatch, MetadataIndex } from '../types';
 import { invalidateIdMapCache } from './svgUtils';
 import { resetFlowVisuals } from './svg/loadingVisuals';
+import { removeActionPinLayers } from './svg/actionPinRender';
 
 /**
  * The data a patched diagram carries from its patch — overloads, flow and
@@ -70,11 +71,13 @@ export const patchDiagramFields = (patch: DiagramPatch): Omit<DiagramData, 'svg'
  * Deep-clone the N-state SVGSVGElement. The N tab keeps the original;
  * the returned clone is the one that gets patched and then injected
  * into the N-1 or Action containers. The N tab may be decorated (Loading
- * view), so the clone is reset to pypowsybl's own labels first.
+ * view), so the clone is reset to pypowsybl's own labels first; the N-1
+ * one may carry the action pins (Contingency tab), which it leaves behind.
  */
 export const cloneBaseSvg = (baseSvg: SVGSVGElement): SVGSVGElement => {
     const clone = baseSvg.cloneNode(true) as SVGSVGElement;
     resetFlowVisuals(clone);
+    removeActionPinLayers(clone);
     return clone;
 };
 

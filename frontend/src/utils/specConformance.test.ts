@@ -112,6 +112,7 @@ const SPEC: Record<string, SpecRow> = {
   overflow_layout_mode_toggled:   { required: new Set(['to']) },
   // Overflow Analysis tab — Co-Study4Grid pin overlay toggle.
   overflow_pins_toggled:          { required: new Set(['enabled']) },
+  contingency_pins_toggled:       { required: new Set(['enabled']) },
   // Click on a pin overlaid on the overflow graph (forwarded from
   // the iframe via postMessage).
   overflow_pin_clicked:           { required: new Set(['actionId']) },
@@ -136,7 +137,7 @@ const SPEC: Record<string, SpecRow> = {
   // A wheel / drag view once it settles (rounded user-space viewBox).
   diagram_view_settled:           { required: new Set(['tab', 'x', 'y', 'w', 'h']) },
   // The view a study starts from (resetViewDefaults): defaults + kept preferences.
-  view_state:                     { required: new Set(['view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs']) },
+  view_state:                     { required: new Set(['view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']) },
   inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab', 'source']) },
   overflow_popover_closed:        { required: new Set(['reason']) },
   vl_names_toggled:               { required: new Set(['show']) },
@@ -286,7 +287,8 @@ describe('interactionLogger.record — spec conformance', () => {
   });
 
   it('the actions overview\'s events live on in the Overflow Analysis & Actions Geo view that absorbed it', () => {
-    const geoFiles = ['components/OverflowGeoView.tsx', 'hooks/usePinPopover.ts'];
+    // The pin layer (gestures, card) is shared with the Contingency tab's pins.
+    const geoFiles = ['components/OverflowGeoView.tsx', 'hooks/useActionPinLayer.ts', 'hooks/usePinPopover.ts'];
     const emittedByGeo = new Set(allSites
       .filter((s) => geoFiles.some((f) => s.file.endsWith(f)))
       .map((s) => s.eventType));

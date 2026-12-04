@@ -145,6 +145,10 @@ export interface DiagramsState {
   resetViewDefaults: (prefs: StudyViewPrefs) => void;
   /** Bumped by every resetViewDefaults — per-window view state keyed on it resets. */
   viewResetGeneration: number;
+  /** The action pins on the Contingency tab: the setting, or the tab's Pins switch for this study. */
+  contingencyPinsShown: boolean;
+  /** The Pins switch: logged as `contingency_pins_toggled`, kept until the next study. */
+  handleContingencyPinsToggle: (enabled: boolean) => void;
 
   // Overflow-graph layout toggle (Hierarchical / Geo): a view change —
   // Geo draws the graph over the N-1 NAD (OverflowGeoView).
@@ -266,6 +270,8 @@ export function useDiagrams(
   // window — otherwise its event listeners are never bound and the
   // popup looks frozen. Only the keys are read (truthiness check).
   detachedTabs?: Partial<Record<TabId, unknown>>,
+  // The setting: whether the action pins show on the Contingency tab.
+  contingencyPinsDefault = false,
 ): DiagramsState {
   // Tab
   const [activeTab, setActiveTab] = useState<TabId>('n');
@@ -276,6 +282,18 @@ export function useDiagrams(
   if (actionPending && activeTab === 'action') setActionPending(false);
   const activeTabRef = useRef<TabId>(activeTab);
   useLayoutEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
+  // The action pins on the Contingency tab: the setting, unless the tab's
+  // Pins switch said otherwise for this study.
+  const [contingencyPinsOverride, setContingencyPinsOverride] = useState<boolean | null>(null);
+  const contingencyPinsShown = contingencyPinsOverride ?? contingencyPinsDefault;
+  const contingencyPinsRef = useRef({ shown: contingencyPinsShown, byDefault: contingencyPinsDefault });
+  useLayoutEffect(() => {
+    contingencyPinsRef.current = { shown: contingencyPinsShown, byDefault: contingencyPinsDefault };
+  }, [contingencyPinsShown, contingencyPinsDefault]);
+  const handleContingencyPinsToggle = useCallback((enabled: boolean) => {
+    interactionLogger.record('contingency_pins_toggled', { enabled });
+    setContingencyPinsOverride(enabled);
+  }, []);
   const prevTabRef = useRef<TabId>(activeTab);
 
   // Diagrams
@@ -311,6 +329,7 @@ export function useDiagrams(
     setFlowMetric(VIEW_DEFAULTS.flowMetric);
     setShowValues(VIEW_DEFAULTS.showValues);
     setShowVoltageLevelNames(VIEW_DEFAULTS.showVoltageLevelNames);
+    setContingencyPinsOverride(null);
     setViewResetGeneration(g => g + 1);
     // The study's log then says which view it starts from — the defaults,
     // and the preferences that outlive a study (theme, pan/zoom rendering,
@@ -324,6 +343,7 @@ export function useDiagrams(
       pan_zoom_mode: getSmoothPanZoomMode(),
       sidebar_collapsed: prefs.sidebarCollapsed,
       detached_tabs: prefs.detachedTabs,
+      contingency_pins: contingencyPinsRef.current.byDefault,
     });
   }, []);
 
@@ -517,11 +537,13 @@ export function useDiagrams(
       interactionLogger.record('action_selected', { action_id: actionId });
     }
     setSelectedActionId(actionId);
-    // A simulation that lands while the operator is on Overflow Analysis &
-    // Actions (forced: not a card click) keeps them there, its pin on the
-    // map; the Remedial action tab glows instead of opening.
-    const stayOnOverflow = force && activeTabRef.current === 'overflow';
-    setActionPending(stayOnOverflow && actionId !== null);
+    // A simulation that lands while the operator looks at the pins —
+    // Overflow Analysis & Actions, or the Contingency tab showing them —
+    // (forced: not a card click) keeps them there, its pin on the map; the
+    // Remedial action tab glows instead of opening.
+    const stayOnPins = force && (activeTabRef.current === 'overflow'
+      || (activeTabRef.current === 'contingency' && contingencyPinsRef.current.shown));
+    setActionPending(stayOnPins && actionId !== null);
     // Do NOT clear actionDiagram synchronously here — the patch path
     // is fast enough that nulling the diagram just to repopulate
     // ~200-500 ms later causes a visible "blank flash" on large
@@ -540,7 +562,7 @@ export function useDiagrams(
     // When the action tab lives in a popup, keep the main window where the
     // user left it and let the popup pick up the new diagram via its
     // existing render path.
-    if (!isActionDetached && !stayOnOverflow) {
+    if (!isActionDetached && !stayOnPins) {
       setActiveTab('action');
     }
     // Fast path #0: ActionFeed may have already fetched and processed
@@ -1174,6 +1196,7 @@ export function useDiagrams(
     showVoltageLevelNames, setShowVoltageLevelNames,
     showValues, setShowValues,
     resetViewDefaults, viewResetGeneration,
+    contingencyPinsShown, handleContingencyPinsToggle,
     overflowLayoutMode, setOverflowLayoutMode,
     handleOverflowLayoutChange,
     originalViewBox, setOriginalViewBox,
@@ -1209,6 +1232,7 @@ export function useDiagrams(
     flowMetric,
     showVoltageLevelNames,
     showValues, resetViewDefaults, viewResetGeneration,
+    contingencyPinsShown, handleContingencyPinsToggle,
     overflowLayoutMode, setOverflowLayoutMode, handleOverflowLayoutChange,
     originalViewBox, inspectQuery,
     nPZ, n1PZ, actionPZ,

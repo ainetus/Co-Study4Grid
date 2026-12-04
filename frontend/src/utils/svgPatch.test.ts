@@ -82,6 +82,15 @@ describe('cloneBaseSvg', () => {
         expect(baseAEl.classList.contains('nad-disconnected')).toBe(false);
     });
 
+    it('leaves the Contingency tab\'s action pins behind: the action diagram has none', () => {
+        const base = buildBaseSvg();
+        const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        layer.setAttribute('class', 'nad-action-overview-pins');
+        base.appendChild(layer);
+        expect(cloneBaseSvg(base).querySelector('.nad-action-overview-pins')).toBeNull();
+        expect(base.querySelector('.nad-action-overview-pins')).not.toBeNull();
+    });
+
     it('drops the Loading / Impacts decoration of the N tab so the patch starts from MW labels', () => {
         const base = buildBaseSvg();
         base.querySelector('#nad-l-LINE_A')!.classList.add('nad-loading-over');

@@ -205,6 +205,8 @@ SPEC_DETAILS: dict[str, dict] = {
     "overflow_layout_mode_toggled": _spec_row({"to"}),
     # Co-Study4Grid pin overlay on the overflow graph.
     "overflow_pins_toggled":    _spec_row({"enabled"}),
+    # The Contingency tab's Pins switch (the action pins on the N-1 NAD).
+    "contingency_pins_toggled": _spec_row({"enabled"}),
     "overflow_pin_clicked":     _spec_row({"actionId"}),
     "overflow_pin_double_clicked": _spec_row({"actionId", "substation"}),
     "overflow_layer_toggled":   _spec_row({"key", "label", "visible"}),
@@ -221,6 +223,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "view_state":               _spec_row({
         "view_mode", "flow_metric", "show_values", "show_vl_names",
         "theme", "pan_zoom_mode", "sidebar_collapsed", "detached_tabs",
+        "contingency_pins",
     }),
     "inspect_query_changed":    _spec_row({"query"}, optional={"target_tab", "source"}),
     "overflow_popover_closed":  _spec_row({"reason"}),

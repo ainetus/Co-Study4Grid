@@ -37,6 +37,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
     nPrioritizedActions, setNPrioritizedActions,
     nInitialSuggestions, setNInitialSuggestions,
     requireFirstGuess, setRequireFirstGuess,
+    showPinsOnContingency, setShowPinsOnContingency,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
     minRenewableCurtailmentActions, setMinRenewableCurtailmentActions,
@@ -452,6 +453,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
                   Runs transformer tap-changer voltage control in the faster AFTER_GENERATOR mode (~7× fewer load-flow iterations, same currents). Applied when the analysis runs, so re-run Analyze &amp; Suggest after changing it.
                 </div>
               </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <input
+                  type="checkbox" id="showPinsOnContingency" checked={showPinsOnContingency}
+                  onChange={e => setShowPinsOnContingency(e.target.checked)}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <label htmlFor="showPinsOnContingency" style={{ fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer' }}>Action pins on the Contingency tab</label>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
+                The remedial-action pins of Overflow Analysis &amp; Actions also show on the N-1 network. Its Pins switch shows or hides them for the study.
+              </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>

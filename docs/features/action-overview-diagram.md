@@ -68,6 +68,17 @@ Until 2026-12 the overview was the **Remedial action** tab's content while no ac
 - **Detached**: the overflow tab is the 'overflow' slot of the tied-tabs sync (`useTiedTabsSync`), its Tie button in the Geo view's control cluster.
 - **Replaying an older log**: a `diagram_tab_changed { tab: 'action' }` recorded while no action was selected opened the overview — replay it as `{ tab: 'overflow' }` (the Geo view). The `overview_*` events keep their meaning ([interaction-logging.md](interaction-logging.md)).
 
+### On the Contingency (N-1) tab too
+
+The same pins can show on the **Contingency (N-1)** tab, over its live network — not dimmed: it stays the contingency state view (`components/ContingencyActionPins.tsx`).
+
+- **If the operator prefers**: the setting **Action pins on the Contingency tab** (Settings → Configurations, `show_pins_on_contingency` in the user config, off by default) decides whether they show there.
+- **The Pins switch**: once there are pins (an analysis, a manual simulation), a **Pins** switch under Values in the tab's top-right stack shows or hides them. It overrides the setting until the next study (`useDiagrams.contingencyPinsShown` / `handleContingencyPinsToggle`), logged as `contingency_pins_toggled { enabled }`; the study's `view_state` records the setting (`contingency_pins`).
+- **Same pins, same gestures**: the shared filters (Show unsimulated, Combined only, the sidebar rings), the feed badges, the card on a click, the post-action SLD on a double-click, the simulation of an un-simulated pin. The pin layer, its gestures and its card are one piece the Geo view shares (`hooks/useActionPinLayer.ts`, `components/PinCardPopover.tsx`), so the events are the Geo view's (`overview_pin_clicked`, …).
+- **A simulation that lands while the tab shows its pins** keeps the operator there, as on Overflow Analysis & Actions: the new pin appears and the Remedial action tab glows. With the pins hidden, the Remedial action tab opens as before.
+- **During a pan / zoom** the canvas gesture proxy draws the network, not the pins: they leave with the gesture and come back as it settles, as the value labels do.
+- **The live N-1 SVG carries them**, and two things copy it: the action-variant fast path (`svgPatch.cloneBaseSvg`) and the Geo view (`prepareDimmedNad`). Both drop the pin layer from their copy (`removeActionPinLayers`).
+
 ---
 
 ## Visual stack
@@ -444,6 +455,9 @@ All text in the `ActionCard` uses a uniform **12px** font size for the title, de
 | `components/OverflowGeoView.tsx` | The view (Overflow Analysis & Actions, Geo): SVG injection, dim rect, highlights, pins, combined pins, un-simulated pins, pan/zoom, fit, inspect, Tie, popover, the overflow graph layer, the status / hint |
 | `hooks/useOverviewPins.ts` | The pins, filtered by the shared `ActionOverviewFilters` (three-pass build protecting combined constituents, un-simulated pins) |
 | `hooks/usePinPopover.ts` | The pin popover's state: placement at click time (in the clicked window), Escape / outside-click dismissal, `overview_popover_closed` |
+| `hooks/useActionPinLayer.ts` | The pin layer in a mounted NAD — drawn, kept at screen size as the viewBox moves, its click / double-click gestures — shared by the Geo view and the Contingency tab |
+| `components/PinCardPopover.tsx` | The card a clicked pin opens (Geo view, Contingency tab) |
+| `components/ContingencyActionPins.tsx` | The pins on the Contingency (N-1) tab, when the setting or its Pins switch says so |
 | `components/OverflowGeoLayersPanel.tsx` | The map's panel: the graph's layers + threshold (once a graph exists), the pins toggle, counter, feed legend, Show unsimulated / Combined only |
 | `components/VisualizationTabBar.tsx` | The tab bar: order, labels, the selected action's chip, the N-1 / Remedial action attention glow |
 | `components/ActionTypeFilterChips.tsx` | Shared single-select chip row (`ALL / DISCO / RECO / LS / RC / OPEN / CLOSE / PST`) used by overview, feed, and explore-pairs |

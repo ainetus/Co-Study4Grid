@@ -33,6 +33,10 @@ reads in the same view (§ "The SLD overlay").
   under `Geo | Hierarchical`: its graph's reports, with the pins on top, can
   crowd a region. `🏷 VL` (voltage-level names) stays beside the Inspect
   field, bottom left (`components/DiagramLabelToggles.tsx`).
+- **`Pins`**, on the Contingency tab only, under Values once there are action
+  pins: the remedial-action pins over the N-1 network, as on Overflow Analysis
+  & Actions — see [action-overview-diagram.md](action-overview-diagram.md)
+  § On the Contingency (N-1) tab too.
 - **The kV filter hides the labels with their branches.** A branch the filter
   hides (both its voltage levels out of the range) loses its value labels and
   its hover too — `useDiagrams` hides the elements, `BranchLabelLayer` (fed

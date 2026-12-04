@@ -6,6 +6,7 @@
 
 import type { ViewBox } from '../../types';
 import { resetFlowVisuals } from './loadingVisuals';
+import { removeActionPinLayers } from './actionPinRender';
 
 /**
  * A copy of the N-1 network diagram, dimmed, for a view that draws over
@@ -37,6 +38,8 @@ export const prepareDimmedNad = (
     } else {
         svg = svgSource.cloneNode(true) as SVGSVGElement;
         resetFlowVisuals(svg);
+        // The Contingency tab's own pins: this view draws its own.
+        removeActionPinLayers(svg);
     }
     if (!svg || svg.nodeName !== 'svg') return null;
     if (fullViewBox) {
