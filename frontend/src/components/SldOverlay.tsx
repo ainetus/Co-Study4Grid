@@ -21,9 +21,22 @@ import SldInjectionPopover from './SldInjectionPopover';
 import SldFeederHover from './SldFeederHover';
 import type { SwitchToggleEntry, InjectionChangeEntry } from '../hooks/useSldTopologyEdit';
 
+/** The header's Flows / Impacts switch — the network views' toggle, in the overlay. */
+const SLD_VIEW_MODES: { value: ViewMode; label: string; title: string }[] = [
+    { value: 'network', label: 'Flows', title: 'Flows: the values of this state (the network views switch too)' },
+    { value: 'delta', label: 'Impacts', title: 'Impacts: the change vs the reference state — N for N-1, N-1 for an action (the network views switch too)' },
+];
+
 export interface SldOverlayProps {
     vlOverlay: VlOverlay;
     actionViewMode: 'network' | 'delta';
+    /**
+     * Switch Flows / Impacts from the overlay's header. The overlay reads
+     * the main window's mode, so this switches the network views as well —
+     * the one way to do it on Overflow Analysis & Actions, which has no
+     * toggle. Without it the header only shows the mode.
+     */
+    onViewModeChange?: (tab: SldTab, mode: ViewMode) => void;
     /**
      * Active power or loading rate — the main window's diagram toggle. In
      * Loading % the branch feeders read their loading (Flows) or its change
@@ -122,7 +135,7 @@ export interface SldOverlayProps {
 }
 
 const SldOverlay: React.FC<SldOverlayProps> = ({
-    vlOverlay, actionViewMode, flowMetric = 'p',
+    vlOverlay, actionViewMode, onViewModeChange, flowMetric = 'p',
     onOverlayClose, onOverlaySldTabChange,
     n1Diagram, actionDiagram,
     selectedContingency, result,
@@ -943,13 +956,44 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                                 Loading %
                             </span>
                         )}
-                        <span data-testid="sld-overlay-view-mode" style={{
-                            fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '10px',
-                            background: sldView === 'delta' ? colors.brandSoft : colors.surfaceMuted,
-                            color: sldView === 'delta' ? colors.brandStrong : colors.textPrimary,
-                        }}>
-                            {sldView === 'delta' ? 'Impacts' : 'Flows'}
-                        </span>
+                        {onViewModeChange && vlOverlay.tab !== 'n' ? (
+                            <span data-testid="sld-overlay-view-mode" role="group" aria-label="Flows or Impacts" style={{
+                                display: 'inline-flex', borderRadius: '10px', overflow: 'hidden',
+                                border: `1px solid ${colors.border}`, fontSize: '10px', fontWeight: 700,
+                            }}>
+                                {SLD_VIEW_MODES.map(opt => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        data-testid={`sld-view-mode-${opt.value}`}
+                                        aria-pressed={sldView === opt.value}
+                                        title={opt.title}
+                                        onMouseDown={e => e.stopPropagation()}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (sldView !== opt.value) onViewModeChange(vlOverlay.tab, opt.value);
+                                        }}
+                                        style={{
+                                            border: 'none', padding: '1px 6px', cursor: 'pointer', font: 'inherit',
+                                            background: sldView === opt.value ? colors.brand : colors.surfaceMuted,
+                                            color: sldView === opt.value ? colors.textOnBrand : colors.textSecondary,
+                                        }}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </span>
+                        ) : (
+                            <span data-testid="sld-overlay-view-mode"
+                                title={vlOverlay.tab === 'n' ? 'N is what the Impacts compare against: Flows only' : undefined}
+                                style={{
+                                    fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '10px',
+                                    background: sldView === 'delta' ? colors.brandSoft : colors.surfaceMuted,
+                                    color: sldView === 'delta' ? colors.brandStrong : colors.textPrimary,
+                                }}>
+                                {sldView === 'delta' ? 'Impacts' : 'Flows'}
+                            </span>
+                        )}
                     </div>
                     <div style={{ display: 'flex', gap: '4px' }}>
                         {(['n', 'contingency', 'action'] as SldTab[]).filter(tabMode => {

@@ -176,6 +176,8 @@ interface VisualizationPanelProps {
      * is currently detached.
      */
     onViewModeChangeForTab?: (tab: TabId, mode: 'network' | 'delta') => void;
+    /** Flows / Impacts switched from the SLD overlay — the main window's mode. Without it the overlay only shows it. */
+    onSldViewModeChange?: (tab: SldTab, mode: 'network' | 'delta') => void;
     /** Active power vs loading rate of a tab, and its toggle handler —
      *  window-scoped like the view mode. Without them: MW, no toggle effect. */
     flowMetricForTab?: (tab: TabId) => FlowMetric;
@@ -275,6 +277,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     onInspectQueryChangeFor,
     viewModeForTab,
     onViewModeChangeForTab,
+    onSldViewModeChange,
     flowMetricForTab,
     onFlowMetricChangeForTab,
     branchLabels,
@@ -1160,6 +1163,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         key={vlOverlay.vlName}
                         vlOverlay={vlOverlay}
                         actionViewMode={actionViewMode}
+                        onViewModeChange={onSldViewModeChange}
                         flowMetric={flowMetric}
                         onOverlayClose={onOverlayClose}
                         onOverlaySldTabChange={onOverlaySldTabChange}

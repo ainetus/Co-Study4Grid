@@ -132,6 +132,48 @@ describe('SldOverlay', () => {
         expect(screen.getByTestId('sld-overlay-view-mode')).toHaveTextContent('Flows');
     });
 
+    describe('Flows / Impacts switch', () => {
+        it('switches the mode from the header on N-1 and on an action', () => {
+            const onViewModeChange = vi.fn();
+            render(<SldOverlay {...defaultProps} vlOverlay={{ ...baseVlOverlay, tab: 'contingency' }}
+                actionViewMode="network" onViewModeChange={onViewModeChange} />);
+            expect(screen.getByTestId('sld-view-mode-network')).toHaveAttribute('aria-pressed', 'true');
+            expect(screen.getByTestId('sld-view-mode-delta')).toHaveAttribute('aria-pressed', 'false');
+            fireEvent.click(screen.getByTestId('sld-view-mode-delta'));
+            expect(onViewModeChange).toHaveBeenCalledWith('contingency', 'delta');
+            // The mode already on: nothing to switch.
+            fireEvent.click(screen.getByTestId('sld-view-mode-network'));
+            expect(onViewModeChange).toHaveBeenCalledTimes(1);
+        });
+
+        it('follows the mode it is given — the network views\' toggle', () => {
+            const props = { ...defaultProps, vlOverlay: { ...baseVlOverlay, tab: 'action' as SldTab, actionId: 'act-1' }, onViewModeChange: vi.fn() };
+            const { rerender } = render(<SldOverlay {...props} actionViewMode="network" />);
+            rerender(<SldOverlay {...props} actionViewMode="delta" />);
+            expect(screen.getByTestId('sld-view-mode-delta')).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        it('does not drag the overlay when the switch is pressed', () => {
+            render(<SldOverlay {...defaultProps} vlOverlay={{ ...baseVlOverlay, tab: 'contingency' }}
+                actionViewMode="network" onViewModeChange={vi.fn()} />);
+            const overlay = screen.getByTestId('sld-overlay');
+            const before = overlay.style.left;
+            fireEvent.mouseDown(screen.getByTestId('sld-view-mode-delta'), { clientX: 10, clientY: 10 });
+            fireEvent.mouseMove(window, { clientX: 80, clientY: 60 });
+            fireEvent.mouseUp(window);
+            expect(overlay.style.left).toBe(before);
+        });
+
+        it('stays a label on N, and without a handler', () => {
+            const { rerender } = render(<SldOverlay {...defaultProps} actionViewMode="delta" onViewModeChange={vi.fn()} />);
+            expect(screen.queryByTestId('sld-view-mode-delta')).toBeNull();
+            expect(screen.getByTestId('sld-overlay-view-mode')).toHaveTextContent('Flows');
+            rerender(<SldOverlay {...defaultProps} vlOverlay={{ ...baseVlOverlay, tab: 'contingency' }} actionViewMode="delta" />);
+            expect(screen.queryByTestId('sld-view-mode-delta')).toBeNull();
+            expect(screen.getByTestId('sld-overlay-view-mode')).toHaveTextContent('Impacts');
+        });
+    });
+
     describe('Loading % (the diagram toggle)', () => {
         const loadingOverlay = (): VlOverlay => ({
             ...baseVlOverlay,
