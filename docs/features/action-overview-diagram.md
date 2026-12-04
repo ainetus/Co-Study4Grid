@@ -2,29 +2,32 @@
 
 ## Overview
 
-The Remedial Action tab now hosts an **action-overview diagram** when no action card is selected. It renders the post-contingency (N-1) Network Area Diagram as a dimmed background and overlays **Google-Maps-style pins** — one per prioritised remedial action — anchored on the grid asset each action targets. The operator can see all suggested actions at a glance, single-click a pin to preview the full action card, or double-click to drill down into the action-variant network diagram.
+The actions overview is the **Geo view of the Overflow Analysis & Actions tab** (its default view; 2026-12 — it was the Remedial action tab's "overview" before, see [Where it lives](#where-it-lives)). It renders the post-contingency (N-1) Network Area Diagram as a dimmed background and overlays **Google-Maps-style pins** — one per prioritised remedial action — anchored on the grid asset each action targets, and, once an analysis has built one, the overflow graph drawn over the same network ([interactive-overflow-analysis.md § 4](interactive-overflow-analysis.md)). The operator can see all suggested actions at a glance, single-click a pin to preview the full action card (a click on the card opens the action on the **Remedial action** tab), or double-click it to open its substation's post-action SLD.
 
 Pins visually reflect the operator's triage decisions: **selected** (starred) actions are highlighted with a gold star above the pin, while **rejected** actions are dimmed with a red cross. **Simulated combined actions** (two unitary actions applied together) appear as a dedicated pin at the midpoint of a curved dashed connection linking the two constituent pins.
 
 The sidebar feed reveals the recommender's suggestions **progressively** — the first few cards, then "Show N more" / "Show all" — but the overview keeps a pin for **every** suggestion. Pins whose card the feed currently lists carry the blue **feed badge**; the hidden suggestions' pins are drawn **translucent**, in their full severity colour, and clicking one reveals its card in the feed. See [Progressive reveal of the suggestions](#progressive-reveal-of-the-suggestions).
 
-A compact **single-row header** above the diagram now exposes just the pin counter, the **Show unsimulated** checkbox, and the **Combined only** checkbox (PIN-SCOPED — restricts the overview to combined-action pins + their two constituents dimmed for context). The severity / action-type filters and the **Max-loading threshold** numeric input live in the shared sidebar `<ActionFilterRings>` strip (📍 – ring | ring | threshold), which the overview, the Action Feed, the Manual Selection modal, the Combine Actions modal and the Overflow Analysis iframe all read from. The wholesale relocation freed the overview banner from filter clutter and keeps every surface in lock-step on a single `ActionOverviewFilters` state owned by `App.tsx` — except `showCombinedOnly`, which is intentionally pin-only and never hides feed cards. See [Filtering](#filtering) below.
+The map's floating panel (`OverflowGeoLayersPanel`, top-left) ends with the pins' section: the **📌 Action pins** toggle (on by default) with the pin counter, the feed-badge legend, the **Show unsimulated** checkbox and the **Combined only** checkbox (PIN-SCOPED — restricts the overview to combined-action pins + their two constituents dimmed for context); the overflow graph's layers and report threshold sit above it once a graph exists. The severity / action-type filters and the **Max-loading threshold** numeric input live in the shared sidebar `<ActionFilterRings>` strip (📍 – ring | ring | threshold), which the overview, the Action Feed, the Manual Selection modal, the Combine Actions modal and the hierarchical overflow iframe all read from. The wholesale relocation freed the overview banner from filter clutter and keeps every surface in lock-step on a single `ActionOverviewFilters` state owned by `App.tsx` — except `showCombinedOnly`, which is intentionally pin-only and never hides feed cards. See [Filtering](#filtering) below.
 
 When **Show unsimulated** is enabled, scored-but-not-yet-simulated actions (those present in `result.action_scores` but absent from the simulated `actions` dict) are rendered as dimmed, dashed **un-simulated pins**. Hovering one reveals a score-metadata tooltip (type, score, rank-in-type, MW/tap start); double-clicking it kicks off the same manual-simulation code path the Manual Selection dropdown uses. See [Un-simulated action pin](#un-simulated-action-pin) below.
 
-When any action card IS selected (either via the sidebar feed or by double-clicking a pin), the overview folds away and the existing action-variant diagram + highlights take over. The operator can return to the overview by clicking the deselect chip in the tab label ("Remedial Action: **\<action-id\> ✕**").
+Selecting an action (its card in the sidebar feed, or its card in a pin's popover) opens it on the **Remedial action** tab, which focuses on that one action — its variant diagram. The ✕ of the tab label's chip ("Remedial Action: **\<action-id\> ✕**") closes it and comes back here.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  Tab bar                                                                   │
-│  [Network (N)]  [Contingency (N-1)]  [Remedial action: overview]  [Overflow] │
+│  [Context] [Network (N)] [Contingency (N-1)] [Overflow Analysis & Actions] [Remedial action] │
 ├────────────────────────────────────────────────────────────────────────────┤
 │  Sidebar: ⚡ Contingency | ⚠ Overloads | 📍 – ◉◉◉◉ | ▭▭▭▭▭▭▭ | 150 %     │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ 📍 7 (+3)   ▣ 3 in feed   ☑ Show unsimulated   ☐ Combined only            │
-├────────────────────────────────────────────────────────────────────────────┤
-│                                                                            │
-│   Background: N-1 NAD (dimmed)                                             │
+│ ┌ OVERFLOW LAYERS ──────┐                          [Geo][Hierarchical]     │
+│ │ (layers, threshold —  │                                                  │
+│ │  once a graph exists) │   Background: N-1 NAD (dimmed)                   │
+│ │ ☑ 📌 Action pins  7(+3)│   + the overflow graph, when there is one       │
+│ │   ▣ 3 in feed          │                                                 │
+│ │   ☑ Show unsimulated   │                                                 │
+│ │   ☐ Combined only      │                                                 │
+│ └───────────────────────┘                                                  │
 │                                                                            │
 │         ┌──────┐                                                           │
 │      ★  │ 73%  │   ← green pin, selected (gold star)                      │
@@ -48,11 +51,22 @@ When any action card IS selected (either via the sidebar feed or by double-click
 │     pin A ╌╌╌ + ╌╌╌ pin B   ← combined pin on curve                       │
 │        ╰───────────╯                                                       │
 │                                                                            │
-│   Zoom: +  Fit  -                                                          │
+│   Zoom: +  Unzoom  -                                          [🗺️ Legend]  │
 │   🔍 Focus asset...                                                        │
 │                                                                            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## Where it lives
+
+Until 2026-12 the overview was the **Remedial action** tab's content while no action was selected ("Remedial action: overview"), and the Overflow Analysis tab sat last with its Geo view drawing the graph over the same dimmed N-1 diagram. The two merged: the tabs read **Context | Network (N) | Contingency (N-1) | Overflow Analysis & Actions | Remedial action** (`components/VisualizationTabBar.tsx`), the Overflow Analysis & Actions tab opens on its Geo view (`hooks/useOverflowLayout.ts`, `DEFAULT_OVERFLOW_LAYOUT`) — `components/OverflowGeoView.tsx`, which carries everything the overview did — and the Remedial action tab focuses on one action.
+
+- **Before any graph** — no analysis yet, or only manual actions: the tab is available as soon as the N-1 diagram is; the view shows the network and the pins, its panel reduced to the pins (titled *Action pins*), with no Hierarchical / Geo toggle. While the analysis runs, a notice at the top says its graph will be drawn there.
+- **📊 Show prioritized actions** opens this tab (`useAnalysis.handleDisplayPrioritizedActions` → `'overflow'`), where the new suggestions are pinned.
+- **The Remedial action tab without an action** shows an empty state (`action-tab-empty`) pointing to a card in the feed or a pin's card, with a button back here (`action-tab-open-overflow`).
+- **A simulation that lands while the operator is on this tab** — an un-simulated pin double-clicked, a Manual Selection, an SLD edit — selects the action without leaving: its pin appears and the **Remedial action** tab glows (`.tab-attention`, `useDiagrams.actionAttention`, the N-1 tab's glow) until visited. A click on an action card (feed or popover) still opens the Remedial action tab.
+- **Detached**: the overflow tab is the 'overflow' slot of the tied-tabs sync (`useTiedTabsSync`), its Tie button in the Geo view's control cluster.
+- **Replaying an older log**: a `diagram_tab_changed { tab: 'action' }` recorded while no action was selected opened the overview — replay it as `{ tab: 'overflow' }` (the Geo view). The `overview_*` events keep their meaning ([interaction-logging.md](interaction-logging.md)).
 
 ---
 
@@ -151,9 +165,9 @@ Behaviour:
 - The whole group renders at `opacity: 0.5` so the eye immediately reads them as "not yet evaluated".
 - Ids already present in the simulated `actions` dict are **skipped** so a given action never produces both a simulated and an un-simulated pin.
 - A **single click** opens the standard `ActionCardPopover` preview (minimal since no card details exist yet).
-- A **double click** invokes `onUnsimulatedPinDoubleClick` → `onSimulateUnsimulatedAction(actionId)` in `App.tsx` → same code path as Manual Selection in the ActionFeed dropdown. After the simulation completes the pin is re-coloured with its real severity (regression-guarded by `ActionOverviewDiagram.test.tsx`).
+- A **double click** invokes `onUnsimulatedPinDoubleClick` → `onSimulateUnsimulatedAction(actionId)` in `App.tsx` → same code path as Manual Selection in the ActionFeed dropdown. After the simulation completes the pin is re-coloured with its real severity (regression-guarded by `OverflowGeoView.pins.test.tsx`).
 
-The score-info tooltip (`type`, `score`, `rankInType`, `countInType`, `maxScoreInType`, optional `mwStart` / `tapStart`) is wired by `App.tsx`, which flattens `result.action_scores` per type bucket, ranks within each bucket, and forwards the `UnsimulatedActionScoreInfo` map through `VisualizationPanel` → `ActionOverviewDiagram` → `buildUnsimulatedActionPins`. When no score info is available the tooltip falls back to `"<id> — not yet simulated (double-click to run)"`.
+The score-info tooltip (`type`, `score`, `rankInType`, `countInType`, `maxScoreInType`, optional `mwStart` / `tapStart`) is wired by `App.tsx`, which flattens `result.action_scores` per type bucket, ranks within each bucket, and forwards the `UnsimulatedActionScoreInfo` map through `VisualizationPanel` → `OverflowGeoView` → `useOverviewPins` → `buildUnsimulatedActionPins`. When no score info is available the tooltip falls back to `"<id> — not yet simulated (double-click to run)"`.
 
 ### Filter-dimmed constituent pin
 
@@ -257,7 +271,7 @@ The combined pin position is the midpoint of a quadratic Bezier curve whose cont
 
 ## Filtering
 
-Filtering state is captured in a single `ActionOverviewFilters` object owned by `App.tsx` and piped through `VisualizationPanel` into both `ActionOverviewDiagram` and `ActionFeed`. A card hidden in the feed is also hidden on the overview, and vice-versa.
+Filtering state is captured in a single `ActionOverviewFilters` object owned by `App.tsx` and piped through `VisualizationPanel` into both `OverflowGeoView` and `ActionFeed`. A card hidden in the feed is also hidden on the overview, and vice-versa.
 
 ```ts
 interface ActionOverviewFilters {
@@ -331,7 +345,7 @@ The same flag drives the overflow-graph iframe via the shared `cs4g:filters` pos
 `actionPassesOverviewFilter(details, monitoringFactor, categoryEnabled, threshold)` (exported from `utils/svgUtils.ts`) is the single predicate used by:
 
 - `buildActionOverviewPins` (optional `overviewFilter` param, new in PR #105)
-- `ActionOverviewDiagram.tsx` (the three-pass pin build above)
+- `hooks/useOverviewPins.ts` (the three-pass pin build above)
 - `ActionFeed.tsx` (sidebar card filtering)
 
 The action-type check (`matchesActionTypeFilter`) is applied on top of this shared predicate at each call site. This lock-step is the reason a card and a pin can never disagree about visibility.
@@ -346,16 +360,17 @@ Each filter adjustment emits an `overview_filter_changed` event with the `kind` 
 
 ### Auto-zoom on open
 
-When the overview becomes visible, it computes a **fit rectangle** that encloses:
+The view frames a **fit rectangle** that encloses:
 - the contingency edge endpoints,
 - all overloaded-line edge endpoints,
 - every unitary pin position,
 - every combined pin position,
 - every **un-simulated pin position** (only contributes when `showUnsimulated` is on),
+- the overflow graph's nodes, once there is a graph (`overflowGeoFitRect`, united with the rest),
 
 padded by 5% on each side. This rectangle is set as the initial `viewBox` via `usePanZoom` so the operator always opens on a meaningful frame.
 
-The fit rectangle is recomputed when `(n1MetaIndex, contingency, overloadedLines, pins, combinedPins, unsimulatedPins)` changes, and re-asserted when the overview re-appears after a round-trip through the action drill-down view (tracked via `wasVisibleRef`).
+The fit rectangle is recomputed when those inputs change and kept **by value**: a re-render with the same frame (a star, a reject) does not move the view, a new pin outside it re-frames to show it. Coming back to the tab keeps the operator's zoom (the overview used to re-fit each time it re-appeared after an action drill-down; it now lives in its own tab).
 
 ### Pan, zoom, and inspect
 
@@ -376,21 +391,19 @@ Dismissed on: Escape, outside click, the ✕ button, card body click, or when `v
 
 The same single click also scrolls the sidebar feed to the action's card (`onPinPreview` → `useSuggestionReveal.previewAction` → `scrollTarget`). When the card is hidden by the progressive reveal, the click first reveals it in the Suggested Actions list, at its rank, then scrolls to it — exactly as for a card already listed.
 
-### Double-click on a pin → drill-down
+### Double-click on a pin → its post-action SLD
 
-A double-click (detected via the browser's click + dblclick sequence; the 250ms single-click timer is cancelled) calls `onActionSelect(actionId)`. This:
+A double-click (detected via the browser's click + dblclick sequence; the 250ms single-click timer is cancelled) closes any open popover and opens the SLD of the substation the action sits on, on its post-action sub-tab — as on the hierarchical view (`onPinDoubleClick` = App's `handleOverflowPinDoubleClick`, logged `overflow_pin_double_clicked`; the substation comes from the hierarchical view's pin payload, `buildOverflowPinPayload`). A pin whose substation is unknown drills into the action instead: `onActionSelect(actionId)` on the Remedial action tab, logged `overview_pin_double_clicked` (the overview's double-click before the merge).
 
-1. Closes any open popover.
-2. Triggers the existing action-select flow in `useDiagrams` → fetches the action-variant NAD → folds the overview away.
-3. Reveals the action's card when the progressive reveal hides it (the selected action's card is never hidden), then scrolls the sidebar feed to centre it via `ActionFeed`'s `scrollIntoView({ block: 'center' })` effect.
+Opening the action itself is a click on its card — in the popover, or in the feed. That selects it (revealing its card when the progressive reveal hides it, then scrolling the feed to it) and opens the **Remedial action** tab on its variant diagram.
 
 ### Returning to the overview
 
-When the action-variant diagram is showing, the tab label reads **"Remedial Action: \<chip\>"** where `<chip>` is a pink clickable badge around the action id with a ✕ circle. Clicking the chip calls `onActionSelect(null)` and the overview re-opens with its last fit rectangle.
+On the Remedial action tab the label reads **"Remedial Action: \<chip\>"** where `<chip>` is a pink clickable badge around the action id with a ✕ circle. Clicking it closes the action (`onActionSelect(null)`) and goes back to Overflow Analysis & Actions (unless that tab is detached), at the zoom the operator left it.
 
 ### Double-click on an un-simulated pin → manual simulation
 
-Un-simulated pins (dashed, grey, dimmed) intercept the double-click gesture via `onUnsimulatedPinDoubleClick` before it reaches the standard `onPinDoubleClick` path. The callback fires `onSimulateUnsimulatedAction(actionId)` in the parent, which runs the exact same code path as the Manual Selection dropdown in the ActionFeed. The logger records `overview_unsimulated_pin_simulated`. Once the simulation completes, the action appears in the `actions` dict and the pin swaps out of the dimmed un-simulated layer into the standard severity palette on the next render — regression-guarded by `ActionOverviewDiagram.test.tsx` (pin re-colour after double-click → completion).
+Un-simulated pins (dashed, grey, dimmed) intercept the double-click gesture via `onUnsimulatedPinDoubleClick` before it reaches the standard `onPinDoubleClick` path. The callback fires `onSimulateUnsimulatedAction(actionId)` in the parent, which runs the exact same code path as the Manual Selection dropdown in the ActionFeed. The logger records `overview_unsimulated_pin_simulated`. Once the simulation completes, the action appears in the `actions` dict and the pin swaps out of the dimmed un-simulated layer into the standard severity palette on the next render — regression-guarded by `OverflowGeoView.pins.test.tsx` (pin re-colour after double-click → completion). The operator stays on the tab: the action is selected without switching (`useDiagrams.handleActionSelect`, a forced select while the tab is `'overflow'`) and the **Remedial action** tab glows until visited.
 
 ---
 
@@ -428,7 +441,11 @@ All text in the `ActionCard` uses a uniform **12px** font size for the title, de
 
 | File | Responsibility |
 |---|---|
-| `components/ActionOverviewDiagram.tsx` | Main component: SVG injection, dim rect, highlights, pins, combined pins, un-simulated pins, filter header, pan/zoom, popover state |
+| `components/OverflowGeoView.tsx` | The view (Overflow Analysis & Actions, Geo): SVG injection, dim rect, highlights, pins, combined pins, un-simulated pins, pan/zoom, fit, inspect, Tie, popover, the overflow graph layer, the status / hint |
+| `hooks/useOverviewPins.ts` | The pins, filtered by the shared `ActionOverviewFilters` (three-pass build protecting combined constituents, un-simulated pins) |
+| `hooks/usePinPopover.ts` | The pin popover's state: placement at click time (in the clicked window), Escape / outside-click dismissal, `overview_popover_closed` |
+| `components/OverflowGeoLayersPanel.tsx` | The map's panel: the graph's layers + threshold (once a graph exists), the pins toggle, counter, feed legend, Show unsimulated / Combined only |
+| `components/VisualizationTabBar.tsx` | The tab bar: order, labels, the selected action's chip, the N-1 / Remedial action attention glow |
 | `components/ActionTypeFilterChips.tsx` | Shared single-select chip row (`ALL / DISCO / RECO / LS / RC / OPEN / CLOSE / PST`) used by overview, feed, and explore-pairs |
 | `components/ActionCard.tsx` | Shared action card rendered in sidebar feed and pin-click popover (uniform 12px text) |
 | `components/ActionCardPopover.tsx` | Shared floating ActionCard wrapper (chrome + no-op stubs) |
@@ -437,7 +454,7 @@ All text in the `ActionCard` uses a uniform **12px** font size for the title, de
 | `utils/svg/actionPinRender.ts` | DOM-mutating render layer: unitary / combined / un-simulated pin glyphs, rescaler, click listeners |
 | `utils/actionTypes.ts` | Shared classifier: `classifyActionType`, `matchesActionTypeFilter`, `ACTION_TYPE_FILTER_TOKENS` |
 | `utils/popoverPlacement.ts` | Pure helpers: `decidePopoverPlacement`, `computePopoverStyle` |
-| `components/VisualizationPanel.tsx` | Mounts overview in the action tab's `DetachableTabHost`; forwards `overviewFilters`, `unsimulatedActionIds`, `unsimulatedActionInfo`, `onSimulateUnsimulatedAction`, `feedActionIds`; renders the deselect chip in the tab label |
+| `components/VisualizationPanel.tsx` | Mounts the Geo view in the overflow tab's `DetachableTabHost` (beside the hierarchical iframe); forwards `overviewFilters`, `unsimulatedActionIds`, `unsimulatedActionInfo`, `onSimulateUnsimulatedAction`, `feedReveal`; the Remedial action tab's empty state |
 | `hooks/useSuggestionReveal.ts` + `utils/feedEntries.ts` + `components/SuggestionRevealBar.tsx` | Progressive reveal of the suggestions in the feed — see [above](#progressive-reveal-of-the-suggestions) |
 | `App.tsx` | Owns the `ActionOverviewFilters` state; computes `unsimulatedActionIds` + `unsimulatedActionInfo` from `result.action_scores` (type bucketing + rank within type); wires `n1MetaIndex`, `onActionSelect`, `onActionFavorite`, `onActionReject`, `selectedActionIds`, `rejectedActionIds`, `monitoringFactor`, and all of the above through to `VisualizationPanel` |
 | `components/ActionFeed.tsx` | `scrollIntoView` effect on `selectedActionId` / `scrollTarget` change; orders and filters its cards with `utils/feedEntries.ts` (shared `actionPassesOverviewFilter` + `matchesActionTypeFilter`) so sidebar cards mirror overview visibility; lists only the revealed suggestions + the reveal bar |
@@ -450,12 +467,14 @@ All text in the `ActionCard` uses a uniform **12px** font size for the title, de
 | Test file | Covers |
 |---|---|
 | `utils/svgUtils.test.ts` (barrel) + `utils/svg/actionPinData.test.ts` + `utils/svg/actionPinRender.test.ts` | Pin resolution, severity, label, palette, idempotence, click semantics, mousedown stopPropagation, no-outline, dark label text, **combined pair exclusion from unitary pins**, **load shedding / curtailment VL anchoring**, **overlapping pin fan-out**, **combined pin building (Bezier midpoint, severity, label, p1/p2, skip on missing constituent)**, **selected pin highlighting (gold star, highlighted fill, gold stroke)**, **rejected pin dimming (red cross, dimmed fill, 0.55 opacity)**, **neutral pin unmodified**, **combined pin rendering (curved path, edge stroke-width, "+" badge, severity fill)**, **curve not rescaled on zoom**, **`actionPassesOverviewFilter` category/threshold/null-max-rho edge cases**, **`buildUnsimulatedActionPins` resolution, dedup, tooltip variants (generic / score-enriched / MW-start / PST-tap-range / missing-id fallback)**, **overview filter pass-through on `buildActionOverviewPins` (`overviewFilter` param)**, highlight cloning + background-layer ordering, pin rescale + rAF throttle + viewBox-fraction floor, fit-rect geometry |
-| `components/ActionOverviewDiagram.test.tsx` | Feed badge on listed suggestions, translucent hidden ones, "N in feed" header legend; SVG injection, dim rect, pins + palette, no-outline, anchor positions, double-click → onActionSelect, auto-fit, legend, pin count, visibility toggle, empty states, zoom +/−/Fit, inspect asset-focus + sticking regression, popover open/close/Escape/card-body-activate/placement (incl. viewport-clamping from PR #105's `d277597`), highlights ordering + refresh, pin rescale + rAF throttle, **filter header render (categories / All-None / threshold / unsimulated / action-type chips)**, **filter state propagation to pins (category hide / threshold cap / action-type chip)**, **protected constituent pins kept visible with `dimmedByFilter`**, **un-simulated pin rendering (dashed stroke, 0.5 opacity, `?` label)**, **un-simulated pin double-click → `onSimulateUnsimulatedAction`**, **un-simulated pin tooltip enrichment from score metadata**, **un-simulated pin re-colour after simulation completes** (commit `086e23e`) |
+| `components/OverflowGeoView.pins.test.tsx` | Feed badge on listed suggestions, translucent hidden ones, "N in feed" header legend; SVG injection, dim rect, pins + palette, no-outline, anchor positions, double-click → post-action SLD (drill-down without a substation), auto-fit, legend, pin count, visibility toggle, empty states, zoom +/−/Fit, inspect asset-focus + sticking regression, popover open/close/Escape/card-body-activate/placement (incl. viewport-clamping from PR #105's `d277597`), highlights ordering + refresh, pin rescale + rAF throttle, **filter header render (categories / All-None / threshold / unsimulated / action-type chips)**, **filter state propagation to pins (category hide / threshold cap / action-type chip)**, **protected constituent pins kept visible with `dimmedByFilter`**, **un-simulated pin rendering (dashed stroke, 0.5 opacity, `?` label)**, **un-simulated pin double-click → `onSimulateUnsimulatedAction`**, **un-simulated pin tooltip enrichment from score metadata**, **un-simulated pin re-colour after simulation completes** (commit `086e23e`) |
 | `components/ActionTypeFilterChips.test.tsx` | Chip rendering, active state `aria-pressed`, click → `onChange`, custom token list override, test-id prefix forwarding |
 | `utils/actionTypes.test.ts` | Classifier routing: `disco` / `reco` / `ls` / `rc` / `open` / `close` / `pst` / `unknown`; regression for `"Ouverture … dans le poste"` → `disco` (commit `f356c2e`); regression for description `"du poste 'X'"` → coupling bucket (commit `d479516`); `matchesActionTypeFilter` identity + `all` pass-through |
 | `components/ActionCardPopover.test.tsx` | Shared ActionCard rendering, extraDataAttributes forwarding, custom testId, close ✕, stopPropagation, card-body activation, no-op stubs |
 | `utils/popoverPlacement.test.ts` | Vertical + horizontal placement rules, top/bottom/left anchoring, viewport clamping, end-to-end corner cases |
-| `components/VisualizationPanel.test.tsx` | Deselect chip render, click calls onActionSelect(null), Enter/Space keyboard, no chip when no action selected |
+| `components/OverflowGeoView.test.tsx` | The graph drawn under the pins; pins by default + their toggle; Show unsimulated / Combined only in the panel; no graph yet: network + pins, panel reduced to the pins; the analysis-running notice |
+| `components/VisualizationPanel.test.tsx` | Tab order, the Remedial action glow, the overflow tab available with the N-1 diagram, the Remedial action tab's empty state; deselect chip render, click closes the action and goes back to the overflow tab, Enter/Space keyboard; the Geo Tie button when the overflow tab is detached |
+| `hooks/useDiagrams.test.ts` | A simulation landing on the overflow tab: selected without leaving it, the glow until visited; a card click still opens the Remedial action tab |
 | `components/ActionFeed.test.tsx` | `scrollIntoView` on selection change; **shared-filter predicate pass-through**: cards hidden when category disabled / threshold exceeded / action-type chip mismatches, in lock-step with the overview; **progressive reveal**: only revealed cards listed (rank kept), reveal-bar wiring, no bar once all are listed or without reveal controls |
 | `hooks/useSuggestionReveal.test.ts` | Initial window, Show N more / Show all (+ log events), star / reject refill, pin-preview reveal + scroll target (stable handler), selection reveal, reset per batch (incl. models without scores), live setting until the first reveal, invalid setting fallback, shared filter |
 | `utils/feedEntries.test.ts` | Score-type map, feed-card rule, filter predicate (combined either-side type match), ordering (faults last), reveal window + next-batch maths |

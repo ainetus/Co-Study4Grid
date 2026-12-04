@@ -43,7 +43,7 @@ export interface SuggestionReveal {
   controls: SuggestionRevealControls;
   scrollTarget: FeedScrollTarget | null;
   /**
-   * Pin single-click (Remedial Action overview + overflow graph):
+   * Pin single-click (the Overflow Analysis & Actions tab, Geo and hierarchical):
    * reveal the action's card when it is hidden, then scroll the feed
    * to it. Stable identity, so the pin layers don't re-render on
    * every reveal.

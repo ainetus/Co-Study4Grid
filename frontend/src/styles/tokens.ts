@@ -99,7 +99,7 @@ export const radius = {
 // raw SVG `fill="…"` attributes via setAttribute. Browsers don't
 // reliably resolve `var(--…)` inside SVG presentation attributes
 // (only via CSS), and the unit tests in
-// `ActionOverviewDiagram.test.tsx` assert on the resolved hex value
+// `OverflowGeoView.pins.test.tsx` assert on the resolved hex value
 // (`getAttribute('fill') === '#28a745'`). So this file IS the
 // source-of-truth for pin colours; `tokens.css` mirrors them only
 // for future CSS consumers.

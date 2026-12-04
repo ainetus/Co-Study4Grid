@@ -41,7 +41,7 @@ export interface OverflowIframeState {
     setOverflowPopoverPin: React.Dispatch<React.SetStateAction<OverflowIframePopoverPin | null>>;
     overflowPopoverViewport: { width: number; height: number } | null;
     setOverflowPopoverViewport: React.Dispatch<React.SetStateAction<{ width: number; height: number } | null>>;
-    /** What a pin gesture does — from the iframe, or from the Geo view's pins on the NAD. */
+    /** What a pin gesture of the hierarchical view (the iframe) does. */
     overflowPinActions: OverflowPinActions;
 }
 
@@ -157,7 +157,7 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
             if (onOverflowPinDoubleClick) onOverflowPinDoubleClick(actionId, substation);
         },
         simulate: (actionId) => {
-            // Same path as the Action Overview's un-simulated pin; the
+            // Same path as the Geo view's un-simulated pin; the
             // simulation replaces this pin with a real one.
             setOverflowPopoverPin(null);
             setOverflowPopoverViewport(null);
@@ -262,7 +262,7 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
     }, [onVlOpen, pinActions, onOverviewFiltersChange, onOverflowPinsToggle, detachedWindow]);
 
     // Outside-click + Escape dismissal for the overflow pin popover —
-    // mirrors `ActionOverviewDiagram`. Clicks INSIDE the iframe (the
+    // mirrors the Geo view's (usePinPopover). Clicks INSIDE the iframe (the
     // pin itself, the graph background) live in a different document
     // and don't reach the parent's mousedown handler, so they don't
     // close the popover. To prevent that the iframe's own background
@@ -317,7 +317,7 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
     // Broadcast the current Action-Overview filter state into the
     // iframe whenever it changes (and once at overlay-ready time).
     // The iframe's sidebar mirrors these chips so a change made on
-    // the Action Overview NAD instantly reflects in the overflow
+    // the Geo view instantly reflects in the hierarchical
     // graph filter panel — and vice versa.
     React.useEffect(() => {
         const iframe = overflowIframeRef.current;

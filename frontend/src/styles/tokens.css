@@ -167,8 +167,8 @@ remaining hex-literal count after each migration.
   --signal-edit-injection: #00897b;
 
   /* ----- Action-overview pin palette -----
-     Severity buckets for Remedial Action overview pins
-     (utils/svg/actionPin{Data,Render}.ts + ActionOverviewDiagram.tsx).
+     Severity buckets for the action pins of Overflow Analysis & Actions
+     (utils/svg/actionPin{Data,Render}.ts + OverflowGeoView.tsx).
      Three triplets per bucket: base, dimmed (rejected / filtered-out),
      highlighted (selected on hover). The TS mirror in tokens.ts is the
      runtime source of truth because pin fills are written to raw SVG

@@ -190,6 +190,11 @@ async function registerMockBackend(page: Page): Promise<void> {
         route.fulfill({ status: 200, contentType: 'application/json',
             body: JSON.stringify({ lines_overloaded: [SMALL_GRID.overload],
                 message: '1 overload detected', can_proceed: true })}));
+    // The Overflow Analysis & Actions tab opens on its Geo view, which
+    // reads the overflow graph as data: an empty one keeps it deterministic.
+    await page.route('**/api/overflow-graph**', (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json',
+            body: JSON.stringify({ nodes: [], edges: [], layers: [] }) }));
     await page.route('**/api/run-analysis-step2', (route) => {
         const pdfEvent = JSON.stringify({ type: 'pdf', pdf_url: '/results/pdf/mock_small_grid.html' });
         const resultEvent = JSON.stringify({ type: 'result', actions: mockActionsPayload(),
@@ -489,8 +494,10 @@ async function favoriteAction(page: Page, actionId: string): Promise<void> {
 }
 
 async function clickOverviewPin(page: Page, actionId: string): Promise<void> {
+    // The actions overview is the Overflow Analysis & Actions tab's Geo view.
+    await page.locator('[data-testid="tab-button-overflow"]').click();
     const pin = page.locator(
-        `[data-testid="action-overview-diagram"] .nad-action-overview-pin[data-action-id="${actionId}"]`,
+        `[data-testid="overflow-geo-view"] .nad-action-overview-pin[data-action-id="${actionId}"]`,
     );
     await pin.click();
 }
@@ -501,7 +508,7 @@ async function toggleShowUnsimulated(page: Page): Promise<void> {
 
 async function doubleClickUnsimulatedPin(page: Page): Promise<void> {
     const pin = page.locator(
-        '[data-testid="action-overview-diagram"] .nad-action-overview-pin[data-unsimulated="true"]',
+        '[data-testid="overflow-geo-view"] .nad-action-overview-pin[data-unsimulated="true"]',
     ).first();
     await pin.dblclick();
     await page.waitForResponse(r => r.url().includes('/api/simulate-manual-action'));

@@ -41,7 +41,7 @@ export interface OverflowPin {
      * Marks combined-action pins (action ids containing ``+``). The
      * overlay places one such pin at the midpoint of a curved Bézier
      * connector drawn between the two unitary constituent pins —
-     * mirroring the Action Overview NAD's ``CombinedPinInfo`` layer
+     * mirroring the Geo view's ``CombinedPinInfo`` layer
      * (see ``actionPinData.buildCombinedActionPins`` /
      * ``actionPinRender.renderCombinedPin``). When set, ``action1Id``
      * + ``action2Id`` MUST also be populated; ``substation`` /
@@ -83,7 +83,7 @@ export interface OverflowPin {
      * falling back to a single-node anchor. For branch actions
      * (disco / reco / max_rho_line) the pin should land at the
      * midpoint of the connecting edge — same anchoring rule the
-     * Action Overview NAD pins use (see ``resolveActionAnchor`` in
+     * Geo view pins use (see ``resolveActionAnchor`` in
      * ``actionPinData.ts``). The overlay matches each name against
      * the ``data-attr-name`` attribute of every ``<g class="edge">``
      * in the SVG and uses the midpoint of the edge's source/target
@@ -107,7 +107,7 @@ export interface OverflowPin {
      * them with a dashed outline + dimmed fill and re-routes the
      * double-click message so the parent kicks off a manual
      * simulation instead of opening the SLD overlay. Mirrors the
-     * Action Overview's unsimulated-pin contract.
+     * Geo view's unsimulated-pin contract.
      */
     unsimulated?: boolean;
     /**
@@ -210,7 +210,7 @@ const resolveActionSubstation = (
 
     // Track the action's PRIMARY branch targets vs a max_rho_line
     // fallback separately so we can apply the same priority order
-    // ``resolveActionAnchor`` uses on the Action Overview NAD:
+    // ``resolveActionAnchor`` uses on the Geo view:
     //   1. primary line targets → edge midpoint
     //   2. voltage-level targets → VL node
     //   3. max_rho_line → edge midpoint (LAST resort only)
@@ -320,7 +320,7 @@ export const buildOverflowPinPayload = (
     overflowSubstations?: ReadonlySet<string>,
     /**
      * Optional Action-Overview-style filters. When passed, pins are
-     * dropped according to the SAME rules ``ActionOverviewDiagram``
+     * dropped according to the SAME rules ``useOverviewPins``
      * applies to its NAD pins (severity category, max-loading
      * threshold, action-type chip). Without it every resolvable pin
      * is emitted (legacy behaviour preserved for tests / standalone).
@@ -329,7 +329,7 @@ export const buildOverflowPinPayload = (
     /**
      * Progressive reveal of the suggestions in the action feed — sets
      * each listed / hidden suggestion's ``feed``. Same state as the
-     * Action Overview's.
+     * Geo view's.
      */
     feedReveal?: FeedRevealState,
 ): OverflowPin[] => {
@@ -343,8 +343,8 @@ export const buildOverflowPinPayload = (
     const knownSet = overflowSubstations ?? new Set<string>();
     const acceptAny = !overflowSubstations;
 
-    // Three-pass pipeline mirroring ``ActionOverviewDiagram`` (the
-    // ``pins``/``combinedPins`` memos at component.tsx:314-380):
+    // Three-pass pipeline mirroring ``useOverviewPins`` (the
+    // ``pins``/``combinedPins`` memos of ``useOverviewPins``):
     //
     //   1. Build every unitary anchor UNFILTERED so combined pins
     //      have endpoints to anchor on even when one half would
@@ -377,7 +377,7 @@ export const buildOverflowPinPayload = (
         unitaryDraftIds.add(actionId);
     }
 
-    // ``passesAll`` mirrors the same name in ActionOverviewDiagram —
+    // ``passesAll`` mirrors useOverviewPins' severity + type check —
     // category + threshold AND the single-select action-type chip.
     const passesAll = (id: string, det: ActionDetail): boolean => {
         if (!overviewFilters) return true;
@@ -394,8 +394,8 @@ export const buildOverflowPinPayload = (
     // A combined pin passes the type chip if EITHER constituent
     // matches — combined actions are inherently multi-type and
     // hiding a pair because one side doesn't match would surprise
-    // the operator. (Identical rule to ``combinedPassesTypeFilter``
-    // in ActionOverviewDiagram.)
+    // the operator. (Identical rule to ``combinedPassesType`` in
+    // useOverviewPins.)
     const combinedPassesTypeFilter = (id1: string, id2: string): boolean => {
         if (!overviewFilters || overviewFilters.actionType === 'all') return true;
         const d1 = actions[id1];
@@ -442,7 +442,7 @@ export const buildOverflowPinPayload = (
     // When the "combined only" toggle is active, drop every unitary
     // pin that is NOT a constituent of a passing combined pin and
     // mark the survivors as dimmed-by-filter — same contract as the
-    // ``ActionOverviewDiagram`` ``pins`` memo, so the two surfaces
+    // ``useOverviewPins`` ``pins`` memo, so the two surfaces
     // stay in lock-step.
     const combinedOnly = !!overviewFilters?.showCombinedOnly;
     const out: OverflowPin[] = [];
@@ -542,8 +542,8 @@ export const buildOverflowUnsimulatedPinPayload = (
         if (!id || seen.has(id)) continue;
         seen.add(id);
         if (simulatedIds.has(id)) continue;
-        // Action-type chip filter — same rule as the Action Overview
-        // (`ActionOverviewDiagram.tsx` `unsimulatedPins` memo).
+        // Action-type chip filter — same rule as the Geo view
+        // (`useOverviewPins` `unsimulatedPins` memo).
         if (activeType !== 'all') {
             const scoreType = scoreInfo?.[id]?.type ?? null;
             if (!matchesActionTypeFilter(activeType, id, null, scoreType)) continue;
@@ -563,7 +563,7 @@ export const buildOverflowUnsimulatedPinPayload = (
             isSelected: false,
             isRejected: false,
             unsimulated: true,
-            // Multi-line hover tooltip mirrors the Action Overview's
+            // Multi-line hover tooltip mirrors the Geo view's
             // un-simulated pin: id + score + rank + MW-start.
             title: buildUnsimulatedPinTitle(id, scoreInfo?.[id]),
         });

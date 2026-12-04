@@ -153,7 +153,8 @@ expert_backend/
 │   │                              # / action-type / Max-loading widgets were
 │   │                              # moved to the React-side ActionFilterRings
 │   │                              # strip and travel via `cs4g:filters`.
-│   │                              # React Action Overview tab.
+│   │                              # Its pins mirror the Geo view's (the
+│   │                              # Overflow Analysis & Actions tab's default).
 │   ├── context_map/               # Context tab — the Carte-Front situation map,
 │   │                              # PORTED (no Carte-Front dependency):
 │   │   ├── snapshot.py            # - capture_snapshot: pypowsybl tables read once
@@ -551,8 +552,9 @@ Analysis:
   `services/overflow_graph_model.py`): voltage-level nodes (display name,
   production / consumption, flags), lines (`line` = the branch id the
   NAD draws, report, colour, style, flags, loadings of an overload) and
-  the viewer's layers with their members. The Overflow tab's Geo view
-  (frontend `OverflowGeoView`) draws it over the N-1 NAD; it reads the
+  the viewer's layers with their members. The Overflow Analysis &
+  Actions tab's Geo view (frontend `OverflowGeoView`, the tab's default)
+  draws it over the N-1 NAD, under the action pins; it reads the
   file, so it serves a reloaded session too. Replaces the server-side
   geo SVG transform (`/api/regenerate-overflow-graph`, retired).
 - `POST /api/simulate-manual-action` — one-off simulation. Optional

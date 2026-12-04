@@ -171,7 +171,33 @@ describe('useTiedTabsSync', () => {
         expect(nSet).not.toHaveBeenCalled();
     });
 
-    it('is a no-op on the overflow tab', () => {
+    it('mirrors the detached Geo view (overflow slot) into the main window\'s active tab', () => {
+        const geoVb: ViewBox = { x: 5, y: 6, w: 70, h: 80 };
+        const pz: PZMap = { ...makePZMap(), overflow: makePZ(geoVb) };
+        const detachedTabs = { overflow: { mountNode: document.createElement('div') } };
+        const { result } = renderHook(() => useTiedTabsSync(pz, 'contingency', detachedTabs));
+        act(() => { result.current.tie('overflow'); });
+        expect(setViewBoxSpy(pz['contingency'])).toHaveBeenCalledWith(geoVb);
+    });
+
+    it('mirrors the main window into a tied, detached state tab while it shows the Geo view', () => {
+        // Same start on both sides: tying seeds nothing (a seed write
+        // would hold the loop guard until the next run).
+        const nVb: ViewBox = { x: 1, y: 2, w: 30, h: 40 };
+        const geo = makePZ({ ...nVb });
+        const pzA: PZMap = { ...makePZMap(nVb), overflow: geo };
+        const detachedTabs = { n: { mountNode: document.createElement('div') } };
+        const { result, rerender } = renderHook(({ pzmap }) => useTiedTabsSync(pzmap, 'overflow', detachedTabs), {
+            initialProps: { pzmap: pzA },
+        });
+        act(() => { result.current.tie('n'); });
+        setViewBoxSpy(pzA['n']).mockClear();
+        const moved: ViewBox = { x: 3, y: 3, w: 3, h: 3 };
+        rerender({ pzmap: { ...pzA, overflow: { ...geo, viewBox: moved } as unknown as PZInstance } });
+        expect(setViewBoxSpy(pzA['n'])).toHaveBeenCalledWith(moved);
+    });
+
+    it('is a no-op on the overflow tab in Hierarchical (no pan / zoom there)', () => {
         const pz = makePZMap({ x: 0, y: 0, w: 100, h: 100 });
         const detachedTabs = { n: { mountNode: document.createElement('div') } };
         const { result } = renderHook(() =>

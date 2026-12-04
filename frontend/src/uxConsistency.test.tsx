@@ -517,6 +517,11 @@ describe('UX consistency — Recommendation #5 (diagram legend)', () => {
         expect(screen.getByTestId('diagram-legend-pill-action')).toBeInTheDocument();
     });
 
+    it('mounts a Legend pill on the Overflow Analysis & Actions tab\'s Geo view (the former action overview\'s)', () => {
+        renderPanel('overflow');
+        expect(screen.getByTestId('diagram-legend-pill-overflow')).toBeInTheDocument();
+    });
+
     it('omits the Legend pill on a tab whose diagram has not loaded yet', () => {
         renderPanel('n', { nDiagram: null });
         expect(screen.queryByTestId('diagram-legend-pill-n')).not.toBeInTheDocument();
@@ -552,6 +557,14 @@ describe('UX consistency — source-text invariants', () => {
         expect(headerSrc).toMatch(/<NoticesPanel\s/);
         const summarySrc = readSource('components/SidebarSummary.tsx');
         expect(summarySrc).not.toMatch(/<NoticesPanel\s/);
+    });
+
+    it('the tab bar reads in the workflow\'s order and glows the same way on N-1 and Remedial action', () => {
+        const src = readSource('components/VisualizationTabBar.tsx');
+        const ids = [...src.matchAll(/\{ id: '(\w+)'/g)].map(m => m[1]);
+        expect(ids).toEqual(['context', 'n', 'contingency', 'overflow', 'action']);
+        expect(src).toMatch(/tab\.id === 'contingency' && n1Attention\) \|\| \(tab\.id === 'action' && actionAttention/);
+        expect(src).toMatch(/className=\{glow \? 'tab-attention'/);
     });
 
     it('VisualizationPanel.tsx wires <DiagramLegend /> for n / n-1 / action', () => {

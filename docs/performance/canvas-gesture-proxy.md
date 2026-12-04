@@ -329,7 +329,7 @@ Action overview opts out with `usePanZoom(…, { gestureProxy: false })`.
 |---|---|---|
 | `data-gesture-proxy` on the container while the proxy covers it (`GESTURE_PROXY_ATTR`) | `canvasProxy.ts` → `vlInteractions.ts` | The live SVG underneath is at the gesture's start viewBox: hover / presses would resolve the wrong VL, so `vlInteractions` ignores them. No CSS reads the attribute, so setting it restyles nothing. |
 | VLs resolved on `mousedown`, not on `click` | `vlInteractions.ts` | Pointer capture (like `.svg-interacting`) retargets the `click` to the container. |
-| `gestureProxy: false` | `ActionOverviewDiagram.tsx` | Pins and dimming are not drawn by the proxy. |
+| `gestureProxy: false` | `OverflowGeoView.tsx` | Pins, the overflow graph and dimming are not drawn by the proxy. |
 | `canvas.nad-canvas-proxy` (`aria-hidden`, absolute at 0,0 of `.svg-container`, whose `contain: layout` makes it the containing block) | `canvasProxy.ts` | The harness counts proxy frames by the background `fillRect` on that canvas. |
 | `user-select: none` on `.svg-container` | `App.css` | A drag no longer runs text selection or starts a drag-and-drop. |
 | `tierOf(vb)` = usePanZoom's `computeZoomTier` | `usePanZoom.ts` → `canvasProxy.ts` | The proxy hides the layers App.css hides at the frame's `data-zoom-tier` (`.nad-edge-infos` at the overview tier). A new tier rule in App.css needs its layer's tier in `DRAWN_LAYERS`. |

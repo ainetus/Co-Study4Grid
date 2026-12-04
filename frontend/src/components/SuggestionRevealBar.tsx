@@ -49,7 +49,7 @@ const SuggestionRevealBar: React.FC<SuggestionRevealBarProps> = ({ shown, total,
             }}
         >
             <span
-                title="Every suggestion keeps its pin on the Remedial action overview and the overflow graph: click a pin to reveal its card."
+                title="Every suggestion keeps its pin on Overflow Analysis & Actions: click a pin to reveal its card."
                 style={{ fontSize: '11px', color: colors.textTertiary, fontStyle: 'italic', cursor: 'help' }}
             >
                 {shown} of {total} suggestions shown

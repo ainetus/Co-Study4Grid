@@ -11,7 +11,6 @@ import type { DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataInd
 import MemoizedSvgContainer from './MemoizedSvgContainer';
 import SldOverlay from './SldOverlay';
 import DetachableTabHost from './DetachableTabHost';
-import ActionOverviewDiagram from './ActionOverviewDiagram';
 import ActionCardPopover from './ActionCardPopover';
 import OverflowGeoView from './OverflowGeoView';
 import DiagramLegend from './DiagramLegend';
@@ -21,7 +20,7 @@ import DiagramLabelToggles from './DiagramLabelToggles';
 import InspectSearchField from './InspectSearchField';
 import { filterInspectables } from '../utils/inspectables';
 import DetachedPlaceholder from './DetachedPlaceholder';
-import ActionFilterRings from './ActionFilterRings';
+import VisualizationTabBar, { ACTION_TAB_LABEL, OVERFLOW_TAB_LABEL } from './VisualizationTabBar';
 import ContextMapView from './ContextMapView';
 import type { ContextMapState } from '../hooks/useContextMap';
 import type { DetachedTabsMap } from '../hooks/useDetachedTabs';
@@ -91,18 +90,19 @@ export interface DetachControls {
 }
 
 /**
- * Overflow Analysis tab wiring, grouped (D4): the hierarchical/geo layout
- * toggle plus the action-pin overlay controls. Optional as a whole.
+ * Overflow Analysis & Actions tab wiring, grouped (D4): the hierarchical/geo
+ * layout toggle plus the action-pin controls. Optional as a whole.
  */
 export interface OverflowControls {
     overflowLayoutMode?: 'hierarchical' | 'geo';
     onOverflowLayoutChange?: (mode: 'hierarchical' | 'geo') => void;
     /** Single click on an overflow-graph action pin — focus the feed card. */
     onOverflowPinPreview?: (actionId: string) => void;
-    /** Double-click on an action pin — route to the post-action SLD. */
+    /** Double-click on an action pin (either view) — route to the post-action SLD. */
     onOverflowPinDoubleClick?: (actionId: string, substation: string) => void;
-    /** Pre-computed pin descriptors posted to the overflow-graph iframe. */
+    /** Pre-computed pin descriptors posted to the overflow-graph iframe (their substation serves Geo too). */
     overflowPins?: ReadonlyArray<import('../utils/svg/overflowPinPayload').OverflowPin>;
+    /** The pins, on both views — on by default. */
     overflowPinsEnabled?: boolean;
     onOverflowPinsToggle?: (enabled: boolean) => void;
 }
@@ -110,7 +110,8 @@ export interface OverflowControls {
 /**
  * Action-overview wiring, grouped (D4): the pin-interaction handlers,
  * selection/rejection sets, filter state, and un-simulated pin metadata
- * the Remedial Action overview view reads. Optional as a whole.
+ * the Overflow Analysis & Actions tab's Geo view (the former Remedial
+ * action overview) reads. Optional as a whole.
  */
 export interface ActionOverviewControls {
     n1MetaIndex?: MetadataIndex | null;
@@ -140,6 +141,8 @@ interface VisualizationPanelProps {
     contextMap?: ContextMapState;
     /** The N-1 diagram is ready but not yet seen (the contingency opened on Context): its tab glows. */
     n1Attention?: boolean;
+    /** An action simulated from Overflow Analysis & Actions, not yet looked at: the Remedial action tab glows. */
+    actionAttention?: boolean;
     configLoading: boolean;
     onTabChange: (tab: TabId) => void;
     nDiagram: DiagramData | null;
@@ -233,6 +236,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     n1Diagram,
     n1Loading,
     n1Attention = false,
+    actionAttention = false,
     actionDiagram,
     actionDiagramLoading,
     selectedActionId,
@@ -320,7 +324,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         onOverflowPinPreview,
         onOverflowPinDoubleClick,
         overflowPins,
-        overflowPinsEnabled = false,
+        overflowPinsEnabled = true,
         onOverflowPinsToggle,
     } = overflow ?? {};
     const {
@@ -360,7 +364,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     const isTabTiedFn = isTabTied ?? (() => false);
     const toggleTabTieCb = onToggleTabTie ?? (() => {});
 
-    // Stable fallbacks for the ActionOverviewDiagram props so that
+    // Stable fallbacks for the OverflowGeoView props so that
     // React.memo on the child doesn't break on every parent render.
     const actionSelectCb = onActionSelect ?? NOOP_ACTION_SELECT;
     const overloadedLinesMemo = React.useMemo(
@@ -383,7 +387,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         setOverflowPopoverPin,
         overflowPopoverViewport,
         setOverflowPopoverViewport,
-        overflowPinActions,
     } = useOverflowIframe({
         pdfUrl: result?.pdf_url,
         overflowPinsEnabled,
@@ -413,6 +416,17 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         return `Contingency (N-${k})`;
     }, [selectedContingency]);
 
+    // Overflow Analysis & Actions shows Geo unless asked for the
+    // hierarchical graph — which needs an analysis' overflow file.
+    const overflowGeo = overflowLayoutMode !== 'hierarchical' || !result?.pdf_url;
+    const actionTabTitle = selectedActionId ? `Remedial Action: ${selectedActionId}` : ACTION_TAB_LABEL;
+    // The selected action's ✕ (tab chip, detached header): close it and go
+    // back to the actions overview.
+    const closeAction = () => {
+        onActionSelect?.(null);
+        if (!detachedTabs['overflow']) onTabChange('overflow');
+    };
+
     // When a tab is portaled into a secondary window we inject a small
     // floating header with a Reattach button. This is the ONLY thing the
     // popup-specific wrapper adds on top of the regular tab content — the
@@ -430,14 +444,14 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         }}>
             <span style={{ color: accentColor }}>●</span>
             <span>{label}</span>
-            {/* Deselect chip — shown when an action is focused so
-                the operator can return to the overview without
+            {/* Close chip — shown when an action is focused so the
+                operator can go back to the actions overview without
                 reattaching the tab first. */}
             {onDeselect && (
                 <button
                     data-testid="detached-action-deselect"
                     onClick={onDeselect}
-                    title="Return to the action overview"
+                    title={`Close this action — back to ${OVERFLOW_TAB_LABEL}`}
                     style={{
                         display: 'inline-flex', alignItems: 'center', gap: 4,
                         border: '1.5px solid var(--signal-action-target-strong)', background: 'var(--signal-action-target-soft)',
@@ -445,7 +459,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         padding: '2px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer',
                     }}
                 >
-                    {'\u2715 Overview'}
+                    {'\u2715 Close'}
                 </button>
             )}
             <button
@@ -654,208 +668,30 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
 
     return (
         <>
-            {/* Tab bar — all 5 tabs always visible; unavailable ones show placeholder.
-                Each tab exposes a small detach/reattach button so the user can move
-                its content into a secondary browser window and back. When the
-                sidebar is collapsed, the action-filter rings move into the same
-                row on the left so the operator can still tune the overview filter
-                without re-expanding the sidebar. */}
-            <div style={{ display: 'flex', alignItems: 'center', borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
-                {sidebarCollapsed && hasActions && overviewFilters && onOverviewFiltersChange && (
-                    <div
-                        data-testid="viz-panel-overview-filters"
-                        style={{ flexShrink: 0, padding: '4px 8px', borderRight: `1px solid ${colors.border}` }}
-                    >
-                        <ActionFilterRings
-                            filters={overviewFilters}
-                            onFiltersChange={onOverviewFiltersChange}
-                        />
-                    </div>
-                )}
-                {(
-                    [
-                        // Leftmost: the situation map, served from the snapshot
-                        // taken at load — it shows up well before the N NAD.
-                        { id: 'context' as TabId, label: 'Context' as React.ReactNode, available: !!contextMap?.data, accentColor: colors.accent, dimColor: colors.textSecondary, placeholder: 'Load a study to see its situation map.' },
-                        { id: 'n' as TabId, label: 'Network (N)' as React.ReactNode, available: !!nDiagram?.svg, accentColor: colors.brand, dimColor: colors.textSecondary, placeholder: 'Configure a network path in Settings to load the base-case diagram.' },
-                        { id: 'contingency' as TabId, label: contingencyTabLabel as React.ReactNode, available: !!n1Diagram?.svg, accentColor: colors.danger, dimColor: colors.textSecondary, placeholder: 'Trigger a contingency from the dropdown to view the post-contingency state.' },
-                        // When no card is selected, the Remedial Action tab hosts the
-                        // action-overview view (pins over the N-1 network). It is considered
-                        // "available" as soon as the N-1 diagram has loaded, so the tab is no
-                        // longer italicised while the user is still browsing the overview.
-                        //
-                        // When a card IS selected, the action id is rendered as a
-                        // clickable chip that deselects the action on click — taking
-                        // the user back to the overview view in the same tab. The chip
-                        // lives INSIDE the tab text instead of as a separate close
-                        // button so it does not collide with the Flow/Impacts toggle
-                        // and other top-right controls.
-                        //
-                        // The label uses a flex layout so the chip stays visible and
-                        // clickable even on narrow tabs (the outer button otherwise
-                        // applies `overflow: hidden; text-overflow: ellipsis` which
-                        // was truncating the chip to a bare "..." ellipsis).
-                        {
-                            id: 'action' as TabId,
-                            label: selectedActionId ? (
-                                <span
-                                    style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        gap: 6,
-                                        width: '100%',
-                                        minWidth: 0,
-                                    }}
-                                >
-                                    <span style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>Remedial Action:</span>
-                                    <span
-                                        data-testid="action-tab-deselect-chip"
-                                        role="button"
-                                        tabIndex={0}
-                                        title={`${selectedActionId} — click to return to the overview`}
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            onActionSelect?.(null);
-                                        }}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                onActionSelect?.(null);
-                                            }
-                                        }}
-                                        style={{
-                                            display: 'inline-flex',
-                                            alignItems: 'center',
-                                            gap: 6,
-                                            padding: '2px 10px',
-                                            borderRadius: 12,
-                                            background: 'var(--signal-action-target-soft)',
-                                            color: 'var(--signal-action-target-darker)',
-                                            border: '1.5px solid var(--signal-action-target-strong)',
-                                            cursor: 'pointer',
-                                            fontWeight: 700,
-                                            // Let the chip shrink before the "Remedial Action:" label does
-                                            flex: '1 1 auto',
-                                            minWidth: 0,
-                                            maxWidth: '100%',
-                                            overflow: 'hidden',
-                                        }}
-                                    >
-                                        <span
-                                            style={{
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                                minWidth: 0,
-                                            }}
-                                        >
-                                            {selectedActionId}
-                                        </span>
-                                        <span
-                                            aria-hidden
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                flexShrink: 0,
-                                                width: 14,
-                                                height: 14,
-                                                borderRadius: '50%',
-                                                background: 'var(--signal-action-target-strong)',
-                                                color: 'white',
-                                                fontSize: 10,
-                                                lineHeight: 1,
-                                            }}
-                                        >
-                                            {'\u2715'}
-                                        </span>
-                                    </span>
-                                </span>
-                            ) as React.ReactNode : 'Remedial action: overview' as React.ReactNode,
-                            available: !!actionDiagram?.svg || !!n1Diagram?.svg,
-                            accentColor: 'var(--signal-action-target)',
-                            dimColor: colors.textSecondary,
-                            placeholder: 'Select a contingency and run the analysis to see remedial actions.',
-                        },
-                        { id: 'overflow' as TabId, label: 'Overflow Analysis' as React.ReactNode, available: !!result?.pdf_url, accentColor: colors.success, dimColor: colors.textSecondary, placeholder: 'Run \u201cAnalyze & Suggest\u201d to see the overflow graph.' },
-                    ] as const
-                ).filter(tab => tab.id !== 'context' || (!!contextMap && contextMap.available !== false)).map(tab => {
-                    const isActive = activeTab === tab.id;
-                    const isDetached = !!detachedTabs[tab.id];
-                    const glow = tab.id === 'contingency' && n1Attention && !isDetached;
-                    return (
-                        <div
-                            key={tab.id}
-                            style={{
-                                flex: 1, display: 'flex', alignItems: 'stretch',
-                                background: isActive && !isDetached ? colors.surfaceRaised : colors.surfaceMuted,
-                                borderBottom: isActive && tab.available && !isDetached ? `3px solid ${tab.accentColor}` : 'none',
-                                minWidth: 0,
-                            }}
-                        >
-                            <button
-                                data-testid={`tab-button-${tab.id}`}
-                                data-tab-active={isActive ? 'true' : 'false'}
-                                data-attention={glow ? 'true' : undefined}
-                                className={glow ? 'tab-attention' : undefined}
-                                onClick={() => {
-                                    if (isDetached) {
-                                        focusDetachedTabCb(tab.id);
-                                    } else {
-                                        onTabChange(tab.id);
-                                    }
-                                }}
-                                title={isDetached ? 'Tab is open in a separate window — click to focus it' : glow ? 'The N-1 diagram is ready — open it' : (tab.available ? undefined : tab.placeholder)}
-                                style={{
-                                    flex: 1, borderRadius: 0, border: 'none', padding: '8px 6px',
-                                    cursor: 'pointer',
-                                    fontWeight: isActive && tab.available && !isDetached ? 'bold' : 400,
-                                    fontStyle: !tab.available || isDetached ? 'italic' : 'normal',
-                                    background: 'transparent',
-                                    color: isDetached ? colors.textTertiary : (tab.available ? (isActive ? colors.textPrimary : tab.dimColor) : colors.borderStrong),
-                                    fontSize: tab.id === 'action' && selectedActionId ? '0.75rem' : '0.85rem',
-                                    // The action tab with a selected card carries its
-                                    // own flex label with internal ellipsis on the chip.
-                                    // We must NOT apply white-space: nowrap /
-                                    // text-overflow: ellipsis on the outer button for
-                                    // that tab — it was truncating the whole label
-                                    // down to a bare "Remedial Action: ..." string and
-                                    // hiding the clickable deselect chip.
-                                    overflow: 'hidden',
-                                    textOverflow: tab.id === 'action' && selectedActionId ? 'clip' : 'ellipsis',
-                                    whiteSpace: tab.id === 'action' && selectedActionId ? 'normal' : 'nowrap',
-                                    display: tab.id === 'action' && selectedActionId ? 'flex' : undefined,
-                                    alignItems: tab.id === 'action' && selectedActionId ? 'center' : undefined,
-                                    justifyContent: tab.id === 'action' && selectedActionId ? 'center' : undefined,
-                                    minWidth: 0,
-                                }}
-                            >
-                                {tab.label}{isDetached ? ' \u21D7' : ''}
-                            </button>
-                            {tab.available && tab.id !== 'context' && (
-                                <button
-                                    data-testid={`tab-detach-${tab.id}`}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (isDetached) reattachTabCb(tab.id);
-                                        else detachTabCb(tab.id);
-                                    }}
-                                    title={isDetached ? 'Reattach this tab to the main window' : 'Detach this tab into a separate window'}
-                                    style={{
-                                        border: 'none', background: 'transparent', cursor: 'pointer',
-                                        padding: '0 8px', color: isDetached ? tab.accentColor : colors.textTertiary,
-                                        fontSize: '13px', fontWeight: 700,
-                                    }}
-                                >
-                                    {isDetached ? '\u21A9' : '\u29C9'}
-                                </button>
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
+            <VisualizationTabBar
+                activeTab={activeTab}
+                onTabChange={onTabChange}
+                available={{
+                    context: !!contextMap?.data,
+                    n: !!nDiagram?.svg,
+                    contingency: !!n1Diagram?.svg,
+                    // The Geo view shows the N-1 network and the pins before any graph.
+                    overflow: !!n1Diagram?.svg || !!result?.pdf_url,
+                    action: !!selectedActionId || !!actionDiagram?.svg,
+                }}
+                hideContext={!contextMap || contextMap.available === false}
+                contingencyTabLabel={contingencyTabLabel}
+                selectedActionId={selectedActionId}
+                onCloseAction={closeAction}
+                n1Attention={n1Attention}
+                actionAttention={actionAttention}
+                detachedTabs={detachedTabs}
+                onDetachTab={detachTabCb}
+                onReattachTab={reattachTabCb}
+                onFocusDetachedTab={focusDetachedTabCb}
+                filterRings={sidebarCollapsed && hasActions && overviewFilters && onOverviewFiltersChange
+                    ? { filters: overviewFilters, onFiltersChange: onOverviewFiltersChange } : null}
+            />
 
             {/* Content area */}
             {/* `--kv-filter-w`: the kV filter strip on the right edge, which the diagram controls keep clear of. */}
@@ -916,8 +752,11 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                     </div>
                 )}
 
-                {/* Overflow Container — always rendered via DetachableTabHost so
-                    its sub-tree stays mounted across detach/reattach. */}
+                {/* Overflow Analysis & Actions — always rendered via DetachableTabHost
+                    so its sub-tree stays mounted across detach/reattach. Geo (the
+                    default) is the N-1 network with the actions pinned on it and,
+                    once an analysis has built one, the overflow graph over it;
+                    Hierarchical is the recommender's graph in its iframe. */}
                 <DetachableTabHost
                     detachedMountNode={detachedTabs['overflow']?.mountNode ?? null}
                     homeStyle={{
@@ -934,159 +773,111 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         position: 'absolute', top: 0, left: 0,
                         backgroundColor: 'white',
                     }}>
-                        {detachedTabs['overflow'] && renderDetachedHeader('overflow', 'Overflow Analysis', colors.success)}
-                        {/* Hierarchical / Geo layout toggle — mirrors the
-                            Flows/Impacts segmented pill used on the N, N-1
-                            and Remedial Action tabs. Only visible when an
-                            overflow file is present. Geo draws the graph
-                            over the N-1 NAD (OverflowGeoView): it needs it. */}
-                        {result?.pdf_url && onOverflowLayoutChange && (() => {
-                            const mode = overflowLayoutMode ?? 'hierarchical';
-                            const hasN1 = !!n1Diagram?.svg;
-                            return (
-                                <div style={{
-                                    position: 'absolute', top: '10px', right: '10px', zIndex: 100,
-                                    display: 'flex', alignItems: 'center', gap: '6px',
-                                }}>
-                                    <div style={{
-                                        display: 'flex',
-                                        borderRadius: '6px',
-                                        overflow: 'hidden',
-                                        border: `1px solid ${colors.border}`,
-                                        boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
-                                        fontSize: '12px',
-                                        fontWeight: 600,
-                                        backgroundColor: colors.surface,
-                                    }}>
+                        {detachedTabs['overflow'] && renderDetachedHeader('overflow', OVERFLOW_TAB_LABEL, colors.success)}
+                        {/* Hierarchical / Geo — the Flows / Impacts pill's look. Only
+                            with an overflow file; Geo draws on the N-1 diagram. */}
+                        {result?.pdf_url && onOverflowLayoutChange && (
+                            <div style={{
+                                position: 'absolute', top: '10px', right: '10px', zIndex: 100, display: 'flex',
+                                borderRadius: '6px', overflow: 'hidden', border: `1px solid ${colors.border}`,
+                                boxShadow: '0 2px 5px rgba(0,0,0,0.15)', fontSize: '12px', fontWeight: 600, backgroundColor: colors.surface,
+                            }}>
+                                {(['geo', 'hierarchical'] as const).map(mode => {
+                                    const enabled = mode === 'hierarchical' || !!n1Diagram?.svg;
+                                    const on = (mode === 'geo') === overflowGeo;
+                                    return (
                                         <button
+                                            key={mode}
                                             type="button"
-                                            onClick={() => onOverflowLayoutChange('hierarchical')}
-                                            aria-pressed={mode === 'hierarchical'}
+                                            onClick={() => onOverflowLayoutChange(mode)}
+                                            disabled={!enabled}
+                                            aria-pressed={on}
+                                            title={mode === 'hierarchical' ? 'The overflow graph laid out by the recommender'
+                                                : enabled ? 'The overflow graph and the actions on the N-1 network diagram'
+                                                    : 'Select a contingency first — Geo draws on its N-1 diagram'}
                                             style={{
-                                                padding: '4px 12px', border: 'none',
-                                                cursor: 'pointer',
-                                                backgroundColor: mode === 'hierarchical' ? colors.brand : colors.surface,
-                                                color: mode === 'hierarchical' ? colors.textOnBrand : colors.textSecondary,
-                                                transition: 'all 0.15s ease',
+                                                padding: '4px 12px', border: 'none', borderLeft: mode === 'hierarchical' ? `1px solid ${colors.border}` : 'none',
+                                                cursor: enabled ? 'pointer' : 'not-allowed', transition: 'all 0.15s ease',
+                                                backgroundColor: on ? colors.brand : colors.surface,
+                                                color: on ? colors.textOnBrand : (enabled ? colors.textSecondary : colors.borderStrong),
                                             }}
                                         >
-                                            Hierarchical
+                                            {mode === 'geo' ? 'Geo' : 'Hierarchical'}
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => onOverflowLayoutChange('geo')}
-                                            disabled={!hasN1}
-                                            aria-pressed={mode === 'geo'}
-                                            title={hasN1 ? 'The overflow graph on the N-1 network diagram' : 'Select a contingency first — Geo draws on its N-1 diagram'}
-                                            style={{
-                                                padding: '4px 12px', border: 'none', borderLeft: `1px solid ${colors.border}`,
-                                                cursor: hasN1 ? 'pointer' : 'not-allowed',
-                                                backgroundColor: mode === 'geo' ? colors.brand : colors.surface,
-                                                color: mode === 'geo' ? colors.textOnBrand : (hasN1 ? colors.textSecondary : colors.borderStrong),
-                                                transition: 'all 0.15s ease',
-                                            }}
-                                        >
-                                            Geo
-                                        </button>
-                                    </div>
-                                    {/* The pins on/off toggle moved INTO the
-                                        iframe's filter panel header — see
-                                        ``overflow_overlay.py``'s ``cs4g-filters``
-                                        section. The iframe posts
-                                        ``cs4g:overflow-pins-toggled`` and the
-                                        parent (App.tsx) flips
-                                        ``overflowPinsEnabled`` via the
-                                        ``onOverflowPinsToggle`` hook prop —
-                                        no React-side button needed here. */}
-                                </div>
-                            );
-                        })()}
+                                    );
+                                })}
+                            </div>
+                        )}
                         {result?.pdf_url ? (
                             <iframe
                                 ref={overflowIframeRef}
                                 src={`${API_BASE_URL}${result.pdf_url}`}
                                 key={result.pdf_url}
-                                style={{ width: '100%', height: '100%', border: 'none', display: overflowLayoutMode === 'geo' ? 'none' : 'block' }}
+                                style={{ width: '100%', height: '100%', border: 'none', display: overflowGeo ? 'none' : 'block' }}
                                 title="Overflow Graph"
                             />
                         ) : null}
-                        {result?.pdf_url && overflowLayoutMode === 'geo' && (
-                            <OverflowGeoView
-                                pdfUrl={result.pdf_url} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
-                                active={activeTab === 'overflow' || !!detachedTabs['overflow']}
-                                monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={onVlOpen}
-                                pins={overflowPins} pinsEnabled={overflowPinsEnabled} onPinsToggle={onOverflowPinsToggle}
-                                pinActions={overflowPinActions} actions={result.actions}
-                                selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
-                            />
+                        <OverflowGeoView
+                            pdfUrl={result?.pdf_url ?? null} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
+                            visible={overflowGeo && (activeTab === 'overflow' || !!detachedTabs['overflow'])}
+                            actions={result?.actions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={onVlOpen}
+                            onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
+                            selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds} onPinPreview={onPinPreview}
+                            contingency={selectedContingency.length > 0 ? selectedContingency.join('+') : null}
+                            overloadedLines={overloadedLinesMemo} inspectableItems={inspectableItems}
+                            onPzChange={onOverviewPzChange} isTied={isTabTiedFn('overflow')}
+                            onToggleTie={() => toggleTabTieCb('overflow')} isDetached={!!detachedTabs['overflow']}
+                            filters={overviewFilters} onFiltersChange={onOverviewFiltersChange}
+                            unsimulatedActionIds={unsimulatedActionIds} unsimulatedActionInfo={unsimulatedActionInfo}
+                            onSimulateUnsimulatedAction={onSimulateUnsimulatedAction} feedReveal={feedReveal}
+                            pinsEnabled={overflowPinsEnabled} onPinsToggle={onOverflowPinsToggle}
+                            onPinDoubleClick={onOverflowPinDoubleClick} overflowPins={overflowPins}
+                            analysisLoading={analysisLoading}
+                        />
+                        {overflowGeo && n1Diagram?.svg && (
+                            <DiagramLegend tabId="overflow" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} />
                         )}
-                        {/* Floating ActionCard popover anchored on the
-                            single-clicked overflow pin. Reuses the
-                            exact same component the Action Overview
-                            uses for its pin preview, so the visual
-                            and interaction contract stays in lock-
-                            step on both surfaces. */}
-                        {result?.pdf_url && overflowPopoverPin && result?.actions?.[overflowPopoverPin.id] && (() => {
-                            const popoverDetails = result.actions[overflowPopoverPin.id];
-                            const keys = Object.keys(result.actions || {});
-                            const popoverIndex = keys.indexOf(overflowPopoverPin.id) + 1;
-                            return (
-                                <ActionCardPopover
-                                    popoverRef={overflowPopoverRef}
-                                    testId="overflow-pin-popover"
-                                    extraDataAttributes={{
-                                        'data-place-above': overflowPopoverPin.placeAbove ? 'true' : 'false',
-                                        'data-horizontal-align': overflowPopoverPin.horizontalAlign,
-                                    }}
-                                    actionId={overflowPopoverPin.id}
-                                    details={popoverDetails}
-                                    index={popoverIndex}
-                                    style={{
-                                        ...computePopoverStyle(overflowPopoverPin, overflowPopoverViewport ?? undefined),
-                                        width: POPOVER_WIDTH,
-                                        maxHeight: POPOVER_MAX_HEIGHT,
-                                        overflowY: 'auto',
-                                    }}
-                                    linesOverloaded={overloadedLinesMemo}
-                                    monitoringFactor={monitoringFactor ?? 1}
-                                    metaIndex={n1MetaIndex ?? null}
-                                    selectedActionIds={selectedActionIds}
-                                    rejectedActionIds={rejectedActionIds}
-                                    onActivateAction={(id) => {
-                                        setOverflowPopoverPin(null);
-                                        setOverflowPopoverViewport(null);
-                                        if (onActionSelect) onActionSelect(id);
-                                    }}
-                                    onActionFavorite={onActionFavorite}
-                                    onActionReject={onActionReject}
-                                    onClose={() => {
-                                        interactionLogger.record('overflow_popover_closed', { reason: 'close_button' });
-                                        setOverflowPopoverPin(null);
-                                        setOverflowPopoverViewport(null);
-                                    }}
-                                    displayName={displayName}
-                                />
-                            );
-                        })()}
-                        {!result?.pdf_url && (
-                            <div style={{
-                                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%',
-                                color: analysisLoading ? colors.warningText : colors.textTertiary,
-                                background: analysisLoading ? colors.warningSoft : 'white',
-                                fontWeight: analysisLoading ? 600 : 'normal',
-                                gap: '10px'
-                            }}>
-                                {analysisLoading ? (
-                                    <>
-                                        <span style={{ fontSize: '24px' }}>⚙️</span>
-                                        <span>Processing Analysis...</span>
-                                    </>
-                                ) : <span style={{ fontStyle: 'italic', color: colors.textTertiary }}>Run &ldquo;Analyze &amp; Suggest&rdquo; to see the overflow graph.</span>}
-                            </div>
+                        {/* The hierarchical view's pin card, the Geo view's own one's twin. */}
+                        {!overflowGeo && overflowPopoverPin && result?.actions?.[overflowPopoverPin.id] && (
+                            <ActionCardPopover
+                                popoverRef={overflowPopoverRef}
+                                testId="overflow-pin-popover"
+                                extraDataAttributes={{
+                                    'data-place-above': overflowPopoverPin.placeAbove ? 'true' : 'false',
+                                    'data-horizontal-align': overflowPopoverPin.horizontalAlign,
+                                }}
+                                actionId={overflowPopoverPin.id}
+                                details={result.actions[overflowPopoverPin.id]}
+                                index={Object.keys(result.actions).indexOf(overflowPopoverPin.id) + 1}
+                                style={{
+                                    ...computePopoverStyle(overflowPopoverPin, overflowPopoverViewport ?? undefined),
+                                    width: POPOVER_WIDTH,
+                                    maxHeight: POPOVER_MAX_HEIGHT,
+                                    overflowY: 'auto',
+                                }}
+                                linesOverloaded={overloadedLinesMemo}
+                                monitoringFactor={monitoringFactor ?? 1}
+                                metaIndex={n1MetaIndex ?? null}
+                                selectedActionIds={selectedActionIds}
+                                rejectedActionIds={rejectedActionIds}
+                                onActivateAction={(id) => {
+                                    setOverflowPopoverPin(null);
+                                    setOverflowPopoverViewport(null);
+                                    if (onActionSelect) onActionSelect(id);
+                                }}
+                                onActionFavorite={onActionFavorite}
+                                onActionReject={onActionReject}
+                                onClose={() => {
+                                    interactionLogger.record('overflow_popover_closed', { reason: 'close_button' });
+                                    setOverflowPopoverPin(null);
+                                    setOverflowPopoverViewport(null);
+                                }}
+                                displayName={displayName}
+                            />
                         )}
                     </div>
                 </DetachableTabHost>
-                {activeTab === 'overflow' && detachedTabs['overflow'] && renderDetachedPlaceholder('overflow', 'Overflow Analysis', colors.success)}
+                {activeTab === 'overflow' && detachedTabs['overflow'] && renderDetachedPlaceholder('overflow', OVERFLOW_TAB_LABEL, colors.success)}
 
                 {/* Context Container — the situation map (not detachable). */}
                 {contextMap && (
@@ -1218,12 +1009,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         width: '100%', height: '100%',
                         position: 'absolute', top: 0, left: 0,
                     }}>
-                        {detachedTabs['action'] && renderDetachedHeader(
-    'action',
-    selectedActionId ? `Remedial Action: ${selectedActionId}` : 'Remedial action: overview',
-    'var(--signal-action-target)',
-    selectedActionId ? () => onActionSelect?.(null) : undefined,
-)}
+                        {detachedTabs['action'] && renderDetachedHeader('action', actionTabTitle, 'var(--signal-action-target)', selectedActionId ? closeAction : undefined)}
                         {/* Convergence warning banner */}
                         {actionDiagram && actionDiagram.lf_converged === false && (
                             <div style={{
@@ -1237,41 +1023,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         )}
                         {/* Always mounted — see comment on N-1 container. */}
                         <MemoizedSvgContainer svg={actionDiagram?.svg || ''} containerRef={actionSvgContainerRef} display="block" tabId="action" hideVlLabels={!showVoltageLevelNames} />
-                        {/*
-                          Action-overview layer: rendered on top of the
-                          (hidden) action-diagram container when no card
-                          is selected. When a card IS selected it folds
-                          away (visible=false) and the existing action
-                          variant diagram + highlights take over, so the
-                          selection-driven interactions persist intact.
-                        */}
-                        <ActionOverviewDiagram
-                            n1Diagram={n1Diagram}
-                            n1MetaIndex={n1MetaIndex ?? null}
-                            actions={result?.actions}
-                            monitoringFactor={monitoringFactor ?? 1}
-                            onActionSelect={actionSelectCb}
-                            onActionFavorite={onActionFavorite}
-                            onActionReject={onActionReject}
-                            selectedActionIds={selectedActionIds}
-                            rejectedActionIds={rejectedActionIds}
-                            onPinPreview={onPinPreview}
-                            contingency={selectedContingency.length > 0 ? selectedContingency.join('+') : null}
-                            overloadedLines={overloadedLinesMemo}
-                            inspectableItems={inspectableItems}
-                            visible={!selectedActionId && !actionDiagramLoading}
-                            onPzChange={onOverviewPzChange}
-                            isTied={isTabTiedFn('action')}
-                            onToggleTie={() => toggleTabTieCb('action')}
-                            isDetached={!!detachedTabs['action']}
-                            displayName={displayName}
-                            filters={overviewFilters}
-                            onFiltersChange={onOverviewFiltersChange}
-                            unsimulatedActionIds={unsimulatedActionIds}
-                            unsimulatedActionInfo={unsimulatedActionInfo}
-                            onSimulateUnsimulatedAction={onSimulateUnsimulatedAction}
-                            feedReveal={feedReveal}
-                        />
                         {actionDiagramLoading && (
                             <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: colors.textTertiary, background: colors.diagramVeil, zIndex: 20 }}>
                                 Generating Action Variant Diagram...
@@ -1282,19 +1033,37 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 Failed to load diagram for action {selectedActionId}
                             </div>
                         )}
-                        {/*
-                          The "select a card..." placeholder is now
-                          replaced by the ActionOverviewDiagram above
-                          (which itself shows its own empty-state copy
-                          when the N-1 background is missing).
-                        */}
+                        {/* Focused on one action: none selected, say where to pick one. */}
+                        {!selectedActionId && !actionDiagramLoading && (
+                            <div data-testid="action-tab-empty" style={{
+                                position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                                gap: '12px', color: colors.textTertiary, background: colors.diagramSurface, textAlign: 'center', padding: '40px',
+                            }}>
+                                <span style={{ fontStyle: 'italic', maxWidth: '460px' }}>
+                                    No remedial action selected. Click an action card in the feed, or a pin&rsquo;s card on {OVERFLOW_TAB_LABEL}, to see the network after it.
+                                </span>
+                                {n1Diagram?.svg && (
+                                    <button
+                                        type="button"
+                                        data-testid="action-tab-open-overflow"
+                                        onClick={() => onTabChange('overflow')}
+                                        style={{
+                                            padding: '6px 14px', borderRadius: '6px', cursor: 'pointer', fontSize: '13px', fontWeight: 600,
+                                            border: `1px solid ${colors.border}`, background: colors.surface, color: colors.textPrimary,
+                                        }}
+                                    >
+                                        {`\u{1F4CD} See the actions on ${OVERFLOW_TAB_LABEL}`}
+                                    </button>
+                                )}
+                            </div>
+                        )}
                         {renderTabOverlay('action', true)}
-                        {(actionDiagram?.svg || (n1Diagram?.svg && !selectedActionId)) && (
+                        {actionDiagram?.svg && (
                             <DiagramLegend tabId="action" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} flowMetric={flowMetricForTabFn('action')} />
                         )}
                     </div>
                 </DetachableTabHost>
-                {activeTab === 'action' && detachedTabs['action'] && renderDetachedPlaceholder('action', selectedActionId ? `Remedial Action: ${selectedActionId}` : 'Remedial action: overview', 'var(--signal-action-target)')}
+                {activeTab === 'action' && detachedTabs['action'] && renderDetachedPlaceholder('action', actionTabTitle, 'var(--signal-action-target)')}
 
                 {/* Voltage Range Sidebar — collapsed by default, toggle to expand */}
                 {uniqueVoltages.length > 1 && (() => {

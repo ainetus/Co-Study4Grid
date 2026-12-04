@@ -8,15 +8,19 @@
 // 2026-07). useDiagrams composes it and re-exposes its members through
 // the DiagramsState facade unchanged.
 //
-// Hierarchical is the recommender's graph in its iframe; Geo is the same
-// graph drawn by the frontend over the N-1 network diagram
-// (OverflowGeoView, from GET /api/overflow-graph). Switching is a view
-// change only — no server round-trip.
+// Geo — the default — is the Overflow Analysis & Actions tab's map: the
+// N-1 network diagram with the remedial actions pinned on it and the
+// overflow graph drawn over it by the frontend (OverflowGeoView, from
+// GET /api/overflow-graph); Hierarchical is the recommender's graph in its
+// iframe. Switching is a view change only — no server round-trip.
 
 import { useState, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { interactionLogger } from '../utils/interactionLogger';
 
 export type OverflowLayoutMode = 'hierarchical' | 'geo';
+
+/** Where the tab opens, and comes back to with each new contingency. */
+export const DEFAULT_OVERFLOW_LAYOUT: OverflowLayoutMode = 'geo';
 
 export interface OverflowLayoutState {
     overflowLayoutMode: OverflowLayoutMode;
@@ -25,7 +29,7 @@ export interface OverflowLayoutState {
 }
 
 export function useOverflowLayout(): OverflowLayoutState {
-    const [overflowLayoutMode, setOverflowLayoutMode] = useState<OverflowLayoutMode>('hierarchical');
+    const [overflowLayoutMode, setOverflowLayoutMode] = useState<OverflowLayoutMode>(DEFAULT_OVERFLOW_LAYOUT);
     const handleOverflowLayoutChange = useCallback((mode: OverflowLayoutMode) => {
         interactionLogger.record('overflow_layout_mode_toggled', { to: mode });
         setOverflowLayoutMode(mode);

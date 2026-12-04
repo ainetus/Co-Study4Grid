@@ -20,6 +20,50 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   substation as a coupling action from the catalogue does.
 - Saved with the session. Tests: `test_switched_branches.py`,
   `svgUtils.test.ts`.
+### Features — Overflow Analysis & Actions: the actions overview on the Geo map
+
+- **The tabs follow the study's path**: Context | Network (N) | Contingency
+  (N-1) | **Overflow Analysis & Actions** | **Remedial action**. The overflow
+  tab moved before the Remedial action one and took its new name.
+- **Overflow Analysis & Actions opens on its Geo view**, and that view is now
+  the actions overview too: the N-1 network, dimmed, with the remedial
+  actions pinned on it (on by default) and, once an analysis has built one,
+  the overflow graph drawn over it. Everything the "Remedial action:
+  overview" offered is there — the pin's card on a click, the simulation of
+  an un-simulated pin on a double-click, combined-action pins, the shared
+  filters (Show unsimulated / Combined only in the map's panel, with the pin
+  counter and the feed badge's legend), the fit on the contingency, the
+  overloads, the pins and the graph, crowded pins spread apart, the asset
+  focus, the legend, the Tie of a detached tab. A double-click on a
+  simulated pin opens its substation's post-action SLD, as on the
+  hierarchical view. Hierarchical stays one click away.
+- **Before any graph** — no analysis yet, or manual actions only — the tab
+  is available as soon as the N-1 diagram is, showing the network and the
+  pins, its panel reduced to them; while the analysis runs it says the
+  graph is coming. **📊 Show prioritized actions** now opens this tab.
+- **The Remedial action tab focuses on one action**: the selected action's
+  network. Without one it says where to pick one, with a button back to the
+  overview; the ✕ of the action's chip closes it and goes back there.
+- **Simulating from Overflow Analysis & Actions keeps you there**: the new
+  pin shows and the **Remedial action** tab glows, as the N-1 tab does,
+  until you visit it. Clicking an action card (feed or pin card) still
+  opens it on the Remedial action tab.
+- Interaction log: the overview's `overview_*` events keep their names and
+  details, now emitted by the Geo view; a replay of an older log reads
+  `diagram_tab_changed { tab: 'action' }` without a selected action as the
+  Geo view (`'overflow'`). Session save / reload is unchanged (no tab is
+  saved).
+- Code: `VisualizationTabBar` (tab bar, extracted from `VisualizationPanel`),
+  `OverflowGeoView` absorbing `ActionOverviewDiagram` (removed) through
+  `useOverviewPins`, `usePinPopover` and `useOverflowGeoGraph`;
+  `useDiagrams.actionAttention`; `useTiedTabsSync`'s `'overflow'` slot;
+  `DEFAULT_OVERFLOW_LAYOUT = 'geo'`. The Layer-4 dim-rect invariant points at
+  `utils/svg/dimmedNad.ts` again.
+- Tests: `OverflowGeoView.pins.test.tsx` (the overview's suite, moved),
+  `OverflowGeoView.test.tsx`, `VisualizationPanel.test.tsx`,
+  `useDiagrams.test.ts`, `useTiedTabsSync.test.ts`,
+  `useOverflowLayout.test.ts`, `useAnalysis.test.ts`,
+  `uxConsistency.test.tsx`, `specConformance.test.ts`.
 
 ### Features — Manual Selection and Combine Actions read actions by name
 
@@ -89,7 +133,8 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
     consumption blue), a hub in a diamond, its display name placed without
     overlap.
 - **A React layers panel**: the recommender viewer's layers and rule,
-  *Dim reports under N MW*, the action pins toggle.
+  *Dim reports under N MW*, the action pins toggle with its *Show
+  unsimulated* / *Combined only* filters.
 - **As on the other tabs**: pan / zoom, hover name, click to zoom on a
   voltage level, double-click for its SLD. The action pins sit where the
   overview puts them and share the iframe's popover / SLD / simulate

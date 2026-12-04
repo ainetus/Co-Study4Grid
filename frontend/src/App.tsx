@@ -24,6 +24,7 @@ import { useSettings } from './hooks/useSettings';
 import { useActions } from './hooks/useActions';
 import { useAnalysis } from './hooks/useAnalysis';
 import { useDiagrams } from './hooks/useDiagrams';
+import { DEFAULT_OVERFLOW_LAYOUT } from './hooks/useOverflowLayout';
 import { useSession } from './hooks/useSession';
 import { useDetachedTabs } from './hooks/useDetachedTabs';
 import { useTiedTabsSync, type PZInstance } from './hooks/useTiedTabsSync';
@@ -102,10 +103,9 @@ function App() {
    *  anchor the action-overview pins on the overflow graph (whose
    *  nodes are pypowsybl substation ids). */
   const [vlToSubstation, setVlToSubstation] = useState<Record<string, string>>({});
-  /** Whether the user has switched ON the pin overlay on the overflow
-   *  graph. Default OFF; toggle is disabled until Step 2 has produced
-   *  a non-empty `result.actions` map. */
-  const [overflowPinsEnabled, setOverflowPinsEnabled] = useState(false);
+  /** The action pins on Overflow Analysis & Actions (Geo map and
+   *  hierarchical graph alike) — on by default, back on with each study. */
+  const [overflowPinsEnabled, setOverflowPinsEnabled] = useState(true);
   const [configLoading, setConfigLoading] = useState(false);
   // Errors surface through the shared notification store (D5). This
   // adapter preserves the historical `setError(msg)` / `setError('')`
@@ -128,32 +128,17 @@ function App() {
 
   const diagrams = useDiagrams(branches, voltageLevels, selectedContingency, detachedTabs);
 
-  // ===== Action Overview PZ (for tied-tab sync) =====
-  // The action overview has its own independent usePanZoom instance
-  // (it renders the N-1 NAD as a background with pins).  We need to
-  // include it in the tie system so that when the action tab is
-  // detached and showing the overview (no selectedActionId), zoom /
-  // focus changes are mirrored to the main window.
-  //
-  // This MUST be React state (not a ref) so that when the overview's
-  // viewBox changes inside ActionOverviewDiagram, the new PZ instance
-  // propagates up to App via the onPzChange callback, triggering a
-  // re-render.  That re-render updates `actionVb` inside
-  // useTiedTabsSync's deps, letting it detect the change and mirror
-  // it to the main window.  A ref would silently hold the new value
-  // without triggering the sync hook — making detached→main sync
-  // one-directional.
+  // ===== Overflow Geo view PZ (for tied-tab sync) =====
+  // The Overflow Analysis & Actions tab's Geo view (the N-1 NAD with the
+  // action pins) has its own usePanZoom instance; it is the 'overflow'
+  // slot of the tie map, so a detached, tied Geo view mirrors the main
+  // window. React state, not a ref: each new instance must re-render App
+  // so useTiedTabsSync sees the new viewBox in its deps — a ref would make
+  // detached→main sync one-directional.
   const [overviewPz, setOverviewPz] = useState<PZInstance | null>(null);
   const handleOverviewPzChange = useCallback((pz: PZInstance) => {
     setOverviewPz(pz);
   }, []);
-
-  // When the overview is visible (no selected action), use its PZ
-  // for the 'action' slot in the tie map.  Otherwise fall back to
-  // the action-variant diagram's PZ.
-  const actionPZForTie = (!diagrams.selectedActionId && overviewPz)
-    ? overviewPz
-    : diagrams.actionPZ;
 
   // ===== Tied Detached Tabs =====
   // When a detached tab is "tied", its viewBox is mirrored one-way
@@ -162,7 +147,7 @@ function App() {
   // docs/features/detachable-viz-tabs.md#tied-detached-tabs for the full
   // design rationale.
   const tiedTabsHook = useTiedTabsSync(
-    { 'n': diagrams.nPZ, 'contingency': diagrams.n1PZ, 'action': actionPZForTie },
+    { 'n': diagrams.nPZ, 'contingency': diagrams.n1PZ, 'action': diagrams.actionPZ, 'overflow': overviewPz },
     diagrams.activeTab,
     detachedTabs,
   );
@@ -215,9 +200,9 @@ function App() {
     showVoltageLevelNames, setShowVoltageLevelNames,
   } = diagrams;
 
-  // Shared filter state for the Remedial Action overview. The same
+  // Shared filter state for the actions overview. The same
   // `ActionOverviewFilters` drives (a) the pin visibility + dimmed
-  // un-simulated pins on ActionOverviewDiagram and (b) the card
+  // un-simulated pins on the Overflow Geo view and (b) the card
   // visibility in the sidebar ActionFeed, so both views stay in
   // lock-step regardless of which entry point the operator uses.
   const [overviewFilters, setOverviewFilters] = useState<ActionOverviewFilters>(DEFAULT_ACTION_OVERVIEW_FILTERS);
@@ -232,7 +217,7 @@ function App() {
   const { scrollTarget, previewAction: handlePinPreview } = suggestionReveal;
 
   // Flat list of action ids that appear in `action_scores` but are
-  // not yet simulated. Feeds ActionOverviewDiagram's un-simulated pin
+  // not yet simulated. Feeds the Overflow Geo view's un-simulated pin
   // layer. We dedupe across action_scores.<type>.scores to avoid
   // pinning the same id twice. Computed alongside `unsimulatedActionInfo`
   // so the two structures always stay in sync.
@@ -304,7 +289,7 @@ function App() {
     // an empty slot by default. Prefers the first tab that is not itself
     // detached; falls back to 'n' (which is always available).
     if (entry && diagrams.activeTab === tabId) {
-      const order: TabId[] = ['context', 'n', 'contingency', 'action', 'overflow'];
+      const order: TabId[] = ['context', 'n', 'contingency', 'overflow', 'action'];
       const fallback = order.find(t => t !== tabId && !detachedTabs[t]);
       diagrams.setActiveTab(fallback ?? 'n');
     }
@@ -332,9 +317,8 @@ function App() {
     // it to 'contingency' immediately. Resetting to 'n' interfered with the
     // auto-zoom effect on the second contingency change.
     diagrams.setVlOverlay(null);
-    // Fresh contingency / study starts in hierarchical mode so the
-    // toggle matches the backend's freshly-cleared overflow cache.
-    diagrams.setOverflowLayoutMode('hierarchical');
+    // A fresh contingency / study opens Overflow Analysis & Actions on its map.
+    diagrams.setOverflowLayoutMode(DEFAULT_OVERFLOW_LAYOUT);
     // Clear both notification channels so a failed-analysis error or a
     // stale info toast doesn't outlive the contingency it described.
     setError('');
@@ -433,7 +417,7 @@ function App() {
     setPendingContingency([]);
     setShowMonitoringWarning(false);
     setVlToSubstation({});
-    setOverflowPinsEnabled(false);
+    setOverflowPinsEnabled(true);
     // Dismiss any in-flight confirmation dialog. A stale "Change
     // Contingency?" dialog left over from a prior gesture (or a
     // session reload race that briefly flipped the ref window) must
@@ -480,7 +464,7 @@ function App() {
   // Un-simulated overflow pins. Built only when the operator has
   // ticked ``Show unsimulated`` in the Action-Overview filter row
   // (which is mirrored in the iframe sidebar's filter panel).
-  // Identical contract to the Action Overview pin layer:
+  // Identical contract to the Geo view's pin layer:
   //   - dimmed grey pin with '?' label,
   //   - dblclick triggers a manual simulation rather than the SLD
   //     drill-down,
@@ -509,16 +493,6 @@ function App() {
     () => [...overflowPins, ...overflowUnsimulatedPins],
     [overflowPins, overflowUnsimulatedPins],
   );
-
-  // Auto-disable the toggle when the gate goes away (e.g. user
-  // applied new settings, which clears the result). Without this,
-  // the toggle would stay ON but the toolbar would show 'OFF' style
-  // because `overflowPinsAvailable` is false.
-  useEffect(() => {
-    if (!overflowPinsAvailable && overflowPinsEnabled) {
-      setOverflowPinsEnabled(false);
-    }
-  }, [overflowPinsAvailable, overflowPinsEnabled]);
 
   const wrappedActionSelect = useCallback(
     (actionId: string | null) =>
@@ -1721,6 +1695,7 @@ function App() {
             n1Diagram={n1Diagram}
             n1Loading={n1Loading}
             n1Attention={diagrams.n1Attention}
+            actionAttention={diagrams.actionAttention}
             actionDiagram={actionDiagram}
             actionDiagramLoading={actionDiagramLoading}
             selectedActionId={selectedActionId}

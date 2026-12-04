@@ -154,12 +154,56 @@ describe('VisualizationPanel', () => {
 
     it('renders action tab with default label when no action selected', () => {
         render(<VisualizationPanel {...createDefaultProps()} />);
-        expect(screen.getByText('Remedial action: overview')).toBeInTheDocument();
+        expect(screen.getByText('Remedial action')).toBeInTheDocument();
+    });
+
+    it('orders the tabs Context | N | Contingency | Overflow Analysis & Actions | Remedial action', () => {
+        const contextMap = { data: null, loading: true, error: null, available: null, unavailableReason: null, highlights: [] };
+        render(<VisualizationPanel {...createDefaultProps({ contextMap })} />);
+        expect(screen.getAllByTestId(/^tab-button-/).map(b => b.getAttribute('data-testid'))).toEqual([
+            'tab-button-context', 'tab-button-n', 'tab-button-contingency', 'tab-button-overflow', 'tab-button-action',
+        ]);
+    });
+
+    it('makes the Remedial action tab glow while an action simulated from the overflow tab waits for a visit', () => {
+        const n1Diagram = { svg: '<svg/>', metadata: null } as DiagramData;
+        const { rerender } = render(<VisualizationPanel {...createDefaultProps({
+            activeTab: 'overflow', n1Diagram, selectedActionId: 'act_1', actionAttention: true,
+        })} />);
+        const tab = screen.getByTestId('tab-button-action');
+        expect(tab).toHaveAttribute('data-attention', 'true');
+        expect(tab).toHaveClass('tab-attention');
+        expect(tab.getAttribute('title')).toMatch(/simulated/);
+        rerender(<VisualizationPanel {...createDefaultProps({
+            activeTab: 'overflow', n1Diagram, selectedActionId: 'act_1', actionAttention: false,
+        })} />);
+        expect(screen.getByTestId('tab-button-action')).not.toHaveAttribute('data-attention');
+    });
+
+    it('the overflow tab is available as soon as the N-1 diagram is: its Geo view needs no analysis', () => {
+        const n1Diagram = { svg: '<svg viewBox="0 0 10 10"></svg>', metadata: null } as DiagramData;
+        render(<VisualizationPanel {...createDefaultProps({ activeTab: 'overflow', n1Diagram })} />);
+        expect(screen.getByTestId('tab-button-overflow')).toHaveStyle({ fontStyle: 'normal' });
+        expect(screen.getByTestId('overflow-geo-view')).toBeInTheDocument();
+        expect(document.querySelector('iframe[title="Overflow Graph"]')).toBeNull();
+        // Nothing to toggle to before a graph exists.
+        expect(screen.queryByRole('button', { name: 'Hierarchical' })).toBeNull();
+    });
+
+    it('the Remedial action tab, with no action selected, says where to pick one', () => {
+        const onTabChange = vi.fn();
+        render(<VisualizationPanel {...createDefaultProps({
+            activeTab: 'action', n1Diagram: { svg: '<svg/>', metadata: null }, onTabChange,
+        })} />);
+        expect(screen.getByTestId('action-tab-empty')).toHaveTextContent('No remedial action selected');
+        expect(screen.queryByTestId('overview-tie-button')).toBeNull();
+        fireEvent.click(screen.getByTestId('action-tab-open-overflow'));
+        expect(onTabChange).toHaveBeenCalledWith('overflow');
     });
 
     it('always renders overflow tab (even without pdf_url)', () => {
         render(<VisualizationPanel {...createDefaultProps()} />);
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
     });
 
     it('overflow tab is always visible regardless of pdf_url', () => {
@@ -172,7 +216,7 @@ describe('VisualizationPanel', () => {
             dc_fallback: false,
         };
         render(<VisualizationPanel {...createDefaultProps({ result })} />);
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
     });
 
     it('calls onTabChange when N-1 tab is clicked', async () => {
@@ -598,17 +642,15 @@ describe('VisualizationPanel', () => {
     it('shows analysis loading text in overflow tab with yellow theme', () => {
         render(<VisualizationPanel {...createDefaultProps({
             activeTab: 'overflow',
+            n1Diagram: { svg: '<svg viewBox="0 0 10 10"></svg>', metadata: null },
             analysisLoading: true,
         })} />);
-        expect(screen.getByText('Processing Analysis...')).toBeInTheDocument();
-        const placeholder = screen.getByText('Processing Analysis...').parentElement;
-        if (placeholder) {
-            // jsdom doesn't expand the `background:` shorthand into
-            // `backgroundColor` longhand for var(--…) values, so read
-            // the shorthand directly.
-            expect(placeholder.style.background).toContain('var(--color-warning-soft)');
-            expect(placeholder.style.color).toContain('var(--color-warning-text)');
-        }
+        const status = screen.getByTestId('overflow-geo-status');
+        expect(status.textContent).toMatch(/Processing analysis/);
+        // jsdom doesn't expand the `background:` shorthand into
+        // `backgroundColor` longhand for var(--…) values.
+        expect(status.style.background).toContain('var(--color-warning-soft)');
+        expect(status.style.color).toContain('var(--color-warning-text)');
     });
 
     it('keeps overflow tab visible when result has pdf_url and activeTab is overflow', () => {
@@ -623,7 +665,7 @@ describe('VisualizationPanel', () => {
         render(<VisualizationPanel {...createDefaultProps({ result, activeTab: 'overflow' })} />);
 
         // Overflow tab button should be visible
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
         // iframe should render the PDF
         const iframe = document.querySelector('iframe[title="Overflow Graph"]');
         expect(iframe).toBeInTheDocument();
@@ -641,7 +683,7 @@ describe('VisualizationPanel', () => {
         };
         render(<VisualizationPanel {...createDefaultProps({ result, activeTab: 'overflow' })} />);
         // Tab is always visible
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
         // But no iframe
         expect(document.querySelector('iframe[title="Overflow Graph"]')).not.toBeInTheDocument();
     });
@@ -656,7 +698,7 @@ describe('VisualizationPanel', () => {
             dc_fallback: false,
         };
         const { rerender } = render(<VisualizationPanel {...createDefaultProps({ result: result1, activeTab: 'overflow' })} />);
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
 
         // Simulate what happens after handleDisplayPrioritizedActions with the fix:
         // result is updated with new actions but pdf_url is preserved via ...prev spread
@@ -667,7 +709,7 @@ describe('VisualizationPanel', () => {
         rerender(<VisualizationPanel {...createDefaultProps({ result: result2, activeTab: 'overflow' })} />);
 
         // Overflow tab should still be visible
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
         const iframe = document.querySelector('iframe[title="Overflow Graph"]');
         expect(iframe).toBeInTheDocument();
     });
@@ -682,7 +724,7 @@ describe('VisualizationPanel', () => {
             dc_fallback: false,
         };
         const { rerender } = render(<VisualizationPanel {...createDefaultProps({ result: result1, activeTab: 'overflow' })} />);
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
         expect(document.querySelector('iframe[title="Overflow Graph"]')).toBeInTheDocument();
 
         // Simulate loss of pdf_url
@@ -697,7 +739,7 @@ describe('VisualizationPanel', () => {
         rerender(<VisualizationPanel {...createDefaultProps({ result: resultNoPdf, activeTab: 'overflow' })} />);
 
         // Tab is always visible, but iframe is gone
-        expect(screen.getByText('Overflow Analysis')).toBeInTheDocument();
+        expect(screen.getByText('Overflow Analysis & Actions')).toBeInTheDocument();
         expect(document.querySelector('iframe[title="Overflow Graph"]')).not.toBeInTheDocument();
     });
 
@@ -1017,11 +1059,11 @@ describe('VisualizationPanel', () => {
                 n1Diagram: { svg: '<svg/>', metadata: null },
             })} />);
             expect(screen.queryByTestId('action-tab-deselect-chip')).not.toBeInTheDocument();
-            // The default overview label is shown instead.
-            expect(screen.getByText('Remedial action: overview')).toBeInTheDocument();
+            // The default label is shown instead.
+            expect(screen.getByText('Remedial action')).toBeInTheDocument();
         });
 
-        it('clicking the chip calls onActionSelect(null) and does NOT trigger onTabChange', async () => {
+        it('clicking the chip closes the action and goes back to the overflow tab, not through the tab button', async () => {
             const onActionSelect = vi.fn();
             const onTabChange = vi.fn();
             render(<VisualizationPanel {...createDefaultProps({
@@ -1034,9 +1076,10 @@ describe('VisualizationPanel', () => {
             })} />);
             await userEvent.click(screen.getByTestId('action-tab-deselect-chip'));
             expect(onActionSelect).toHaveBeenCalledWith(null);
-            // stopPropagation must keep the parent <button>'s
-            // onTabChange from firing.
-            expect(onTabChange).not.toHaveBeenCalled();
+            // Back to the actions overview; stopPropagation keeps the
+            // parent <button> from also selecting the action tab.
+            expect(onTabChange).toHaveBeenCalledTimes(1);
+            expect(onTabChange).toHaveBeenCalledWith('overflow');
         });
 
         it('Enter / Space on the chip also deselects the action (keyboard accessibility)', () => {
@@ -1108,60 +1151,50 @@ describe('VisualizationPanel', () => {
         });
     });
 
-    describe('detached action overview Tie button', () => {
-        it('shows the Tie button in detached overview (no action selected, n1Diagram present)', () => {
+    describe('detached overflow tab (Geo) Tie button', () => {
+        // The hierarchical view listens to its iframe's messages on the popup too.
+        const popupWindow = () => ({ addEventListener: vi.fn(), removeEventListener: vi.fn(), closed: false }) as unknown as Window;
+        it('shows the Tie button in the detached Geo view', () => {
             const mountNode = document.createElement('div');
             document.body.appendChild(mountNode);
             render(<VisualizationPanel {...createDefaultProps({
-                activeTab: 'action',
-                selectedActionId: null,
+                activeTab: 'n',
                 n1Diagram: { svg: '<svg viewBox="0 0 100 100"></svg>' },
-                detachedTabs: { action: { window: {} as Window, mountNode } },
+                detachedTabs: { overflow: { window: popupWindow(), mountNode } },
                 isTabTied: () => false,
                 onToggleTabTie: vi.fn(),
             })} />);
-            // The Tie button now lives inside ActionOverviewDiagram's
-            // control cluster (above the Unzoom button).
+            // In the Geo view's control cluster (above the Unzoom button).
             const btn = mountNode.querySelector('[data-testid="overview-tie-button"]');
             expect(btn).not.toBeNull();
             expect(btn!.textContent).toContain('Tie');
             document.body.removeChild(mountNode);
         });
 
-        it('does NOT show the overview Tie button when an action is selected (regular overlay handles it)', () => {
-            const mountNode = document.createElement('div');
-            document.body.appendChild(mountNode);
+        it('does NOT show the Geo Tie button while the overflow tab is not detached', () => {
             render(<VisualizationPanel {...createDefaultProps({
-                activeTab: 'action',
-                selectedActionId: 'act_42',
+                activeTab: 'overflow',
                 n1Diagram: { svg: '<svg viewBox="0 0 100 100"></svg>' },
-                actionDiagram: { svg: '<svg></svg>' },
-                detachedTabs: { action: { window: {} as Window, mountNode } },
                 isTabTied: () => false,
                 onToggleTabTie: vi.fn(),
             })} />);
-            // The overview is hidden when an action is selected, so
-            // the Tie button inside the overview should not be visible.
-            // The regular renderTabOverlay provides its own Tie button.
-            expect(mountNode.querySelector('[data-testid="overview-tie-button"]')).toBeNull();
-            document.body.removeChild(mountNode);
+            expect(screen.queryByTestId('overview-tie-button')).toBeNull();
         });
 
-        it('calls onToggleTabTie("action") when clicked', () => {
+        it('calls onToggleTabTie("overflow") when clicked', () => {
             const mountNode = document.createElement('div');
             document.body.appendChild(mountNode);
             const onToggleTabTie = vi.fn();
             render(<VisualizationPanel {...createDefaultProps({
-                activeTab: 'action',
-                selectedActionId: null,
+                activeTab: 'n',
                 n1Diagram: { svg: '<svg viewBox="0 0 100 100"></svg>' },
-                detachedTabs: { action: { window: {} as Window, mountNode } },
+                detachedTabs: { overflow: { window: popupWindow(), mountNode } },
                 isTabTied: () => false,
                 onToggleTabTie,
             })} />);
             const btn = mountNode.querySelector('[data-testid="overview-tie-button"]') as HTMLElement;
             fireEvent.click(btn);
-            expect(onToggleTabTie).toHaveBeenCalledWith('action');
+            expect(onToggleTabTie).toHaveBeenCalledWith('overflow');
             document.body.removeChild(mountNode);
         });
     });
@@ -1245,14 +1278,22 @@ describe('VisualizationPanel', () => {
                 overflowLayoutMode: 'hierarchical',
                 onOverflowLayoutChange: vi.fn(),
             })} />);
-            expect(screen.queryByTestId('overflow-geo-view')).toBeNull();
+            // Both stay mounted (the map keeps its zoom): one shown at a time.
+            expect(screen.getByTestId('overflow-geo-view')).toHaveStyle({ display: 'none' });
             expect(screen.getByTitle('Overflow Graph')).toHaveStyle({ display: 'block' });
             rerender(<VisualizationPanel {...propsWithOverflow({
                 overflowLayoutMode: 'geo',
                 onOverflowLayoutChange: vi.fn(),
             })} />);
-            expect(screen.getByTestId('overflow-geo-view')).toBeInTheDocument();
+            expect(screen.getByTestId('overflow-geo-view')).toHaveStyle({ display: 'block' });
             expect(screen.getByTitle('Overflow Graph')).toHaveStyle({ display: 'none' });
+        });
+
+        it('lists Geo first: the tab opens on it', () => {
+            render(<VisualizationPanel {...propsWithOverflow({ overflowLayoutMode: 'geo', onOverflowLayoutChange: vi.fn() })} />);
+            const [first, second] = screen.getAllByRole('button', { name: /^(Geo|Hierarchical)$/ });
+            expect(first).toHaveTextContent('Geo');
+            expect(second).toHaveTextContent('Hierarchical');
         });
 
         it('does not render the pill on other tabs', () => {

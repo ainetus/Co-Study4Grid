@@ -381,7 +381,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
         invariants: [
             {
                 description: 'Overview map is mounted with at least 10 simulated pins',
-                selector: '[data-testid="action-overview-diagram"] g.nad-action-overview-pin',
+                selector: '[data-testid="overflow-geo-view"] g.nad-action-overview-pin',
                 count: { min: SMALL_GRID.nPrioritizedActions },
             },
             {
@@ -398,7 +398,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
                 //                [data-unsimulated]
                 //   unsimulated: .nad-action-overview-pin[data-unsimulated="true"]
                 //   combined   : .nad-action-overview-pin.nad-combined-action-pin
-                selector: '[data-testid="action-overview-diagram"] .nad-action-overview-pin[data-unsimulated="true"]',
+                selector: '[data-testid="overflow-geo-view"] .nad-action-overview-pin[data-unsimulated="true"]',
                 count: { min: 1 },
             },
         ],
@@ -467,7 +467,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
             },
             {
                 description: 'Two combined pins now visible on the overview',
-                selector: '[data-testid="action-overview-diagram"] .nad-combined-action-pin',
+                selector: '[data-testid="overflow-geo-view"] .nad-combined-action-pin',
                 count: { min: 2 },
             },
         ],
@@ -484,7 +484,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
         invariants: [
             {
                 description: 'Overview pin count reflects the 2 combined additions',
-                selector: '[data-testid="action-overview-diagram"] g.nad-action-overview-pin',
+                selector: '[data-testid="overflow-geo-view"] g.nad-action-overview-pin',
                 count: { min: 12 },
             },
         ],
