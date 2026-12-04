@@ -14,7 +14,7 @@ import DetachableTabHost from './DetachableTabHost';
 import ActionCardPopover from './ActionCardPopover';
 import OverflowGeoView from './OverflowGeoView';
 import DiagramLegend from './DiagramLegend';
-import FlowViewToggles from './FlowViewToggles';
+import FlowViewToggles, { ValuesSwitch } from './FlowViewToggles';
 import BranchLabelLayer from './BranchLabelLayer';
 import DiagramLabelToggles from './DiagramLabelToggles';
 import InspectSearchField from './InspectSearchField';
@@ -775,37 +775,47 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                     }}>
                         {detachedTabs['overflow'] && renderDetachedHeader('overflow', OVERFLOW_TAB_LABEL, colors.success)}
                         {/* Hierarchical / Geo — the Flows / Impacts pill's look. Only
-                            with an overflow file; Geo draws on the N-1 diagram. */}
+                            with an overflow file; Geo draws on the N-1 diagram. Under
+                            it in Geo, the Values switch: the graph's line values, with
+                            the pins on top, can crowd a region. */}
                         {result?.pdf_url && onOverflowLayoutChange && (
                             <div style={{
-                                position: 'absolute', top: '10px', right: '10px', zIndex: 100, display: 'flex',
-                                borderRadius: '6px', overflow: 'hidden', border: `1px solid ${colors.border}`,
-                                boxShadow: '0 2px 5px rgba(0,0,0,0.15)', fontSize: '12px', fontWeight: 600, backgroundColor: colors.surface,
+                                position: 'absolute', top: '10px', right: '10px', zIndex: 100,
+                                display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px',
                             }}>
-                                {(['geo', 'hierarchical'] as const).map(mode => {
-                                    const enabled = mode === 'hierarchical' || !!n1Diagram?.svg;
-                                    const on = (mode === 'geo') === overflowGeo;
-                                    return (
-                                        <button
-                                            key={mode}
-                                            type="button"
-                                            onClick={() => onOverflowLayoutChange(mode)}
-                                            disabled={!enabled}
-                                            aria-pressed={on}
-                                            title={mode === 'hierarchical' ? 'The overflow graph laid out by the recommender'
-                                                : enabled ? 'The overflow graph and the actions on the N-1 network diagram'
-                                                    : 'Select a contingency first — Geo draws on its N-1 diagram'}
-                                            style={{
-                                                padding: '4px 12px', border: 'none', borderLeft: mode === 'hierarchical' ? `1px solid ${colors.border}` : 'none',
-                                                cursor: enabled ? 'pointer' : 'not-allowed', transition: 'all 0.15s ease',
-                                                backgroundColor: on ? colors.brand : colors.surface,
-                                                color: on ? colors.textOnBrand : (enabled ? colors.textSecondary : colors.borderStrong),
-                                            }}
-                                        >
-                                            {mode === 'geo' ? 'Geo' : 'Hierarchical'}
-                                        </button>
-                                    );
-                                })}
+                                <div style={{
+                                    display: 'flex',
+                                    borderRadius: '6px', overflow: 'hidden', border: `1px solid ${colors.border}`,
+                                    boxShadow: '0 2px 5px rgba(0,0,0,0.15)', fontSize: '12px', fontWeight: 600, backgroundColor: colors.surface,
+                                }}>
+                                    {(['geo', 'hierarchical'] as const).map(mode => {
+                                        const enabled = mode === 'hierarchical' || !!n1Diagram?.svg;
+                                        const on = (mode === 'geo') === overflowGeo;
+                                        return (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                onClick={() => onOverflowLayoutChange(mode)}
+                                                disabled={!enabled}
+                                                aria-pressed={on}
+                                                title={mode === 'hierarchical' ? 'The overflow graph laid out by the recommender'
+                                                    : enabled ? 'The overflow graph and the actions on the N-1 network diagram'
+                                                        : 'Select a contingency first — Geo draws on its N-1 diagram'}
+                                                style={{
+                                                    padding: '4px 12px', border: 'none', borderLeft: mode === 'hierarchical' ? `1px solid ${colors.border}` : 'none',
+                                                    cursor: enabled ? 'pointer' : 'not-allowed', transition: 'all 0.15s ease',
+                                                    backgroundColor: on ? colors.brand : colors.surface,
+                                                    color: on ? colors.textOnBrand : (enabled ? colors.textSecondary : colors.borderStrong),
+                                                }}
+                                            >
+                                                {mode === 'geo' ? 'Geo' : 'Hierarchical'}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {overflowGeo && branchLabels?.onToggleValues && (
+                                    <ValuesSwitch tabId="overflow" on={branchLabels.showValues} onChange={branchLabels.onToggleValues} />
+                                )}
                             </div>
                         )}
                         {result?.pdf_url ? (
@@ -819,6 +829,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         ) : null}
                         <OverflowGeoView
                             pdfUrl={result?.pdf_url ?? null} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
+                            values={branchLabels?.showValues ?? true}
                             visible={overflowGeo && (activeTab === 'overflow' || !!detachedTabs['overflow'])}
                             actions={result?.actions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={onVlOpen}
                             onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}

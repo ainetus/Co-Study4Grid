@@ -1289,6 +1289,23 @@ describe('VisualizationPanel', () => {
             expect(screen.getByTitle('Overflow Graph')).toHaveStyle({ display: 'none' });
         });
 
+        it('puts the Values switch under Geo | Hierarchical, in Geo: the graph\'s line values', () => {
+            const onToggleValues = vi.fn();
+            const branchLabels = { metaIndexes: {}, showValues: true, onToggleValues };
+            const { rerender } = render(<VisualizationPanel {...propsWithOverflow({
+                overflowLayoutMode: 'geo', onOverflowLayoutChange: vi.fn(), branchLabels,
+            })} />);
+            const sw = screen.getByTestId('values-switch-overflow');
+            expect(sw).toHaveAttribute('aria-checked', 'true');
+            fireEvent.click(sw);
+            expect(onToggleValues).toHaveBeenCalledWith(false);
+            // The hierarchical viewer draws its own values.
+            rerender(<VisualizationPanel {...propsWithOverflow({
+                overflowLayoutMode: 'hierarchical', onOverflowLayoutChange: vi.fn(), branchLabels,
+            })} />);
+            expect(screen.queryByTestId('values-switch-overflow')).toBeNull();
+        });
+
         it('lists Geo first: the tab opens on it', () => {
             render(<VisualizationPanel {...propsWithOverflow({ overflowLayoutMode: 'geo', onOverflowLayoutChange: vi.fn() })} />);
             const [first, second] = screen.getAllByRole('button', { name: /^(Geo|Hierarchical)$/ });

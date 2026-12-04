@@ -75,6 +75,8 @@ interface OverflowGeoViewProps {
     overflowPins?: ReadonlyArray<OverflowPin>;
     /** The analysis is running: said over the map until its graph comes. */
     analysisLoading?: boolean;
+    /** The value labels on the graph's lines — the Values switch every tab shares. */
+    values?: boolean;
 }
 
 const ZOOM_STEP_IN = 0.8;
@@ -131,7 +133,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
     onActionSelect, onActionFavorite, onActionReject, selectedActionIds, rejectedActionIds, onPinPreview,
     contingency, overloadedLines, inspectableItems, onPzChange, isTied, onToggleTie, isDetached,
     filters, onFiltersChange, unsimulatedActionIds, unsimulatedActionInfo, onSimulateUnsimulatedAction, feedReveal,
-    pinsEnabled = true, onPinsToggle, onPinDoubleClick, overflowPins, analysisLoading = false,
+    pinsEnabled = true, onPinsToggle, onPinDoubleClick, overflowPins, analysisLoading = false, values = true,
 }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const svgSource = n1Diagram?.svg ?? null;
@@ -379,6 +381,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
                 metric="p"
                 monitoringFactor={monitoringFactor}
                 displayName={displayName}
+                values={values}
             />
             {svgReady && (
                 <OverflowGeoLayersPanel
