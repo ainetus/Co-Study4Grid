@@ -179,14 +179,19 @@ export const contextMapPalette = {
   highlightCasing: '#1f2937',
   /** Production units (Carte-Front's nuclear layer, drawn for every type):
    *  fill ramp from Pmin to Pmax — amber, kept clear of the 400 kV red —
-   *  and outlines. The site's own outline is in its TYPE's colour
-   *  (`contextFiliereColors`) over a dark casing, a faint tint inside. */
+   *  and outlines. The site's own outline is a fine pastel of its TYPE's
+   *  colour (`contextFiliereColors`, lightened) over a soft casing, a faint
+   *  tint inside: the dots' fill is what the map is read for, the outline
+   *  only frames it. */
   nuclearLow: '#fff3c4',
   nuclearMid: '#f6a609',
   nuclearHigh: '#c1290a',
   nuclearEdge: '#3a2a00',
   nuclearStoppedEdge: '#9aa7ad',
   siteFill: '#0d3b4f',
+  /** Casing under a site's pastel outline — the sea's colour, translucent:
+   *  a soft edge on the pale home fill, invisible on the dark sea. */
+  siteCasing: '#0d3b4f',
   /** Network outline (Carte-Front `NETWORK_COLORS`): the pastel of each
    *  voltage's code, a backdrop under the flows. */
   network400: '#e08b8b',

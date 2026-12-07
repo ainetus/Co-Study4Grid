@@ -13,6 +13,7 @@ import type {
     ContextMapConsignation, ContextMapData, ContextMapHighlight, ContextMapNetwork, ContextMapSite, ContextMapSites,
 } from '../types';
 import { contextFiliereColors } from '../styles/tokens';
+import { SITE_RING_TINT, pastelColor } from '../utils/contextMapGeometry';
 import { interactionLogger } from '../utils/interactionLogger';
 
 /** France frame, two regions, one neighbour — a trimmed real payload. */
@@ -43,6 +44,9 @@ const payload = (): ContextMapData => ({
 const state = (over: Partial<ContextMapState> = {}): ContextMapState => ({
     data: payload(), loading: false, error: null, highlights: [], ...over,
 });
+
+/** The map opens on the zones' overview: the units (nuclear plants, production sites) are asked for from the legend. */
+const showUnits = () => { fireEvent.click(screen.getByTestId('context-map-filieres-select-all')); };
 
 const contingency: ContextMapHighlight = {
     role: 'contingency',
@@ -143,6 +147,7 @@ describe('ContextMapView', () => {
             },
         };
         render(<ContextMapView state={state({ data })} />);
+        showUnits();
         expect(screen.getByTestId('context-map-unit-U1')).toHaveAttribute('fill', 'rgb(193, 41, 10)');
         expect(screen.getByTestId('context-map-unit-U2')).toHaveAttribute('fill', 'none');
         fireEvent.mouseEnter(screen.getByTestId('context-map-plant-Bugey'), { clientX: 5, clientY: 5 });
@@ -193,6 +198,7 @@ describe('ContextMapView', () => {
             },
         };
         render(<ContextMapView state={state({ data })} />);
+        showUnits();
         fireEvent.mouseEnter(screen.getByTestId('context-map-plant-Gravelines'), { clientX: 5, clientY: 5 });
         const tip = screen.getByTestId('context-map-tooltip');
         expect(tip).toHaveTextContent('Estimated output');
@@ -218,14 +224,15 @@ describe('ContextMapView', () => {
         it('are rings in the colour of their type, around their unit dots', () => {
             const sites = sitesOf([site(), site({ id: 'CORD5|gas', name: 'CORD5', filiere: 'gas', x: -1.3, y: -47.4 })]);
             render(<ContextMapView state={state({ sites })} />);
+            showUnits();
             const wind = screen.getByTestId('context-map-site-H.FAL|wind');
             expect(wind).toHaveAttribute('data-filiere', 'wind');
-            // A dark casing under the ring of the type's colour.
+            // A soft casing under the ring, a pastel of the type's colour.
             const [casing, ring] = [...wind.querySelectorAll('circle')];
-            expect(ring).toHaveAttribute('stroke', contextFiliereColors.wind);
-            expect(casing).not.toHaveAttribute('stroke', contextFiliereColors.wind);
+            expect(ring).toHaveAttribute('stroke', pastelColor(contextFiliereColors.wind, SITE_RING_TINT));
+            expect(casing).not.toHaveAttribute('stroke', pastelColor(contextFiliereColors.wind, SITE_RING_TINT));
             expect(screen.getByTestId('context-map-site-CORD5|gas').querySelectorAll('circle')[1])
-                .toHaveAttribute('stroke', contextFiliereColors.gas);
+                .toHaveAttribute('stroke', pastelColor(contextFiliereColors.gas, SITE_RING_TINT));
             // The dots are filled by level, hollow when stopped — the nuclear ramp, whatever the type.
             expect(screen.getByTestId('context-map-site-unit-H.FAL|wind#1')).toHaveAttribute('fill', expect.stringMatching(/^rgb\(/));
             expect(screen.getByTestId('context-map-site-unit-H.FAL|wind#2')).toHaveAttribute('fill', 'none');
@@ -240,8 +247,25 @@ describe('ContextMapView', () => {
                 },
             };
             render(<ContextMapView state={state({ data })} />);
+            showUnits();
             const ring = screen.getByTestId('context-map-plant-Bugey').querySelectorAll('circle')[1];
-            expect(ring).toHaveAttribute('stroke', contextFiliereColors.nuclear);
+            expect(ring).toHaveAttribute('stroke', pastelColor(contextFiliereColors.nuclear, SITE_RING_TINT));
+        });
+
+        it('draw their outline fine and pastel, so that the dots\' fill is what stands out', () => {
+            render(<ContextMapView state={state({ sites: sitesOf([site()]) })} />);
+            showUnits();
+            const [casing, ring] = [...screen.getByTestId('context-map-site-H.FAL|wind').querySelectorAll('circle')];
+            // The type's colour lightened toward white — wind's cyan, paler — not the pies' own.
+            expect(ring.getAttribute('stroke')).not.toBe(contextFiliereColors.wind);
+            expect(ring.getAttribute('stroke')).toMatch(/^rgb\(/);
+            // A line finer than half a dot's radius, over a translucent casing a little wider.
+            const dot = Number(screen.getByTestId('context-map-site-unit-H.FAL|wind#1').getAttribute('r'));
+            const [ringWidth, casingWidth] = [ring, casing].map(c => Number(c.getAttribute('stroke-width')));
+            expect(ringWidth).toBeLessThan(dot / 2);
+            expect(casingWidth).toBeGreaterThan(ringWidth);
+            expect(casingWidth).toBeLessThan(ringWidth * 3);
+            expect(Number(casing.getAttribute('stroke-opacity'))).toBeLessThanOrEqual(0.5);
         });
 
         it('tell their type, output, capacity and where the capacity comes from', () => {
@@ -251,18 +275,20 @@ describe('ContextMapView', () => {
                 site({ id: 'POTEAU|wind', name: 'POTEAU (LE)', capacity: 350, capacity_source: 'database', matched: true }),
             ]);
             render(<ContextMapView state={state({ sites })} />);
+            showUnits();
             fireEvent.mouseEnter(screen.getByTestId('context-map-site-H.FAL|wind'), { clientX: 5, clientY: 5 });
             let tip = screen.getByTestId('context-map-tooltip');
             expect(tip).toHaveTextContent('H.FAL — wind');
             expect(tip).toHaveTextContent('1 of 2 units running');
-            expect(tip).toHaveTextContent(/Output: 40 MW of 497 MW/);
+            expect(tip).toHaveTextContent(/Output: 40 MW of 497 MW · 8 %/);
             expect(tip).toHaveTextContent('sum of its units’ Pmax');
             expect(tip).toHaveTextContent('H.FAL 1');
             expect(tip).toHaveTextContent('H.FAL|wind#2stopped');  // a unit without a name reads by its id
             // Pmax missing: what the unit produces is only a floor.
             fireEvent.mouseEnter(screen.getByTestId('context-map-site-PH|gas'), { clientX: 5, clientY: 5 });
             tip = screen.getByTestId('context-map-tooltip');
-            expect(tip).toHaveTextContent(/of ≥ 450 MW/);
+            // … and so is the load, a ceiling.
+            expect(tip).toHaveTextContent(/of ≥ 450 MW · ≤ 100 %/);
             expect(tip).toHaveTextContent('Pmax not given');
             // Matched from the plant database: both capacity and output are its.
             fireEvent.mouseEnter(screen.getByTestId('context-map-site-POTEAU|wind'), { clientX: 5, clientY: 5 });
@@ -277,6 +303,7 @@ describe('ContextMapView', () => {
                 units: [{ id: 'G_way_1-225#wind', plant: 'POTEAU|wind', x: 1.2, y: -49.9, running: true, p: 81, pmax: 242, level: 0.33 }],
             });
             render(<ContextMapView state={state({ sites })} />);
+            showUnits();
             fireEvent.mouseEnter(screen.getByTestId('context-map-site-POTEAU|wind'), { clientX: 5, clientY: 5 });
             const tip = screen.getByTestId('context-map-tooltip');
             expect(tip).toHaveTextContent('POTEAU (LE) — wind');
@@ -291,6 +318,7 @@ describe('ContextMapView', () => {
                 })),
             });
             render(<ContextMapView state={state({ sites })} />);
+            showUnits();
             fireEvent.mouseEnter(screen.getByTestId('context-map-site-CONST|solar'), { clientX: 5, clientY: 5 });
             const tip = screen.getByTestId('context-map-tooltip');
             expect(tip).toHaveTextContent('C5stopped');
@@ -300,6 +328,7 @@ describe('ContextMapView', () => {
 
         it('say in the legend only when the drawing is bounded: how many of how many', () => {
             const { rerender } = render(<ContextMapView state={state({ sites: sitesOf([site(), site({ id: 'b|wind' })]) })} />);
+            showUnits();
             expect(screen.queryByTestId('context-map-sites-capped')).toBeNull();
             rerender(<ContextMapView state={state({ sites: sitesOf([site()], { total: 3500, min_mw: 20 }) })} />);
             expect(screen.getByTestId('context-map-sites-capped')).toHaveTextContent('Largest 1 of 3500 sites ≥ 20 MW');
@@ -309,6 +338,7 @@ describe('ContextMapView', () => {
             const sites = sitesOf([site({ id: 'big|wind', capacity: 900 }), site({ id: 'small|wind', capacity: 210 })]);
             const dotRadius = (data: ContextMapData) => {
                 const { unmount } = render(<ContextMapView state={state({ data, sites })} />);
+                showUnits();
                 const r = Number(screen.getByTestId('context-map-site-unit-big|wind#1').getAttribute('r'));
                 const order = [...screen.getByTestId('context-map-sites').children].map(c => c.getAttribute('data-testid'));
                 unmount();
@@ -356,14 +386,17 @@ describe('ContextMapView', () => {
         });
     });
 
-    describe('the legend\'s colour key filters the units by type', () => {
+    describe('the legend\'s colour key shows the units by type, and its slider by load', () => {
         // Lyon and Paris produce nuclear and hydro: nuclear has plants on the map, hydro has no site —
-        // and wind and gas have sites but no slice on the pies.
+        // and wind and gas have sites but no slice on the pies. Wind is 8 % loaded (40 of 497 MW), gas 80 %
+        // (400 of 500 MW), the plant 100 % (900 of 900 MW).
         const wind: ContextMapSite = {
             id: 'H.FAL|wind', name: 'H.FAL', filiere: 'wind', x: 1.2, y: -49.9, r: 0.09, units: 1, running: 1,
             production: 40, capacity: 497, capacity_source: 'pmax',
         };
-        const gas: ContextMapSite = { ...wind, id: 'CORD5|gas', name: 'CORD5', filiere: 'gas', x: -1.3, y: -47.4 };
+        const gas: ContextMapSite = {
+            ...wind, id: 'CORD5|gas', name: 'CORD5', filiere: 'gas', x: -1.3, y: -47.4, production: 400, capacity: 500,
+        };
         const sites: ContextMapSites = {
             min_mw: 200, total: 2, capture_id: 1, plants: [wind, gas],
             units: [wind, gas].map(p => ({ id: `${p.id}#1`, plant: p.id, x: p.x, y: p.y, running: true, p: 40, pmax: 248, level: 0.16 })),
@@ -383,55 +416,72 @@ describe('ContextMapView', () => {
         const settle = () => act(() => { vi.advanceTimersByTime(300); });
         const click = (type: string) => { fireEvent.click(row(type)); settle(); };
         const doubleClick = (type: string) => { fireEvent.click(row(type)); fireEvent.click(row(type)); };
+        const slide = (pct: number) => {
+            fireEvent.change(screen.getByTestId('context-map-min-load'), { target: { value: String(pct) } });
+        };
         const drawn = () => ({
             nuclear: screen.queryByTestId('context-map-plant-Bugey') !== null,
             wind: screen.queryByTestId('context-map-site-H.FAL|wind') !== null,
             gas: screen.queryByTestId('context-map-site-CORD5|gas') !== null,
         });
+        const chip = (type: string) => row(type).firstElementChild as HTMLElement;
 
         beforeEach(() => { vi.useFakeTimers(); });
 
+        it('opens on the overview: the pies, and no unit until a type is asked for', () => {
+            render(<ContextMapView state={withUnits()} />);
+            expect(drawn()).toEqual({ nuclear: false, wind: false, gas: false });
+            expect(screen.queryByTestId('context-map-nuclear')).toBeNull();
+            expect(screen.queryByTestId('context-map-sites')).toBeNull();
+            // The zones' mix is what the map opens on.
+            expect(screen.getByTestId('context-map-zone-LYON').querySelectorAll('path')).toHaveLength(2);
+            // No dot to read the fill of, nothing to slide: that comes with the units.
+            expect(screen.queryByTestId('context-map-level-key')).toBeNull();
+        });
+
         it('makes a toggle of every type that has units on the map, and a plain row of the others', () => {
             render(<ContextMapView state={withUnits()} />);
-            for (const type of ['nuclear', 'wind', 'gas']) expect(row(type)).toHaveAttribute('aria-pressed', 'true');
-            // Hydro is on the pies only: it keeps its row in the key, with nothing to hide.
+            for (const type of ['nuclear', 'wind', 'gas']) expect(row(type)).toHaveAttribute('aria-pressed', 'false');
+            // Hydro is on the pies only: it keeps its row in the key, with nothing to show.
             expect(screen.queryByTestId('context-map-filiere-hydro')).toBeNull();
             expect(screen.getByTestId('context-map-legend')).toHaveTextContent('Hydro');
-            expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
         });
 
-        it('has no row to click on a map whose generation types are not given', () => {
-            const production = (z: { production_total: number }) => (z.production_total ? { other: z.production_total } : {});
-            const data: ContextMapData = { ...payload(), zones: payload().zones.map(z => ({ ...z, production: production(z) })) };
-            render(<ContextMapView state={state({ data, sites })} />);
-            expect(screen.getByTestId('context-map-legend')).toHaveTextContent('Production (type not given)');
-            expect(screen.queryByTestId('context-map-filieres-select-all')).toBeNull();
-            expect(screen.queryByTestId('context-map-filiere-wind')).toBeNull();
-        });
-
-        it('hides the units of a type on a click, once the double-click window has passed, and shows them on the next', () => {
+        it('says how to show the sites, until a type is shown', () => {
             render(<ContextMapView state={withUnits()} />);
+            expect(screen.getByTestId('context-map-filieres-hint')).toHaveTextContent('Click a type to show its sites');
+            click('wind');
+            expect(screen.queryByTestId('context-map-filieres-hint')).toBeNull();
+            click('wind');
+            expect(screen.getByTestId('context-map-filieres-hint')).toBeInTheDocument();
+        });
+
+        it('shows the units of a type on a click, once the double-click window has passed, and hides them on the next', () => {
+            render(<ContextMapView state={withUnits()} />);
+            expect(chip('wind').style.background).toBe('transparent');   // hollow: not shown
             fireEvent.click(row('wind'));
-            expect(drawn().wind).toBe(true);   // the window is still open: it may be a double-click
+            expect(drawn().wind).toBe(false);   // the window is still open: it may be a double-click
             settle();
-            expect(drawn()).toEqual({ nuclear: true, wind: false, gas: true });
+            expect(drawn()).toEqual({ nuclear: false, wind: true, gas: false });
+            expect(screen.getByTestId('context-map-site-unit-H.FAL|wind#1')).toBeInTheDocument();
+            expect(row('wind')).toHaveAttribute('aria-pressed', 'true');
+            expect(chip('wind').style.background).not.toBe('transparent');   // filled
+            click('wind');
+            expect(drawn()).toEqual({ nuclear: false, wind: false, gas: false });
             expect(screen.queryByTestId('context-map-site-unit-H.FAL|wind#1')).toBeNull();
             expect(row('wind')).toHaveAttribute('aria-pressed', 'false');
-            // The row stays, dimmed — it is the way back.
+            // The row stays: it is the way back, and the pies' key.
             expect(screen.getByTestId('context-map-legend')).toHaveTextContent('Wind');
-            click('wind');
-            expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
-            expect(row('wind')).toHaveAttribute('aria-pressed', 'true');
         });
 
-        it('filters the nuclear plants from the Nuclear row', () => {
+        it('shows the nuclear plants from the Nuclear row', () => {
             render(<ContextMapView state={withUnits()} />);
             click('nuclear');
-            expect(screen.queryByTestId('context-map-nuclear')).toBeNull();
-            expect(drawn()).toEqual({ nuclear: false, wind: true, gas: true });
+            expect(screen.getByTestId('context-map-nuclear')).toBeInTheDocument();
+            expect(drawn()).toEqual({ nuclear: true, wind: false, gas: false });
         });
 
-        it('leaves only the type double-clicked, and brings every type back when it already is alone', () => {
+        it('shows only the type double-clicked, and brings every type back when it already is alone', () => {
             render(<ContextMapView state={withUnits()} />);
             doubleClick('wind');
             expect(drawn()).toEqual({ nuclear: false, wind: true, gas: false });
@@ -441,27 +491,53 @@ describe('ContextMapView', () => {
             expect(row('gas')).toHaveAttribute('aria-pressed', 'false');
             doubleClick('wind');
             expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
-            // A double-click on a hidden type shows it alone.
+            // A double-click on a type that is out shows it alone.
             click('wind');
             doubleClick('wind');
             expect(drawn()).toEqual({ nuclear: false, wind: true, gas: false });
         });
 
-        it('selects all the types, or none', () => {
+        it('selects all the types, or none: back to the overview', () => {
             render(<ContextMapView state={withUnits()} />);
+            fireEvent.click(screen.getByTestId('context-map-filieres-select-all'));
+            expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
+            for (const type of ['nuclear', 'wind', 'gas']) expect(row(type)).toHaveAttribute('aria-pressed', 'true');
             fireEvent.click(screen.getByTestId('context-map-filieres-unselect-all'));
             expect(drawn()).toEqual({ nuclear: false, wind: false, gas: false });
-            for (const type of ['nuclear', 'wind', 'gas']) expect(row(type)).toHaveAttribute('aria-pressed', 'false');
             // The pies are the zones' mix: they stay.
             expect(screen.getByTestId('context-map-zone-LYON').querySelectorAll('path')).toHaveLength(2);
             click('gas');
             expect(drawn()).toEqual({ nuclear: false, wind: false, gas: true });
-            fireEvent.click(screen.getByTestId('context-map-filieres-select-all'));
-            expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
+        });
+
+        it('keeps out a type that turns up after the first look, until it is asked for', () => {
+            const onlyWind: ContextMapSites = { ...sites, total: 1, plants: [wind], units: sites.units.slice(0, 1) };
+            const { rerender } = render(<ContextMapView state={state({ sites: onlyWind })} />);
+            showUnits();
+            expect(drawn()).toEqual({ nuclear: false, wind: true, gas: false });
+            // Another threshold brings a gas site in: it is a row to click, not a dot on the map.
+            rerender(<ContextMapView state={state({ sites })} />);
+            expect(drawn()).toEqual({ nuclear: false, wind: true, gas: false });
+            expect(row('gas')).toHaveAttribute('aria-pressed', 'false');
+        });
+
+        it('draws every unit of a map whose generation types are not given: it has no row to click', () => {
+            const production = (z: { production_total: number }) => (z.production_total ? { other: z.production_total } : {});
+            const data: ContextMapData = { ...payload(), zones: payload().zones.map(z => ({ ...z, production: production(z) })) };
+            render(<ContextMapView state={state({ data, sites })} />);
+            expect(screen.getByTestId('context-map-legend')).toHaveTextContent('Production (type not given)');
+            expect(screen.queryByTestId('context-map-filieres-select-all')).toBeNull();
+            expect(screen.queryByTestId('context-map-filiere-wind')).toBeNull();
+            expect(screen.queryByTestId('context-map-filieres-hint')).toBeNull();
+            // Nothing to unlock them with, so they are all there — and the slider still applies.
+            expect(drawn()).toEqual({ nuclear: false, wind: true, gas: true });
+            slide(50);
+            expect(drawn()).toEqual({ nuclear: false, wind: false, gas: true });
         });
 
         it('keeps one reference to the dots\' fill — output over Pmax — in place of the layers\' own boxes', () => {
             render(<ContextMapView state={withUnits()} />);
+            click('wind');
             const legend = screen.getByTestId('context-map-legend');
             expect(screen.getAllByTestId('context-map-level-key')).toHaveLength(1);
             expect(screen.getByTestId('context-map-level-key')).toHaveTextContent('output / Pmax');
@@ -470,36 +546,127 @@ describe('ContextMapView', () => {
             expect(legend.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
             expect(legend).not.toHaveTextContent('Nuclear units');
             expect(legend).not.toHaveTextContent('Production sites');
-            // Still there once every type is hidden: the key does not come and go with the filter.
+            // It goes with the units: back to the overview, nothing to read.
             fireEvent.click(screen.getByTestId('context-map-filieres-unselect-all'));
-            expect(screen.getByTestId('context-map-level-key')).toBeInTheDocument();
+            expect(screen.queryByTestId('context-map-level-key')).toBeNull();
         });
 
-        it('says in a row\'s tooltip what it filters and the gestures', () => {
+        it('says in a row\'s tooltip what it shows and the gestures', () => {
             render(<ContextMapView state={withUnits()} />);
             expect(row('wind')).toHaveAttribute('title', expect.stringContaining('Wind — 1 site ≥ 200 MW'));
-            expect(row('wind')).toHaveAttribute('title', expect.stringContaining('Click to hide, double-click to show only wind'));
+            expect(row('wind')).toHaveAttribute('title', expect.stringContaining('Click to show, double-click to show only wind'));
             expect(row('nuclear')).toHaveAttribute('title', expect.stringContaining('Nuclear — 1 plant.'));
             click('wind');
-            expect(row('wind')).toHaveAttribute('title', expect.stringContaining('Click to show'));
+            expect(row('wind')).toHaveAttribute('title', expect.stringContaining('Click to hide'));
             // Alone among the types, a double-click brings the others back.
             doubleClick('gas');
             expect(row('gas')).toHaveAttribute('title', expect.stringContaining('double-click to show all'));
         });
 
-        it('logs each gesture with the types it leaves hidden', () => {
+        describe('the load slider', () => {
+            const open = () => {
+                render(<ContextMapView state={withUnits()} />);
+                fireEvent.click(screen.getByTestId('context-map-filieres-select-all'));
+            };
+
+            it('sits on the ramp once units are drawn, at 0, and counts the sites drawn of those shown', () => {
+                open();
+                const slider = screen.getByTestId('context-map-min-load');
+                expect(slider).toHaveAttribute('type', 'range');
+                expect(slider).toHaveValue('0');
+                expect(slider).toHaveAttribute('min', '0');
+                expect(slider).toHaveAttribute('max', '100');
+                expect(screen.getByTestId('context-map-min-load-value')).toHaveTextContent('Load ≥ 0 %');
+                expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('3 of 3 sites');
+            });
+
+            it('draws only the sites loaded at least its value — nuclear plants too — and their dots', () => {
+                open();
+                slide(50);
+                expect(drawn()).toEqual({ nuclear: true, wind: false, gas: true });
+                expect(screen.getByTestId('context-map-min-load-value')).toHaveTextContent('Load ≥ 50 %');
+                expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('2 of 3 sites');
+                expect(screen.queryByTestId('context-map-site-unit-H.FAL|wind#1')).toBeNull();
+                expect(screen.getByTestId('context-map-site-unit-CORD5|gas#1')).toBeInTheDocument();
+                slide(90);
+                expect(drawn()).toEqual({ nuclear: true, wind: false, gas: false });
+                slide(100);
+                expect(drawn().nuclear).toBe(true);   // at 100 % of its capacity
+                slide(0);
+                expect(drawn()).toEqual({ nuclear: true, wind: true, gas: true });
+            });
+
+            it('counts the sites of the types shown, not all of them', () => {
+                render(<ContextMapView state={withUnits()} />);
+                click('gas');
+                expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('1 of 1 site');
+                slide(90);
+                expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('0 of 1 site');
+                expect(drawn()).toEqual({ nuclear: false, wind: false, gas: false });
+            });
+
+            it('keeps its value while the units are put away and shown again', () => {
+                open();
+                slide(50);
+                fireEvent.click(screen.getByTestId('context-map-filieres-unselect-all'));
+                expect(screen.queryByTestId('context-map-min-load')).toBeNull();
+                click('wind');
+                click('gas');
+                expect(screen.getByTestId('context-map-min-load')).toHaveValue('50');
+                expect(drawn()).toEqual({ nuclear: false, wind: false, gas: true });   // wind is 8 % loaded
+            });
+
+            it('is the ramp itself: the loads it leaves out are greyed, up to its thumb', () => {
+                open();
+                const slider = () => screen.getByTestId('context-map-min-load');
+                // Nothing left out at 0: the ramp alone.
+                expect(slider().style.background.match(/linear-gradient/g)).toHaveLength(1);
+                expect(slider().style.background).not.toContain('var(--cut)');
+                slide(50);
+                // A grey over the loads under the value, up to the thumb (the stylesheet puts `--cut` at its middle), then the ramp.
+                expect(slider().style.background.match(/linear-gradient/g)).toHaveLength(2);
+                expect(slider().style.background).toMatch(/^linear-gradient\(to right, var\(--color-border-subtle\) var\(--cut\), transparent var\(--cut\)\)/);
+                expect(slider().style.getPropertyValue('--min-load')).toBe('0.5');
+            });
+
+            it('tells its value to assistive technology, and what it is the share of', () => {
+                open();
+                slide(35);
+                const slider = screen.getByTestId('context-map-min-load');
+                expect(slider).toHaveAttribute('aria-valuetext', '35 %');
+                expect(slider).toHaveAttribute('aria-label', expect.stringContaining('capacity'));
+                expect(screen.getByTestId('context-map-level-key')).toHaveAttribute('title', expect.stringContaining('capacity'));
+            });
+
+            it('tells the load of a site on its hover card', () => {
+                open();
+                fireEvent.mouseEnter(screen.getByTestId('context-map-site-CORD5|gas'), { clientX: 5, clientY: 5 });
+                expect(screen.getByTestId('context-map-tooltip')).toHaveTextContent(/Output: 400 MW of 500 MW · 80 %/);
+                fireEvent.mouseEnter(screen.getByTestId('context-map-plant-Bugey'), { clientX: 5, clientY: 5 });
+                expect(screen.getByTestId('context-map-tooltip')).toHaveTextContent(/of 900 MW · 100 %/);
+            });
+        });
+
+        it('logs each gesture with the types it leaves shown and the least load — the slider once it pauses', () => {
             const record = vi.spyOn(interactionLogger, 'record');
+            const logged = () => record.mock.calls.filter(([type]) => type === 'context_filter_changed').map(([, details]) => details);
             render(<ContextMapView state={withUnits()} />);
             click('wind');
             doubleClick('gas');
-            fireEvent.click(screen.getByTestId('context-map-filieres-unselect-all'));
             fireEvent.click(screen.getByTestId('context-map-filieres-select-all'));
-            const logged = record.mock.calls.filter(([type]) => type === 'context_filter_changed').map(([, details]) => details);
-            expect(logged).toEqual([
-                { kind: 'toggle', filiere: 'wind', hidden: ['wind'] },
-                { kind: 'solo', filiere: 'gas', hidden: ['nuclear', 'wind'] },
-                { kind: 'unselect_all', filiere: undefined, hidden: ['nuclear', 'gas', 'wind'] },
-                { kind: 'select_all', filiere: undefined, hidden: [] },
+            // A drag is one entry: the value it comes to rest on.
+            slide(30);
+            slide(45);
+            slide(50);
+            expect(logged()).toHaveLength(3);
+            act(() => { vi.advanceTimersByTime(500); });
+            fireEvent.click(screen.getByTestId('context-map-filieres-unselect-all'));
+            expect(logged()).toEqual([
+                { kind: 'toggle', filiere: 'wind', shown: ['wind'], min_load: 0 },
+                { kind: 'solo', filiere: 'gas', shown: ['gas'], min_load: 0 },
+                { kind: 'select_all', filiere: undefined, shown: ['nuclear', 'gas', 'wind'], min_load: 0 },
+                { kind: 'min_load', filiere: undefined, shown: ['nuclear', 'gas', 'wind'], min_load: 50 },
+                { kind: 'unselect_all', filiere: undefined, shown: [], min_load: 50 },
             ]);
             record.mockRestore();
         });

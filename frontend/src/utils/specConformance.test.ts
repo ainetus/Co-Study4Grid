@@ -182,7 +182,7 @@ const SPEC: Record<string, SpecRow> = {
   smooth_pan_zoom_toggled:        { required: new Set(['enabled', 'mode']) },
   // --- Context tab ---
   context_layer_toggled:          { required: new Set(['layer', 'visible']), optional: new Set(['voltage']) },
-  context_filter_changed:         { required: new Set(['kind', 'hidden']), optional: new Set(['filiere']) },
+  context_filter_changed:         { required: new Set(['kind', 'shown', 'min_load']), optional: new Set(['filiere']) },
   context_view_changed:           { required: new Set(['gesture', 'x', 'y', 'w', 'h']) },
   // --- Game Mode (one log per game session) ---
   game_session_started:           { required: new Set(['session_name', 'player', 'timer_seconds', 'max_actions', 'assistance', 'studies']) },
