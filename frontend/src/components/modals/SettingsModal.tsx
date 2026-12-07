@@ -461,10 +461,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
                   onChange={e => setShowPinsOnContingency(e.target.checked)}
                   style={{ width: '16px', height: '16px' }}
                 />
-                <label htmlFor="showPinsOnContingency" style={{ fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer' }}>Action pins on the Contingency tab</label>
+                <label htmlFor="showPinsOnContingency" style={{ fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer' }}>Action pins on the Contingency tab as they appear</label>
               </div>
               <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
-                The remedial-action pins of Overflow Analysis &amp; Actions also show on the N-1 network. Its Pins switch shows or hides them for the study.
+                The remedial-action pins of Overflow Analysis &amp; Actions also show on the N-1 network as soon as there are some (an analysis, a simulation). Its Pins switch hides or shows them until new pins appear.
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>

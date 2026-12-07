@@ -46,7 +46,7 @@ describe('SettingsModal', () => {
         setNInitialSuggestions: vi.fn(),
         requireFirstGuess: false,
         setRequireFirstGuess: vi.fn(),
-        showPinsOnContingency: false,
+        showPinsOnContingency: true,
         setShowPinsOnContingency: vi.fn(),
         minPst: 1.0,
         setMinPst: vi.fn(),
@@ -132,12 +132,12 @@ describe('SettingsModal', () => {
         expect(mockSettings.setRequireFirstGuess).toHaveBeenCalledWith(true);
     });
 
-    it('ticks "Action pins on the Contingency tab" on the configurations tab (off by default)', () => {
+    it('unticks "Action pins on the Contingency tab as they appear" on the configurations tab', () => {
         render(<SettingsModal {...defaultProps} settings={{ ...mockSettings, settingsTab: 'configurations' } as unknown as SettingsState} />);
-        const box = screen.getByLabelText('Action pins on the Contingency tab');
-        expect(box).not.toBeChecked();
+        const box = screen.getByLabelText('Action pins on the Contingency tab as they appear');
+        expect(box).toBeChecked();
         fireEvent.click(box);
-        expect(mockSettings.setShowPinsOnContingency).toHaveBeenCalledWith(true);
+        expect(mockSettings.setShowPinsOnContingency).toHaveBeenCalledWith(false);
     });
 
     it('never outgrows the window: it scrolls inside, tabs and Close / Apply stay in reach', () => {
