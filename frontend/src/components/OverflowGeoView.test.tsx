@@ -110,15 +110,18 @@ describe('OverflowGeoView', () => {
         expect(container.querySelector('.nad-overview-dim-rect')).not.toBeNull();
     });
 
-    it('lists the recommender layers; unticking one dims what it alone holds, and is logged', async () => {
+    it('lists the recommender layers; unticking one dims what it holds, whatever else does, and is logged', async () => {
         const { container } = renderView();
         // The panel shows the pins before the graph: wait for the graph's layers.
         expect(await screen.findByText('Constrained path')).toBeInTheDocument();
+        const edge1 = () => container.querySelector('[data-edge-id="edge1"]')?.classList.contains('is-dimmed');
         fireEvent.click(container.querySelector('input[data-layer="color:blue"]') as HTMLInputElement);
-        // Still on the constrained path: not dimmed.
-        expect(container.querySelector('[data-edge-id="edge1"]')?.classList.contains('is-dimmed')).toBe(false);
+        // On the constrained path, still ticked: dimmed all the same.
+        expect(edge1()).toBe(true);
+        fireEvent.click(container.querySelector('input[data-layer="color:blue"]') as HTMLInputElement);
+        expect(edge1()).toBe(false);
         fireEvent.click(container.querySelector('input[data-layer="semantic:on_constrained_path"]') as HTMLInputElement);
-        expect(container.querySelector('[data-edge-id="edge1"]')?.classList.contains('is-dimmed')).toBe(true);
+        expect(edge1()).toBe(true);
         const toggles = interactionLogger.getLog().filter(e => e.type === 'overflow_layer_toggled');
         expect(toggles.at(-1)?.details).toEqual({ key: 'semantic:on_constrained_path', label: 'Constrained path', visible: false });
         fireEvent.click(screen.getByRole('button', { name: 'Select all' }));

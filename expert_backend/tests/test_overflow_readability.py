@@ -261,3 +261,55 @@ def test_unticked_antenna_hides_its_edges_and_stranded_nodes_then_fits(tmp_path:
     # Select all: everything back, the whole graph in view and as home.
     assert out["selectAll"] == {"hidden": [], "viewBox": "0 0 400 300"}
     assert out["homeBack"] == "0 0 400 300"
+
+
+# ---- An unticked layer takes its members off --------------------------
+
+_LAYERS_HARNESS = r"""
+const { JSDOM } = require(process.argv[2]);
+const html = require('fs').readFileSync(process.argv[3], 'utf8');
+const dom = new JSDOM(html, { runScripts: 'dangerously', beforeParse(window) {
+  window.SVGElement.prototype.getBBox = function() { return { x: 0, y: 0, width: 1, height: 1 }; };
+  window.SVGElement.prototype.getCTM = function() {
+    return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, inverse() { return this; }, multiply(m) { return m; } };
+  };
+} });
+const { window } = dom, doc = window.document;
+const off = () => Array.from(doc.querySelectorAll('.layer-off'))
+  .map(g => g.getAttribute('data-name') || g.id).sort();
+const box = key => doc.getElementById('layer-' + key.replace(/[^a-z0-9]/gi, '-'));
+function toggle(key, on) { const b = box(key); b.checked = on; b.dispatchEvent(new window.Event('change', { bubbles: true })); }
+const out = {};
+toggle('semantic:in_red_loop', false);
+out.redLoopOff = off();
+toggle('semantic:in_red_loop', true);
+toggle('node:prod', false);
+out.prodOff = off();
+toggle('node:prod', true);
+toggle('semantic:on_constrained_path', false);
+out.pathOff = off();
+doc.getElementById('layers-select-all').click();
+out.selectAll = off();
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not _JSDOM.is_dir(), reason="node / jsdom not installed")
+def test_an_unticked_layer_dims_its_members_whatever_else_holds_them(tmp_path: Path) -> None:
+    page = tmp_path / "viewer.html"
+    page.write_text(inject_overlay(_antenna_viewer()), encoding="utf-8")
+    harness = tmp_path / "harness.js"
+    harness.write_text(_LAYERS_HARNESS, encoding="utf-8")
+    result = subprocess.run(["node", str(harness), str(_JSDOM), str(page)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout.strip().splitlines()[-1])
+
+    # The red loop unticked: eAX dims though the antenna layer, ticked,
+    # holds it too — and X with it, its only line off; A keeps eAB.
+    assert out["redLoopOff"] == ["X", "eAX"]
+    # A node layer unticked: its nodes dim, their lines stay lit.
+    assert out["prodOff"] == ["C", "D", "E"]
+    # The constrained path unticked: eAB dims; A and B keep a lit line each.
+    assert out["pathOff"] == ["eAB"]
+    # Every layer ticked again: nothing dims.
+    assert out["selectAll"] == []

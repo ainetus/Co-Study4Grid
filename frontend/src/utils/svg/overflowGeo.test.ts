@@ -147,12 +147,47 @@ describe('dimming', () => {
         ],
     };
 
-    it('follows the viewer: all ticked dims nothing, else what no ticked layer holds', () => {
+    it('dims nothing with every layer ticked, everything with none, and what no layer holds', () => {
         expect(dimmedByLayers(graph, new Set(['color:coral', 'semantic:is_overload'])).edges.size).toBe(0);
         const d = dimmedByLayers(graph, new Set(['color:coral']));
         expect([...d.edges].sort()).toEqual(['e2', 'e3']);
         expect([...d.nodes]).toEqual(['C']);
         expect(dimmedByLayers(graph, new Set()).nodes.size).toBe(3);
+    });
+
+    describe('an unticked layer takes its members off, whatever else holds them', () => {
+        // A —e1(neg, constrained path)— B —e2(pos, constrained path)— C —e3(neg)— D; B and D producers.
+        const layered: OverflowGraph = {
+            nodes: [node('A'), node('B'), node('C'), node('D')],
+            edges: [edge('e1', 'A', 'B'), edge('e2', 'B', 'C'), edge('e3', 'C', 'D')],
+            layers: [
+                { key: 'semantic:on_constrained_path', label: 'Constrained path', section: 'Structural Paths', swatch: 'constrained-path', nodes: ['A', 'B', 'C'], edges: ['e1', 'e2'] },
+                { key: 'node:prod', label: 'Production nodes', section: 'Props', swatch: 'prod-node', nodes: ['B', 'D'], edges: [] },
+                { key: 'color:coral', label: 'Positive', section: 'Flow redispatch values', swatch: 'coral', nodes: ['B', 'C'], edges: ['e2'] },
+                { key: 'color:blue', label: 'Negative', section: 'Flow redispatch values', swatch: 'blue', nodes: ['A', 'B', 'C', 'D'], edges: ['e1', 'e3'] },
+            ],
+        };
+        const all = layered.layers.map(l => l.key);
+        const without = (...keys: string[]) => new Set(all.filter(k => !keys.includes(k)));
+
+        it('unticking Negative dims every negative line, the constrained path\'s too', () => {
+            const d = dimmedByLayers(layered, without('color:blue'));
+            expect([...d.edges].sort()).toEqual(['e1', 'e3']);
+            // A and D have no lit line left; B and C keep the positive one.
+            expect([...d.nodes].sort()).toEqual(['A', 'D']);
+        });
+
+        it('unticking the constrained path dims its lines, whatever their sign', () => {
+            const d = dimmedByLayers(layered, without('semantic:on_constrained_path'));
+            expect([...d.edges].sort()).toEqual(['e1', 'e2']);
+            expect([...d.nodes].sort()).toEqual(['A', 'B']);
+        });
+
+        it('a node layer unticked dims its nodes, their lines stay', () => {
+            const d = dimmedByLayers(layered, without('node:prod'));
+            expect(d.edges.size).toBe(0);
+            expect([...d.nodes].sort()).toEqual(['B', 'D']);
+        });
     });
 
     it('dims reports under the threshold, never an overload, and the nodes left with none', () => {
