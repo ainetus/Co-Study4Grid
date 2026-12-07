@@ -91,7 +91,8 @@ reloaded session keeps its own tab.
 | Inter-zone arrows | `fleches._draw_inter_region_flows` | Blue, width ∝ √(MW / max), `arc3` curvature (`INTER_REGION_RAD`), stopped at the pie edge. |
 | Border arrows | `fleches._draw_country_region_flows` | Dashed, teal (export) / orange (import), region ↔ neighbour anchor (`COUNTRY_BOX`). |
 | Neighbour badges | `etiquettes._label_box` | "Exports / Imports / Balanced" + the home country's net exchange with that neighbour. |
-| Nuclear units | `couches._draw_nuclear` | One dot per unit on a small ring around its plant, filled by output level (amber → orange-red ramp), hollow when stopped (< 1 MW); dashed outline per plant, hover for its units. Hideable from the legend. |
+| Nuclear units | `couches._draw_nuclear` | One dot per unit on a small ring around its plant, filled by output level (amber → orange-red ramp), hollow when stopped (< 1 MW); outline per plant in the nuclear colour (amber), hover for its units. Hideable from the legend. |
+| Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline in the colour of its **type**. Hideable from the legend. See *Production sites*. |
 | Network outline (*liseré*) | `fond._draw_network` | A thin pastel trace of the 400 kV (red `#e08b8b`) and 225 kV (green `#7fc39a`) circuits, under the transfers and the zones — to place flows and outages on the real grid. Two independent legend boxes, **off by default**. See *Network layers*. |
 | Consignations | `couches._draw_consignations` | The extra-high-voltage circuits the situation takes out: a greyed core inside a casing of the voltage's colour (400 kV red, wide and solid; 225 kV green, narrower and dashed — the second channel for colour-blind readers), a dot at each end, a transformer as a point; hover names the circuit. **On by default**; hideable from the legend. See *Network layers*. |
 | Highlights | — (Co-Study) | Contingency + overloads, dark casing under the signal colour, each overload's loading in an orange pill beside its line, an attention ring around them, auto-framing and a *Zoom to contingency* button. |
@@ -262,6 +263,112 @@ network: units are the generators typed nuclear (`genreCvg` NUCLEAIRE, else
 On the real PtFige of 2026-01-10: 18 plants, 57 units (as Carte-Front's
 referential), 49 running.
 
+## Production sites
+
+`services/context_map/sites.py` draws, for every generation type but nuclear
+(which keeps its own layer), what the nuclear layer draws for a plant — the
+operator sees **where the large production is, and of which type**.
+
+- **A site** is the generators of one type in one substation (a wind farm, a
+  dam, a gas plant — a network tags no plant outside nuclear). A substation
+  that connects two types gives two sites, fanned out around it. A unit no
+  type tags (`genreCvg` / `carrier` / `energySource`) is no site. On the
+  region mesh only the home country's sites are drawn (neighbours are
+  badges) — the foreign generators of an RTE grid (`.XXXX` substations: the
+  neighbours' injections, see *The 30 000 MW units of the RTE grids*) are left
+  out.
+- **Drawing**: an outline in the colour of the **type** (`contextFiliereColors`,
+  the pies' palette) over a dark casing — so cyan wind and yellow solar read
+  on the pale home fill as on the sea — and inside, one dot per unit on a
+  small ring, filled by `P / Pmax` on the same amber → red ramp whatever the
+  type (the ring says the type, the dot the level), hollow when stopped. The
+  outline is never smaller than its dots plus a gap (`SITE_MIN_RING_PT`):
+  on a wide map the geographic ring collapses, the type's ring must not. A
+  site of more than 24 units is one dot. Nuclear plants wear the same ring
+  in the nuclear colour.
+- **The threshold**: *Settings → Configurations → Production sites on the
+  Context map (MW)* (`context_site_min_mw`, 200 by default, inclusive;
+  display-only, never sent to `/api/config`). The sites come from their own
+  route, `GET /api/context-map/sites?min_mw=`, read at the first sight of a
+  map and again once the threshold rests (300 ms): retyping it rebuilds
+  nothing, reloads nothing (~0.1 s on the 11 000-generator European hour,
+  kept per threshold, 8 at most). At most the 2 000 largest sites are drawn
+  (`MAX_SITES`); the legend then says *N of M*.
+- **Capacity** — the sum of the site's units', each identified in order:
+  1. its **Pmax** (`max_p`) when the network gives a usable one: above zero
+     and under `MAX_PLAUSIBLE_PMAX_MW` (9 000 MW). The 30 000 MW of RTE's
+     foreign-grid injections is not a capacity (next section). A Pmax of 0 on
+     a unit that produces nothing — RTE's pump-only units, the European
+     hour's 842 zero-capacity solar units — is a *known* zero: it neither
+     adds capacity nor flags the site; a unit with no Pmax that does produce
+     contradicts it, and its output is the floor. A **stopped unit counts**:
+     capacity is installed, not available (the snapshot's `units` table keeps
+     every generator, connected or not);
+  2. for an **untyped synthetic generator** that `power_plants.json` matched
+     plants onto (see *Matched power plants*): the installed capacity of the
+     plants of each type around it — how the PyPSA-EUR base grids, whose own
+     Pmax says nothing of wind and solar, get their farms. Its output is the
+     generator's share of its zone's untyped production, as the pies' (the
+     dots add up to the pie); the tooltip says *Estimated output*. The
+     network's own typing always wins over the database;
+  3. else the unit's **output**: it has at least that capacity. A site whose
+     capacity rests on it says so (*Pmax not given for some units: capacity
+     is at least what they produce now*, and `of ≥ 450 MW`) and, since an
+     output proves a floor only, shows once it produces.
+- **Names**: the substation's display name (`snap.names`), else its voltage
+  level's, else its id (`H.FAL`, as RTE writes it). The hover card lists the
+  units of a site of two or more (six at most), by their name, else their id.
+
+### The 30 000 MW units of the RTE grids
+
+The RTE grid of 28 Aug 2024 (`bare_env_20240828T0100Z`) has 57 generators of
+`maxP` 30 000 MW — the same 57 ids in the 25 Nov 2024 snapshot. What the files
+say:
+
+- **They are the neighbours', none is French.** Every id starts with `.`, RTE's
+  mark of a foreign substation (`.CHAMT 01`, `.WEIST 1`, `.MAAST 3`): DE 16, CH
+  14, ES 10, IT 8, NL 5, BE 2 and GB 2 (the `FICTIF` pair at `.ANGLP7_site`, a
+  node only the HVDC links reach, `minP` -30 000). 38 are connected, 19 not
+  (Spain's seven `.MUELT` units, `.BIBLT 1`…). They belong to a large model of
+  the neighbours' extra-high-voltage grids — 444 foreign substations, 1 101
+  loads (34 GW), 209 generators, 45 AC lines and 6 HVDC links to France — and
+  sit mostly deep inside it: 5 at a border node, 12 two branches from France, 38
+  three to nine, 2 behind the HVDC.
+- **Their active power is a measurement, not a dispatch.** 41 carry a remote
+  measurement (`rm:p`, σ 25 MW) that their `targetP` matches (0 MW median, 10.6
+  MW at most, the 25 valid and connected ones): `.WEIST 1/2` 590 + 629 MW,
+  `.MAAST 3/4` 261 + 260 MW, `.CHAMT 01/02` 361 + 379 MW, `.DIEMT 1` 408 MW…
+- **Their limits are "none".** `maxP` 30 000 MW, and a reactive curve of ±30 000
+  Mvar on 55 of the 57 (±3 000 on the two `FICTIF`), where every French unit
+  has its real limits — a figure no plant has: together they add up to 1 710
+  GW, 26 times the 65.6 GW of Pmax of France's 57 nuclear units in the same
+  file. It is no rating of the neighbours' plants, it is *no limit*.
+- **They stay out of the slack.** 53 have `participate` set, but a `droop` of
+  0 — as the 152 other foreign units — where the French units that move have a
+  droop of about 3 %. In the recommender's AC load flow (`distributed_slack`,
+  pypowsybl's default `PROPORTIONAL_TO_GENERATION_P_MAX`) an extra 1 000 MW of
+  load — French or Belgian — is carried 100 % by 158 French generators: none of
+  the 57 moves, nor any other foreign unit. Other balance types (`P`,
+  `REMAINING_MARGIN`, tried on a foreign load) do move some of the 152 other
+  foreign units — never the 57.
+- **Their type is a default.** The `T` of `.XXXXT n` (thermal) types 49 of them
+  `GAZ` whatever the fuel (`.WEIST` and `.MAAST` read as Weisweiler and
+  Maasvlakte, a lignite and a coal plant); `H` gives `TURBINAGE`; only
+  `.BIBLT 1` (`NUCLEAIRE`) and the two links are typed otherwise.
+
+So the 30 000 MW is the model's way of saying *no limit* on a measured
+injection of another grid, not a capacity — which is why the sites layer
+ignores it, and why those units, all foreign, never reach the map on the
+region mesh. The RTE model's owners hold the reason it was chosen: the
+repositories document no convention. (The `ov` observability tag of those units
+is no border mark: `BORDER` is also on 397 French units.)
+
+On the RTE grid of 28 Aug 2024 (6 318 generators, Pmax given for wind and
+solar — 24 and 17.5 GW — but 57 at 30 000 MW): 58 sites from 200 MW (24
+hydro, 20 gas, 8 wind, 5 storage, 1 solar), 132 from 100 MW, 345 from 50 MW,
+beside the 18 nuclear plants. On the PyPSA France grid: 92 from 200 MW, all
+from the plant database (37 wind).
+
 ## Matched power plants (untyped networks)
 
 A PyPSA-EUR bundle's generators are synthetic — one per bus, untyped
@@ -376,6 +483,7 @@ When fewer than two zones can be placed on the ground, there is no map at all
 | Endpoint | Returns |
 |----------|---------|
 | `GET /api/context-map` | `ContextMapData` (`types.ts`): `available` (`true`), `mesh`, `home`, `frame`, `bounds` `[x, y, w, h]`, `georef`, `flows_available`, `case_date`, `capture_id`, `basemap`, `country_labels`, `zones`, `flows`, `nuclear`, `consignations` (`{items, total}`, see *Network layers*), `plant_source` (the plant database credited when matched types are used, else `null`), `situation` (`{at_utc, dispatch, sources}` of a rebuilt real hour, else `null`), `totals`. Every position is already projected (`x = lon·cos(lat0)`, `y = −lat`). A network without the prerequisite gets `ContextMapUnavailable`: `{available: false, unavailable_reason, mesh, case_date, capture_id}`. 404 before a study is loaded. |
+| `GET /api/context-map/sites?min_mw=200` | `ContextMapSites` (`types.ts`): `{min_mw, total, capture_id, plants, units}` — the production sites of `min_mw` MW (0 – 1 000 000, default 200) of capacity or more, in the shapes of the nuclear layer: `plants` (`id` `<substation>\|<type>`, `name`, `filiere`, `x`, `y`, `r`, `units`, `running`, `production`, `capacity`, `capacity_source` `pmax` / `database` / `output`, `matched`) and `units` (`id`, `name`, `plant`, `x`, `y`, `running`, `p`, `pmax`, `level`); `total` counts them all, `plants` the 2 000 largest at most. Gzipped. 404 before a study is loaded, 422 for a threshold out of range. |
 | `GET /api/context-map/network` | `ContextMapNetwork`: `{segments: {"400 kV": [[x1, y1, x2, y2], …], "225 kV": […]}, capture_id}` — the network outline in the map's frame, ~100 m precision. Gzipped. 404 before a study is loaded. |
 | `POST /api/context-map/elements` `{element_ids}` | `{elements: ContextMapElement[]}` — `points` (voltage-level positions, `null` without georeference), `zone_points`, `zones`, `kind`, `name`. At most 500 ids. |
 
@@ -390,10 +498,10 @@ where unknown).
 
 | Side | File |
 |------|------|
-| Backend | `expert_backend/services/context_map/` — `snapshot.py` (capture), `aggregate.py` (mesh + balances), `nuclear.py` (units layer), `consignations.py` (the consignation rule), `network_layers.py` (outline + consignation payloads), `plants.py` (`power_plants.json` matching), `situation.py` (`situation.json` of a rebuilt hour), `regions.py` (RTE regions inferred for France alone, from `resources/rte_region_points.json`), `georef.py`, `geography.py` (ported constants, basemap, projection), `builder.py` (payload), `service.py` (singleton), `resources/europe_countries.geojson` |
+| Backend | `expert_backend/services/context_map/` — `snapshot.py` (capture), `aggregate.py` (mesh + balances), `nuclear.py` (units layer), `sites.py` (the production sites of every other type, from a capacity threshold), `consignations.py` (the consignation rule), `network_layers.py` (outline + consignation payloads), `plants.py` (`power_plants.json` matching), `situation.py` (`situation.json` of a rebuilt hour), `regions.py` (RTE regions inferred for France alone, from `resources/rte_region_points.json`), `georef.py`, `geography.py` (ported constants, basemap, projection), `builder.py` (payload), `service.py` (singleton), `resources/europe_countries.geojson` |
 | Backend | `expert_backend/context_map_api.py` (routes), `main.py` (`/api/config` capture) |
 | Frontend | `hooks/useContextMap.ts`, `components/ContextMapView.tsx` (container, pan/zoom, cards), `components/ContextMapLayers.tsx` (SVG layers), `utils/contextMapGeometry.ts`, `utils/studyLoadSignal.ts`, `styles/tokens.ts` (`contextMapPalette`, `contextFiliereColors`) |
-| Tests | `expert_backend/tests/test_context_map.py`, `expert_backend/tests/test_context_map_consignations.py`, `scripts/pypsa_eur/test_match_power_plants.py`, `scripts/pypsa_eur/test_build_situation.py`, `useContextMap.test.ts`, `ContextMapView.test.tsx`, `contextMapGeometry.test.ts`, `VisualizationPanel.test.tsx` |
+| Tests | `expert_backend/tests/test_context_map.py`, `expert_backend/tests/test_context_map_consignations.py`, `scripts/pypsa_eur/test_match_power_plants.py`, `scripts/pypsa_eur/test_build_situation.py`, `useContextMap.test.ts`, `ContextMapView.test.tsx`, `contextMapGeometry.test.ts`, `VisualizationPanel.test.tsx`, `expert_backend/tests/test_context_map_sites.py` |
 
 ## Game Mode grids
 

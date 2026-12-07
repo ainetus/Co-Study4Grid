@@ -138,7 +138,7 @@ type InteractionType =
   | 'theme_toggled'                // User switched light / dark theme
   | 'smooth_pan_zoom_toggled'      // User changed the Pan/zoom rendering mode (Settings → Configurations)
   // === Context tab ===
-  | 'context_layer_toggled'        // User ticked / unticked a legend layer (nuclear, consignations, 400/225 kV outline)
+  | 'context_layer_toggled'        // User ticked / unticked a legend layer (nuclear, production sites, consignations, 400/225 kV outline)
   | 'context_view_changed'         // User moved the situation map (buttons, wheel, drag, double-click, Zoom to contingency)
   // === Action Overview Diagram ===
   | 'overview_shown'               // The actions overview (Overflow Analysis & Actions, Geo) became visible
@@ -315,7 +315,7 @@ Each event's `details` field contains **all parameters needed to replay** the us
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
-| `context_layer_toggled` | `{ layer: 'nuclear' \| 'consignations' \| 'network', voltage?: '400 kV' \| '225 kV', visible: boolean }` — a legend box of the situation map. Ticking a `network` voltage also reads the outline once (`GET /api/context-map/network`). | Tick / untick the box in the bottom-left legend |
+| `context_layer_toggled` | `{ layer: 'nuclear' \| 'sites' \| 'consignations' \| 'network', voltage?: '400 kV' \| '225 kV', visible: boolean }` — a legend box of the situation map. Ticking a `network` voltage also reads the outline once (`GET /api/context-map/network`). | Tick / untick the box in the bottom-left legend |
 | `context_view_changed` | `{ gesture: 'zoom_in' \| 'zoom_out' \| 'reset' \| 'wheel' \| 'drag' \| 'focus_highlights', x, y, w, h }` — the map's viewBox after the gesture (its own frame, rounded to 0.01). `reset` = the ⟲ button or a double-click on the map; `focus_highlights` = **Zoom to contingency**; a wheel burst is logged once it pauses (400 ms), a drag on release. The automatic framing on a new contingency is not logged. | Use that control, or wheel / drag the map to that viewBox |
 
 ### Action Overview Diagram

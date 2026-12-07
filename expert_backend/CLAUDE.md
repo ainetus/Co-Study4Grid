@@ -19,6 +19,8 @@ expert_backend/
 │                              # config-file persistence, NDJSON streaming
 ├── context_map_api.py         # Context tab routes (GET /api/context-map,
 │                              # GET /api/context-map/network — the liseré —,
+│                              # GET /api/context-map/sites?min_mw= — the
+│                              # production sites —,
 │                              # POST /api/context-map/elements), registered via
 │                              # install_context_map_routes(app). No network lock:
 │                              # served from the snapshot taken at /api/config.
@@ -164,6 +166,11 @@ expert_backend/
 │   │   │                          #   by type, consumption, inter-zone transfers
 │   │   ├── nuclear.py             # - nuclear units layer (plants at real coords,
 │   │   │                          #   RTE site → plant, level P / maxP)
+│   │   ├── sites.py               # - production sites of every type but nuclear
+│   │   │                          #   (generators of one type per substation, from
+│   │   │                          #   a capacity threshold): Pmax, else plants.py's
+│   │   │                          #   installed capacity, else the output; per
+│   │   │                          #   threshold via service.sites(min_mw)
 │   │   ├── consignations.py       # - the consignation rule (Carte-Front, on a
 │   │   │                          #   situation): 400/225 kV line or 2WT with no
 │   │   │                          #   current at either end (I NaN / < 0.5 A) AND

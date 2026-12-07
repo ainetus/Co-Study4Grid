@@ -141,6 +141,10 @@ frontend/
     │   │                           # map) + contextUnavailableNotice + the
     │   │                           # lazy network outline (`requestNetwork`,
     │   │                           # read once when a legend box is ticked)
+    │   │                           # + the production `sites` of the
+    │   │                           # Settings threshold (`siteMinMw`: read at
+    │   │                           # the first sight of a map, again once the
+    │   │                           # threshold rests; never another map's)
     │   │                           # (docs/features/context-tab.md)
     │   ├── useSldFeederRelabel.ts  # Relabel SLD branch feeders with the far-
     │   │                           # end VL name + wrap EVERY long feeder name
@@ -195,8 +199,12 @@ frontend/
     │   │                           # "Zoom to contingency"
     │   ├── ContextMapLayers.tsx    # Its SVG layers: basemap, transfer arrows,
     │   │                           # neighbour badges, pies + consumption
-    │   │                           # rings, consignations, the network outline
-    │   │                           # (liseré), contingency / overload highlights
+    │   │                           # rings, `ProductionSites` (nuclear plants
+    │   │                           # AND the production sites of every other
+    │   │                           # type: unit dots in an outline of the
+    │   │                           # type's colour), consignations, the network
+    │   │                           # outline (liseré), contingency / overload
+    │   │                           # highlights
     │   ├── DiagramLegend.tsx, AdditionalLinesPicker.tsx,
     │   ├── FlowViewToggles.tsx     # Top-right diagram toggles, stacked:
     │   │                           # MW / Loading %, then Flows / Impacts

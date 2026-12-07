@@ -34,6 +34,53 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   It replaces `show_pins_on_contingency`, off by default, which every save
   wrote whether you had chosen it or not; a stored value of it is ignored.
 
+### Features — the Context map draws the production sites of every type
+
+- **Every production site of 200 MW or more is drawn as a nuclear plant
+  is**: a ring of dots — one per unit, filled by output / Pmax, hollow when
+  stopped — inside an outline, and the outline is in the colour of the
+  site's **type** (wind, hydro, gas, solar… and nuclear, whose plants'
+  outline was grey-blue and dashed), so the type reads from afar. A *site*
+  is the generators of one type in one substation: a substation with gas and
+  hydro gives two, side by side. On the region mesh only the home country's
+  sites are drawn, as for nuclear. A *Production sites ≥ N MW* box of the
+  legend counts them and hides them; the hover card gives the type, the
+  units running, the output of the capacity, where that capacity comes from
+  and the units.
+- **The threshold is yours**: Settings → Configurations → *Production sites
+  on the Context map (MW)*, 200 by default, inclusive. Display-only
+  (`context_site_min_mw` in the user config, never sent to `/api/config`):
+  the map follows as you type — no study reload, only the sites are read
+  again — and Close restores it.
+- **Where the capacity comes from when Pmax is not given.** Per unit, in
+  order: its Pmax when it is usable — above zero and under 9 000 MW: the
+  non-binding 30 000 MW RTE gives the injections it models of the
+  neighbouring countries (57 foreign units, measured set points, out of the
+  slack) is no capacity, and a Pmax of 0 on a pump-only unit is a known zero;
+  else, for an untyped synthetic generator (a
+  PyPSA-EUR bundle, whose own Pmax says nothing of its plants), the
+  installed capacity of the plants matched around it (`power_plants.json`:
+  its wind, solar, hydro…); else what the unit produces now — a floor,
+  flagged *at least* in the hover card, so such a site shows only once it
+  produces. A unit no type tags is no site.
+- On real data: the RTE grid of 28 Aug 2024 (Pmax given for wind and solar,
+  24 and 17.5 GW) draws 58 sites from 200 MW — 24 hydro, 20 gas, 8 wind,
+  5 storage, 1 solar — beside its 18 nuclear plants; the PyPSA France grid
+  92, all from the plant database (37 wind); the European 14 Jan 2025 hour
+  1 304 in 0.1 s.
+- Code: `GET /api/context-map/sites?min_mw=` (apart from the map, so the
+  threshold never rebuilds it; kept per threshold, the 2 000 largest sites at
+  most — the legend says *N of M*), `services/context_map/sites.py`, the
+  snapshot's `units` table (every generator, connected or not — a stopped
+  unit still counts in its site's capacity) and `PlantMatching.capacity`;
+  frontend `ProductionSites` (the nuclear drawing, shared), `useContextMap`
+  (`sites`, read at the first sight of a map, then once the threshold rests),
+  `contextSiteMinMw` in `useSettings`. Logged as `context_layer_toggled`
+  (`layer: 'sites'`).
+- Tests: `test_context_map_sites.py` (capacity identification, threshold,
+  placeholders, database, route), `ContextMapView`, `useContextMap`,
+  `useSettings`, `SettingsModal`.
+
 ### Fixes — a line between two taps reads by its corridor, once
 
 - **A line between two taps on one corridor no longer reads its place
