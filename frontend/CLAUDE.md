@@ -146,6 +146,12 @@ frontend/
     │   │                           # the first sight of a map, again once the
     │   │                           # threshold rests; never another map's)
     │   │                           # (docs/features/context-tab.md)
+    │   ├── useClickOrDoubleClick.ts # A click told from a double-click on a
+    │   │                           # row of targets: the click's action waits
+    │   │                           # one 220 ms window, a second click on the
+    │   │                           # same target cancels it — the action
+    │   │                           # rings' severity buttons, the Context
+    │   │                           # legend's filter on the units by type
     │   ├── useSldFeederRelabel.ts  # Relabel SLD branch feeders with the far-
     │   │                           # end VL name + wrap EVERY long feeder name
     │   │                           # (generators / loads / unmatched branches)
@@ -195,8 +201,10 @@ frontend/
     │   │                           # title as text, the id on hover + copy
     │   ├── ContextMapView.tsx      # Context tab (leftmost, not detachable):
     │   │                           # Carte-Front situation map — pan/zoom,
-    │   │                           # summary + legend cards, hover tooltips,
-    │   │                           # "Zoom to contingency"
+    │   │                           # summary + legend cards (the colour key
+    │   │                           # filters the units by type: click /
+    │   │                           # double-click / Select all), hover
+    │   │                           # tooltips, "Zoom to contingency"
     │   ├── ContextMapLayers.tsx    # Its SVG layers: basemap, transfer arrows,
     │   │                           # neighbour badges, pies + consumption
     │   │                           # rings, `ProductionSites` (nuclear plants
@@ -332,7 +340,8 @@ frontend/
         │                              #   (each branch feeder's end, its change)
         ├── contextMapGeometry.ts      # Context tab geometry: Carte-Front point
         │                              # sizing (pies, arrows), matplotlib arc3
-        │                              # arrows, pie slices, highlight box
+        │                              # arrows, pie slices, highlight box,
+        │                              # the legend filter's pure parts
         ├── playerSession.ts           # Multi-player Space (VITE_MULTI_SESSION=1):
         │                              # the tab's session id (random UUID per page
         │                              # load — api.ts puts every request under
