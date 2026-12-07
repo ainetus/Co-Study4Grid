@@ -440,6 +440,29 @@ unticked layer dims every line it holds, whatever else holds it.
 - Edge labels get an outline of the canvas colour (`paint-order: stroke`),
   dark in the dark theme.
 
+### Back to the whole graph after a selection
+
+A click on a node lights it and its neighbours and dims the rest. The
+viewer clears that on Esc — only while its frame has the focus — or on a
+click on the `<svg>` itself, which Graphviz covers with a white background
+`<polygon>`: a click on empty space never reached it, and nothing on screen
+brought the whole graph back. `services/overflow_selection.py`
+(`SELECTION_BLOCK`, injected after the readability block):
+
+- **a click on empty space** clears the selection (not one on an edge, a
+  fold or a pin), and so does **the selected node clicked again**;
+- while a node is selected, a chip at the graph's top left names it (its
+  label, not its id) with a **✕ Show all** button, and the sidebar's
+  *Selection* section has a **Clear selection** one; the chip follows the
+  viewer's classes (`has-selection`, `selected`), so Esc hides it too;
+- **a drag is a pan, not a click** (over 4 px of travel, `CLICK_SLOP_PX`):
+  it neither selects nor clears — the viewer cleared whenever a pan ended
+  on another element than it started on — nor opens a pin;
+- the viewer's hint lists every way back.
+
+The script clears as the viewer's own `clearSelection` does (the classes,
+*Nothing selected.*), which its closure keeps out of reach.
+
 ---
 
 ## 5. Overlay injection
@@ -1013,6 +1036,7 @@ enforce these field sets.
 | `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
 | `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
 | `expert_backend/services/overflow_readability.py` | The layer rule (an unticked layer takes its members off, § 3), report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
+| `expert_backend/services/overflow_selection.py` | Back to the whole graph after selecting a node: empty space, the selected node again, *Show all* chip, *Clear selection*; a pan is not a click (§ 4d). |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
 | `frontend/src/utils/svg/actionPinRender.ts` | Action Overview NAD pin renderer; calls the shared `createPinGlyph`. |
@@ -1061,6 +1085,13 @@ enforce these field sets.
   `frontend/node_modules`): its edges and stranded nodes hidden, an edge on
   a ticked red loop kept, the fitted box and ⟲, everything back on
   *Select all*.
+- `test_overflow_selection.py` — block injected once after the readability
+  one, JS parses; in jsdom, on a page carrying the viewer's own selection
+  code: the chip names the selected node, empty space (the background
+  polygon), the node again, *Show all*, *Clear selection* and Esc clear it,
+  another node moves it, an edge or a pin keeps it, and a pan — over empty
+  space, ending on the graph group, starting on a node — neither clears
+  nor selects.
 - `test_overflow_html_dim_logic.py` — section grouping, member-
   ship-based dim model, edge-id alignment guard, `is_overload ⊂
   is_monitored` semantics.
