@@ -325,7 +325,8 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
   // The app's Geo view rule (overflowGeo.ts dimmedByLayers), applied after
   // the viewer's own: a line stays lit only while every layer it belongs to
   // is ticked; a node while one of its lines is and its node layers (hubs,
-  // production, consumption: layers of nodes only) are ticked.
+  // production, consumption: layers of nodes only) are ticked; a node
+  // without a line by its layers, as a line.
   const allLayers = MODEL.layers || [];
   function layerBox(l) {
     return document.getElementById('layer-' + l.key.replace(/[^a-z0-9]/gi, '-'));
@@ -335,11 +336,16 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
     if (!boxes.length || boxes.some(function(b) { return !b; })) return;
     const allOn = boxes.every(function(b) { return b.checked; });
     const offEdges = new Set(), heldEdges = new Set(), offNodes = new Set(), heldNodes = new Set();
+    const offHeldNodes = new Set();
     allLayers.forEach(function(l, i) {
       const off = !boxes[i].checked;
       const nodeLayer = !(l.edges || []).length;
       (l.edges || []).forEach(function(id) { heldEdges.add(id); if (off) offEdges.add(id); });
-      (l.nodes || []).forEach(function(id) { heldNodes.add(id); if (off && nodeLayer) offNodes.add(id); });
+      (l.nodes || []).forEach(function(id) {
+        heldNodes.add(id);
+        if (off) offHeldNodes.add(id);
+        if (off && nodeLayer) offNodes.add(id);
+      });
     });
     function edgeOff(id) { return !allOn && (offEdges.has(id) || !heldEdges.has(id)); }
     Object.keys(edgeEls).forEach(function(id) { edgeEls[id].classList.toggle('layer-off', edgeOff(id)); });
@@ -347,7 +353,7 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
       const adj = adjacency[name] || [];
       const stranded = adj.length
         ? adj.every(function(a) { return edgeOff(a.edge); })
-        : !heldNodes.has(name);
+        : !heldNodes.has(name) || offHeldNodes.has(name);
       nodeEls[name].classList.toggle('layer-off', !allOn && (stranded || offNodes.has(name)));
     });
     folds.forEach(function(f) {

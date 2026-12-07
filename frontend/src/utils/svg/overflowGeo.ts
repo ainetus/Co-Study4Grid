@@ -166,9 +166,10 @@ export const unplacedEdges = (graph: OverflowGraph, metaIndex: MetadataIndex): n
  * and every negative line dims, the constrained path's too. The lines'
  * layers list their ends among their nodes, so a node goes by its lines
  * instead: it stays lit while one of them does and its own node layers
- * (hubs, production, consumption — layers of nodes only) are ticked. With
- * every layer ticked nothing dims; what no layer holds dims as soon as one
- * is unticked. The recommender's viewer lit an element while ONE of its
+ * (hubs, production, consumption — layers of nodes only) are ticked; a node
+ * without a line goes by its layers, as a line does. With every layer
+ * ticked nothing dims; what no layer holds dims as soon as one is
+ * unticked. The recommender's viewer lit an element while ONE of its
  * layers was ticked; the hierarchical view gets this rule too
  * (overflow_readability.py).
  */
@@ -182,12 +183,14 @@ export const dimmedByLayers = (
     const offEdges = new Set<string>();
     const heldEdges = new Set<string>();
     const offNodes = new Set<string>();
+    const offHeldNodes = new Set<string>();
     const heldNodes = new Set<string>();
     for (const layer of graph.layers) {
         const off = !ticked.has(layer.key);
         layer.edges.forEach(id => { heldEdges.add(id); if (off) offEdges.add(id); });
         layer.nodes.forEach(id => {
             heldNodes.add(id);
+            if (off) offHeldNodes.add(id);
             if (off && layer.edges.length === 0) offNodes.add(id);
         });
     }
@@ -204,7 +207,9 @@ export const dimmedByLayers = (
         }
     }
     for (const n of graph.nodes) {
-        const stranded = ends.has(n.id) ? !litEnds.has(n.id) : !heldNodes.has(n.id);
+        const stranded = ends.has(n.id)
+            ? !litEnds.has(n.id)
+            : !heldNodes.has(n.id) || offHeldNodes.has(n.id);
         if (stranded || offNodes.has(n.id)) nodes.add(n.id);
     }
     return { nodes, edges };

@@ -15,7 +15,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   ticked, so a line also on a ticked structural path stayed lit. Now a line
   stays lit only while every layer it belongs to is ticked; a node while one
   of its lines does and its own node layers (hubs, production, consumption)
-  are ticked.
+  are ticked; a node without a line by its layers, as a line.
 - Both views: the Geo view of Overflow Analysis & Actions
   (`overflowGeo.ts` `dimmedByLayers`) and the hierarchical one, whose
   viewer's own rule the injected script overrides

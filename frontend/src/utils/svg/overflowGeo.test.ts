@@ -188,6 +188,29 @@ describe('dimming', () => {
             expect(d.edges.size).toBe(0);
             expect([...d.nodes].sort()).toEqual(['B', 'D']);
         });
+
+        it('a node without a line goes by its layers, as a line does', () => {
+            // A —e1(constrained path)— B, C —e2(antenna)— D; E on the antenna
+            // without a line, F in no layer.
+            const lone: OverflowGraph = {
+                nodes: ['A', 'B', 'C', 'D', 'E', 'F'].map(id => node(id)),
+                edges: [edge('e1', 'A', 'B'), edge('e2', 'C', 'D')],
+                layers: [
+                    { key: 'semantic:on_constrained_path', label: 'Constrained path', section: 'Structural Paths', swatch: 'constrained-path', nodes: ['A', 'B'], edges: ['e1'] },
+                    { key: 'semantic:in_evacuation_antenna', label: 'Evacuation antennas', section: 'Structural Paths', swatch: 'antenna', nodes: ['C', 'D', 'E'], edges: ['e2'] },
+                ],
+            };
+            const keys = lone.layers.map(l => l.key);
+            expect(dimmedByLayers(lone, new Set(keys)).nodes.size).toBe(0);
+            // Its layer unticked, E dims with the antenna's line; F with any.
+            const antennaOff = dimmedByLayers(lone, new Set(['semantic:on_constrained_path']));
+            expect([...antennaOff.edges]).toEqual(['e2']);
+            expect([...antennaOff.nodes].sort()).toEqual(['C', 'D', 'E', 'F']);
+            // Another layer unticked: E stays, F still dims.
+            const pathOff = dimmedByLayers(lone, new Set(['semantic:in_evacuation_antenna']));
+            expect([...pathOff.edges]).toEqual(['e1']);
+            expect([...pathOff.nodes].sort()).toEqual(['A', 'B', 'F']);
+        });
     });
 
     it('dims reports under the threshold, never an overload, and the nodes left with none', () => {

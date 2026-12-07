@@ -206,7 +206,8 @@ the viewer's own handler with the Geo view's rule
 - **A node goes by its lines**: the lines' layers list their ends among
   their nodes, so a node stays lit while one of its lines does — and while
   its own node layers (hubs, production, consumption: layers of nodes only)
-  are ticked.
+  are ticked. A node without a line (an antenna's lone node) goes by its
+  layers, as a line does.
 - Every layer ticked: nothing dims. What no layer holds dims as soon as one
   is unticked.
 
@@ -1051,9 +1052,12 @@ enforce these field sets.
   layer membership and SVG ↔ model edge ids unchanged.
 - `test_overflow_readability.py` — block injected once, font parity with
   `index.css`, threshold / fold rules, JS parses (`node --check`); the view
-  hook spliced once; the layer rule in jsdom (an unticked layer dims a line
-  another ticked layer holds, a node layer its nodes only, *Select all*
-  back to nothing); an unticked antenna run in jsdom (skipped without
+  hook spliced once; the layer rule in jsdom, on a page carrying the
+  viewer's own rule (an unticked layer dims a line another ticked layer
+  holds, a node layer its nodes only, a node without a line by its layers,
+  *Unselect all* then one tick, *Select all* back to nothing; the viewer's
+  rule alone, then overridden; a folded chain dimmed with its lines, folded
+  before or after the untick); an unticked antenna run in jsdom (skipped without
   `frontend/node_modules`): its edges and stranded nodes hidden, an edge on
   a ticked red loop kept, the fitted box and ⟲, everything back on
   *Select all*.
