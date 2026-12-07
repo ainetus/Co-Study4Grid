@@ -110,12 +110,13 @@ def plant_of(substation: str, name: str) -> str | None:
     return next((p for key, p in _PLANT_BY_FOLDED.items() if key and key in folded), None)
 
 
-def ring_offsets(count: int, lat0: float) -> list[tuple[float, float]]:
+def ring_offsets(count: int, lat0: float, radius: float | None = None) -> list[tuple[float, float]]:
     """(dlon, dlat) spreading ``count`` co-located units on a small ring —
-    Carte-Front ``_ring_offsets`` (~4.5 km for six units, round on screen)."""
+    Carte-Front ``_ring_offsets`` (~4.5 km for six units, round on screen);
+    ``radius`` (degrees of latitude) overrides its size."""
     if count <= 1:
         return [(0.0, 0.0)]
-    radius = 0.022 + 0.005 * count
+    radius = 0.022 + 0.005 * count if radius is None else radius
     aspect = 1.0 / math.cos(math.radians(lat0))
     return [(radius * aspect * math.cos(2 * math.pi * i / count - math.pi / 2),
              radius * math.sin(2 * math.pi * i / count - math.pi / 2)) for i in range(count)]
@@ -185,7 +186,9 @@ def _anchor(group: pd.DataFrame, plant: str | None, vl_lonlat: dict) -> tuple[fl
     return tuple(np.mean(points, axis=0)) if points else None
 
 
-def _level(power: float, pmax: float, fallback: float) -> float:
+def output_level(power: float, pmax: float, fallback: float) -> float:
+    """A unit's output as a share (0–1) of its Pmax — of ``fallback``, the
+    strongest output drawn, when it gives none (Carte-Front's scale)."""
     scale = pmax if pmax == pmax and pmax > 0 else fallback
     return float(min(max(power / scale, 0.0), 1.0)) if scale > 0 else 0.0
 
@@ -215,7 +218,7 @@ def nuclear_layer(snap: NetworkSnapshot, zoning: Zoning,
                 "plant": str(key), "x": x, "y": y, "running": bool(runs),
                 "p": round(float(row["power"]), 1) if runs else 0.0,
                 "pmax": round(float(row["max_p"]), 1) if row["max_p"] == row["max_p"] else None,
-                "level": _level(float(row["power"]), float(row["max_p"]), strongest) if runs else 0.0,
+                "level": output_level(float(row["power"]), float(row["max_p"]), strongest) if runs else 0.0,
             })
         cx, cy = np.mean(positions, axis=0)
         aspect = 1.0 / math.cos(math.radians(lat0))

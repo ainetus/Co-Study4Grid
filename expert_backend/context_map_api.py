@@ -17,16 +17,19 @@ still holds the shared ``Network``.
 """
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from expert_backend.services.context_map import context_map_service
+from expert_backend.services.context_map.sites import DEFAULT_SITE_MIN_MW
 from expert_backend.services.gzip_response import maybe_gzip_json
 
 _NO_STUDY_DETAIL = "No network loaded — load a study first."
 #: Bound on one element lookup (contingency + its overloads, with margin).
 MAX_ELEMENT_IDS = 500
+#: Largest capacity threshold a request may name (MW) — far above any site.
+MAX_SITE_MIN_MW = 1_000_000.0
 
 
 class ContextMapElementsRequest(BaseModel):
@@ -58,6 +61,20 @@ def install_context_map_routes(app: FastAPI) -> None:
         if outline is None:
             raise HTTPException(status_code=404, detail=_NO_STUDY_DETAIL)
         return maybe_gzip_json(outline, http_request)
+
+    @app.get("/api/context-map/sites")
+    def get_context_map_sites(
+        http_request: Request,
+        min_mw: float = Query(DEFAULT_SITE_MIN_MW, ge=0.0, le=MAX_SITE_MIN_MW),
+    ) -> Response:
+        """The production sites of ``min_mw`` MW of capacity or more — the
+        nuclear layer's drawing for every other type. Apart from
+        ``/api/context-map`` so the threshold (an operator's setting) can
+        change without rebuilding the map or reloading the study."""
+        layer = context_map_service.sites(min_mw)
+        if layer is None:
+            raise HTTPException(status_code=404, detail=_NO_STUDY_DETAIL)
+        return maybe_gzip_json(layer, http_request)
 
     @app.post("/api/context-map/elements", response_model=ContextMapElementsResponse)
     def get_context_map_elements(request: ContextMapElementsRequest) -> dict:

@@ -72,9 +72,13 @@ class NuclearSite:
 @dataclass
 class PlantMatching:
     """Per generator: the typical output (MW) of its matched plants by
-    generation type, and its nuclear site; ``source`` credits the database."""
+    generation type, their installed capacity by generation type, and its
+    nuclear site; ``source`` credits the database."""
 
     expected: dict[str, dict[str, float]] = field(default_factory=dict)
+    #: Installed capacity (MW) by generation type — what a typed unit's Pmax
+    #: is, for the untyped generator the plants are matched onto.
+    capacity: dict[str, dict[str, float]] = field(default_factory=dict)
     nuclear_sites: dict[str, NuclearSite] = field(default_factory=dict)
     source: dict = field(default_factory=dict)
 
@@ -98,6 +102,17 @@ def _expected(capacity: dict) -> dict[str, float]:
     return out
 
 
+def _installed(capacity: dict) -> dict[str, float]:
+    """Installed capacity by generation type (the fuel types that share one
+    — onshore and offshore wind — summed)."""
+    out: dict[str, float] = {}
+    for carrier, mw in capacity.items():
+        if isinstance(mw, (int, float)) and mw > 0:
+            f = CARRIER_FILIERE.get(str(carrier), "other")
+            out[f] = out.get(f, 0.0) + float(mw)
+    return out
+
+
 def load_plant_matching(path: Path | None) -> PlantMatching | None:
     """Parse ``power_plants.json``; ``None`` when absent or unreadable (the
     map then simply shows the network's own typing)."""
@@ -116,6 +131,7 @@ def load_plant_matching(path: Path | None) -> PlantMatching | None:
             expected = _expected(capacity)
             if expected:
                 matching.expected[gen] = expected
+                matching.capacity[gen] = _installed(capacity)
             site = entry.get("sites", {}).get("Nuclear")
             if isinstance(site, dict) and capacity.get("Nuclear", 0) > 0:
                 units = [(str(n), float(mw)) for n, mw in site.get("units", []) if mw > 0]

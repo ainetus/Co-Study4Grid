@@ -343,3 +343,54 @@ describe('useSettings — action pins on the Contingency tab as they appear', ()
         expect(result.current.showPinsOnContingency).toBe(true);
     });
 });
+
+describe('useSettings — production sites on the Context map', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('draws sites from 200 MW by default', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.contextSiteMinMw).toBe(200);
+    });
+
+    it('loads the persisted threshold and saves changes to the user config', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ context_site_min_mw: 120 } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.contextSiteMinMw).toBe(120));
+        act(() => { result.current.setContextSiteMinMw(75); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ context_site_min_mw: 75 }),
+        ));
+    });
+
+    it('ignores a persisted value that is not a number', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ context_site_min_mw: null } as unknown as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(api.getUserConfig).toHaveBeenCalled());
+        expect(result.current.contextSiteMinMw).toBe(200);
+    });
+
+    it('persists the default, not NaN, while the field is retyped', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ context_site_min_mw: 120 } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.contextSiteMinMw).toBe(120));
+        act(() => { result.current.setContextSiteMinMw(Number.NaN); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ context_site_min_mw: 200 }),
+        ));
+    });
+
+    it('is display-only: never sent to /api/config', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.buildConfigRequest()).not.toHaveProperty('context_site_min_mw');
+    });
+
+    it('Cancel restores the value the Settings modal opened with', () => {
+        const { result } = renderHook(() => useSettings());
+        act(() => { result.current.handleOpenSettings('configurations'); });
+        act(() => { result.current.setContextSiteMinMw(50); });
+        act(() => { result.current.handleCloseSettings(); });
+        expect(result.current.contextSiteMinMw).toBe(200);
+    });
+});

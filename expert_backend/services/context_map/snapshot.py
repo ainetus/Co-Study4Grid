@@ -89,6 +89,12 @@ class NetworkSnapshot:
     #: Nuclear units, connected or NOT (a stopped unit is drawn hollow):
     #: ``vl``, ``p`` / ``target`` (NaN / 0 when disconnected), ``max_p``.
     nuclear: pd.DataFrame = field(default_factory=pd.DataFrame)
+    #: Every generator, connected or NOT — the production sites' units
+    #: (``sites.py``; a stopped unit still counts in its site's capacity):
+    #: ``vl``, ``p`` / ``target`` (NaN / 0 when disconnected), ``max_p``,
+    #: ``name``, ``source`` / ``genre`` / ``carrier`` (its type, as in
+    #: ``generators``).
+    units: pd.DataFrame = field(default_factory=pd.DataFrame)
     #: Plants matched onto the untyped generators (``power_plants.json``
     #: beside the network file — attached by the service, not read here).
     plants: PlantMatching | None = None
@@ -221,6 +227,21 @@ def _nuclear(gens: pd.DataFrame) -> pd.DataFrame:
     }, index=units.index.astype(str))
 
 
+def _units(gens: pd.DataFrame) -> pd.DataFrame:
+    """Every generator as a unit of a production site — connected or not."""
+    connected = _connected(gens, "connected")
+    return pd.DataFrame({
+        "vl": _col(gens, "voltage_level_id", ""),
+        "p": pd.to_numeric(_col(gens, "p"), errors="coerce").where(connected),
+        "target": pd.to_numeric(_col(gens, "target_p"), errors="coerce").where(connected, 0.0),
+        "max_p": pd.to_numeric(_col(gens, "max_p"), errors="coerce"),
+        "name": _col(gens, "name", "").fillna("").astype(str),
+        "source": _col(gens, "energy_source", "").fillna("").astype(str),
+        "genre": _col(gens, GENRE_PROPERTY, "").fillna("").astype(str),
+        "carrier": _col(gens, CARRIER_PROPERTY, "").fillna("").astype(str),
+    }, index=gens.index.astype(str))
+
+
 def capture_snapshot(network: Any, vl_names: VoltageLevelNames | None = None) -> NetworkSnapshot:
     """Read everything the context map needs off a freshly loaded network.
     ``vl_names``: its voltage-level names when the caller has them already
@@ -261,6 +282,7 @@ def capture_snapshot(network: Any, vl_names: VoltageLevelNames | None = None) ->
     snap.loads = all_loads[~exchange.to_numpy()]
     snap.exchanges = all_loads[exchange.to_numpy()].assign(neighbour=neighbour[exchange])
     snap.nuclear = _nuclear(gens)
+    snap.units = _units(gens)
 
     for df in (gens, loads):
         snap.injection_vl.update({str(k): str(v) for k, v in _col(df, "voltage_level_id", "").items()})

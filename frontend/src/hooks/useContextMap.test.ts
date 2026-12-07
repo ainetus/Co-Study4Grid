@@ -9,13 +9,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useContextMap } from './useContextMap';
 import { signalStudyLoad } from '../utils/studyLoadSignal';
-import type { AnalysisResult, ContextMapData, ContextMapElement, DiagramData } from '../types';
+import type { AnalysisResult, ContextMapData, ContextMapElement, ContextMapSites, DiagramData } from '../types';
 
 vi.mock('../api', () => ({
     api: {
         getContextMap: vi.fn(),
         getContextMapElements: vi.fn(),
         getContextMapNetwork: vi.fn(),
+        getContextMapSites: vi.fn(),
     },
 }));
 import { api } from '../api';
@@ -24,7 +25,12 @@ const mockApi = api as unknown as {
     getContextMap: ReturnType<typeof vi.fn>;
     getContextMapElements: ReturnType<typeof vi.fn>;
     getContextMapNetwork: ReturnType<typeof vi.fn>;
+    getContextMapSites: ReturnType<typeof vi.fn>;
 };
+
+const sitesOf = (captureId: number, minMw: number): ContextMapSites => ({
+    capture_id: captureId, min_mw: minMw, total: 0, plants: [], units: [],
+});
 
 const map = (captureId: number): ContextMapData => ({
     mesh: 'region', home: 'FR', frame: 'geo', bounds: [0, -52, 11, 11], georef: null,
@@ -43,6 +49,7 @@ interface Args {
     result: AnalysisResult | null;
     n1Diagram: DiagramData | null;
     selectedOverloads: Set<string>;
+    siteMinMw?: number;
 }
 const args = (over: Partial<Args> = {}): Args => ({
     studyGeneration: 0, selectedContingency: [], result: null, n1Diagram: null,
@@ -55,6 +62,8 @@ describe('useContextMap', () => {
         mockApi.getContextMap.mockReset();
         mockApi.getContextMapElements.mockReset();
         mockApi.getContextMapNetwork.mockReset();
+        mockApi.getContextMapSites.mockReset();
+        mockApi.getContextMapSites.mockImplementation(async (minMw: number) => sitesOf(1, minMw));
         mockApi.getContextMapElements.mockImplementation(async (ids: string[]) => ids.map(element));
     });
     afterEach(() => vi.useRealTimers());
@@ -218,6 +227,70 @@ describe('useContextMap', () => {
             expect(result.current.network).toBeNull();
             act(() => result.current.requestNetwork?.());
             await waitFor(() => expect(result.current.network?.capture_id).toBe(1));
+            warn.mockRestore();
+        });
+    });
+
+    describe('production sites', () => {
+        it('are read as soon as the map is there, for the default threshold', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(1));
+            const { result } = renderHook(() => useContextMap(args({ studyGeneration: 1 })));
+            expect(result.current.sites).toBeNull();
+            await waitFor(() => expect(result.current.sites?.min_mw).toBe(200));
+            expect(mockApi.getContextMapSites).toHaveBeenCalledWith(200);
+        });
+
+        it('follow the operator\'s threshold, once it has rested, without reloading the map', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(1));
+            const { result, rerender } = renderHook((a: Args) => useContextMap(a), {
+                initialProps: args({ studyGeneration: 1, siteMinMw: 200 }),
+            });
+            await waitFor(() => expect(result.current.sites?.min_mw).toBe(200));
+            // Retyped digit by digit: only the last value is read.
+            rerender(args({ studyGeneration: 1, siteMinMw: 1 }));
+            rerender(args({ studyGeneration: 1, siteMinMw: 15 }));
+            rerender(args({ studyGeneration: 1, siteMinMw: 150 }));
+            await waitFor(() => expect(result.current.sites?.min_mw).toBe(150));
+            expect(mockApi.getContextMapSites.mock.calls.map(c => c[0])).toEqual([200, 150]);
+            expect(mockApi.getContextMap).toHaveBeenCalledTimes(1);
+        });
+
+        it('fall back on the default while the threshold is not a number', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(1));
+            const { result } = renderHook(() => useContextMap(args({ studyGeneration: 1, siteMinMw: Number.NaN })));
+            await waitFor(() => expect(result.current.sites).not.toBeNull());
+            expect(mockApi.getContextMapSites).toHaveBeenCalledWith(200);
+        });
+
+        it('of another map are never shown', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(2));
+            // The backend answers with the sites of capture 1 (the previous study).
+            mockApi.getContextMapSites.mockResolvedValue(sitesOf(1, 200));
+            const { result } = renderHook(() => useContextMap(args({ studyGeneration: 1 })));
+            await waitFor(() => expect(mockApi.getContextMapSites).toHaveBeenCalled());
+            await waitFor(() => expect(result.current.data?.capture_id).toBe(2));
+            expect(result.current.sites).toBeNull();
+        });
+
+        it('are dropped with the study and read again for the next one', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(1));
+            const { result, rerender } = renderHook((a: Args) => useContextMap(a), { initialProps: args({ studyGeneration: 1 }) });
+            await waitFor(() => expect(result.current.sites?.capture_id).toBe(1));
+            mockApi.getContextMap.mockResolvedValue(map(2));
+            mockApi.getContextMapSites.mockImplementation(async (minMw: number) => sitesOf(2, minMw));
+            rerender(args({ studyGeneration: 2 }));
+            await waitFor(() => expect(result.current.sites?.capture_id).toBe(2));
+            expect(mockApi.getContextMapSites).toHaveBeenCalledTimes(2);
+        });
+
+        it('a failed read leaves the map as it is', async () => {
+            mockApi.getContextMap.mockResolvedValue(map(1));
+            mockApi.getContextMapSites.mockRejectedValue(new Error('down'));
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const { result } = renderHook(() => useContextMap(args({ studyGeneration: 1 })));
+            await waitFor(() => expect(warn).toHaveBeenCalled());
+            expect(result.current.sites).toBeNull();
+            expect(result.current.data?.capture_id).toBe(1);
             warn.mockRestore();
         });
     });

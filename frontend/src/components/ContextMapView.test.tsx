@@ -9,7 +9,10 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import ContextMapView from './ContextMapView';
 import type { ContextMapState } from '../hooks/useContextMap';
-import type { ContextMapConsignation, ContextMapData, ContextMapHighlight, ContextMapNetwork } from '../types';
+import type {
+    ContextMapConsignation, ContextMapData, ContextMapHighlight, ContextMapNetwork, ContextMapSite, ContextMapSites,
+} from '../types';
+import { contextFiliereColors } from '../styles/tokens';
 
 /** France frame, two regions, one neighbour — a trimmed real payload. */
 const payload = (): ContextMapData => ({
@@ -197,6 +200,174 @@ describe('ContextMapView', () => {
         expect(tip).toHaveTextContent(/1\s902 MW/);
         expect(tip).toHaveTextContent('Gravelines 2');
         expect(tip).not.toHaveTextContent('G_relation');
+    });
+
+    describe('production sites', () => {
+        const site = (over: Partial<ContextMapSite> = {}): ContextMapSite => ({
+            id: 'H.FAL|wind', name: 'H.FAL', filiere: 'wind', x: 1.2, y: -49.9, r: 0.09, units: 2, running: 1,
+            production: 40, capacity: 497, capacity_source: 'pmax', ...over,
+        });
+        const sitesOf = (plants: ContextMapSite[], over: Partial<ContextMapSites> = {}): ContextMapSites => ({
+            min_mw: 200, total: plants.length, capture_id: 1, plants,
+            units: plants.flatMap(p => [
+                { id: `${p.id}#1`, name: `${p.name} 1`, plant: p.id, x: p.x, y: p.y - 0.03, running: true, p: 40, pmax: 248, level: 0.16 },
+                { id: `${p.id}#2`, plant: p.id, x: p.x, y: p.y + 0.03, running: false, p: 0, pmax: 249, level: 0 },
+            ]),
+            ...over,
+        });
+
+        it('are rings in the colour of their type, around their unit dots, and can be hidden', () => {
+            const sites = sitesOf([site(), site({ id: 'CORD5|gas', name: 'CORD5', filiere: 'gas', x: -1.3, y: -47.4 })]);
+            render(<ContextMapView state={state({ sites })} />);
+            const wind = screen.getByTestId('context-map-site-H.FAL|wind');
+            expect(wind).toHaveAttribute('data-filiere', 'wind');
+            // A dark casing under the ring of the type's colour.
+            const [casing, ring] = [...wind.querySelectorAll('circle')];
+            expect(ring).toHaveAttribute('stroke', contextFiliereColors.wind);
+            expect(casing).not.toHaveAttribute('stroke', contextFiliereColors.wind);
+            expect(screen.getByTestId('context-map-site-CORD5|gas').querySelectorAll('circle')[1])
+                .toHaveAttribute('stroke', contextFiliereColors.gas);
+            // The dots are filled by level, hollow when stopped — the nuclear ramp, whatever the type.
+            expect(screen.getByTestId('context-map-site-unit-H.FAL|wind#1')).toHaveAttribute('fill', expect.stringMatching(/^rgb\(/));
+            expect(screen.getByTestId('context-map-site-unit-H.FAL|wind#2')).toHaveAttribute('fill', 'none');
+            fireEvent.click(screen.getByTestId('context-map-sites-toggle'));
+            expect(screen.queryByTestId('context-map-sites')).toBeNull();
+            fireEvent.click(screen.getByTestId('context-map-sites-toggle'));
+            expect(screen.getByTestId('context-map-sites')).toBeInTheDocument();
+        });
+
+        it('draw the nuclear plants in their type\'s colour too', () => {
+            const data: ContextMapData = {
+                ...payload(),
+                nuclear: {
+                    plants: [{ id: 'Bugey', name: 'Bugey', x: 3.6, y: -45.8, r: 0.09, units: 1, running: 1, production: 900, capacity: 900 }],
+                    units: [{ id: 'U1', plant: 'Bugey', x: 3.6, y: -45.8, running: true, p: 900, pmax: 900, level: 1 }],
+                },
+            };
+            render(<ContextMapView state={state({ data })} />);
+            const ring = screen.getByTestId('context-map-plant-Bugey').querySelectorAll('circle')[1];
+            expect(ring).toHaveAttribute('stroke', contextFiliereColors.nuclear);
+        });
+
+        it('tell their type, output, capacity and where the capacity comes from', () => {
+            const sites = sitesOf([
+                site(),
+                site({ id: 'PH|gas', name: 'PH', filiere: 'gas', capacity: 450, production: 450, units: 1, running: 1, capacity_source: 'output' }),
+                site({ id: 'POTEAU|wind', name: 'POTEAU (LE)', capacity: 350, capacity_source: 'database', matched: true }),
+            ]);
+            render(<ContextMapView state={state({ sites })} />);
+            fireEvent.mouseEnter(screen.getByTestId('context-map-site-H.FAL|wind'), { clientX: 5, clientY: 5 });
+            let tip = screen.getByTestId('context-map-tooltip');
+            expect(tip).toHaveTextContent('H.FAL — wind');
+            expect(tip).toHaveTextContent('1 of 2 units running');
+            expect(tip).toHaveTextContent(/Output: 40 MW of 497 MW/);
+            expect(tip).toHaveTextContent('sum of its units’ Pmax');
+            expect(tip).toHaveTextContent('H.FAL 1');
+            expect(tip).toHaveTextContent('H.FAL|wind#2stopped');  // a unit without a name reads by its id
+            // Pmax missing: what the unit produces is only a floor.
+            fireEvent.mouseEnter(screen.getByTestId('context-map-site-PH|gas'), { clientX: 5, clientY: 5 });
+            tip = screen.getByTestId('context-map-tooltip');
+            expect(tip).toHaveTextContent(/of ≥ 450 MW/);
+            expect(tip).toHaveTextContent('Pmax not given');
+            // Matched from the plant database: both capacity and output are its.
+            fireEvent.mouseEnter(screen.getByTestId('context-map-site-POTEAU|wind'), { clientX: 5, clientY: 5 });
+            tip = screen.getByTestId('context-map-tooltip');
+            expect(tip).toHaveTextContent('Estimated output');
+            expect(tip).toHaveTextContent('plant database');
+        });
+
+        it('do not repeat a lone unit under the site', () => {
+            const lone = site({ id: 'POTEAU|wind', name: 'POTEAU (LE)', units: 1, running: 1, capacity_source: 'database', matched: true });
+            const sites = sitesOf([lone], {
+                units: [{ id: 'G_way_1-225#wind', plant: 'POTEAU|wind', x: 1.2, y: -49.9, running: true, p: 81, pmax: 242, level: 0.33 }],
+            });
+            render(<ContextMapView state={state({ sites })} />);
+            fireEvent.mouseEnter(screen.getByTestId('context-map-site-POTEAU|wind'), { clientX: 5, clientY: 5 });
+            const tip = screen.getByTestId('context-map-tooltip');
+            expect(tip).toHaveTextContent('POTEAU (LE) — wind');
+            expect(tip).not.toHaveTextContent('G_way_1-225');
+        });
+
+        it('list a few units of a site and count the rest', () => {
+            const many = site({ id: 'CONST|solar', name: 'CONST', filiere: 'solar', units: 9, running: 0, production: 0 });
+            const sites = sitesOf([many], {
+                units: Array.from({ length: 9 }, (_, i) => ({
+                    id: `C${i}`, plant: 'CONST|solar', x: 1.2, y: -49.9, running: false, p: 0, pmax: 25, level: 0,
+                })),
+            });
+            render(<ContextMapView state={state({ sites })} />);
+            fireEvent.mouseEnter(screen.getByTestId('context-map-site-CONST|solar'), { clientX: 5, clientY: 5 });
+            const tip = screen.getByTestId('context-map-tooltip');
+            expect(tip).toHaveTextContent('C5stopped');
+            expect(tip).not.toHaveTextContent('C6');
+            expect(tip).toHaveTextContent('… and 3 more');
+        });
+
+        it('are counted in the legend, against the operator\'s threshold', () => {
+            const { rerender } = render(<ContextMapView state={state({ sites: sitesOf([site(), site({ id: 'b|wind' })]) })} />);
+            const legend = screen.getByTestId('context-map-sites-legend');
+            expect(legend).toHaveTextContent('Production sites ≥ 200 MW');
+            expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('2');
+            expect(legend).toHaveTextContent('ring: type colour');
+            // The drawing is bounded: how many of how many.
+            rerender(<ContextMapView state={state({ sites: sitesOf([site()], { total: 3500, min_mw: 20 }) })} />);
+            expect(screen.getByTestId('context-map-sites-legend')).toHaveTextContent('Production sites ≥ 20 MW');
+            expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('1 of 3500');
+            // None reach it: the box says so and cannot be ticked.
+            rerender(<ContextMapView state={state({ sites: sitesOf([], { min_mw: 5000 }) })} />);
+            expect(screen.getByTestId('context-map-sites-count')).toHaveTextContent('none');
+            expect(screen.getByTestId('context-map-sites-toggle')).toBeDisabled();
+        });
+
+        it('are written smaller on a dense map, like the pies, and the largest lies over the small', () => {
+            const sites = sitesOf([site({ id: 'big|wind', capacity: 900 }), site({ id: 'small|wind', capacity: 210 })]);
+            const dotRadius = (data: ContextMapData) => {
+                const { unmount } = render(<ContextMapView state={state({ data, sites })} />);
+                const r = Number(screen.getByTestId('context-map-site-unit-big|wind#1').getAttribute('r'));
+                const order = [...screen.getByTestId('context-map-sites').children].map(c => c.getAttribute('data-testid'));
+                unmount();
+                return { r, order };
+            };
+            const sparse = dotRadius(payload());
+            // 13 more pies: more than a dozen is a dense map.
+            const base = payload();
+            const crowd = Array.from({ length: 13 }, (_, i) => ({
+                id: `C${i}`, label: `C${i}`, kind: 'country' as const, country: `C${i}`, production: { other: 100 },
+                production_total: 100, consumption: 0, net_export: 0, label_side: 'below' as const, placed: true, x: i, y: -40,
+            }));
+            const dense = dotRadius({ ...base, mesh: 'country', zones: [...base.zones, ...crowd] });
+            expect(dense.r / sparse.r).toBeCloseTo(0.6, 2);
+            // Ascending capacity: the 900 MW site is drawn last, on top.
+            expect(sparse.order.slice(0, 2)).toEqual(['context-map-site-small|wind', 'context-map-site-big|wind']);
+        });
+
+        it('add their type to the colour key when it has no slice on the pies (all idle)', () => {
+            // Lyon and Paris produce nuclear and hydro only: a storage site (pumping, idle) is a ring with no slice.
+            const sites = sitesOf([site({ id: 'VAUJA|storage', name: 'VAUJA', filiere: 'storage', production: 0, running: 0 })]);
+            const { rerender } = render(<ContextMapView state={state({ sites })} />);
+            const legend = screen.getByTestId('context-map-legend');
+            expect(legend).toHaveTextContent('Storage (pumping)');
+            expect(legend).not.toHaveTextContent('Solar');
+            // Hidden, the layer leaves the key alone.
+            fireEvent.click(screen.getByTestId('context-map-sites-toggle'));
+            expect(screen.getByTestId('context-map-legend')).not.toHaveTextContent('Storage (pumping)');
+            // A nuclear plant standing idle (no nuclear slice) is named too.
+            const idle: ContextMapData = {
+                ...payload(), zones: payload().zones.map(z => ({ ...z, production: { hydro: z.production_total } })),
+                nuclear: {
+                    plants: [{ id: 'Bugey', name: 'Bugey', x: 3.6, y: -45.8, r: 0.09, units: 1, running: 0, production: 0, capacity: 900 }],
+                    units: [{ id: 'U1', plant: 'Bugey', x: 3.6, y: -45.8, running: false, p: 0, pmax: 900, level: 0 }],
+                },
+            };
+            rerender(<ContextMapView state={state({ data: idle })} />);
+            expect(screen.getByTestId('context-map-legend')).toHaveTextContent('Nuclear');
+        });
+
+        it('leave the legend alone until they are read', () => {
+            render(<ContextMapView state={state()} />);
+            expect(screen.queryByTestId('context-map-sites-legend')).toBeNull();
+            expect(screen.queryByTestId('context-map-sites')).toBeNull();
+        });
     });
 
     it('credits the plant database a typeless network was matched with', () => {

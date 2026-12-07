@@ -14,6 +14,7 @@
     "min_redispatch": 2,
     "n_prioritized_actions": 15,
     "n_initial_suggestions": 3,
+    "context_site_min_mw": 200,
     "monitoring_factor": 0.95,
     "pre_existing_overload_threshold": 0.02,
     "ignore_reconnections": false,
