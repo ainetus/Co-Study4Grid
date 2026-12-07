@@ -7,6 +7,34 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — filter the Context map's units by type from the legend
+
+- **The legend's colour key filters the units** — the nuclear plants and the
+  production sites. **Click** a type to hide its units (its row turns hollow
+  and dim) and click again to show them; **double-click** a type to show it
+  **alone** (on the one already alone, every type comes back); **Select all**
+  / **Unselect all** above the key do it for every type. The gestures are the
+  action rings' — telling a click from a double-click moved into a shared
+  hook, `useClickOrDoubleClick` — so a click acts one double-click window
+  (220 ms) later.
+- Only a type with units on the map is a row to click (*Nuclear* when there
+  are plants, each type with a site from the threshold); a type seen on the
+  pies only keeps its plain row. A hidden type keeps its row: the way back.
+  The pies, consumption rings and transfers are the zones' balance and are
+  left alone. A row's tooltip says what it filters (`18 plants`, `8 sites ≥
+  200 MW`).
+- **A leaner legend**: the *Nuclear units* and *Production sites ≥ N MW*
+  boxes — their count, *ring: type colour · dots: units* and a second copy of
+  the fill scale — give way to the key's rows and **one** reference for the
+  dots' fill (output / Pmax, hollow when stopped). When the drawing is
+  bounded, a line says *Largest N of M sites ≥ …*.
+- Logged as `context_filter_changed` (`kind`: `toggle` / `solo` /
+  `select_all` / `unselect_all`, and the types left hidden);
+  `context_layer_toggled` no longer carries `layer: 'nuclear'` / `'sites'`.
+- Tests: `ContextMapView` (the gestures, the key, the log),
+  `contextMapGeometry` (the filter's pure parts), `useClickOrDoubleClick`;
+  `ActionFilterRings` runs on the same hook, its tests unchanged.
+
 ### Fixes — back to the whole overflow graph after selecting a node
 
 - **A click on empty space brings the whole hierarchical graph back** after
@@ -56,10 +84,10 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   outline was grey-blue and dashed), so the type reads from afar. A *site*
   is the generators of one type in one substation: a substation with gas and
   hydro gives two, side by side. On the region mesh only the home country's
-  sites are drawn, as for nuclear. A *Production sites ≥ N MW* box of the
-  legend counts them and hides them; the hover card gives the type, the
-  units running, the output of the capacity, where that capacity comes from
-  and the units.
+  sites are drawn, as for nuclear. The legend's colour key filters them by
+  type (see the entry above); the hover card gives the type, the units
+  running, the output of the capacity, where that capacity comes from and
+  the units.
 - **The threshold is yours**: Settings → Configurations → *Production sites
   on the Context map (MW)*, 200 by default, inclusive. Display-only
   (`context_site_min_mw` in the user config, never sent to `/api/config`):
@@ -83,13 +111,12 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   1 304 in 0.1 s.
 - Code: `GET /api/context-map/sites?min_mw=` (apart from the map, so the
   threshold never rebuilds it; kept per threshold, the 2 000 largest sites at
-  most — the legend says *N of M*), `services/context_map/sites.py`, the
+  most — the legend says *Largest N of M sites*), `services/context_map/sites.py`, the
   snapshot's `units` table (every generator, connected or not — a stopped
   unit still counts in its site's capacity) and `PlantMatching.capacity`;
   frontend `ProductionSites` (the nuclear drawing, shared), `useContextMap`
   (`sites`, read at the first sight of a map, then once the threshold rests),
-  `contextSiteMinMw` in `useSettings`. Logged as `context_layer_toggled`
-  (`layer: 'sites'`).
+  `contextSiteMinMw` in `useSettings`.
 - Tests: `test_context_map_sites.py` (capacity identification, threshold,
   placeholders, database, route), `ContextMapView`, `useContextMap`,
   `useSettings`, `SettingsModal`.

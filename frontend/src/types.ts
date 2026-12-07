@@ -1107,6 +1107,7 @@ export type InteractionType =
     | 'overflow_popover_closed'
     // Context tab
     | 'context_layer_toggled'
+    | 'context_filter_changed'
     | 'context_view_changed'
     // Game Mode (?game=1) — one log spans the whole game session
     | 'game_session_started'

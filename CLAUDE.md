@@ -140,7 +140,10 @@ Co-Study4Grid/
 │       │                          # manual action, 0.8.0) / useTheme (light/dark theme
 │       │                          # toggle + persistence, 0.8.0) / useContextMap
 │       │                          # (Context tab: situation map read while /api/config
-│       │                          # still runs + contingency/overload highlights)
+│       │                          # still runs + contingency/overload highlights) /
+│       │                          # useClickOrDoubleClick (a click told from a
+│       │                          # double-click: the action rings, the Context
+│       │                          # legend's filter on the units by type)
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,

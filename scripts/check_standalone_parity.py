@@ -269,6 +269,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "smooth_pan_zoom_toggled":  _spec_row({"enabled", "mode"}),
     # --- Context tab ---
     "context_layer_toggled":    _spec_row({"layer", "visible"}, optional={"voltage"}),
+    "context_filter_changed":   _spec_row({"kind", "hidden"}, optional={"filiere"}),
     "context_view_changed":     _spec_row({"gesture", "x", "y", "w", "h"}),
     # --- Game Mode (one log per game session) ---
     "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "studies"}),

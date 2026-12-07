@@ -17,7 +17,7 @@
  * Pure functions, no React — unit-tested in `contextMapGeometry.test.ts`.
  */
 
-import type { ContextFiliere, ContextMapData, ContextMapHighlight } from '../types';
+import type { ContextFiliere, ContextMapData, ContextMapHighlight, ContextMapSites } from '../types';
 
 /** Side of the drawing, in render units: fonts stay well above 1 unit. */
 export const RENDER_SIZE = 1000;
@@ -349,3 +349,43 @@ export const DEFAULT_SITE_MIN_MW = 200;
  */
 export const siteMinMw = (value: number | null | undefined): number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : DEFAULT_SITE_MIN_MW;
+
+// ===== The legend's filter on the units, by type =====
+//
+// The state is the set of types the operator has HIDDEN: empty by default,
+// so a type that shows up later (another threshold, another study) is drawn.
+
+/** The types with units on the map — the nuclear plants and the production sites: what the legend can filter. */
+export const unitFilieres = (data: ContextMapData, sites: ContextMapSites | null): Set<ContextFiliere> =>
+    new Set<ContextFiliere>([
+        ...((data.nuclear?.units.length ?? 0) > 0 ? ['nuclear' as const] : []),
+        ...(sites?.plants ?? []).map(p => p.filiere),
+    ]);
+
+/** The production sites, and their dots, of the types not hidden. */
+export const visibleSites = (sites: ContextMapSites | null, hidden: ReadonlySet<ContextFiliere>): ContextMapSites | null => {
+    if (!sites || hidden.size === 0) return sites;
+    const plants = sites.plants.filter(p => !hidden.has(p.filiere));
+    const drawn = new Set(plants.map(p => p.id));
+    return { ...sites, plants, units: sites.units.filter(u => drawn.has(u.plant)) };
+};
+
+/** A click on a type: hide it, or show it again. */
+export const toggleFiliere = (hidden: ReadonlySet<ContextFiliere>, filiere: ContextFiliere): Set<ContextFiliere> => {
+    const next = new Set(hidden);
+    if (!next.delete(filiere)) next.add(filiere);
+    return next;
+};
+
+/**
+ * A double-click on a type: it alone stays shown among `all` — or, when it
+ * already is the only one, every type comes back (as the action rings'
+ * severity buttons flip between *only this* and *all*).
+ */
+export const soloFiliere = (
+    hidden: ReadonlySet<ContextFiliere>, filiere: ContextFiliere, all: Iterable<ContextFiliere>,
+): Set<ContextFiliere> => {
+    const others = [...all].filter(f => f !== filiere);
+    const alone = !hidden.has(filiere) && others.every(f => hidden.has(f));
+    return new Set(alone ? [] : others);
+};

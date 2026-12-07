@@ -33,9 +33,8 @@ interface ContextMapLayersProps {
     data: ContextMapData;
     /** Draw the nuclear units layer. */
     showNuclear: boolean;
-    /** The production sites of every other type (the operator's capacity threshold) and whether to draw them. */
+    /** The production sites of every other type that reach the operator's capacity threshold (the ones to draw). */
     sites?: ContextMapSites | null;
-    showSites?: boolean;
     /** Draw the consigned circuits. */
     showConsignations?: boolean;
     /** Carte-Front's network outline (liseré), and the voltages drawn of it. */
@@ -643,7 +642,7 @@ const ZoneFallback: React.FC<{
 
 /** The Context-tab map, every layer in Carte-Front's order (pies over arrows). */
 const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
-    data, showNuclear, sites = null, showSites = true, showConsignations = false, network = null, showNetwork, zoom,
+    data, showNuclear, sites = null, showConsignations = false, network = null, showNetwork, zoom,
     highlights, onHover,
 }) => {
     const g = useGeometry(data, zoom);
@@ -660,7 +659,7 @@ const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
             <Badges data={data} g={g} />
             <FlowLabels data={data} g={g} />
             <Zones data={data} g={g} onHover={onHover} />
-            {showSites && sites && (
+            {sites && (
                 <ProductionSites plants={sites.plants} units={sites.units} testId="context-map-sites" plantId="site" g={g} onHover={onHover} />
             )}
             {showNuclear && (

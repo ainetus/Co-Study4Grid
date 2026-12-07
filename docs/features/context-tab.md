@@ -91,8 +91,8 @@ reloaded session keeps its own tab.
 | Inter-zone arrows | `fleches._draw_inter_region_flows` | Blue, width ∝ √(MW / max), `arc3` curvature (`INTER_REGION_RAD`), stopped at the pie edge. |
 | Border arrows | `fleches._draw_country_region_flows` | Dashed, teal (export) / orange (import), region ↔ neighbour anchor (`COUNTRY_BOX`). |
 | Neighbour badges | `etiquettes._label_box` | "Exports / Imports / Balanced" + the home country's net exchange with that neighbour. |
-| Nuclear units | `couches._draw_nuclear` | One dot per unit on a small ring around its plant, filled by output level (amber → orange-red ramp), hollow when stopped (< 1 MW); outline per plant in the nuclear colour (amber), hover for its units. Hideable from the legend. |
-| Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline in the colour of its **type**. Hideable from the legend. See *Production sites*. |
+| Nuclear units | `couches._draw_nuclear` | One dot per unit on a small ring around its plant, filled by output level (amber → orange-red ramp), hollow when stopped (< 1 MW); outline per plant in the nuclear colour (amber), hover for its units. Filtered from the legend's colour key (its **Nuclear** row). |
+| Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline in the colour of its **type**. Filtered from the legend's colour key, type by type. See *Production sites* and *Filtering the units by type*. |
 | Network outline (*liseré*) | `fond._draw_network` | A thin pastel trace of the 400 kV (red `#e08b8b`) and 225 kV (green `#7fc39a`) circuits, under the transfers and the zones — to place flows and outages on the real grid. Two independent legend boxes, **off by default**. See *Network layers*. |
 | Consignations | `couches._draw_consignations` | The extra-high-voltage circuits the situation takes out: a greyed core inside a casing of the voltage's colour (400 kV red, wide and solid; 225 kV green, narrower and dashed — the second channel for colour-blind readers), a dot at each end, a transformer as a point; hover names the circuit. **On by default**; hideable from the legend. See *Network layers*. |
 | Highlights | — (Co-Study) | Contingency + overloads, dark casing under the signal colour, each overload's loading in an orange pill beside its line, an attention ring around them, auto-framing and a *Zoom to contingency* button. |
@@ -109,7 +109,8 @@ The **situation card** sits top-left: case date, production with the national
 **mix bar** (one segment per generation type, its share written on it from 7 %
 up, MW on hover), consumption and net exports; the contingency card stacks
 under it. The **legend** sits bottom-left (Carte-Front's production legend):
-generation-type colours, consumption ring, arrows, nuclear units, and the
+generation-type colours — the rows that filter the units, see *Filtering the
+units by type* — the scale of the dots' fill, consumption ring, arrows, and the
 network layers' toggles.
 
 ## Mesh: regions, else countries
@@ -293,7 +294,7 @@ operator sees **where the large production is, and of which type**.
   map and again once the threshold rests (300 ms): retyping it rebuilds
   nothing, reloads nothing (~0.1 s on the 11 000-generator European hour,
   kept per threshold, 8 at most). At most the 2 000 largest sites are drawn
-  (`MAX_SITES`); the legend then says *N of M*.
+  (`MAX_SITES`); the legend then says *Largest N of M sites ≥ …*.
 - **Capacity** — the sum of the site's units', each identified in order:
   1. its **Pmax** (`max_p`) when the network gives a usable one: above zero
      and under `MAX_PLAUSIBLE_PMAX_MW` (9 000 MW). The 30 000 MW of RTE's
@@ -368,6 +369,46 @@ solar — 24 and 17.5 GW — but 57 at 30 000 MW): 58 sites from 200 MW (24
 hydro, 20 gas, 8 wind, 5 storage, 1 solar), 132 from 100 MW, 345 from 50 MW,
 beside the 18 nuclear plants. On the PyPSA France grid: 92 from 200 MW, all
 from the plant database (37 wind).
+
+## Filtering the units by type
+
+The legend's colour key is also the filter on the **units** — the nuclear
+plants and the production sites, the symbols of the two layers above — with
+the gestures of the action rings (`ActionFilterRings`: they share the
+`useClickOrDoubleClick` hook, hence the same 220 ms window):
+
+- **Click** a type: hide its units (its row turns hollow and dim); click again
+  to show them. The click acts one window later, so that a double-click does
+  not hide the type first.
+- **Double-click** a type: show it **alone**, every other type hidden. On the
+  type that already is the only one shown, a double-click brings every type
+  back — as the action rings' severity buttons flip between *only this* and
+  *all*.
+- **Select all** / **Unselect all** (the link buttons above the key): show or
+  hide every type at once.
+
+Only a type that has units on the map is a row to click: *Nuclear* when there
+are plants, and each type with a site from the threshold. A type seen on the
+pies only (no site that large) keeps its plain row — there is nothing of it to
+hide. A hidden type keeps its row: it is the way back. The pies, the
+consumption rings and the transfers are the zones' balance, not units: the
+filter leaves them alone. A row's tooltip says what it filters (`18 plants`,
+`8 sites ≥ 200 MW`) and the two gestures.
+
+Of the layers' own legend boxes, what stays is **one reference for the dots'
+fill** — output / Pmax on the amber → red ramp, hollow when stopped — drawn
+whenever a unit can be, and, only when the drawing is bounded, the line
+*Largest N of M sites ≥ …*. The *Nuclear units* and *Production sites ≥ N MW*
+boxes (with their count and the ring's explanation) are gone: the rows of the
+key replace them. The network layers' boxes (400 / 225 kV, consignations) are
+unchanged.
+
+The filter is state of `ContextMapView`: a set of the types **hidden**, empty at
+first, so a type that turns up later (another threshold) is drawn, and
+remounted — emptied — with each study (`key = capture_id`). Its pure parts are
+`unitFilieres`, `visibleSites`, `toggleFiliere` and `soloFiliere`
+(`utils/contextMapGeometry.ts`). Each gesture is logged as
+`context_filter_changed` with the types it leaves hidden.
 
 ## Matched power plants (untyped networks)
 
@@ -500,7 +541,7 @@ where unknown).
 |------|------|
 | Backend | `expert_backend/services/context_map/` — `snapshot.py` (capture), `aggregate.py` (mesh + balances), `nuclear.py` (units layer), `sites.py` (the production sites of every other type, from a capacity threshold), `consignations.py` (the consignation rule), `network_layers.py` (outline + consignation payloads), `plants.py` (`power_plants.json` matching), `situation.py` (`situation.json` of a rebuilt hour), `regions.py` (RTE regions inferred for France alone, from `resources/rte_region_points.json`), `georef.py`, `geography.py` (ported constants, basemap, projection), `builder.py` (payload), `service.py` (singleton), `resources/europe_countries.geojson` |
 | Backend | `expert_backend/context_map_api.py` (routes), `main.py` (`/api/config` capture) |
-| Frontend | `hooks/useContextMap.ts`, `components/ContextMapView.tsx` (container, pan/zoom, cards), `components/ContextMapLayers.tsx` (SVG layers), `utils/contextMapGeometry.ts`, `utils/studyLoadSignal.ts`, `styles/tokens.ts` (`contextMapPalette`, `contextFiliereColors`) |
+| Frontend | `hooks/useContextMap.ts`, `hooks/useClickOrDoubleClick.ts` (click vs double-click, shared with the action rings), `components/ContextMapView.tsx` (container, pan/zoom, cards, the legend and its filter), `components/ContextMapLayers.tsx` (SVG layers), `utils/contextMapGeometry.ts`, `utils/studyLoadSignal.ts`, `styles/tokens.ts` (`contextMapPalette`, `contextFiliereColors`) |
 | Tests | `expert_backend/tests/test_context_map.py`, `expert_backend/tests/test_context_map_consignations.py`, `scripts/pypsa_eur/test_match_power_plants.py`, `scripts/pypsa_eur/test_build_situation.py`, `useContextMap.test.ts`, `ContextMapView.test.tsx`, `contextMapGeometry.test.ts`, `VisualizationPanel.test.tsx`, `expert_backend/tests/test_context_map_sites.py` |
 
 ## Game Mode grids

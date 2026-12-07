@@ -10,6 +10,7 @@ import type { ActionOverviewFilters, ActionSeverityCategory } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { colors, pinColorVars, space } from '../styles/tokens';
 import { ACTION_TYPE_LABELS, type ActionTypeKind } from '../utils/actionTypes';
+import { useClickOrDoubleClick } from '../hooks/useClickOrDoubleClick';
 import { SeverityIcon, type SeverityKind } from './SeverityIcon';
 import { ActionTypeIcon } from './ActionTypeIcon';
 
@@ -44,10 +45,6 @@ const ALL_CATEGORIES: ReadonlyArray<ActionSeverityCategory> = ['green', 'orange'
 const TYPE_RING: ReadonlyArray<ActionTypeKind> = ['disco', 'reco', 'open', 'close', 'ls', 'rc', 'redispatch', 'pst'];
 
 const TOGGLE_SIZE = 22;
-
-// Window within which a second click on the SAME severity toggle is
-// read as a double-click ("solo") rather than two independent toggles.
-const DOUBLE_CLICK_MS = 220;
 
 const toggleBase: React.CSSProperties = {
     width: TOGGLE_SIZE,
@@ -93,15 +90,6 @@ const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFilter
     const filtersRef = useRef(filters);
     useEffect(() => { filtersRef.current = filters; }, [filters]);
 
-    const clickTimers = useRef<Map<ActionSeverityCategory, ReturnType<typeof setTimeout>>>(new Map());
-    useEffect(() => {
-        const timers = clickTimers.current;
-        return () => {
-            timers.forEach(t => clearTimeout(t));
-            timers.clear();
-        };
-    }, []);
-
     const toggleCategory = useCallback((cat: ActionSeverityCategory) => {
         const f = filtersRef.current;
         const enabled = !f.categories[cat];
@@ -130,21 +118,7 @@ const ActionFilterRings: React.FC<ActionFilterRingsProps> = ({ filters, onFilter
     // without touching the others. The single-click action is deferred
     // by one double-click window so a double-click does not also fire
     // a stray solo first.
-    const handleCategoryClick = useCallback((cat: ActionSeverityCategory) => {
-        const timers = clickTimers.current;
-        const pending = timers.get(cat);
-        if (pending !== undefined) {
-            clearTimeout(pending);
-            timers.delete(cat);
-            toggleCategory(cat);
-            return;
-        }
-        const timer = setTimeout(() => {
-            timers.delete(cat);
-            soloCategory(cat);
-        }, DOUBLE_CLICK_MS);
-        timers.set(cat, timer);
-    }, [soloCategory, toggleCategory]);
+    const handleCategoryClick = useClickOrDoubleClick<ActionSeverityCategory>(soloCategory, toggleCategory);
 
     const selectType = useCallback((token: ActionTypeKind) => {
         // Single-select with toggle-off: re-clicking the active type
