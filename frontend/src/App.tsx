@@ -23,7 +23,7 @@ import type { ActionDetail, ActionOverviewFilters, TabId, MetadataIndex, Recomme
 import { useSettings } from './hooks/useSettings';
 import { useActions } from './hooks/useActions';
 import { useAnalysis } from './hooks/useAnalysis';
-import { useDiagrams } from './hooks/useDiagrams';
+import { useContingencyPinsArrival, useDiagrams } from './hooks/useDiagrams';
 import { DEFAULT_OVERFLOW_LAYOUT } from './hooks/useOverflowLayout';
 import { useSession } from './hooks/useSession';
 import { useDetachedTabs } from './hooks/useDetachedTabs';
@@ -263,6 +263,8 @@ function App() {
     }
     return { unsimulatedActionIds: ids, unsimulatedActionInfo: info };
   }, [analysis.result?.action_scores, analysis.result?.actions]);
+  // Pins appearing switch the Contingency tab's on (the setting): the operator sees them come.
+  useContingencyPinsArrival(Object.keys(result?.actions ?? {}).length > 0 || unsimulatedActionIds.length > 0, diagrams.handleContingencyPinsArrived);
 
   const recommenderConfig = useMemo<RecommenderDisplayConfig>(() => ({
     minLineReconnections, minCloseCoupling, minOpenCoupling,

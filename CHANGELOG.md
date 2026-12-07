@@ -7,6 +7,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the Contingency tab's action pins switch on as they appear
+
+- **The moment there are pins** — an analysis, a first manual simulation,
+  a session reload — the Contingency (N-1) tab shows them and its **Pins**
+  switch is on, so you see them come and where they are. Turn it off when
+  you like: it stays off until pins appear again (a new contingency's
+  analysis) or the next study.
+- The setting becomes *Action pins on the Contingency tab as they appear*,
+  **on** by default (`contingency_pins_on_arrival` in the user config).
+  It replaces `show_pins_on_contingency`, off by default, which every save
+  wrote whether you had chosen it or not; a stored value of it is ignored.
+
 ### Fixes — a line between two taps reads by its corridor, once
 
 - **A line between two taps on one corridor no longer reads its place

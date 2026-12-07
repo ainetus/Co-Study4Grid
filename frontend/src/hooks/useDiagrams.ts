@@ -145,10 +145,12 @@ export interface DiagramsState {
   resetViewDefaults: (prefs: StudyViewPrefs) => void;
   /** Bumped by every resetViewDefaults — per-window view state keyed on it resets. */
   viewResetGeneration: number;
-  /** The action pins on the Contingency tab: the setting, or the tab's Pins switch for this study. */
+  /** The action pins on the Contingency tab: the setting, or the tab's Pins switch since they appeared. */
   contingencyPinsShown: boolean;
-  /** The Pins switch: logged as `contingency_pins_toggled`, kept until the next study. */
+  /** The Pins switch: logged as `contingency_pins_toggled`, kept until pins appear again or the next study. */
   handleContingencyPinsToggle: (enabled: boolean) => void;
+  /** Pins appeared (useContingencyPinsArrival): back to the setting — on by default, so the operator sees them come. */
+  handleContingencyPinsArrived: () => void;
 
   // Overflow-graph layout toggle (Hierarchical / Geo): a view change —
   // Geo draws the graph over the N-1 NAD (OverflowGeoView).
@@ -260,6 +262,19 @@ export interface DiagramsState {
   refreshSldIfAction: (actionId: string) => void;
 }
 
+/**
+ * Calls `onArrive` each time `available` turns true — the action pins
+ * appearing (an analysis, a first simulation, a reload). Derived during
+ * render, so the pins show in the same commit as the actions.
+ */
+export function useContingencyPinsArrival(available: boolean, onArrive: () => void): void {
+  const [wasAvailable, setWasAvailable] = useState(available);
+  if (available !== wasAvailable) {
+    setWasAvailable(available);
+    if (available) onArrive();
+  }
+}
+
 export function useDiagrams(
   branches: string[],
   voltageLevels: string[],
@@ -270,7 +285,7 @@ export function useDiagrams(
   // window — otherwise its event listeners are never bound and the
   // popup looks frozen. Only the keys are read (truthiness check).
   detachedTabs?: Partial<Record<TabId, unknown>>,
-  // The setting: whether the action pins show on the Contingency tab.
+  // The setting: whether the action pins show on the Contingency tab as they appear.
   contingencyPinsDefault = false,
 ): DiagramsState {
   // Tab
@@ -283,7 +298,7 @@ export function useDiagrams(
   const activeTabRef = useRef<TabId>(activeTab);
   useLayoutEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   // The action pins on the Contingency tab: the setting, unless the tab's
-  // Pins switch said otherwise for this study.
+  // Pins switch said otherwise since they appeared.
   const [contingencyPinsOverride, setContingencyPinsOverride] = useState<boolean | null>(null);
   const contingencyPinsShown = contingencyPinsOverride ?? contingencyPinsDefault;
   const contingencyPinsRef = useRef({ shown: contingencyPinsShown, byDefault: contingencyPinsDefault });
@@ -294,6 +309,7 @@ export function useDiagrams(
     interactionLogger.record('contingency_pins_toggled', { enabled });
     setContingencyPinsOverride(enabled);
   }, []);
+  const handleContingencyPinsArrived = useCallback(() => setContingencyPinsOverride(null), []);
   const prevTabRef = useRef<TabId>(activeTab);
 
   // Diagrams
@@ -1196,7 +1212,7 @@ export function useDiagrams(
     showVoltageLevelNames, setShowVoltageLevelNames,
     showValues, setShowValues,
     resetViewDefaults, viewResetGeneration,
-    contingencyPinsShown, handleContingencyPinsToggle,
+    contingencyPinsShown, handleContingencyPinsToggle, handleContingencyPinsArrived,
     overflowLayoutMode, setOverflowLayoutMode,
     handleOverflowLayoutChange,
     originalViewBox, setOriginalViewBox,
@@ -1232,7 +1248,7 @@ export function useDiagrams(
     flowMetric,
     showVoltageLevelNames,
     showValues, resetViewDefaults, viewResetGeneration,
-    contingencyPinsShown, handleContingencyPinsToggle,
+    contingencyPinsShown, handleContingencyPinsToggle, handleContingencyPinsArrived,
     overflowLayoutMode, setOverflowLayoutMode, handleOverflowLayoutChange,
     originalViewBox, inspectQuery,
     nPZ, n1PZ, actionPZ,

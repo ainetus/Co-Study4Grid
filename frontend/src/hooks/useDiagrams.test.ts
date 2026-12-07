@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useDiagrams, computeKnownItemsSet } from './useDiagrams';
+import { useContingencyPinsArrival, useDiagrams, computeKnownItemsSet } from './useDiagrams';
 import type { MetadataIndex, NodeMeta, EdgeMeta } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 
@@ -400,6 +400,34 @@ describe('useDiagrams — interaction logging', () => {
             act(() => result.current.resetViewDefaults({ sidebarCollapsed: false, detachedTabs: [] }));
             expect(result.current.contingencyPinsShown).toBe(true);
             expect(interactionLogger.getLog()[0].details).toMatchObject({ contingency_pins: true });
+        });
+    });
+
+    describe('pins appearing switch them on', () => {
+        // useDiagrams + the arrival rule, as App wires them.
+        const harness = (byDefault: boolean) => renderHook(({ available }) => {
+            const d = useDiagrams([], [], [], undefined, byDefault);
+            useContingencyPinsArrival(available, d.handleContingencyPinsArrived);
+            return d;
+        }, { initialProps: { available: false } });
+
+        it('turns the Pins switch back on each time pins appear; the operator\'s off holds meanwhile', () => {
+            const { result, rerender } = harness(true);
+            rerender({ available: true });
+            expect(result.current.contingencyPinsShown).toBe(true);
+            act(() => { result.current.handleContingencyPinsToggle(false); });
+            rerender({ available: true });
+            expect(result.current.contingencyPinsShown).toBe(false);
+            // A new contingency clears the actions; its analysis brings pins again.
+            rerender({ available: false });
+            rerender({ available: true });
+            expect(result.current.contingencyPinsShown).toBe(true);
+        });
+
+        it('leaves them off when the operator has unticked the setting', () => {
+            const { result, rerender } = harness(false);
+            rerender({ available: true });
+            expect(result.current.contingencyPinsShown).toBe(false);
         });
     });
 
