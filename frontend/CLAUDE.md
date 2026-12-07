@@ -173,9 +173,10 @@ frontend/
     │   │                           # docs/features/action-overview-diagram.md +
     │   │                           # docs/features/interactive-overflow-analysis.md § 4
     │   ├── ContingencyActionPins.tsx # The same pins on the Contingency (N-1)
-    │   │                           # tab — the setting, else its Pins switch
-    │   │                           # (useDiagrams.contingencyPinsShown); not
-    │   │                           # dimmed. PinCardPopover.tsx: the card a
+    │   │                           # tab — on as they appear (the setting,
+    │   │                           # useContingencyPinsArrival), else its
+    │   │                           # Pins switch (useDiagrams
+    │   │                           # .contingencyPinsShown); not dimmed. PinCardPopover.tsx: the card a
     │   │                           # clicked pin opens (both views)
     │   ├── ActionSearchDropdown.tsx,
     │   ├── ActionTypeIcon.tsx, SeverityIcon.tsx,   # action-type + severity

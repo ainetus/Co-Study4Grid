@@ -45,7 +45,7 @@ export interface SettingsState {
   /** "Show prioritized actions" stays locked until the operator has made a first guess. Off by default. */
   requireFirstGuess: boolean;
   setRequireFirstGuess: (v: boolean) => void;
-  /** The action pins on the Contingency (N-1) tab by default — its Pins switch overrides it per study. Off by default. */
+  /** The action pins on the Contingency (N-1) tab as they appear — its Pins switch overrides it until they appear again. On by default. */
   showPinsOnContingency: boolean;
   setShowPinsOnContingency: (v: boolean) => void;
   minPst: number;
@@ -140,7 +140,7 @@ export function useSettings(): SettingsState {
   const [nPrioritizedActions, setNPrioritizedActions] = useState(10);
   const [nInitialSuggestions, setNInitialSuggestions] = useState(DEFAULT_REVEAL_STEP);
   const [requireFirstGuess, setRequireFirstGuess] = useState(false);
-  const [showPinsOnContingency, setShowPinsOnContingency] = useState(false);
+  const [showPinsOnContingency, setShowPinsOnContingency] = useState(true);
   const [minPst, setMinPst] = useState(1.0);
   const [minLoadShedding, setMinLoadShedding] = useState(0.0);
   const [minRenewableCurtailmentActions, setMinRenewableCurtailmentActions] = useState(0.0);
@@ -198,7 +198,7 @@ export function useSettings(): SettingsState {
     if (cfg.n_prioritized_actions !== undefined) setNPrioritizedActions(cfg.n_prioritized_actions);
     if (cfg.n_initial_suggestions !== undefined) setNInitialSuggestions(cfg.n_initial_suggestions);
     if (cfg.require_first_guess !== undefined) setRequireFirstGuess(cfg.require_first_guess);
-    if (cfg.show_pins_on_contingency !== undefined) setShowPinsOnContingency(cfg.show_pins_on_contingency);
+    if (cfg.contingency_pins_on_arrival !== undefined) setShowPinsOnContingency(cfg.contingency_pins_on_arrival);
     if (cfg.monitoring_factor !== undefined) setMonitoringFactor(cfg.monitoring_factor);
     if (cfg.pre_existing_overload_threshold !== undefined) setPreExistingOverloadThreshold(cfg.pre_existing_overload_threshold);
     if (cfg.ignore_reconnections !== undefined) setIgnoreReconnections(cfg.ignore_reconnections);
@@ -329,7 +329,7 @@ export function useSettings(): SettingsState {
       n_prioritized_actions: nPrioritizedActions,
       n_initial_suggestions: nInitialSuggestions,
       require_first_guess: requireFirstGuess,
-      show_pins_on_contingency: showPinsOnContingency,
+      contingency_pins_on_arrival: showPinsOnContingency,
       monitoring_factor: monitoringFactor,
       pre_existing_overload_threshold: preExistingOverloadThreshold,
       ignore_reconnections: ignoreReconnections,
@@ -427,7 +427,7 @@ export function useSettings(): SettingsState {
       setNPrioritizedActions(settingsBackup.nPrioritizedActions);
       setNInitialSuggestions(settingsBackup.nInitialSuggestions ?? DEFAULT_REVEAL_STEP);
       setRequireFirstGuess(settingsBackup.requireFirstGuess ?? false);
-      setShowPinsOnContingency(settingsBackup.showPinsOnContingency ?? false);
+      setShowPinsOnContingency(settingsBackup.showPinsOnContingency ?? true);
       setLinesMonitoringPath(settingsBackup.linesMonitoringPath);
       setMonitoringFactor(settingsBackup.monitoringFactor);
       setPreExistingOverloadThreshold(settingsBackup.preExistingOverloadThreshold);

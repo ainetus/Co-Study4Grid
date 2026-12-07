@@ -66,9 +66,11 @@ export interface UserConfig {
     // "Show prioritized actions" stays locked until the operator has made a
     // first guess. Display-only: persisted here, never sent to /api/config.
     require_first_guess?: boolean;
-    // The action pins shown on the Contingency (N-1) tab by default.
-    // Display-only: persisted here, never sent to /api/config.
-    show_pins_on_contingency?: boolean;
+    // The action pins shown on the Contingency (N-1) tab as they appear
+    // (on by default). Display-only: persisted here, never sent to
+    // /api/config. Replaces `show_pins_on_contingency` (off by default),
+    // which every save wrote whether or not the operator had chosen it.
+    contingency_pins_on_arrival?: boolean;
     monitoring_factor: number;
     pre_existing_overload_threshold: number;
     ignore_reconnections: boolean;
