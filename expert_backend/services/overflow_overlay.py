@@ -66,6 +66,12 @@ from expert_backend.services.overflow_readability import (
     STYLE_ID as _READABILITY_STYLE_ID,
     expose_view_hook,
 )
+# Back to the whole graph after selecting a node (Show all, empty space).
+from expert_backend.services.overflow_selection import (
+    SCRIPT_ID as _SELECTION_SCRIPT_ID,
+    SELECTION_BLOCK,
+    STYLE_ID as _SELECTION_STYLE_ID,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1093,7 +1099,8 @@ def inject_overlay(html: str) -> str:
     # accumulate duplicate event listeners (cheap string match — both
     # blocks carry deterministic ids).
     for marker in ('<style id="cs4g-overlay-style">', '<script id="cs4g-overlay-script">',
-                   f'<style id="{_READABILITY_STYLE_ID}">', f'<script id="{_READABILITY_SCRIPT_ID}">'):
+                   f'<style id="{_READABILITY_STYLE_ID}">', f'<script id="{_READABILITY_SCRIPT_ID}">',
+                   f'<style id="{_SELECTION_STYLE_ID}">', f'<script id="{_SELECTION_SCRIPT_ID}">'):
         start = html.find(marker)
         if start == -1:
             continue
@@ -1108,7 +1115,7 @@ def inject_overlay(html: str) -> str:
     # is unavailable — e.g. a runtime image that ships only the built bundle —
     # degrade gracefully: serve the upstream viewer unchanged rather than 500.
     try:
-        block = _build_overlay_block() + READABILITY_BLOCK
+        block = _build_overlay_block() + READABILITY_BLOCK + SELECTION_BLOCK
     except OSError:
         logger.warning(
             "pinGlyph.js unavailable — serving the overflow viewer without the "

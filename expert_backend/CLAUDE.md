@@ -140,6 +140,10 @@ expert_backend/
 │   ├── overflow_readability.py    # <style>+<script> the overlay injects:
 │   │                              # report threshold, passive-chain folding,
 │   │                              # app font, label outlines; DELTA_* palette
+│   ├── overflow_selection.py      # <style>+<script> the overlay injects: back
+│   │                              # to the whole graph after a node selection
+│   │                              # (empty space, the node again, Show all chip,
+│   │                              # Clear selection); a pan is not a click
 │   ├── overflow_overlay.py        # PR #116 (0.7.0) — pin / filter overlay
 │   │                              # injector for the interactive HTML overflow
 │   │                              # viewer. `inject_overlay(html)` grafts the

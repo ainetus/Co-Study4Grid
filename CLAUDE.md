@@ -54,6 +54,8 @@ Co-Study4Grid/
 │   │   │                          # constrained-path backbone, overload halo
 │   │   ├── overflow_readability.py # Viewer sidebar: report threshold + passive-
 │   │   │                          # chain folding; app font, label outlines
+│   │   ├── overflow_selection.py  # Back to the whole graph after selecting a
+│   │   │                          # node: empty space, Show all; a pan is no click
 │   │   ├── overflow_graph_model.py # The overflow graph as data (nodes, lines +
 │   │   │                          # reports + flags, layers) for the Geo view —
 │   │   │                          # GET /api/overflow-graph (overflow_graph_api.py)

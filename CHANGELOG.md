@@ -7,6 +7,19 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — back to the whole overflow graph after selecting a node
+
+- **A click on empty space brings the whole hierarchical graph back** after
+  a node was selected, and so does a second click on the selected node.
+  Graphviz covers the graph with a background shape, so the viewer's own
+  "click the background" never fired, and Esc only worked while the graph
+  had the focus.
+- While a node is selected, a chip on the graph names it with a **✕ Show
+  all** button, and the sidebar's *Selection* section has a **Clear
+  selection** one.
+- A drag is a pan, not a click: it no longer selects the node it starts on,
+  clears the selection or opens a pin (`overflow_selection.py`).
+
 ### Fixes — an unticked overflow layer takes its lines off, whatever else holds them
 
 - **Unticking Negative dims every negative line** of the overflow graph,
