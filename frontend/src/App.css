@@ -1004,6 +1004,29 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     text-rendering: optimizeSpeed;
 }
 
+/* ===== Context map legend =====
+   A colour-key row whose type has units on the map is a button: click hides
+   the type, double-click leaves it alone. It looks like the plain rows around
+   it; the hover halo (a shadow, so no row moves) says it can be clicked. */
+.context-map-filiere {
+    display: block;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 3px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.context-map-filiere:hover,
+.context-map-filiere:focus-visible {
+    background: var(--color-border-subtle);
+    box-shadow: 0 0 0 2px var(--color-border-subtle);
+}
+
 /* ===== N-1 tab attention =====
    A contingency opens on the Context tab first (the situation map with its
    overloads); once its N-1 diagram is ready, the N-1 tab glows — in the

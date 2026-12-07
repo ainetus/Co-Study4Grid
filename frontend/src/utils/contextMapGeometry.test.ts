@@ -6,11 +6,12 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect } from 'vitest';
-import type { ContextMapData, ContextMapHighlight } from '../types';
+import type { ContextFiliere, ContextMapData, ContextMapHighlight, ContextMapSite, ContextMapSites } from '../types';
 import {
     FIGURE_WIDTH_PT, PROD_REF_MW, RENDER_SIZE,
     arcControl, arrowHead, arrowWidthPt, formatMw, highlightBox, pieSlices, polylineMidpoint, productionMix, ptUnit,
-    rampColor, renderScale, separateCoincident, trimmedArc, volumeRadiusPt, type Point,
+    rampColor, renderScale, separateCoincident, soloFiliere, toggleFiliere, trimmedArc, unitFilieres, visibleSites,
+    volumeRadiusPt, type Point,
 } from './contextMapGeometry';
 
 const length = (pts: Point[]) =>
@@ -172,5 +173,65 @@ describe('separateCoincident — twin lines pulled apart', () => {
         expect(out[1]).toEqual({ points: [A, C], side: null });
         expect(out[2]).toBeNull();
         expect(out[3]).toBeNull();
+    });
+});
+
+describe('the legend\'s filter on the units, by type', () => {
+    const site = (id: string, filiere: ContextFiliere): ContextMapSite => ({
+        id, name: id, filiere, x: 1, y: -45, r: 0.1, units: 1, running: 1, production: 50, capacity: 250, capacity_source: 'pmax',
+    });
+    const sites: ContextMapSites = {
+        min_mw: 200, total: 3,
+        plants: [site('a|wind', 'wind'), site('b|gas', 'gas'), site('c|wind', 'wind')],
+        units: ['a|wind', 'b|gas', 'c|wind'].map(plant => ({
+            id: `${plant}#1`, plant, x: 1, y: -45, running: true, p: 50, pmax: 250, level: 0.2,
+        })),
+    };
+    const nuclear = { plants: [], units: [{ id: 'U1', plant: 'Bugey', x: 1, y: -45, running: true, p: 900, pmax: 900, level: 1 }] };
+    const data = (over: Partial<ContextMapData> = {}) => ({ zones: [], ...over }) as unknown as ContextMapData;
+
+    it('can filter the types that have units on the map: nuclear plants and production sites', () => {
+        expect(unitFilieres(data({ nuclear }), sites)).toEqual(new Set(['nuclear', 'wind', 'gas']));
+        expect(unitFilieres(data(), sites)).toEqual(new Set(['wind', 'gas']));
+        expect(unitFilieres(data({ nuclear }), null)).toEqual(new Set(['nuclear']));
+        expect(unitFilieres(data({ nuclear: { plants: [], units: [] } }), null).size).toBe(0);
+    });
+
+    it('draws the sites and the dots of the types not hidden', () => {
+        const shown = visibleSites(sites, new Set<ContextFiliere>(['wind']))!;
+        expect(shown.plants.map(p => p.id)).toEqual(['b|gas']);
+        expect(shown.units.map(u => u.plant)).toEqual(['b|gas']);
+        // What the drawing says of itself is the sites'.
+        expect(shown.min_mw).toBe(200);
+        expect(shown.total).toBe(3);
+    });
+
+    it('hands back the very same sites while nothing is hidden (nothing to redraw)', () => {
+        expect(visibleSites(sites, new Set())).toBe(sites);
+        expect(visibleSites(null, new Set<ContextFiliere>(['wind']))).toBeNull();
+    });
+
+    it('a click hides a type, or shows it again, without touching the set it was given', () => {
+        const none = new Set<ContextFiliere>();
+        const hidden = toggleFiliere(none, 'wind');
+        expect(hidden).toEqual(new Set(['wind']));
+        expect(none.size).toBe(0);
+        expect(toggleFiliere(hidden, 'gas')).toEqual(new Set(['wind', 'gas']));
+        expect(toggleFiliere(hidden, 'wind').size).toBe(0);
+    });
+
+    it('a double-click leaves one type shown among all the others hidden', () => {
+        const all: ContextFiliere[] = ['nuclear', 'wind', 'gas'];
+        expect(soloFiliere(new Set(), 'wind', all)).toEqual(new Set(['nuclear', 'gas']));
+        // Whatever was hidden before: the double-clicked type is the one left.
+        expect(soloFiliere(new Set<ContextFiliere>(['wind', 'gas']), 'wind', all)).toEqual(new Set(['nuclear', 'gas']));
+        expect(soloFiliere(new Set<ContextFiliere>(['wind']), 'gas', all)).toEqual(new Set(['nuclear', 'wind']));
+    });
+
+    it('a double-click on the only type shown brings every type back', () => {
+        const all: ContextFiliere[] = ['nuclear', 'wind', 'gas'];
+        expect(soloFiliere(new Set<ContextFiliere>(['nuclear', 'gas']), 'wind', all).size).toBe(0);
+        // A type hidden by an earlier study, no longer on the map, does not count against it.
+        expect(soloFiliere(new Set<ContextFiliere>(['nuclear', 'gas', 'coal']), 'wind', all).size).toBe(0);
     });
 });
