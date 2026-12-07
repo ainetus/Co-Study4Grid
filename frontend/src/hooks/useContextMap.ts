@@ -8,12 +8,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { apiErrorMessage } from '../utils/apiError';
+import { siteMinMw } from '../utils/contextMapGeometry';
 import { computeN1OverloadHighlights } from '../utils/overloadHighlights';
 import { onStudyLoad } from '../utils/studyLoadSignal';
 import type { Notice } from '../components/NoticesPanel';
 import type {
-    AnalysisResult, ContextMapData, ContextMapElement, ContextMapHighlight, ContextMapNetwork, ContextMapUnavailable,
-    DiagramData,
+    AnalysisResult, ContextMapData, ContextMapElement, ContextMapHighlight, ContextMapNetwork, ContextMapSites,
+    ContextMapUnavailable, DiagramData,
 } from '../types';
 
 type ContextMapPayload = ContextMapData | ContextMapUnavailable;
@@ -40,11 +41,16 @@ export interface ContextMapState {
     /** Share of a line's limit from which it counts as overloaded (the
      *  study's monitoring factor) — named in the overloads' hover card. */
     monitoringFactor?: number;
+    /** The production sites of the operator's capacity threshold (every type
+     *  but nuclear), once read for the map on screen. */
+    sites?: ContextMapSites | null;
 }
 
 /** Early read while /api/config runs: retry cadence and budget (~60 s). */
 const EARLY_POLL_MS = 400;
 const EARLY_POLL_MAX = 150;
+/** A capacity threshold retyped digit by digit is read once it rests this long. */
+const SITES_DEBOUNCE_MS = 300;
 
 interface UseContextMapArgs {
     /** Bumped on every successful `/api/config` (see `useSettings`). */
@@ -54,6 +60,8 @@ interface UseContextMapArgs {
     n1Diagram: DiagramData | null;
     selectedOverloads: Set<string>;
     monitoringFactor?: number;
+    /** From which capacity (MW) the production sites are drawn (the setting). */
+    siteMinMw?: number;
 }
 
 /**
@@ -105,6 +113,7 @@ export const contextUnavailableNotice = (reason: string, onDismiss: () => void):
  */
 export function useContextMap({
     studyGeneration, selectedContingency, result, n1Diagram, selectedOverloads, monitoringFactor,
+    siteMinMw: siteSetting,
 }: UseContextMapArgs): ContextMapState {
     const [payload, setPayload] = useState<ContextMapPayload | null>(null);
     const [loading, setLoading] = useState(false);
@@ -112,6 +121,9 @@ export function useContextMap({
     const [geometry, setGeometry] = useState<Record<string, ContextMapElement | null>>({});
     const [network, setNetwork] = useState<ContextMapNetwork | null>(null);
     const [networkLoading, setNetworkLoading] = useState(false);
+    const [sites, setSites] = useState<ContextMapSites | null>(null);
+    /** The capture whose production sites were read, `{}` until one was. */
+    const sitesCaptureRef = useRef<{ capture?: number } | null>(null);
     /** The capture whose outline was asked for — `{}` once per map, `null` while none was. */
     const networkAskedRef = useRef<{ capture?: number } | null>(null);
     const generationRef = useRef(studyGeneration);
@@ -127,6 +139,7 @@ export function useContextMap({
         setGeometry({});
         networkAskedRef.current = null;
         setNetwork(null);
+        setSites(null);
         setError(null);
     }, []);
 
@@ -146,6 +159,7 @@ export function useContextMap({
         setGeometry({});
         networkAskedRef.current = null;
         setNetwork(null);
+        setSites(null);
         setError(null);
         setLoading(true);
         let attempts = 0;
@@ -202,6 +216,29 @@ export function useContextMap({
     }, []);
 
     const data = payload && payload.available !== false ? payload : null;
+
+    // The production sites of the operator's threshold: apart from the map,
+    // so retyping the threshold never rebuilds it. The first read of a map is
+    // immediate; a threshold retyped digit by digit waits for a pause.
+    const threshold = siteMinMw(siteSetting);
+    useEffect(() => {
+        if (!data) {
+            sitesCaptureRef.current = null;
+            return;
+        }
+        let cancelled = false;
+        const again = sitesCaptureRef.current !== null && sitesCaptureRef.current.capture === data.capture_id;
+        const timer = setTimeout(() => {
+            sitesCaptureRef.current = { capture: data.capture_id };
+            api.getContextMapSites(threshold)
+                .then(next => { if (!cancelled) setSites(next); })
+                .catch(err => console.warn('Context map: production sites failed', err));
+        }, again ? SITES_DEBOUNCE_MS : 0);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [data, threshold]);
+    // Sites of another map (the study was reloaded meanwhile) are not this map's.
+    const shownSites = sites && (sites.capture_id === undefined || sites.capture_id === data?.capture_id) ? sites : null;
+
     const unavailableReason = payload && payload.available === false ? payload.unavailable_reason : null;
     const available = payload ? payload.available !== false : loading ? null : false;
 
@@ -247,6 +284,6 @@ export function useContextMap({
 
     return {
         data, loading, error, available, unavailableReason, highlights, monitoringFactor,
-        network, networkLoading, requestNetwork,
+        network, networkLoading, requestNetwork, sites: shownSites,
     };
 }

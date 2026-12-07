@@ -38,6 +38,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
     nInitialSuggestions, setNInitialSuggestions,
     requireFirstGuess, setRequireFirstGuess,
     showPinsOnContingency, setShowPinsOnContingency,
+    contextSiteMinMw, setContextSiteMinMw,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
     minRenewableCurtailmentActions, setMinRenewableCurtailmentActions,
@@ -465,6 +466,22 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
               </div>
               <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
                 The remedial-action pins of Overflow Analysis &amp; Actions also show on the N-1 network as soon as there are some (an analysis, a simulation). Its Pins switch hides or shows them until new pins appear.
+              </span>
+            </div>
+            {/* Display-only: read per request by the Context map, no study reload. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                <label htmlFor="contextSiteMinMw" style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>Production sites on the Context map (MW)</label>
+                <input
+                  id="contextSiteMinMw" data-testid="context-site-min-mw"
+                  type="number" step="10" min="0"
+                  value={Number.isFinite(contextSiteMinMw) ? contextSiteMinMw : ''}
+                  onChange={e => setContextSiteMinMw(parseFloat(e.target.value))}
+                  style={{ width: '80px', padding: '5px', border: `1px solid ${colors.border}`, borderRadius: '4px' }}
+                />
+              </div>
+              <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
+                The Context map draws, like its nuclear plants, every other production site of at least this installed capacity — the generators of one type in one substation — ringed in the colour of its type. A site&rsquo;s capacity is the Pmax of its units; where the network gives none, the plant database&rsquo;s, else only what they produce now.
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>

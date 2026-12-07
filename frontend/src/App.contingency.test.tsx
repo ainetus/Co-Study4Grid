@@ -131,6 +131,7 @@ const mockApi = vi.hoisted(() => ({
   // Context tab (useContextMap): no situation map in these tests.
   getContextMap: vi.fn().mockResolvedValue(null),
   getContextMapElements: vi.fn().mockResolvedValue([]),
+  getContextMapSites: vi.fn().mockResolvedValue({ min_mw: 200, total: 0, plants: [], units: [] }),
   getNetworkDiagram: vi.fn().mockResolvedValue({ svg: '<svg></svg>', metadata: null }),
   getContingencyDiagram: vi.fn().mockResolvedValue({ svg: '<svg></svg>', metadata: null, lines_overloaded: [] }),
   pickPath: vi.fn(),
@@ -411,6 +412,7 @@ describe('Overload Clearing Logic', () => {
     mockApi.getVoltageLevelSubstations.mockResolvedValue({ mapping: {} });
     mockApi.getContextMap.mockResolvedValue(null);
     mockApi.getContextMapElements.mockResolvedValue([]);
+    mockApi.getContextMapSites.mockResolvedValue({ min_mw: 200, total: 0, plants: [], units: [] });
     mockApi.getNetworkDiagram.mockResolvedValue({ svg: '<svg></svg>', metadata: null });
     mockApi.getContingencyDiagram.mockResolvedValue({ svg: '<svg></svg>', metadata: null, lines_overloaded: [] });
     mockApi.runAnalysisStep1.mockResolvedValue({ can_proceed: true, lines_overloaded: ['LINE_OL1'] });
@@ -609,6 +611,7 @@ describe('N-1 overload state is populated before action analysis', () => {
     mockApi.getVoltageLevelSubstations.mockResolvedValue({ mapping: {} });
     mockApi.getContextMap.mockResolvedValue(null);
     mockApi.getContextMapElements.mockResolvedValue([]);
+    mockApi.getContextMapSites.mockResolvedValue({ min_mw: 200, total: 0, plants: [], units: [] });
     mockApi.getNetworkDiagram.mockResolvedValue({ svg: '<svg></svg>', metadata: null });
     mockApi.getContingencyDiagram.mockResolvedValue({ svg: '<svg></svg>', metadata: null, lines_overloaded: [] });
     localStorage.clear();

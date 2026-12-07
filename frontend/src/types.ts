@@ -546,6 +546,38 @@ export interface ContextMapNuclearPlant {
     matched?: boolean;
 }
 
+/** How the capacity of a production site was identified (see `ContextMapSite`). */
+export type ContextCapacitySource = 'pmax' | 'database' | 'output';
+
+/**
+ * A production site of any type but nuclear (`GET /api/context-map/sites`):
+ * the generators of one type in one substation, drawn as the nuclear plants
+ * are — a ring of unit dots in an outline — the outline in the colour of its
+ * type. Same shape as a nuclear plant, plus its type and where its capacity
+ * comes from.
+ */
+export interface ContextMapSite extends ContextMapNuclearPlant {
+    filiere: ContextFiliere;
+    /**
+     * `pmax`: the sum of its units' Pmax; `database`: the plant database's
+     * installed capacity (an untyped, synthetic network); `output`: Pmax
+     * missing for at least one unit — the capacity is AT LEAST what they
+     * produce now.
+     */
+    capacity_source: ContextCapacitySource;
+}
+
+/** The production sites of a capacity threshold, as the backend draws them. */
+export interface ContextMapSites {
+    /** The threshold (MW) these sites reach. */
+    min_mw: number;
+    /** How many sites reach it — more than `plants` when the drawing is bounded. */
+    total: number;
+    capture_id?: number;
+    plants: ContextMapSite[];
+    units: ContextMapNuclearUnit[];
+}
+
 /** The extra-high-voltage classes the network layers are drawn in. */
 export type ContextVoltage = '400 kV' | '225 kV';
 
@@ -661,6 +693,7 @@ export interface SettingsBackup {
     nInitialSuggestions?: number;
     requireFirstGuess?: boolean;
     showPinsOnContingency?: boolean;
+    contextSiteMinMw?: number;
     linesMonitoringPath: string;
     monitoringFactor: number;
     preExistingOverloadThreshold: number;

@@ -6,7 +6,9 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ContextFiliere, ContextMapData, ContextMapHighlight, ContextVoltage, ViewBox } from '../types';
+import type {
+    ContextCapacitySource, ContextFiliere, ContextMapData, ContextMapHighlight, ContextMapSites, ContextVoltage, ViewBox,
+} from '../types';
 import type { ContextMapState } from '../hooks/useContextMap';
 import { colors, contextFiliereColors, contextMapPalette as P, radius, space, text } from '../styles/tokens';
 import { formatMw, highlightBox, productionMix, renderScale } from '../utils/contextMapGeometry';
@@ -18,6 +20,14 @@ const FILIERE_LABELS: Record<ContextFiliere, string> = {
     solar: 'Solar', biomass: 'Bioenergy', storage: 'Storage (pumping)', other: 'Other',
 };
 const MESH_LABELS = { region: 'RTE regions', country: 'Countries' } as const;
+/** How a production site's capacity was identified, as the hover card says it. */
+const CAPACITY_SOURCES: Record<ContextCapacitySource, string> = {
+    pmax: 'Capacity: sum of its units\u2019 Pmax',
+    database: 'Capacity: installed, from the plant database (the network gives none)',
+    output: 'Pmax not given for some units: capacity is at least what they produce now',
+};
+/** Units a site's hover card lists (a farm of dozens would fill the screen). */
+const SITE_UNITS_LISTED = 6;
 
 /** What the map shows: RTE regions, countries — or one country alone. */
 const meshLabel = (data: ContextMapData): string =>
@@ -96,6 +106,42 @@ const HoverCard: React.FC<{ hover: ContextHover; monitoringFactor?: number }> = 
                         </span>
                     </div>
                 ))}
+            </>
+        );
+    }
+    if (hover.kind === 'site') {
+        const { site, units } = hover;
+        // A lone unit (or a database estimate, which has no unit of its own) would only repeat the site.
+        const shown = units.length > 1 ? units.slice(0, SITE_UNITS_LISTED) : [];
+        return (
+            <>
+                <div style={{ fontWeight: 700 }}>
+                    <Swatch color={contextFiliereColors[site.filiere]} ring />{site.name} — {FILIERE_LABELS[site.filiere].toLowerCase()}
+                </div>
+                <div>{site.running} of {site.units} unit{site.units > 1 ? 's' : ''} running</div>
+                <div>
+                    {site.matched ? 'Estimated output' : 'Output'}: <b>{formatMw(site.production)}</b>
+                    {site.capacity > 0 && ` of ${site.capacity_source === 'output' ? '≥ ' : ''}${formatMw(site.capacity)}`}
+                </div>
+                <div data-testid="context-map-site-capacity" style={{ color: colors.textSecondary, fontSize: text.xs }}>
+                    {CAPACITY_SOURCES[site.capacity_source]}
+                </div>
+                {shown.map(u => (
+                    <div key={u.id} style={{
+                        display: 'flex', justifyContent: 'space-between', gap: 6, paddingLeft: 8, fontSize: text.xs,
+                        color: u.running ? colors.textPrimary : colors.textTertiary,
+                    }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name ?? u.id}</span>
+                        <span style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                            {u.running ? `${formatMw(u.p)}${u.pmax ? ` · ${Math.round(u.level * 100)} %` : ''}` : 'stopped'}
+                        </span>
+                    </div>
+                ))}
+                {shown.length > 0 && units.length > shown.length && (
+                    <div style={{ paddingLeft: 8, fontSize: text.xs, color: colors.textTertiary }}>
+                        … and {units.length - shown.length} more
+                    </div>
+                )}
             </>
         );
     }
@@ -426,18 +472,67 @@ const NetworkLegend: React.FC<{ data: ContextMapData; controls: NetworkLayerCont
     );
 };
 
+/** The units' fill: output / Pmax on the amber ramp (every type), hollow when stopped. */
+const LevelKey: React.FC = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <span aria-hidden style={{
+            display: 'inline-block', width: 34, height: 8, borderRadius: 4,
+            border: `1px solid ${P.nuclearEdge}`,
+            background: `linear-gradient(to right, ${P.nuclearLow}, ${P.nuclearMid}, ${P.nuclearHigh})`,
+        }} />
+        output / Pmax · <Swatch color={P.nuclearStoppedEdge} ring />stopped
+    </div>
+);
+
+/** The production sites of every other type: a toggle, how many, and what the ring says. */
+const SitesLegend: React.FC<{ sites: ContextMapSites; show: boolean; onShow: (show: boolean) => void }> = ({ sites, show, onShow }) => {
+    const drawn = sites.plants.length;
+    return (
+        <div data-testid="context-map-sites-legend" style={{ marginTop: 4, borderTop: `1px solid ${colors.border}`, paddingTop: 4 }}>
+            <label style={{
+                display: 'flex', alignItems: 'center', gap: 4, fontWeight: 700,
+                cursor: drawn > 0 ? 'pointer' : 'default', opacity: drawn > 0 ? 1 : 0.55,
+            }}>
+                <input type="checkbox" data-testid="context-map-sites-toggle" checked={show && drawn > 0} disabled={drawn === 0}
+                    onChange={e => onShow(e.target.checked)} style={{ margin: 0 }} />
+                Production sites ≥ {formatMw(sites.min_mw)}
+                <span data-testid="context-map-sites-count" style={{ fontWeight: 400, color: colors.textSecondary }}>
+                    {sites.total === 0 ? 'none' : drawn < sites.total ? `${drawn} of ${sites.total}` : drawn}
+                </span>
+            </label>
+            {show && drawn > 0 && (
+                <>
+                    <div style={{ paddingLeft: 18 }}>ring: type colour · dots: units</div>
+                    <LevelKey />
+                </>
+            )}
+        </div>
+    );
+};
+
 const Legend: React.FC<{
     data: ContextMapData; showNuclear: boolean; onShowNuclear: (show: boolean) => void;
+    sites?: ContextMapSites | null; showSites: boolean; onShowSites: (show: boolean) => void;
     network: NetworkLayerControls;
-}> = ({ data, showNuclear, onShowNuclear, network }) => {
+}> = ({ data, showNuclear, onShowNuclear, sites, showSites, onShowSites, network }) => {
     const mix = productionMix(data);
     const border = data.flows.some(f => f.kind === 'border');
     const hasNuclear = (data.nuclear?.units.length ?? 0) > 0;
+    // The pies' colour key also names the types of the rings drawn: a type whose
+    // sites all stand idle has no slice, and its ring would read as nothing.
+    const drawn = new Set<ContextFiliere>([
+        ...(hasNuclear && showNuclear ? ['nuclear' as const] : []),
+        ...(showSites ? (sites?.plants ?? []).map(p => p.filiere) : []),
+    ]);
+    const keyed = [
+        ...mix.map(m => m.filiere),
+        ...(Object.keys(contextFiliereColors) as ContextFiliere[]).filter(f => drawn.has(f) && !mix.some(m => m.filiere === f)),
+    ];
     return (
         <div data-testid="context-map-legend" style={{ ...panel, fontSize: text.xs }}>
             {untyped(mix)
                 ? <div><Swatch color={contextFiliereColors.other} />Production (type not given)</div>
-                : mix.map(({ filiere: f }) => <div key={f}><Swatch color={contextFiliereColors[f]} />{FILIERE_LABELS[f]}</div>)}
+                : keyed.map(f => <div key={f}><Swatch color={contextFiliereColors[f]} />{FILIERE_LABELS[f]}</div>)}
             <div><Swatch color={P.consumption} ring dashed />Consumption</div>
             {data.flows.some(f => f.kind === 'inter_zone') && <div><Swatch color={P.interZone} />Transfer between zones</div>}
             {border && <div><Swatch color={P.export} />Export · <Swatch color={P.import} />Import</div>}
@@ -448,18 +543,10 @@ const Legend: React.FC<{
                             onChange={e => onShowNuclear(e.target.checked)} style={{ margin: 0 }} />
                         Nuclear units
                     </label>
-                    {showNuclear && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <span aria-hidden style={{
-                                display: 'inline-block', width: 34, height: 8, borderRadius: 4,
-                                border: `1px solid ${P.nuclearEdge}`,
-                                background: `linear-gradient(to right, ${P.nuclearLow}, ${P.nuclearMid}, ${P.nuclearHigh})`,
-                            }} />
-                            output / Pmax · <Swatch color={P.nuclearStoppedEdge} ring />stopped
-                        </div>
-                    )}
+                    {showNuclear && <LevelKey />}
                 </div>
             )}
+            {sites && <SitesLegend sites={sites} show={showSites} onShow={onShowSites} />}
             <NetworkLegend data={data} controls={network} />
         </div>
     );
@@ -511,6 +598,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     const drag = useRef<{ x: number; y: number; vb: ViewBox; a: number; moved: boolean } | null>(null);
     const [dragging, setDragging] = useState(false);
     const [showNuclear, setShowNuclear] = useState(true);
+    const [showSites, setShowSites] = useState(true);
     // Carte-Front's defaults: the consignations drawn as soon as there are some, the outline —
     // which densifies a map whose subject is elsewhere — only when asked for.
     const [showConsignations, setShowConsignations] = useState(true);
@@ -524,6 +612,10 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     const onShowNuclear = useCallback((show: boolean) => {
         interactionLogger.record('context_layer_toggled', { layer: 'nuclear', visible: show });
         setShowNuclear(show);
+    }, []);
+    const onShowSites = useCallback((show: boolean) => {
+        interactionLogger.record('context_layer_toggled', { layer: 'sites', visible: show });
+        setShowSites(show);
     }, []);
     const onShowConsignations = useCallback((show: boolean) => {
         interactionLogger.record('context_layer_toggled', { layer: 'consignations', visible: show });
@@ -667,7 +759,8 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 onPointerLeave={endDrag}
                 onDoubleClick={() => { movedRef.current = true; setViewBox(base); logViewSoon('reset'); }}
             >
-                <ContextMapLayers data={data} showNuclear={showNuclear} showConsignations={showConsignations}
+                <ContextMapLayers data={data} showNuclear={showNuclear} sites={state.sites ?? null} showSites={showSites}
+                    showConsignations={showConsignations}
                     network={network} showNetwork={showNetwork} zoom={base ? vb.w / base.w : 1}
                     highlights={highlights} onHover={onHover} />
             </svg>
@@ -684,7 +777,8 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 }} />
             </div>
             <div style={{ position: 'absolute', left: space[2], bottom: space[2], zIndex: 20 }}>
-                <Legend data={data} showNuclear={showNuclear} onShowNuclear={onShowNuclear} network={{
+                <Legend data={data} showNuclear={showNuclear} onShowNuclear={onShowNuclear}
+                    sites={state.sites ?? null} showSites={showSites} onShowSites={onShowSites} network={{
                     showConsignations, onShowConsignations,
                     showNetwork, onShowNetwork, networkLoading,
                     // Without a georeference no line has a place on the map.

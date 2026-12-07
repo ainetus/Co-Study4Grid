@@ -8,7 +8,8 @@
 import React, { memo, useMemo } from 'react';
 import type {
     ContextFiliere, ContextMapConsignation, ContextMapData, ContextMapFlow, ContextMapHighlight,
-    ContextMapNetwork, ContextMapNuclearPlant, ContextMapNuclearUnit, ContextMapZone, ContextVoltage,
+    ContextMapNetwork, ContextMapNuclearPlant, ContextMapNuclearUnit, ContextMapSite, ContextMapSites,
+    ContextMapZone, ContextVoltage,
 } from '../types';
 import { contextFiliereColors, contextMapPalette as P } from '../styles/tokens';
 import {
@@ -25,12 +26,16 @@ export type ContextHover =
     | { kind: 'flow'; flow: ContextMapFlow; fromLabel: string; toLabel: string }
     | { kind: 'element'; highlight: ContextHighlight }
     | { kind: 'plant'; plant: ContextMapNuclearPlant; units: ContextMapNuclearUnit[] }
+    | { kind: 'site'; site: ContextMapSite; units: ContextMapNuclearUnit[] }
     | { kind: 'consignation'; consignation: ContextMapConsignation };
 
 interface ContextMapLayersProps {
     data: ContextMapData;
     /** Draw the nuclear units layer. */
     showNuclear: boolean;
+    /** The production sites of every other type (the operator's capacity threshold) and whether to draw them. */
+    sites?: ContextMapSites | null;
+    showSites?: boolean;
     /** Draw the consigned circuits. */
     showConsignations?: boolean;
     /** Carte-Front's network outline (liseré), and the voltages drawn of it. */
@@ -323,39 +328,63 @@ const NUCLEAR_RAMP = [P.nuclearLow, P.nuclearMid, P.nuclearHigh] as const;
 /** Dot radii (pt) — Carte-Front's scatter sizes 24 (running) and 18 (stopped). */
 const UNIT_RUNNING_R_PT = Math.sqrt(24 / Math.PI);
 const UNIT_STOPPED_R_PT = Math.sqrt(18 / Math.PI);
+/** A site's outline is never smaller than its dots plus a gap: a map wide
+ *  enough to collapse the (geographic) ring of dots still shows the ring of its type. */
+const SITE_MIN_RING_PT = UNIT_RUNNING_R_PT + 2.6;
+/** Width of the outline in its type's colour, and of the dark casing under it
+ *  that keeps the colour legible on the pale home fill and the dark sea alike. */
+const SITE_RING_PT = 1.8;
+const SITE_CASING_PT = 3.4;
+
+const isSite = (plant: ContextMapNuclearPlant | ContextMapSite): plant is ContextMapSite => 'filiere' in plant;
 
 /**
- * Carte-Front `_draw_nuclear`: one dot per unit on its plant's ring, filled
- * by P / Pmax, hollow when stopped; a dashed outline per plant (the hover
- * target). Drawn over the pies, as Carte-Front's overlay axes.
+ * Carte-Front `_draw_nuclear`, for every type: one dot per unit on its site's
+ * ring, filled by P / Pmax (the same ramp for every type — the level), hollow
+ * when stopped; the site's outline in the colour of its TYPE (the hover
+ * target). Nuclear plants and the other production sites share it. Drawn over
+ * the pies, as Carte-Front's overlay axes.
  */
-const Nuclear: React.FC<{ data: ContextMapData; g: Geometry; onHover: ContextMapLayersProps['onHover'] }> = ({ data, g, onHover }) => {
-    const plants = data.nuclear?.plants ?? [];
-    const units = data.nuclear?.units ?? [];
+const ProductionSites: React.FC<{
+    plants: (ContextMapNuclearPlant | ContextMapSite)[]; units: ContextMapNuclearUnit[];
+    testId: string; plantId: 'plant' | 'site'; g: Geometry; onHover: ContextMapLayersProps['onHover'];
+}> = ({ plants, units, testId, plantId, g, onHover }) => {
+    const byPlant = useMemo(() => {
+        const map = new Map<string, ContextMapNuclearUnit[]>();
+        for (const u of units) map.set(u.plant, [...(map.get(u.plant) ?? []), u]);
+        return map;
+    }, [units]);
+    // Stopped units under the running ones (Carte-Front's order); the largest sites over the small ones.
+    const dots = useMemo(() => [...units].sort((a, b) => Number(a.running) - Number(b.running)), [units]);
+    const ordered = useMemo(() => [...plants].sort((a, b) => a.capacity - b.capacity), [plants]);
     if (plants.length === 0) return null;
-    const byPlant = new Map<string, ContextMapNuclearUnit[]>();
-    for (const u of units) byPlant.set(u.plant, [...(byPlant.get(u.plant) ?? []), u]);
+    // A dense map (many pies) writes its symbols smaller, as the pies do.
+    const pt = g.pt * g.scale;
     return (
-        <g data-testid="context-map-nuclear">
-            {plants.map(plant => {
-                const enter = (e: React.MouseEvent) =>
-                    onHover({ kind: 'plant', plant, units: byPlant.get(plant.id) ?? [] }, e);
+        <g data-testid={testId}>
+            {ordered.map(plant => {
+                const color = contextFiliereColors[isSite(plant) ? plant.filiere : 'nuclear'];
+                const members = byPlant.get(plant.id) ?? [];
+                const enter = (e: React.MouseEvent) => onHover(
+                    isSite(plant) ? { kind: 'site', site: plant, units: members } : { kind: 'plant', plant, units: members }, e);
+                const [cx, cy] = [plant.x * g.k, plant.y * g.k];
+                const r = Math.max(plant.r * g.k, SITE_MIN_RING_PT * pt);
                 return (
-                    <circle key={plant.id} data-testid={`context-map-plant-${plant.id}`}
-                        cx={plant.x * g.k} cy={plant.y * g.k} r={plant.r * g.k}
-                        fill="transparent" stroke={P.nuclearPlant} strokeOpacity={0.65} strokeWidth={g.pt}
-                        strokeDasharray={`${4 * g.pt} ${2.5 * g.pt}`}
-                        onMouseEnter={enter} onMouseMove={enter} onMouseLeave={() => onHover(null)} />
+                    <g key={plant.id} data-testid={`context-map-${plantId}-${plant.id}`} data-filiere={isSite(plant) ? plant.filiere : 'nuclear'}
+                        onMouseEnter={enter} onMouseMove={enter} onMouseLeave={() => onHover(null)}>
+                        <circle cx={cx} cy={cy} r={r} fill={P.siteFill} fillOpacity={0.3}
+                            stroke={P.highlightCasing} strokeOpacity={0.85} strokeWidth={SITE_CASING_PT * pt} />
+                        <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={SITE_RING_PT * pt} />
+                    </g>
                 );
             })}
-            {/* Stopped units under the running ones (Carte-Front's order). */}
-            {[...units].sort((a, b) => Number(a.running) - Number(b.running)).map(u => (
-                <circle key={u.id} data-testid={`context-map-unit-${u.id}`} data-running={u.running}
+            {dots.map(u => (
+                <circle key={u.id} data-testid={`context-map-${plantId === 'plant' ? 'unit' : 'site-unit'}-${u.id}`} data-running={u.running}
                     cx={u.x * g.k} cy={u.y * g.k} style={{ pointerEvents: 'none' }}
-                    r={(u.running ? UNIT_RUNNING_R_PT : UNIT_STOPPED_R_PT) * g.pt}
+                    r={(u.running ? UNIT_RUNNING_R_PT : UNIT_STOPPED_R_PT) * pt}
                     fill={u.running ? rampColor(NUCLEAR_RAMP, u.level) : 'none'}
                     stroke={u.running ? P.nuclearEdge : P.nuclearStoppedEdge}
-                    strokeWidth={(u.running ? 0.6 : 0.7) * g.pt} />
+                    strokeWidth={(u.running ? 0.6 : 0.7) * pt} />
             ))}
         </g>
     );
@@ -614,7 +643,8 @@ const ZoneFallback: React.FC<{
 
 /** The Context-tab map, every layer in Carte-Front's order (pies over arrows). */
 const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
-    data, showNuclear, showConsignations = false, network = null, showNetwork, zoom, highlights, onHover,
+    data, showNuclear, sites = null, showSites = true, showConsignations = false, network = null, showNetwork, zoom,
+    highlights, onHover,
 }) => {
     const g = useGeometry(data, zoom);
     const consignations = useMemo(
@@ -630,7 +660,13 @@ const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
             <Badges data={data} g={g} />
             <FlowLabels data={data} g={g} />
             <Zones data={data} g={g} onHover={onHover} />
-            {showNuclear && <Nuclear data={data} g={g} onHover={onHover} />}
+            {showSites && sites && (
+                <ProductionSites plants={sites.plants} units={sites.units} testId="context-map-sites" plantId="site" g={g} onHover={onHover} />
+            )}
+            {showNuclear && (
+                <ProductionSites plants={data.nuclear?.plants ?? []} units={data.nuclear?.units ?? []}
+                    testId="context-map-nuclear" plantId="plant" g={g} onHover={onHover} />
+            )}
             {consignations.length > 0 && (
                 <Consignations items={consignations} g={g} onHover={onHover} moved={separated.consignations} />
             )}

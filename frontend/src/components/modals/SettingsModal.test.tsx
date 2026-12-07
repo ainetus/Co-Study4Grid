@@ -48,6 +48,8 @@ describe('SettingsModal', () => {
         setRequireFirstGuess: vi.fn(),
         showPinsOnContingency: true,
         setShowPinsOnContingency: vi.fn(),
+        contextSiteMinMw: 200,
+        setContextSiteMinMw: vi.fn(),
         minPst: 1.0,
         setMinPst: vi.fn(),
         minLoadShedding: 0.0,
@@ -138,6 +140,23 @@ describe('SettingsModal', () => {
         expect(box).toBeChecked();
         fireEvent.click(box);
         expect(mockSettings.setShowPinsOnContingency).toHaveBeenCalledWith(false);
+    });
+
+    it('sets the capacity from which the Context map draws production sites (200 MW by default)', () => {
+        render(<SettingsModal {...defaultProps} settings={{ ...mockSettings, settingsTab: 'configurations' } as unknown as SettingsState} />);
+        const input = screen.getByLabelText('Production sites on the Context map (MW)');
+        expect(input).toHaveValue(200);
+        expect(input).toHaveAttribute('min', '0');
+        fireEvent.change(input, { target: { value: '120' } });
+        expect(mockSettings.setContextSiteMinMw).toHaveBeenCalledWith(120);
+        // Emptied while retyped: the setting is not a number for a moment, the field stays empty.
+        fireEvent.change(input, { target: { value: '' } });
+        expect(mockSettings.setContextSiteMinMw).toHaveBeenLastCalledWith(Number.NaN);
+    });
+
+    it('shows an empty field, not NaN, while the capacity is being retyped', () => {
+        render(<SettingsModal {...defaultProps} settings={{ ...mockSettings, settingsTab: 'configurations', contextSiteMinMw: Number.NaN } as unknown as SettingsState} />);
+        expect(screen.getByLabelText('Production sites on the Context map (MW)')).toHaveValue(null);
     });
 
     it('never outgrows the window: it scrolls inside, tabs and Close / Apply stay in reach', () => {

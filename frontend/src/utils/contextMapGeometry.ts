@@ -337,3 +337,15 @@ export const rampColor = (stops: readonly [string, string, string], level: numbe
 /** "12 345 MW" with a thin no-break space (Carte-Front `milliers`). */
 export const formatMw = (mw: number): string =>
     `${Math.round(Math.abs(mw)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} MW`;
+
+// ===== Production sites =====
+
+/** From which installed capacity (MW) a production site is drawn, unless the operator sets another. */
+export const DEFAULT_SITE_MIN_MW = 200;
+
+/**
+ * The capacity threshold as the backend reads it: the operator's setting,
+ * else the default while the field is empty, not a number or negative.
+ */
+export const siteMinMw = (value: number | null | undefined): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : DEFAULT_SITE_MIN_MW;

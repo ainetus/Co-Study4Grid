@@ -8,7 +8,7 @@
 import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
 import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
-import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapUnavailable, OverflowGraph } from './types';
+import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapSites, ContextMapUnavailable, OverflowGraph } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
 // frontend is served by the backend, e.g. on a HuggingFace Docker Space):
@@ -71,6 +71,10 @@ export interface UserConfig {
     // /api/config. Replaces `show_pins_on_contingency` (off by default),
     // which every save wrote whether or not the operator had chosen it.
     contingency_pins_on_arrival?: boolean;
+    // From which installed capacity (MW) the Context map draws the
+    // production sites of every type but nuclear. Display-only: persisted
+    // here, never sent to /api/config.
+    context_site_min_mw?: number;
     monitoring_factor: number;
     pre_existing_overload_threshold: number;
     ignore_reconnections: boolean;
@@ -184,6 +188,13 @@ export const api = {
     // map, so read once the operator asks for it.
     getContextMapNetwork: async (): Promise<ContextMapNetwork> => {
         const response = await axios.get<ContextMapNetwork>(`${API_BASE_URL}/api/context-map/network`);
+        return response.data;
+    },
+    // The production sites of at least `minMw` MW of capacity: apart from
+    // the map so the operator's threshold can change without reloading it.
+    getContextMapSites: async (minMw: number): Promise<ContextMapSites> => {
+        const response = await axios.get<ContextMapSites>(
+            `${API_BASE_URL}/api/context-map/sites`, { params: { min_mw: minMw } });
         return response.data;
     },
     getContextMapElements: async (elementIds: string[]): Promise<ContextMapElement[]> => {

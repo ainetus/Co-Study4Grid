@@ -1044,7 +1044,7 @@ function App() {
   // Context tab: the situation map, fetched on every study load.
   const contextMap = useContextMap({
     studyGeneration: settings.studyGeneration, selectedContingency, result, n1Diagram, selectedOverloads,
-    monitoringFactor: settings.monitoringFactor,
+    monitoringFactor: settings.monitoringFactor, siteMinMw: settings.contextSiteMinMw,
   });
   // The study answered it has no situation map: its Context tab is gone.
   const noContextMap = !!(contextMap.unavailableReason || contextMap.error);
