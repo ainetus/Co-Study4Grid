@@ -7,32 +7,56 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Features — filter the Context map's units by type from the legend
+### Features — the Context map opens on the overview; the legend picks the units by type and load
 
-- **The legend's colour key filters the units** — the nuclear plants and the
-  production sites. **Click** a type to hide its units (its row turns hollow
-  and dim) and click again to show them; **double-click** a type to show it
-  **alone** (on the one already alone, every type comes back); **Select all**
-  / **Unselect all** above the key do it for every type. The gestures are the
-  action rings' — telling a click from a double-click moved into a shared
-  hook, `useClickOrDoubleClick` — so a click acts one double-click window
-  (220 ms) later.
+- **The map opens on the overview** — the zones' pies, consumption rings and
+  transfers — with **no nuclear plant or production site drawn**: they are the
+  second level of detail, which the operator opens from the legend. A new
+  study starts on the overview again.
+- **The legend's colour key shows the units** — the nuclear plants and the
+  production sites. **Click** a type to show its units (its chip fills in)
+  and click again to hide them; **double-click** a type to show it **alone**
+  (on the one already alone, every type comes back); **Select all** /
+  **Unselect all** above the key do it for every type — *Unselect all* is back
+  to the overview. Until a type is shown, a line says *Click a type to show
+  its sites*. The gestures are the action rings' — telling a click from a
+  double-click moved into a shared hook, `useClickOrDoubleClick` — so a click
+  acts one double-click window (220 ms) later.
+- **A slider on the load, on the fill ramp itself.** Once units are drawn,
+  the amber-to-red ramp the dots are filled with carries a slider,
+  *Load ≥ N %* (0–100, by 5), that draws only the sites — nuclear plants
+  included — whose output reaches that share of their capacity, to look at
+  what is loaded most in the situation rather than every site; the ramp is
+  greyed up to the thumb and a count says *31 of 76 sites*. A site's load is
+  its output over its capacity, as the hover card now says. A capacity that
+  is missing, or short of the output (*at least* in the card), counts as the
+  output, so the load is a ceiling and the slider never drops a site that
+  really reaches the level.
+- **A fine, pastel outline.** The outline of a production site, nuclear
+  plants included, is now 1 pt wide (1.8 before) and a pastel of its type's
+  colour, over a soft translucent casing in the sea's colour (3.4 pt, dark and
+  opaque before): the dots' fill — how loaded the site is — is what stands out,
+  the outline only frames it.
 - Only a type with units on the map is a row to click (*Nuclear* when there
   are plants, each type with a site from the threshold); a type seen on the
-  pies only keeps its plain row. A hidden type keeps its row: the way back.
-  The pies, consumption rings and transfers are the zones' balance and are
-  left alone. A row's tooltip says what it filters (`18 plants`, `8 sites ≥
-  200 MW`).
+  pies only keeps its plain row. A row keeps its place whatever its state:
+  it is also the pies' colour key. The pies, consumption rings and transfers
+  are the zones' balance and are left alone. A row's tooltip says what it
+  shows (`18 plants`, `8 sites ≥ 200 MW`). A map whose generation types are
+  not given has no row to click: its units are all drawn, the slider applies.
 - **A leaner legend**: the *Nuclear units* and *Production sites ≥ N MW*
   boxes — their count, *ring: type colour · dots: units* and a second copy of
   the fill scale — give way to the key's rows and **one** reference for the
-  dots' fill (output / Pmax, hollow when stopped). When the drawing is
-  bounded, a line says *Largest N of M sites ≥ …*.
+  dots' fill (output / Pmax, hollow when stopped), which comes with the units.
+  When the drawing is bounded, a line says *Largest N of M sites ≥ …*.
 - Logged as `context_filter_changed` (`kind`: `toggle` / `solo` /
-  `select_all` / `unselect_all`, and the types left hidden);
-  `context_layer_toggled` no longer carries `layer: 'nuclear'` / `'sites'`.
-- Tests: `ContextMapView` (the gestures, the key, the log),
-  `contextMapGeometry` (the filter's pure parts), `useClickOrDoubleClick`;
+  `select_all` / `unselect_all` / `min_load`; `shown`, the types shown, and
+  `min_load`, the slider in %, once the gesture is done — a drag of the slider
+  is one entry, 400 ms after its last move); `context_layer_toggled` no
+  longer carries `layer: 'nuclear'` / `'sites'`.
+- Tests: `ContextMapView` (the overview, the gestures, the key, the slider,
+  the outline, the log), `contextMapGeometry` (`siteLoad`, `drawnUnits`, the
+  pure parts of the filter, `pastelColor`), `useClickOrDoubleClick`;
   `ActionFilterRings` runs on the same hook, its tests unchanged.
 
 ### Fixes — back to the whole overflow graph after selecting a node
@@ -79,15 +103,15 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 - **Every production site of 200 MW or more is drawn as a nuclear plant
   is**: a ring of dots — one per unit, filled by output / Pmax, hollow when
-  stopped — inside an outline, and the outline is in the colour of the
-  site's **type** (wind, hydro, gas, solar… and nuclear, whose plants'
+  stopped — inside an outline, and the outline is a pastel of the colour of
+  the site's **type** (wind, hydro, gas, solar… and nuclear, whose plants'
   outline was grey-blue and dashed), so the type reads from afar. A *site*
   is the generators of one type in one substation: a substation with gas and
   hydro gives two, side by side. On the region mesh only the home country's
-  sites are drawn, as for nuclear. The legend's colour key filters them by
-  type (see the entry above); the hover card gives the type, the units
-  running, the output of the capacity, where that capacity comes from and
-  the units.
+  sites are drawn, as for nuclear. The legend's colour key shows them by
+  type and a slider by load (see the entry above); the hover card gives the
+  type, the units running, the output of the capacity and its load, where
+  that capacity comes from and the units.
 - **The threshold is yours**: Settings → Configurations → *Production sites
   on the Context map (MW)*, 200 by default, inclusive. Display-only
   (`context_site_min_mw` in the user config, never sent to `/api/config`):

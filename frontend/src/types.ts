@@ -552,9 +552,9 @@ export type ContextCapacitySource = 'pmax' | 'database' | 'output';
 /**
  * A production site of any type but nuclear (`GET /api/context-map/sites`):
  * the generators of one type in one substation, drawn as the nuclear plants
- * are — a ring of unit dots in an outline — the outline in the colour of its
- * type. Same shape as a nuclear plant, plus its type and where its capacity
- * comes from.
+ * are — a ring of unit dots in an outline — the outline a pastel of the colour
+ * of its type. Same shape as a nuclear plant, plus its type and where its
+ * capacity comes from.
  */
 export interface ContextMapSite extends ContextMapNuclearPlant {
     filiere: ContextFiliere;

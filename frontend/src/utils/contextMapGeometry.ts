@@ -17,7 +17,9 @@
  * Pure functions, no React — unit-tested in `contextMapGeometry.test.ts`.
  */
 
-import type { ContextFiliere, ContextMapData, ContextMapHighlight, ContextMapSites } from '../types';
+import type {
+    ContextFiliere, ContextMapData, ContextMapHighlight, ContextMapNuclearPlant, ContextMapNuclearUnit, ContextMapSites,
+} from '../types';
 
 /** Side of the drawing, in render units: fonts stay well above 1 unit. */
 export const RENDER_SIZE = 1000;
@@ -334,6 +336,19 @@ export const rampColor = (stops: readonly [string, string, string], level: numbe
     return `rgb(${Math.round(ra + (rb - ra) * f)}, ${Math.round(ga + (gb - ga) * f)}, ${Math.round(ba + (bb - ba) * f)})`;
 };
 
+/**
+ * `hex` lightened toward white by `share` (0 = itself, 1 = white), as an
+ * `rgb()` string: the pastel of a colour, which keeps its hue.
+ */
+export const pastelColor = (hex: string, share: number): string => {
+    const t = Math.min(Math.max(share, 0), 1);
+    const [r, g, b] = hexRgb(hex).map(v => Math.round(v + (255 - v) * t));
+    return `rgb(${r}, ${g}, ${b})`;
+};
+
+/** How far a type's colour is lightened for the outline of its sites: a pastel, not the pies' own colour. */
+export const SITE_RING_TINT = 0.4;
+
 /** "12 345 MW" with a thin no-break space (Carte-Front `milliers`). */
 export const formatMw = (mw: number): string =>
     `${Math.round(Math.abs(mw)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} MW`;
@@ -350,42 +365,87 @@ export const DEFAULT_SITE_MIN_MW = 200;
 export const siteMinMw = (value: number | null | undefined): number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : DEFAULT_SITE_MIN_MW;
 
-// ===== The legend's filter on the units, by type =====
+// ===== The legend's filter on the units =====
 //
-// The state is the set of types the operator has HIDDEN: empty by default,
-// so a type that shows up later (another threshold, another study) is drawn.
+// Two levels of reading: the zones' pies are the overview, the units — the
+// nuclear plants and the production sites — the detail the operator opens.
+// The state is what they ask to see: the set of types SHOWN (empty at first,
+// so the map opens on the overview, and a type that turns up with another
+// threshold stays out until asked for) and the least load a site must have.
 
-/** The types with units on the map — the nuclear plants and the production sites: what the legend can filter. */
+/** The types with units on the map — the nuclear plants and the production sites: what the legend can show. */
 export const unitFilieres = (data: ContextMapData, sites: ContextMapSites | null): Set<ContextFiliere> =>
     new Set<ContextFiliere>([
         ...((data.nuclear?.units.length ?? 0) > 0 ? ['nuclear' as const] : []),
         ...(sites?.plants ?? []).map(p => p.filiere),
     ]);
 
-/** The production sites, and their dots, of the types not hidden. */
-export const visibleSites = (sites: ContextMapSites | null, hidden: ReadonlySet<ContextFiliere>): ContextMapSites | null => {
-    if (!sites || hidden.size === 0) return sites;
-    const plants = sites.plants.filter(p => !hidden.has(p.filiere));
-    const drawn = new Set(plants.map(p => p.id));
-    return { ...sites, plants, units: sites.units.filter(u => drawn.has(u.plant)) };
+/**
+ * A site's load: its output as a share (0–1) of its capacity — the hover
+ * card's "output of capacity". A capacity that is missing, or short of the
+ * output (the backend's floor: "at least what they produce now"), counts as
+ * the output: the load is then an upper bound, so the filter never drops a
+ * site that really reaches the level.
+ */
+export const siteLoad = ({ production, capacity }: Pick<ContextMapNuclearPlant, 'production' | 'capacity'>): number => {
+    const sized = Math.max(capacity, production);
+    return sized > 0 ? production / sized : 0;
 };
 
-/** A click on a type: hide it, or show it again. */
-export const toggleFiliere = (hidden: ReadonlySet<ContextFiliere>, filiere: ContextFiliere): Set<ContextFiliere> => {
-    const next = new Set(hidden);
+/** What the filter lets through (see `drawnUnits`), and the count the legend gives of it. */
+export interface DrawnUnits {
+    nuclear: NonNullable<ContextMapData['nuclear']> | null;
+    sites: ContextMapSites | null;
+    /** The sites — nuclear plants included — of the types shown… */
+    of: number;
+    /** … and how many of them reach the load. */
+    drawn: number;
+}
+
+/** Room for the division: 60 % on the slider is 0.6, whatever a site's own ratio rounds to. */
+const LOAD_TOLERANCE = 1e-9;
+
+/** The plants loaded at least `minLoad` (0–1) among `plants`, and their dots. */
+const reaching = <P extends ContextMapNuclearPlant>(plants: P[], units: ContextMapNuclearUnit[], minLoad: number) => {
+    const kept = minLoad > 0 ? plants.filter(p => siteLoad(p) >= minLoad - LOAD_TOLERANCE) : plants;
+    const ids = new Set(kept.map(p => p.id));
+    return { plants: kept, units: units.filter(u => ids.has(u.plant)) };
+};
+
+/**
+ * What the filter lets through: the nuclear plants and the production sites
+ * of the types `shown`, loaded at least `minLoad` (0–1), with their dots.
+ */
+export const drawnUnits = (
+    data: ContextMapData, sites: ContextMapSites | null, shown: ReadonlySet<ContextFiliere>, minLoad: number,
+): DrawnUnits => {
+    const ofNuclear = data.nuclear && shown.has('nuclear') ? data.nuclear : null;
+    const ofSites = sites ? sites.plants.filter(p => shown.has(p.filiere)) : [];
+    const nuclear = ofNuclear && { ...ofNuclear, ...reaching(ofNuclear.plants, ofNuclear.units, minLoad) };
+    const drawnSites = sites && { ...sites, ...reaching(ofSites, sites.units, minLoad) };
+    return {
+        nuclear, sites: drawnSites,
+        of: (ofNuclear?.plants.length ?? 0) + ofSites.length,
+        drawn: (nuclear?.plants.length ?? 0) + (drawnSites?.plants.length ?? 0),
+    };
+};
+
+/** A click on a type: show it, or hide it again. */
+export const toggleFiliere = (shown: ReadonlySet<ContextFiliere>, filiere: ContextFiliere): Set<ContextFiliere> => {
+    const next = new Set(shown);
     if (!next.delete(filiere)) next.add(filiere);
     return next;
 };
 
 /**
- * A double-click on a type: it alone stays shown among `all` — or, when it
- * already is the only one, every type comes back (as the action rings'
+ * A double-click on a type: it alone is shown — or, when it already is the
+ * only one among `all`, every type comes back (as the action rings'
  * severity buttons flip between *only this* and *all*).
  */
 export const soloFiliere = (
-    hidden: ReadonlySet<ContextFiliere>, filiere: ContextFiliere, all: Iterable<ContextFiliere>,
+    shown: ReadonlySet<ContextFiliere>, filiere: ContextFiliere, all: Iterable<ContextFiliere>,
 ): Set<ContextFiliere> => {
-    const others = [...all].filter(f => f !== filiere);
-    const alone = !hidden.has(filiere) && others.every(f => hidden.has(f));
-    return new Set(alone ? [] : others);
+    const types = [...all];
+    const alone = shown.has(filiere) && types.every(f => f === filiere || !shown.has(f));
+    return new Set(alone ? types : [filiere]);
 };

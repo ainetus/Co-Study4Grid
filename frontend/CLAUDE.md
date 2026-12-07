@@ -201,16 +201,18 @@ frontend/
     │   │                           # title as text, the id on hover + copy
     │   ├── ContextMapView.tsx      # Context tab (leftmost, not detachable):
     │   │                           # Carte-Front situation map — pan/zoom,
-    │   │                           # summary + legend cards (the colour key
-    │   │                           # filters the units by type: click /
-    │   │                           # double-click / Select all), hover
-    │   │                           # tooltips, "Zoom to contingency"
+    │   │                           # summary + legend cards (opens on the
+    │   │                           # overview, no unit: the colour key shows
+    │   │                           # the units by type — click / double-click /
+    │   │                           # Select all — and a slider on the fill
+    │   │                           # ramp by load), hover tooltips, "Zoom to
+    │   │                           # contingency"
     │   ├── ContextMapLayers.tsx    # Its SVG layers: basemap, transfer arrows,
     │   │                           # neighbour badges, pies + consumption
     │   │                           # rings, `ProductionSites` (nuclear plants
     │   │                           # AND the production sites of every other
-    │   │                           # type: unit dots in an outline of the
-    │   │                           # type's colour), consignations, the network
+    │   │                           # type: unit dots in a fine pastel outline of
+    │   │                           # the type's colour), consignations, the network
     │   │                           # outline (liseré), contingency / overload
     │   │                           # highlights
     │   ├── DiagramLegend.tsx, AdditionalLinesPicker.tsx,

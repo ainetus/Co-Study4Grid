@@ -143,7 +143,7 @@ Co-Study4Grid/
 │       │                          # still runs + contingency/overload highlights) /
 │       │                          # useClickOrDoubleClick (a click told from a
 │       │                          # double-click: the action rings, the Context
-│       │                          # legend's filter on the units by type)
+│       │                          # legend's choice of the units to show)
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,

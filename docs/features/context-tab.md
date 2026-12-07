@@ -92,7 +92,7 @@ reloaded session keeps its own tab.
 | Border arrows | `fleches._draw_country_region_flows` | Dashed, teal (export) / orange (import), region ↔ neighbour anchor (`COUNTRY_BOX`). |
 | Neighbour badges | `etiquettes._label_box` | "Exports / Imports / Balanced" + the home country's net exchange with that neighbour. |
 | Nuclear units | `couches._draw_nuclear` | One dot per unit on a small ring around its plant, filled by output level (amber → orange-red ramp), hollow when stopped (< 1 MW); outline per plant in the nuclear colour (amber), hover for its units. Filtered from the legend's colour key (its **Nuclear** row). |
-| Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline in the colour of its **type**. Filtered from the legend's colour key, type by type. See *Production sites* and *Filtering the units by type*. |
+| Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline a fine pastel of the colour of its **type**. Not drawn on opening — the map opens on the overview — they are shown from the legend's colour key, type by type, and by load with a slider. See *Production sites* and *Showing the units: by type, by load*. |
 | Network outline (*liseré*) | `fond._draw_network` | A thin pastel trace of the 400 kV (red `#e08b8b`) and 225 kV (green `#7fc39a`) circuits, under the transfers and the zones — to place flows and outages on the real grid. Two independent legend boxes, **off by default**. See *Network layers*. |
 | Consignations | `couches._draw_consignations` | The extra-high-voltage circuits the situation takes out: a greyed core inside a casing of the voltage's colour (400 kV red, wide and solid; 225 kV green, narrower and dashed — the second channel for colour-blind readers), a dot at each end, a transformer as a point; hover names the circuit. **On by default**; hideable from the legend. See *Network layers*. |
 | Highlights | — (Co-Study) | Contingency + overloads, dark casing under the signal colour, each overload's loading in an orange pill beside its line, an attention ring around them, auto-framing and a *Zoom to contingency* button. |
@@ -109,9 +109,9 @@ The **situation card** sits top-left: case date, production with the national
 **mix bar** (one segment per generation type, its share written on it from 7 %
 up, MW on hover), consumption and net exports; the contingency card stacks
 under it. The **legend** sits bottom-left (Carte-Front's production legend):
-generation-type colours — the rows that filter the units, see *Filtering the
-units by type* — the scale of the dots' fill, consumption ring, arrows, and the
-network layers' toggles.
+generation-type colours — the rows that show the units, see *Showing the
+units: by type, by load* — the scale of the dots' fill with its load slider,
+consumption ring, arrows, and the network layers' toggles.
 
 ## Mesh: regions, else countries
 
@@ -278,15 +278,19 @@ operator sees **where the large production is, and of which type**.
   badges) — the foreign generators of an RTE grid (`.XXXX` substations: the
   neighbours' injections, see *The 30 000 MW units of the RTE grids*) are left
   out.
-- **Drawing**: an outline in the colour of the **type** (`contextFiliereColors`,
-  the pies' palette) over a dark casing — so cyan wind and yellow solar read
-  on the pale home fill as on the sea — and inside, one dot per unit on a
-  small ring, filled by `P / Pmax` on the same amber → red ramp whatever the
-  type (the ring says the type, the dot the level), hollow when stopped. The
-  outline is never smaller than its dots plus a gap (`SITE_MIN_RING_PT`):
-  on a wide map the geographic ring collapses, the type's ring must not. A
-  site of more than 24 units is one dot. Nuclear plants wear the same ring
-  in the nuclear colour.
+- **Drawing**: an outline that is a **pastel** of the type's colour
+  (`contextFiliereColors`, the pies' palette, lightened by `SITE_RING_TINT`),
+  fine (1 pt), over a soft casing — the sea's colour at half opacity, which
+  keeps the tint legible on the pale home fill where the dark sea needs none —
+  and inside, one dot per unit on a small ring, filled by `P / Pmax` on the
+  same amber → red ramp whatever the type (the ring says the type, the dot the
+  level), hollow when stopped. The outline recedes on purpose: the dots' fill,
+  how loaded the site is, is what the map is read for, and a marked outline
+  (it was 1.8 pt over a dark 3.4 pt casing) competed with it. It is never
+  smaller than its dots plus a gap (`SITE_MIN_RING_PT`): on a wide map the
+  geographic ring collapses, the type's ring must not. A site of more than 24
+  units is one dot. Nuclear plants wear the same ring, in the pastel of the
+  nuclear colour.
 - **The threshold**: *Settings → Configurations → Production sites on the
   Context map (MW)* (`context_site_min_mw`, 200 by default, inclusive;
   display-only, never sent to `/api/config`). The sites come from their own
@@ -370,45 +374,66 @@ hydro, 20 gas, 8 wind, 5 storage, 1 solar), 132 from 100 MW, 345 from 50 MW,
 beside the 18 nuclear plants. On the PyPSA France grid: 92 from 200 MW, all
 from the plant database (37 wind).
 
-## Filtering the units by type
+## Showing the units: by type, by load
 
-The legend's colour key is also the filter on the **units** — the nuclear
-plants and the production sites, the symbols of the two layers above — with
-the gestures of the action rings (`ActionFilterRings`: they share the
-`useClickOrDoubleClick` hook, hence the same 220 ms window):
+The map opens on the **overview** — the zones' pies, consumption rings and
+transfers — with no unit drawn: the nuclear plants and the production sites,
+the symbols of the two layers above, are the second level of detail, which the
+operator opens from the legend. Until a type is shown, a muted line says
+*Click a type to show its sites*.
 
-- **Click** a type: hide its units (its row turns hollow and dim); click again
-  to show them. The click acts one window later, so that a double-click does
-  not hide the type first.
-- **Double-click** a type: show it **alone**, every other type hidden. On the
-  type that already is the only one shown, a double-click brings every type
-  back — as the action rings' severity buttons flip between *only this* and
-  *all*.
+**By type.** The legend's colour key is the control, with the gestures of the
+action rings (`ActionFilterRings`: they share the `useClickOrDoubleClick` hook,
+hence the same 220 ms window):
+
+- **Click** a type: show its units (its chip fills in); click again to hide
+  them. The click acts one window later, so that a double-click does not show
+  the type first.
+- **Double-click** a type: show it **alone**, every other type out. On the type
+  that already is the only one shown, a double-click brings every type back —
+  as the action rings' severity buttons flip between *only this* and *all*.
 - **Select all** / **Unselect all** (the link buttons above the key): show or
-  hide every type at once.
+  hide every type at once — *Unselect all* is back to the overview.
 
 Only a type that has units on the map is a row to click: *Nuclear* when there
 are plants, and each type with a site from the threshold. A type seen on the
 pies only (no site that large) keeps its plain row — there is nothing of it to
-hide. A hidden type keeps its row: it is the way back. The pies, the
-consumption rings and the transfers are the zones' balance, not units: the
-filter leaves them alone. A row's tooltip says what it filters (`18 plants`,
-`8 sites ≥ 200 MW`) and the two gestures.
+show. A row keeps its place, shown or not (its chip is hollow when it is not):
+it is the way to show the type, and the pies' colour key. The pies, the
+consumption rings and the transfers are the zones' balance, not units: they are
+always drawn. A row's tooltip says what it shows (`18 plants`,
+`8 sites ≥ 200 MW`) and the two gestures. A map whose generation types are not
+given has no row to click — its one *Production (type not given)* entry — so its
+units are all drawn.
 
-Of the layers' own legend boxes, what stays is **one reference for the dots'
-fill** — output / Pmax on the amber → red ramp, hollow when stopped — drawn
-whenever a unit can be, and, only when the drawing is bounded, the line
-*Largest N of M sites ≥ …*. The *Nuclear units* and *Production sites ≥ N MW*
-boxes (with their count and the ring's explanation) are gone: the rows of the
-key replace them. The network layers' boxes (400 / 225 kV, consignations) are
-unchanged.
+**By load.** Once some units are drawn, the ramp that fills the dots —
+*output / Pmax*, amber to red — carries a **slider**, *Load ≥ N %* (0–100, by
+5): only the sites whose load reaches it are drawn, with their dots — the nuclear
+plants as the others — to look at what is loaded most in the situation rather
+than every site. The part of the ramp under the thumb is greyed (what the
+slider leaves out), and a count says how many sites it leaves of those of the
+types shown (*31 of 76 sites*). A site's load is its output over its capacity —
+what the hover card says (*Output: 400 MW of 500 MW · 80 %*), `siteLoad` in
+`utils/contextMapGeometry.ts`. A capacity that is missing or short of the output
+(a unit whose Pmax is not given: *of ≥ 450 MW* on the card) counts as the
+output, so the load is a ceiling (*≤ 100 %*) and the slider never drops a site
+that really reaches the level. At 0 every site is drawn, the stopped ones too.
 
-The filter is state of `ContextMapView`: a set of the types **hidden**, empty at
-first, so a type that turns up later (another threshold) is drawn, and
-remounted — emptied — with each study (`key = capture_id`). Its pure parts are
-`unitFilieres`, `visibleSites`, `toggleFiliere` and `soloFiliere`
+The slider and the reference for the dots' fill come with the units: they are
+drawn whenever a type is shown — and, only when the drawing is bounded, so is
+the line *Largest N of M sites ≥ …*. The *Nuclear units* and *Production sites
+≥ N MW* boxes (with their count and the ring's explanation) are gone: the rows
+of the key replace them. The network layers' boxes (400 / 225 kV,
+consignations) are unchanged.
+
+The filter is state of `ContextMapView`: the set of the types **shown**, empty
+at first — the overview, and a type that turns up later (another threshold)
+stays out until asked for — and the least load. Both are remounted — emptied —
+with each study (`key = capture_id`). The pure parts are `unitFilieres`,
+`siteLoad`, `drawnUnits`, `toggleFiliere` and `soloFiliere`
 (`utils/contextMapGeometry.ts`). Each gesture is logged as
-`context_filter_changed` with the types it leaves hidden.
+`context_filter_changed` with the types it leaves shown and the least load (a
+drag of the slider once, 400 ms after its last move).
 
 ## Matched power plants (untyped networks)
 

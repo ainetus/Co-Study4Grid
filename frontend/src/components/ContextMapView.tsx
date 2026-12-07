@@ -12,7 +12,7 @@ import type {
 import type { ContextMapState } from '../hooks/useContextMap';
 import { colors, contextFiliereColors, contextMapPalette as P, radius, space, text } from '../styles/tokens';
 import {
-    formatMw, highlightBox, productionMix, renderScale, soloFiliere, toggleFiliere, unitFilieres, visibleSites,
+    drawnUnits, formatMw, highlightBox, productionMix, renderScale, siteLoad, soloFiliere, toggleFiliere, unitFilieres,
 } from '../utils/contextMapGeometry';
 import ContextMapLayers, { type ContextHover } from './ContextMapLayers';
 import { interactionLogger } from '../utils/interactionLogger';
@@ -24,7 +24,11 @@ const FILIERE_LABELS: Record<ContextFiliere, string> = {
 };
 const FILIERES = Object.keys(contextFiliereColors) as ContextFiliere[];
 /** How the operator changed the legend's filter on the units, as the interaction log names it. */
-type FilterGesture = 'toggle' | 'solo' | 'select_all' | 'unselect_all';
+type FilterGesture = 'toggle' | 'solo' | 'select_all' | 'unselect_all' | 'min_load';
+/** The slider's step, in % of load. */
+const MIN_LOAD_STEP = 5;
+/** A drag of the slider is logged once, this long after its last move. */
+const MIN_LOAD_LOG_SETTLE_MS = 400;
 const MESH_LABELS = { region: 'RTE regions', country: 'Countries' } as const;
 /** How a production site's capacity was identified, as the hover card says it. */
 const CAPACITY_SOURCES: Record<ContextCapacitySource, string> = {
@@ -102,7 +106,7 @@ const HoverCard: React.FC<{ hover: ContextHover; monitoringFactor?: number }> = 
                 <div>{plant.running} of {plant.units} unit{plant.units > 1 ? 's' : ''} running</div>
                 <div>
                     {plant.matched ? 'Estimated output' : 'Output'}: <b>{formatMw(plant.production)}</b>
-                    {plant.capacity > 0 && ` of ${formatMw(plant.capacity)}`}
+                    {plant.capacity > 0 && ` of ${formatMw(plant.capacity)} · ${pct(siteLoad(plant))}`}
                 </div>
                 {units.map(u => (
                     <div key={u.id} style={{
@@ -120,6 +124,8 @@ const HoverCard: React.FC<{ hover: ContextHover; monitoringFactor?: number }> = 
     }
     if (hover.kind === 'site') {
         const { site, units } = hover;
+        // Pmax missing for a unit: the capacity is only a floor, so the load is a ceiling.
+        const floor = site.capacity_source === 'output';
         // A lone unit (or a database estimate, which has no unit of its own) would only repeat the site.
         const shown = units.length > 1 ? units.slice(0, SITE_UNITS_LISTED) : [];
         return (
@@ -130,7 +136,7 @@ const HoverCard: React.FC<{ hover: ContextHover; monitoringFactor?: number }> = 
                 <div>{site.running} of {site.units} unit{site.units > 1 ? 's' : ''} running</div>
                 <div>
                     {site.matched ? 'Estimated output' : 'Output'}: <b>{formatMw(site.production)}</b>
-                    {site.capacity > 0 && ` of ${site.capacity_source === 'output' ? '≥ ' : ''}${formatMw(site.capacity)}`}
+                    {site.capacity > 0 && ` of ${floor ? '≥ ' : ''}${formatMw(site.capacity)} · ${floor ? '≤ ' : ''}${pct(siteLoad(site))}`}
                 </div>
                 <div data-testid="context-map-site-capacity" style={{ color: colors.textSecondary, fontSize: text.xs }}>
                     {CAPACITY_SOURCES[site.capacity_source]}
@@ -481,16 +487,39 @@ const NetworkLegend: React.FC<{ data: ContextMapData; controls: NetworkLayerCont
     );
 };
 
-/** The units' fill: output / Pmax on the amber ramp (every type), hollow when stopped. */
-const LevelKey: React.FC = () => (
-    <div data-testid="context-map-level-key" title="Each dot is a unit: its fill is its output over its Pmax, hollow when it is stopped"
-        style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <span aria-hidden style={{
-            display: 'inline-block', width: 34, height: 8, borderRadius: 4,
-            border: `1px solid ${P.nuclearEdge}`,
-            background: `linear-gradient(to right, ${P.nuclearLow}, ${P.nuclearMid}, ${P.nuclearHigh})`,
-        }} />
-        output / Pmax · <Swatch color={P.nuclearStoppedEdge} ring />stopped
+/**
+ * The ramp the dots are filled with — output / Pmax, amber to red, every type —
+ * which is also the scale of the slider on it: the least load a site must have
+ * to be drawn. What the slider leaves out is greyed on the ramp, up to its thumb.
+ */
+const rampTrack = (minLoad: number): React.CSSProperties => ({
+    background: (minLoad > 0 ? `linear-gradient(to right, ${colors.borderSubtle} var(--cut), transparent var(--cut)), ` : '')
+        + `linear-gradient(to right, ${P.nuclearLow}, ${P.nuclearMid}, ${P.nuclearHigh})`,
+    '--min-load': minLoad / 100,
+} as React.CSSProperties);
+
+/**
+ * The legend's reference for the dots — fill: output / Pmax on the amber → red
+ * ramp, hollow: stopped — with the load slider on that ramp, and the count of
+ * sites it leaves drawn of those the types shown give.
+ */
+const LevelKey: React.FC<{ minLoad: number; onMinLoad: (pct: number) => void; drawn: number; of: number }> = ({
+    minLoad, onMinLoad, drawn, of,
+}) => (
+    <div data-testid="context-map-level-key" style={{ marginTop: 2 }}
+        title={'Each dot is a unit: its fill is its output over its Pmax, hollow when it is stopped. '
+            + 'The slider draws only the sites whose output reaches that share of their capacity.'}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: space[2] }}>
+            <span data-testid="context-map-min-load-value">Load ≥ {minLoad} %</span>
+            <span data-testid="context-map-sites-count" style={{ color: colors.textSecondary, fontVariantNumeric: 'tabular-nums' }}>
+                {drawn} of {of} site{of === 1 ? '' : 's'}
+            </span>
+        </div>
+        <input type="range" className="context-map-load" data-testid="context-map-min-load"
+            min={0} max={100} step={MIN_LOAD_STEP} value={minLoad} style={rampTrack(minLoad)}
+            aria-label="Least load of a site to draw, as a share of its capacity" aria-valuetext={`${minLoad} %`}
+            onChange={e => onMinLoad(Number(e.target.value))} />
+        <div>output / Pmax · <Swatch color={P.nuclearStoppedEdge} ring />stopped</div>
     </div>
 );
 
@@ -499,13 +528,15 @@ const linkButton: React.CSSProperties = {
     color: colors.brand, fontSize: text.xs, textDecoration: 'underline',
 };
 
-/** What the colour key filters: the types whose units are on the map, and the ones the operator hid. */
+/** What the colour key shows of the units: the types that have some on the map, the ones the operator asked for, and the load they must reach. */
 interface FiliereFilter {
     filterable: ReadonlySet<ContextFiliere>;
-    hidden: ReadonlySet<ContextFiliere>;
+    shown: ReadonlySet<ContextFiliere>;
     /** A press on a type's row — telling a click from a double-click is the caller's. */
     onClick: (filiere: ContextFiliere) => void;
-    onAll: (shown: boolean) => void;
+    onAll: (all: boolean) => void;
+    /** The slider (%), and how many of the `of` sites the types shown give it leaves drawn. */
+    load: { minLoad: number; onMinLoad: (pct: number) => void; drawn: number; of: number };
 }
 
 /** What a row filters, for its tooltip: the plants, or the sites, of its type on the map. */
@@ -518,12 +549,12 @@ const unitsDrawn = (filiere: ContextFiliere, data: ContextMapData, sites: Contex
     return `${n} site${n === 1 ? '' : 's'} ≥ ${formatMw(sites?.min_mw ?? 0)}`;
 };
 
-/** The colour-key row of a type with units on the map: a toggle, hollow chip and dimmed once the type is hidden. */
+/** The colour-key row of a type with units on the map: a toggle — its chip is hollow while the type is out. */
 const FiliereRow: React.FC<{ filiere: ContextFiliere; shown: boolean; title: string; onClick: () => void }> = ({
     filiere, shown, title, onClick,
 }) => (
     <button type="button" className="context-map-filiere" data-testid={`context-map-filiere-${filiere}`}
-        aria-pressed={shown} title={title} onClick={onClick} style={{ opacity: shown ? 1 : 0.5 }}>
+        aria-pressed={shown} title={title} onClick={onClick}>
         <Swatch color={contextFiliereColors[filiere]} hollow={!shown} />{FILIERE_LABELS[filiere]}
     </button>
 );
@@ -531,22 +562,24 @@ const FiliereRow: React.FC<{ filiere: ContextFiliere; shown: boolean; title: str
 const Legend: React.FC<{
     data: ContextMapData; sites?: ContextMapSites | null; filter: FiliereFilter; network: NetworkLayerControls;
 }> = ({ data, sites = null, filter, network }) => {
-    const { filterable, hidden } = filter;
+    const { filterable, shown, load } = filter;
     const mix = productionMix(data);
     const border = data.flows.some(f => f.kind === 'border');
-    // The pies' colour key also names the types whose units are drawn: a type whose
-    // sites all stand idle has no slice, and its ring would read as nothing. A hidden
-    // type keeps its row — it is the way to show it again.
+    // A map whose generation types are not given has nothing to pick among.
+    const pickable = filterable.size > 0 && !untyped(mix);
+    // The pies' colour key also names the types whose units can be shown: a type whose
+    // sites all stand idle has no slice, and its ring would read as nothing. A type
+    // out keeps its row — it is the way to show it.
     const keyed = [
         ...mix.map(m => m.filiere),
         ...FILIERES.filter(f => filterable.has(f) && !mix.some(m => m.filiere === f)),
     ];
     // The only type shown: a double-click on it brings the others back.
-    const alone = (f: ContextFiliere) => !hidden.has(f) && [...filterable].every(g => g === f || hidden.has(g));
+    const alone = (f: ContextFiliere) => shown.has(f) && [...filterable].every(g => g === f || !shown.has(g));
     return (
         <div data-testid="context-map-legend" style={{ ...panel, fontSize: text.xs }}>
-            <div role="group" aria-label="Filter the units by type" data-testid="context-map-filieres">
-                {filterable.size > 0 && !untyped(mix) && (
+            <div role="group" aria-label="Show the units by type" data-testid="context-map-filieres">
+                {pickable && (
                     <div style={{ display: 'flex', gap: space[2], marginBottom: 2 }}>
                         <button type="button" data-testid="context-map-filieres-select-all" style={linkButton}
                             onClick={() => filter.onAll(true)}>Select all</button>
@@ -557,13 +590,18 @@ const Legend: React.FC<{
                 {untyped(mix)
                     ? <div><Swatch color={contextFiliereColors.other} />Production (type not given)</div>
                     : keyed.map(f => filterable.has(f)
-                        ? <FiliereRow key={f} filiere={f} shown={!hidden.has(f)} onClick={() => filter.onClick(f)}
-                            title={`${FILIERE_LABELS[f]} — ${unitsDrawn(f, data, sites)}. Click to ${hidden.has(f) ? 'show' : 'hide'}, `
+                        ? <FiliereRow key={f} filiere={f} shown={shown.has(f)} onClick={() => filter.onClick(f)}
+                            title={`${FILIERE_LABELS[f]} — ${unitsDrawn(f, data, sites)}. Click to ${shown.has(f) ? 'hide' : 'show'}, `
                                 + `double-click to ${alone(f) ? 'show all' : `show only ${FILIERE_LABELS[f].toLowerCase()}`}.`} />
                         : <div key={f}><Swatch color={contextFiliereColors[f]} />{FILIERE_LABELS[f]}</div>)}
+                {pickable && shown.size === 0 && (
+                    <div data-testid="context-map-filieres-hint" style={{ color: colors.textSecondary }}>
+                        Click a type to show its sites
+                    </div>
+                )}
             </div>
-            {filterable.size > 0 && <LevelKey />}
-            {sites && sites.plants.length < sites.total && (
+            {load.of > 0 && <LevelKey {...load} />}
+            {load.of > 0 && sites && sites.plants.length < sites.total && (
                 <div data-testid="context-map-sites-capped" style={{ color: colors.textSecondary }}>
                     Largest {sites.plants.length} of {sites.total} sites ≥ {formatMw(sites.min_mw)}
                 </div>
@@ -621,13 +659,20 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     const [hover, setHover] = useState<{ hover: ContextHover; x: number; y: number } | null>(null);
     const drag = useRef<{ x: number; y: number; vb: ViewBox; a: number; moved: boolean } | null>(null);
     const [dragging, setDragging] = useState(false);
-    // The types whose units the legend hides — none at first, so a type that turns up later (another
-    // threshold) is drawn; a new study remounts the view, which starts afresh — and the types it can
-    // filter: those with units on the map.
-    const [hidden, setHidden] = useState<ReadonlySet<ContextFiliere>>(() => new Set());
+    // What the legend asks to see of the units. None at first: the zones' pies are the overview, the
+    // units (nuclear plants, production sites) the detail the operator opens, type by type — and a type
+    // that turns up later (another threshold) stays out until asked for. A new study remounts the view,
+    // which starts afresh. Then the least load (%) a site must have to be drawn, and the types that
+    // have units on the map to pick among.
+    const [shown, setShown] = useState<ReadonlySet<ContextFiliere>>(() => new Set());
+    const [minLoad, setMinLoad] = useState(0);
     const sites = state.sites ?? null;
     const filterable = useMemo(() => (data ? unitFilieres(data, sites) : new Set<ContextFiliere>()), [data, sites]);
-    const shownSites = useMemo(() => visibleSites(sites, hidden), [sites, hidden]);
+    // A map whose generation types are not given has no row to click: its units are all drawn.
+    const typed = useMemo(() => !data || !untyped(productionMix(data)), [data]);
+    const drawn = useMemo(
+        () => (data ? drawnUnits(data, sites, typed ? shown : filterable, minLoad / 100) : null),
+        [data, sites, typed, shown, filterable, minLoad]);
     // Carte-Front's defaults: the consignations drawn as soon as there are some, the outline —
     // which densifies a map whose subject is elsewhere — only when asked for.
     const [showConsignations, setShowConsignations] = useState(true);
@@ -638,26 +683,47 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         setShowNetwork(prev => ({ ...prev, [voltage]: show }));
         if (show) requestNetwork?.();
     }, [requestNetwork]);
-    // The filter's gestures read the freshest sets: a click's action is deferred by a double-click window.
-    const hiddenRef = useRef(hidden);
+    // The filter's gestures read the freshest state: a click's action is deferred by a double-click window.
+    const shownRef = useRef(shown);
     const filterableRef = useRef(filterable);
+    const minLoadRef = useRef(minLoad);
     useEffect(() => {
-        hiddenRef.current = hidden;
+        shownRef.current = shown;
         filterableRef.current = filterable;
-    }, [hidden, filterable]);
-    // The log carries the types hidden once the gesture is done, so a replay sets them, whatever came before.
-    const changeFilter = useCallback((kind: FilterGesture, next: Set<ContextFiliere>, filiere?: ContextFiliere) => {
-        interactionLogger.record('context_filter_changed', { kind, filiere, hidden: FILIERES.filter(f => next.has(f)) });
-        setHidden(next);
+        minLoadRef.current = minLoad;
+    }, [shown, filterable, minLoad]);
+    // The log carries the whole filter once the gesture is done — the types shown and the least load —
+    // so a replay sets it, whatever came before.
+    const logFilter = useCallback((kind: FilterGesture, types: ReadonlySet<ContextFiliere>, load: number, filiere?: ContextFiliere) => {
+        interactionLogger.record('context_filter_changed', {
+            kind, filiere, shown: FILIERES.filter(f => types.has(f)), min_load: load,
+        });
     }, []);
+    const changeFilter = useCallback((kind: FilterGesture, next: Set<ContextFiliere>, filiere?: ContextFiliere) => {
+        logFilter(kind, next, minLoadRef.current, filiere);
+        setShown(next);
+    }, [logFilter]);
     const onToggleFiliere = useCallback((f: ContextFiliere) =>
-        changeFilter('toggle', toggleFiliere(hiddenRef.current, f), f), [changeFilter]);
+        changeFilter('toggle', toggleFiliere(shownRef.current, f), f), [changeFilter]);
     const onSoloFiliere = useCallback((f: ContextFiliere) =>
-        changeFilter('solo', soloFiliere(hiddenRef.current, f, filterableRef.current), f), [changeFilter]);
-    const onAllFilieres = useCallback((shown: boolean) =>
-        changeFilter(shown ? 'select_all' : 'unselect_all', new Set(shown ? [] : filterableRef.current)), [changeFilter]);
-    // A click hides a type, a double-click leaves it alone shown — told apart as the action rings do.
+        changeFilter('solo', soloFiliere(shownRef.current, f, filterableRef.current), f), [changeFilter]);
+    const onAllFilieres = useCallback((all: boolean) =>
+        changeFilter(all ? 'select_all' : 'unselect_all', new Set(all ? filterableRef.current : [])), [changeFilter]);
+    // A click shows or hides a type, a double-click leaves it alone shown — told apart as the action rings do.
     const onFiliereClick = useClickOrDoubleClick<ContextFiliere>(onToggleFiliere, onSoloFiliere);
+    // A drag of the slider is one entry in the log, once it pauses.
+    const minLoadLogTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (minLoadLogTimer.current !== null) clearTimeout(minLoadLogTimer.current);
+    }, []);
+    const onMinLoad = useCallback((pct: number) => {
+        setMinLoad(pct);
+        if (minLoadLogTimer.current !== null) clearTimeout(minLoadLogTimer.current);
+        minLoadLogTimer.current = setTimeout(() => {
+            minLoadLogTimer.current = null;
+            logFilter('min_load', shownRef.current, minLoadRef.current);
+        }, MIN_LOAD_LOG_SETTLE_MS);
+    }, [logFilter]);
     const onShowConsignations = useCallback((show: boolean) => {
         interactionLogger.record('context_layer_toggled', { layer: 'consignations', visible: show });
         setShowConsignations(show);
@@ -800,7 +866,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 onPointerLeave={endDrag}
                 onDoubleClick={() => { movedRef.current = true; setViewBox(base); logViewSoon('reset'); }}
             >
-                <ContextMapLayers data={data} showNuclear={!hidden.has('nuclear')} sites={shownSites}
+                <ContextMapLayers data={data} nuclear={drawn?.nuclear} sites={drawn?.sites}
                     showConsignations={showConsignations}
                     network={network} showNetwork={showNetwork} zoom={base ? vb.w / base.w : 1}
                     highlights={highlights} onHover={onHover} />
@@ -818,7 +884,10 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 }} />
             </div>
             <div style={{ position: 'absolute', left: space[2], bottom: space[2], zIndex: 20 }}>
-                <Legend data={data} sites={sites} filter={{ filterable, hidden, onClick: onFiliereClick, onAll: onAllFilieres }} network={{
+                <Legend data={data} sites={sites} filter={{
+                    filterable, shown, onClick: onFiliereClick, onAll: onAllFilieres,
+                    load: { minLoad, onMinLoad, drawn: drawn?.drawn ?? 0, of: drawn?.of ?? 0 },
+                }} network={{
                     showConsignations, onShowConsignations,
                     showNetwork, onShowNetwork, networkLoading,
                     // Without a georeference no line has a place on the map.

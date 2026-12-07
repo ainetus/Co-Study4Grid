@@ -13,8 +13,8 @@ import type {
 } from '../types';
 import { contextFiliereColors, contextMapPalette as P } from '../styles/tokens';
 import {
-    DENSE_SCALE, DENSE_ZONE_COUNT, PIE_GAP_PT, PROD_REF_MW,
-    arrowHead, arrowWidthPt, formatMw, highlightBox, highlightPoints, pieSlices, polylinePath,
+    DENSE_SCALE, DENSE_ZONE_COUNT, PIE_GAP_PT, PROD_REF_MW, SITE_RING_TINT,
+    arrowHead, arrowWidthPt, formatMw, highlightBox, highlightPoints, pastelColor, pieSlices, polylinePath,
     polylineMidpoint, ptUnit, rampColor, renderScale, ringPath, segmentsCoincide, separateCoincident, trimmedArc, volumeRadiusPt,
     type Point, type SeparatedLine,
 } from '../utils/contextMapGeometry';
@@ -31,9 +31,9 @@ export type ContextHover =
 
 interface ContextMapLayersProps {
     data: ContextMapData;
-    /** Draw the nuclear units layer. */
-    showNuclear: boolean;
-    /** The production sites of every other type that reach the operator's capacity threshold (the ones to draw). */
+    /** The nuclear plants to draw — the ones the operator's filter lets through, not all of `data.nuclear`. */
+    nuclear?: ContextMapData['nuclear'] | null;
+    /** The production sites of every other type to draw — likewise, the ones the filter lets through. */
     sites?: ContextMapSites | null;
     /** Draw the consigned circuits. */
     showConsignations?: boolean;
@@ -330,17 +330,24 @@ const UNIT_STOPPED_R_PT = Math.sqrt(18 / Math.PI);
 /** A site's outline is never smaller than its dots plus a gap: a map wide
  *  enough to collapse the (geographic) ring of dots still shows the ring of its type. */
 const SITE_MIN_RING_PT = UNIT_RUNNING_R_PT + 2.6;
-/** Width of the outline in its type's colour, and of the dark casing under it
- *  that keeps the colour legible on the pale home fill and the dark sea alike. */
-const SITE_RING_PT = 1.8;
-const SITE_CASING_PT = 3.4;
+/**
+ * The outline of a site: a fine, pastel tint of its type's colour over a soft
+ * translucent casing — the casing keeps the tint legible on the pale home fill,
+ * the dark sea needs none. It only frames the dots, whose fill (how loaded the
+ * site is) is what the map is read for: a marked outline would compete with it.
+ */
+const SITE_RING_PT = 1.0;
+const SITE_CASING_PT = 2.2;
+const SITE_CASING_OPACITY = 0.5;
+const SITE_RING_COLORS = Object.fromEntries(
+    FILIERE_ORDER.map(f => [f, pastelColor(contextFiliereColors[f], SITE_RING_TINT)])) as Record<ContextFiliere, string>;
 
 const isSite = (plant: ContextMapNuclearPlant | ContextMapSite): plant is ContextMapSite => 'filiere' in plant;
 
 /**
  * Carte-Front `_draw_nuclear`, for every type: one dot per unit on its site's
  * ring, filled by P / Pmax (the same ramp for every type — the level), hollow
- * when stopped; the site's outline in the colour of its TYPE (the hover
+ * when stopped; the site's outline a pastel of its TYPE's colour (the hover
  * target). Nuclear plants and the other production sites share it. Drawn over
  * the pies, as Carte-Front's overlay axes.
  */
@@ -362,7 +369,7 @@ const ProductionSites: React.FC<{
     return (
         <g data-testid={testId}>
             {ordered.map(plant => {
-                const color = contextFiliereColors[isSite(plant) ? plant.filiere : 'nuclear'];
+                const color = SITE_RING_COLORS[isSite(plant) ? plant.filiere : 'nuclear'];
                 const members = byPlant.get(plant.id) ?? [];
                 const enter = (e: React.MouseEvent) => onHover(
                     isSite(plant) ? { kind: 'site', site: plant, units: members } : { kind: 'plant', plant, units: members }, e);
@@ -372,7 +379,7 @@ const ProductionSites: React.FC<{
                     <g key={plant.id} data-testid={`context-map-${plantId}-${plant.id}`} data-filiere={isSite(plant) ? plant.filiere : 'nuclear'}
                         onMouseEnter={enter} onMouseMove={enter} onMouseLeave={() => onHover(null)}>
                         <circle cx={cx} cy={cy} r={r} fill={P.siteFill} fillOpacity={0.3}
-                            stroke={P.highlightCasing} strokeOpacity={0.85} strokeWidth={SITE_CASING_PT * pt} />
+                            stroke={P.siteCasing} strokeOpacity={SITE_CASING_OPACITY} strokeWidth={SITE_CASING_PT * pt} />
                         <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={SITE_RING_PT * pt} />
                     </g>
                 );
@@ -642,7 +649,7 @@ const ZoneFallback: React.FC<{
 
 /** The Context-tab map, every layer in Carte-Front's order (pies over arrows). */
 const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
-    data, showNuclear, sites = null, showConsignations = false, network = null, showNetwork, zoom,
+    data, nuclear = null, sites = null, showConsignations = false, network = null, showNetwork, zoom,
     highlights, onHover,
 }) => {
     const g = useGeometry(data, zoom);
@@ -662,8 +669,8 @@ const ContextMapLayers: React.FC<ContextMapLayersProps> = ({
             {sites && (
                 <ProductionSites plants={sites.plants} units={sites.units} testId="context-map-sites" plantId="site" g={g} onHover={onHover} />
             )}
-            {showNuclear && (
-                <ProductionSites plants={data.nuclear?.plants ?? []} units={data.nuclear?.units ?? []}
+            {nuclear && (
+                <ProductionSites plants={nuclear.plants} units={nuclear.units}
                     testId="context-map-nuclear" plantId="plant" g={g} onHover={onHover} />
             )}
             {consignations.length > 0 && (
