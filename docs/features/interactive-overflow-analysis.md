@@ -193,11 +193,26 @@ the rest — see § 4d.
 
 ### Membership-based dim model
 
-Each node/edge knows the set of layers that claim it. The JS
-recomputes `.layer-off` membership-wise: an element is visible iff
-**at least one of its claiming layers is currently checked**. When
-the operator unticks every layer, elements with no membership are
-dimmed too (so a single-layer focus shows ONLY that layer).
+Each node/edge knows the set of layers that claim it. The upstream
+viewer lit an element while **at least one of its claiming layers** was
+checked — so unticking *Negative* left lit every negative line that the
+constrained path or a red loop also claimed, and unticking *Positive*
+the positive ones (2026-12). Co-Study4Grid re-applies `.layer-off` after
+the viewer's own handler with the Geo view's rule
+(`overflow_readability.py`, `overflowGeo.ts` `dimmedByLayers`):
+
+- **An unticked layer takes its members off, whatever else holds them**: a
+  line stays lit only while **every** layer it belongs to is ticked.
+- **A node goes by its lines**: the lines' layers list their ends among
+  their nodes, so a node stays lit while one of its lines does — and while
+  its own node layers (hubs, production, consumption: layers of nodes only)
+  are ticked. A node without a line (an antenna's lone node) goes by its
+  layers, as a line does.
+- Every layer ticked: nothing dims. What no layer holds dims as soon as one
+  is unticked.
+
+So to look at one kind of line, untick the others: *Unselect all* then a
+single tick shows only what that layer alone holds.
 
 ### Endpoint-node inclusion
 
@@ -278,9 +293,10 @@ the state tabs (`components/OverflowGeoView.tsx`):
   constrained path, |production − consumption|) and left out when it
   would overlap a placed one.
 - **Layers panel** (`OverflowGeoLayersPanel.tsx`, top-left): the
-  viewer's layers by section with their counts and the viewer's rule (all
-  ticked: nothing dims; else an element dims when none of its layers is
-  ticked), *Select all / Unselect all*, *Dim reports under N MW* (an
+  viewer's layers by section with their counts and the layer rule of the
+  hierarchical view (§ 3, Membership-based dim model: an unticked layer
+  dims every line it holds, whatever else holds it; a node dims with its
+  lines or its own node layer), *Select all / Unselect all*, *Dim reports under N MW* (an
   overload never), then the **📌 Action pins** toggle (on by default,
   greyed while there is nothing to pin) with the pin counter, the feed
   badge's legend and the two filters — *Show unsimulated* and *Combined
@@ -385,7 +401,9 @@ before the relabel and the overlay:
 
 `services/overflow_readability.py` ships a `<style>` + `<script>` block the
 overlay injects with its own (`READABILITY_BLOCK`). A **Readability**
-section sits above *Selection*:
+section sits above *Selection*. The script also re-applies the layer rule
+after the viewer's own handler (§ 3, Membership-based dim model): an
+unticked layer dims every line it holds, whatever else holds it.
 
 - **Dim reports under N MW** — a slider from 0 to the largest |report|: an
   edge under it is dimmed (`cs4g-below`, the viewer's dim opacity), an
@@ -994,7 +1012,7 @@ enforce these field sets.
 | `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
 | `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
 | `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
-| `expert_backend/services/overflow_readability.py` | Report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
+| `expert_backend/services/overflow_readability.py` | The layer rule (an unticked layer takes its members off, § 3), report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
 | `frontend/src/utils/svg/actionPinRender.ts` | Action Overview NAD pin renderer; calls the shared `createPinGlyph`. |
@@ -1034,7 +1052,12 @@ enforce these field sets.
   layer membership and SVG ↔ model edge ids unchanged.
 - `test_overflow_readability.py` — block injected once, font parity with
   `index.css`, threshold / fold rules, JS parses (`node --check`); the view
-  hook spliced once; an unticked antenna run in jsdom (skipped without
+  hook spliced once; the layer rule in jsdom, on a page carrying the
+  viewer's own rule (an unticked layer dims a line another ticked layer
+  holds, a node layer its nodes only, a node without a line by its layers,
+  *Unselect all* then one tick, *Select all* back to nothing; the viewer's
+  rule alone, then overridden; a folded chain dimmed with its lines, folded
+  before or after the untick); an unticked antenna run in jsdom (skipped without
   `frontend/node_modules`): its edges and stranded nodes hidden, an edge on
   a ticked red loop kept, the fitted box and ⟲, everything back on
   *Select all*.

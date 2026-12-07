@@ -7,6 +7,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — an unticked overflow layer takes its lines off, whatever else holds them
+
+- **Unticking Negative dims every negative line** of the overflow graph,
+  those of the constrained path or a red loop too; unticking Positive, every
+  positive one. The layers lit an element while any one of its layers was
+  ticked, so a line also on a ticked structural path stayed lit. Now a line
+  stays lit only while every layer it belongs to is ticked; a node while one
+  of its lines does and its own node layers (hubs, production, consumption)
+  are ticked; a node without a line by its layers, as a line.
+- Both views: the Geo view of Overflow Analysis & Actions
+  (`overflowGeo.ts` `dimmedByLayers`) and the hierarchical one, whose
+  viewer's own rule the injected script overrides
+  (`overflow_readability.py`).
+- To look at one kind of line, untick the others: *Unselect all* then a
+  single tick shows only what that layer alone holds.
 ### Features — the Contingency tab's action pins switch on as they appear
 
 - **The moment there are pins** — an analysis, a first manual simulation,

@@ -13,8 +13,8 @@
  *   between its two voltage levels;
  * - its width grows as the square root of the report, in screen px;
  * - each node sits on its voltage level's disk;
- * - the recommender viewer's layers dim what they leave out, as upstream
- *   does (an element dims when none of its layers is ticked).
+ * - the recommender viewer's layers dim what they leave out: an unticked
+ *   layer takes its members off, whatever else holds them (`dimmedByLayers`).
  *
  * Drawn by `overflowGeoRender.ts`; see docs/features/interactive-overflow-analysis.md.
  */
@@ -161,9 +161,17 @@ export const unplacedEdges = (graph: OverflowGraph, metaIndex: MetadataIndex): n
         && !(metaIndex.nodesByEquipmentId.has(e.source) && metaIndex.nodesByEquipmentId.has(e.target))).length;
 
 /**
- * The recommender viewer's rule: with every layer ticked nothing dims;
- * otherwise an element dims when none of the layers it belongs to is
- * ticked (or it belongs to none).
+ * An unticked layer takes its members off, whatever else holds them: a line
+ * stays lit only while every layer it belongs to is ticked — untick Negative
+ * and every negative line dims, the constrained path's too. The lines'
+ * layers list their ends among their nodes, so a node goes by its lines
+ * instead: it stays lit while one of them does and its own node layers
+ * (hubs, production, consumption — layers of nodes only) are ticked; a node
+ * without a line goes by its layers, as a line does. With every layer
+ * ticked nothing dims; what no layer holds dims as soon as one is
+ * unticked. The recommender's viewer lit an element while ONE of its
+ * layers was ticked; the hierarchical view gets this rule too
+ * (overflow_readability.py).
  */
 export const dimmedByLayers = (
     graph: OverflowGraph,
@@ -172,15 +180,38 @@ export const dimmedByLayers = (
     const nodes = new Set<string>();
     const edges = new Set<string>();
     if (graph.layers.every(l => ticked.has(l.key))) return { nodes, edges };
-    const keep = (members: (l: OverflowGraph['layers'][number]) => string[]) => {
-        const kept = new Set<string>();
-        for (const layer of graph.layers) if (ticked.has(layer.key)) members(layer).forEach(m => kept.add(m));
-        return kept;
-    };
-    const keptNodes = keep(l => l.nodes);
-    const keptEdges = keep(l => l.edges);
-    graph.nodes.forEach(n => { if (!keptNodes.has(n.id)) nodes.add(n.id); });
-    graph.edges.forEach(e => { if (!keptEdges.has(e.id)) edges.add(e.id); });
+    const offEdges = new Set<string>();
+    const heldEdges = new Set<string>();
+    const offNodes = new Set<string>();
+    const offHeldNodes = new Set<string>();
+    const heldNodes = new Set<string>();
+    for (const layer of graph.layers) {
+        const off = !ticked.has(layer.key);
+        layer.edges.forEach(id => { heldEdges.add(id); if (off) offEdges.add(id); });
+        layer.nodes.forEach(id => {
+            heldNodes.add(id);
+            if (off) offHeldNodes.add(id);
+            if (off && layer.edges.length === 0) offNodes.add(id);
+        });
+    }
+    const ends = new Set<string>();
+    const litEnds = new Set<string>();
+    for (const e of graph.edges) {
+        ends.add(e.source);
+        ends.add(e.target);
+        if (offEdges.has(e.id) || !heldEdges.has(e.id)) {
+            edges.add(e.id);
+        } else {
+            litEnds.add(e.source);
+            litEnds.add(e.target);
+        }
+    }
+    for (const n of graph.nodes) {
+        const stranded = ends.has(n.id)
+            ? !litEnds.has(n.id)
+            : !heldNodes.has(n.id) || offHeldNodes.has(n.id);
+        if (stranded || offNodes.has(n.id)) nodes.add(n.id);
+    }
     return { nodes, edges };
 };
 

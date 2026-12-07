@@ -165,33 +165,51 @@ _BOXES = {
 }
 
 
-def _antenna_viewer() -> str:
-    nodes = "".join(f'<g class="node" data-name="{n}" data-box="{_BOXES[n]}"></g>' for n in "ABCDEX")
-    edges = "".join(f'<g class="edge" id="{e["id"]}" data-box="{_BOXES[e["id"]]}"></g>'
-                    for e in _ANTENNA_MODEL["edges"])
+# The upstream viewer's pan / zoom and layers, reduced. Its rule lights an
+# element while ONE of its layers is ticked (alphaDeesp interactive_html.py
+# applyAllLayers), run by each box and by Select all / Unselect all — before
+# the injected script's own listeners, on the document.
+_VIEWER_JS = r"""
+(function(){ const svg = document.querySelector('#stage svg');
+  let vb = svg.getAttribute('viewBox').split(/\s+/).map(Number);
+  const initial = vb.slice();
+  function setVB() { svg.setAttribute('viewBox', vb.join(' ')); }
+  document.getElementById('zoom-reset').onclick = () => { vb = initial.slice(); setVB(); };
+  const boxes = Array.from(document.querySelectorAll('#layers input'));
+  const member = (list, id) => MODEL.layers.map((l, i) => ((l[list] || []).includes(id) ? i : -1)).filter(i => i >= 0);
+  function applyAllLayers() {
+    const all = boxes.every(b => b.checked);
+    const dim = idx => !all && !idx.some(i => boxes[i].checked);
+    svg.querySelectorAll('.node').forEach(g => g.classList.toggle('layer-off', dim(member('nodes', g.getAttribute('data-name')))));
+    svg.querySelectorAll('.edge').forEach(g => g.classList.toggle('layer-off', dim(member('edges', g.id))));
+  }
+  boxes.forEach(b => b.addEventListener('change', applyAllLayers));
+  function setAllLayers(on) { boxes.forEach(b => { b.checked = on; }); applyAllLayers(); }
+  document.getElementById('layers-select-all').addEventListener('click', () => setAllLayers(true));
+  document.getElementById('layers-select-none').addEventListener('click', () => setAllLayers(false));
+})();
+"""
+
+
+def _viewer(model: dict, drawing: str, view_box: str) -> str:
     boxes = "".join(
         f'<label><input type="checkbox" id="layer-{re.sub("[^a-z0-9]", "-", layer["key"], flags=re.I)}" checked>'
-        f'</label>' for layer in _ANTENNA_MODEL["layers"])
-    # The upstream viewer's pan / zoom and layer buttons, reduced.
-    viewer = (
-        "var MODEL = " + json.dumps(_ANTENNA_MODEL) + ";\n"
-        "(function(){ const svg = document.querySelector('#stage svg');\n"
-        "  let vb = svg.getAttribute('viewBox').split(/\\s+/).map(Number);\n"
-        "  const initial = vb.slice();\n"
-        "  function setVB() { svg.setAttribute('viewBox', vb.join(' ')); }\n"
-        "  document.getElementById('zoom-reset').onclick = () => { vb = initial.slice(); setVB(); };\n"
-        "  document.getElementById('layers-select-all').addEventListener('click', () => {\n"
-        "    document.querySelectorAll('#layers input').forEach(b => { b.checked = true; }); });\n"
-        "})();"
-    )
+        f'</label>' for layer in model["layers"])
     return (
         '<!doctype html><html><head><title>x</title></head><body>'
         '<aside id="sidebar"><div id="layers">' + boxes + '</div>'
         '<button id="layers-select-all"></button><button id="layers-select-none"></button>'
         '<button id="zoom-reset"></button><h2>Selection</h2></aside>'
-        '<div id="stage"><svg viewBox="0 0 400 300">' + nodes + edges + '</svg></div>'
-        '<script>' + viewer + '</script></body></html>'
+        '<div id="stage"><svg viewBox="' + view_box + '">' + drawing + '</svg></div>'
+        '<script>var MODEL = ' + json.dumps(model) + ';\n' + _VIEWER_JS + '</script></body></html>'
     )
+
+
+def _antenna_viewer() -> str:
+    nodes = "".join(f'<g class="node" data-name="{n}" data-box="{_BOXES[n]}"></g>' for n in "ABCDEX")
+    edges = "".join(f'<g class="edge" id="{e["id"]}" data-box="{_BOXES[e["id"]]}"></g>'
+                    for e in _ANTENNA_MODEL["edges"])
+    return _viewer(_ANTENNA_MODEL, nodes + edges, "0 0 400 300")
 
 
 _HARNESS = r"""
@@ -261,3 +279,152 @@ def test_unticked_antenna_hides_its_edges_and_stranded_nodes_then_fits(tmp_path:
     # Select all: everything back, the whole graph in view and as home.
     assert out["selectAll"] == {"hidden": [], "viewBox": "0 0 400 300"}
     assert out["homeBack"] == "0 0 400 300"
+
+
+# ---- An unticked layer takes its members off --------------------------
+
+_JSDOM_PAGE = r"""
+const { JSDOM } = require(process.argv[2]);
+const html = require('fs').readFileSync(process.argv[3], 'utf8');
+const dom = new JSDOM(html, { runScripts: 'dangerously', beforeParse(window) {
+  window.SVGElement.prototype.getBBox = function() { return { x: 0, y: 0, width: 1, height: 1 }; };
+  window.SVGElement.prototype.getCTM = function() {
+    return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0, inverse() { return this; }, multiply(m) { return m; } };
+  };
+} });
+const { window } = dom, doc = window.document;
+const off = () => Array.from(doc.querySelectorAll('.node.layer-off, .edge.layer-off'))
+  .map(g => g.getAttribute('data-name') || g.id).sort();
+const box = key => doc.getElementById('layer-' + key.replace(/[^a-z0-9]/gi, '-'));
+function tick(b, on) { b.checked = on; b.dispatchEvent(new window.Event('change', { bubbles: true })); }
+const toggle = (key, on) => tick(box(key), on);
+const out = {};
+"""
+
+_LAYERS_HARNESS = _JSDOM_PAGE + r"""
+toggle('semantic:in_red_loop', false);
+out.redLoopOff = off();
+toggle('semantic:in_red_loop', true);
+toggle('node:prod', false);
+out.prodOff = off();
+toggle('node:prod', true);
+toggle('semantic:on_constrained_path', false);
+out.pathOff = off();
+doc.getElementById('layers-select-all').click();
+out.selectAll = off();
+toggle('semantic:in_evacuation_antenna', false);
+out.antennaOff = off();
+toggle('semantic:in_evacuation_antenna', true);
+doc.getElementById('layers-select-none').click();
+out.selectNone = off();
+toggle('semantic:in_evacuation_antenna', true);
+out.antennaOnly = off();
+console.log(JSON.stringify(out));
+"""
+
+
+def _run(tmp_path: Path, html: str, harness: str) -> dict:
+    page = tmp_path / "viewer.html"
+    page.write_text(html, encoding="utf-8")
+    script = tmp_path / "harness.js"
+    script.write_text(harness, encoding="utf-8")
+    result = subprocess.run(["node", str(script), str(_JSDOM), str(page)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not _JSDOM.is_dir(), reason="node / jsdom not installed")
+def test_an_unticked_layer_dims_its_members_whatever_else_holds_them(tmp_path: Path) -> None:
+    out = _run(tmp_path, inject_overlay(_antenna_viewer()), _LAYERS_HARNESS)
+
+    # The red loop unticked: eAX dims though the antenna layer, ticked,
+    # holds it too — and X with it, its only line off; A keeps eAB.
+    assert out["redLoopOff"] == ["X", "eAX"]
+    # A node layer unticked: its nodes dim, their lines stay lit.
+    assert out["prodOff"] == ["C", "D", "E"]
+    # The constrained path unticked: eAB dims; A and B keep a lit line each.
+    assert out["pathOff"] == ["eAB"]
+    # Every layer ticked again: nothing dims.
+    assert out["selectAll"] == []
+    # The antenna unticked: its lines, eAX on the red loop too, and the
+    # nodes they leave without a lit line; E, on it without a line, by
+    # its layers, as a line.
+    assert out["antennaOff"] == ["C", "D", "E", "X", "eAX", "eBC", "eCD"]
+    # Unselect all: everything dims.
+    assert out["selectNone"] == ["A", "B", "C", "D", "E", "X", "eAB", "eAX", "eBC", "eCD"]
+    # Then the antenna alone ticked: eBC and eCD light, B with them; eAX,
+    # also on the unticked red loop, stays off; C, D and E stay off, the
+    # production nodes unticked; A and X have no lit line.
+    assert out["antennaOnly"] == ["A", "C", "D", "E", "X", "eAB", "eAX"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not _JSDOM.is_dir(), reason="node / jsdom not installed")
+def test_the_viewers_own_rule_runs_first_and_the_injected_one_wins(tmp_path: Path) -> None:
+    # The viewer alone: an element lit while one of its layers is ticked.
+    viewer = _run(tmp_path, _antenna_viewer(), _LAYERS_HARNESS)
+    assert viewer["redLoopOff"] == []
+    assert viewer["prodOff"] == []
+    assert viewer["antennaOnly"] == ["A", "eAB"]
+    # Injected, the same steps end on the app's rule (see the test above).
+    ours = _run(tmp_path, inject_overlay(_antenna_viewer()), _LAYERS_HARNESS)
+    assert ours["redLoopOff"] == ["X", "eAX"]
+    assert ours["prodOff"] == ["C", "D", "E"]
+    assert ours["antennaOnly"] == ["A", "C", "D", "E", "X", "eAB", "eAX"]
+
+
+# A passive chain P → M → Q (M: two lines, no production or consumption),
+# on the constrained path and in the negative layer.
+_FOLD_MODEL = {
+    "nodes": [{"name": n, "attrs": {}} for n in "PMQ"],
+    "edges": [
+        {"id": "e1", "source": "P", "target": "M", "attrs": {}},
+        {"id": "e2", "source": "M", "target": "Q", "attrs": {}},
+    ],
+    "adjacency": {
+        "P": [{"node": "M", "edge": "e1"}],
+        "M": [{"node": "P", "edge": "e1"}, {"node": "Q", "edge": "e2"}],
+        "Q": [{"node": "M", "edge": "e2"}],
+    },
+    "layers": [
+        {"key": "semantic:on_constrained_path", "section": "Structural Paths", "label": "Constrained path",
+         "nodes": ["P", "M", "Q"], "edges": ["e1", "e2"]},
+        {"key": "color:blue", "section": "Flow redispatch values", "label": "Negative",
+         "nodes": ["P", "M", "Q"], "edges": ["e1", "e2"]},
+    ],
+}
+
+_FOLD_HARNESS = _JSDOM_PAGE + r"""
+const chain = () => doc.querySelector('#stage svg g.cs4g-fold');
+const fold = on => tick(doc.querySelector('input[data-fold]'), on);
+fold(true);
+out.folded = { drawn: !!chain(), off: chain().classList.contains('layer-off') };
+toggle('color:blue', false);
+out.negativeOff = { chain: chain().classList.contains('layer-off'), off: off() };
+toggle('color:blue', true);
+out.negativeOn = chain().classList.contains('layer-off');
+toggle('color:blue', false);
+fold(false);
+fold(true);
+out.refolded = chain().classList.contains('layer-off');
+doc.getElementById('layers-select-all').click();
+out.selectAll = chain().classList.contains('layer-off');
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not _JSDOM.is_dir(), reason="node / jsdom not installed")
+def test_a_folded_chain_takes_its_lines_layer_state(tmp_path: Path) -> None:
+    nodes = "".join(f'<g class="node" data-name="{n}"><ellipse cx="{x}" cy="0" rx="5" ry="5"/></g>'
+                    for n, x in zip("PMQ", (0, 50, 100)))
+    edges = ('<g class="edge" id="e1"><path d="M0,0 L50,0" stroke="blue" stroke-width="2"/></g>'
+             '<g class="edge" id="e2"><path d="M50,0 L100,0" stroke="blue" stroke-width="2"/></g>')
+    out = _run(tmp_path, inject_overlay(_viewer(_FOLD_MODEL, nodes + edges, "0 0 100 20")), _FOLD_HARNESS)
+
+    assert out["folded"] == {"drawn": True, "off": False}
+    # Negative unticked: the chain dims with its lines, though the
+    # constrained path, ticked, holds them too.
+    assert out["negativeOff"] == {"chain": True, "off": ["M", "P", "Q", "e1", "e2"]}
+    assert out["negativeOn"] is False
+    # Folded while Negative is unticked: drawn dimmed.
+    assert out["refolded"] is True
+    assert out["selectAll"] is False

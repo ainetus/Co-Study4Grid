@@ -17,6 +17,12 @@
   joined, its first report, and a ``+k`` badge listing the folded nodes;
   a click on the badge unfolds that chain. Folded elements are hidden with
   ``visibility`` so the pin overlay still measures them.
+* **An unticked layer takes its members off**, as in the app's Geo view —
+  the viewer lit an element while ONE of its layers was ticked, so
+  unticking Negative left the constrained path's negative lines lit. A line
+  now stays lit only while every layer it belongs to is ticked; a node
+  while one of its lines is and its node layers (hubs, production,
+  consumption) are ticked. Re-applied after the viewer's own handler.
 * **Evacuation antennas, unticked, leave the drawing** — the viewer's layer
   toggle only dims, and an antenna's nodes stay drawn through their
   production / consumption layers, so the antenna kept the view as wide.
@@ -312,6 +318,59 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
   section.querySelector('input[data-fold]').addEventListener('change', function(ev) {
     folds.forEach(ev.target.checked ? fold : unfold);
   });
+
+  // ---- An unticked layer takes its members off -------------------------
+  // The viewer lights an element while ONE of its layers is ticked:
+  // unticking Negative left the constrained path's negative lines lit.
+  // The app's Geo view rule (overflowGeo.ts dimmedByLayers), applied after
+  // the viewer's own: a line stays lit only while every layer it belongs to
+  // is ticked; a node while one of its lines is and its node layers (hubs,
+  // production, consumption: layers of nodes only) are ticked; a node
+  // without a line by its layers, as a line.
+  const allLayers = MODEL.layers || [];
+  function layerBox(l) {
+    return document.getElementById('layer-' + l.key.replace(/[^a-z0-9]/gi, '-'));
+  }
+  function applyLayers() {
+    const boxes = allLayers.map(layerBox);
+    if (!boxes.length || boxes.some(function(b) { return !b; })) return;
+    const allOn = boxes.every(function(b) { return b.checked; });
+    const offEdges = new Set(), heldEdges = new Set(), offNodes = new Set(), heldNodes = new Set();
+    const offHeldNodes = new Set();
+    allLayers.forEach(function(l, i) {
+      const off = !boxes[i].checked;
+      const nodeLayer = !(l.edges || []).length;
+      (l.edges || []).forEach(function(id) { heldEdges.add(id); if (off) offEdges.add(id); });
+      (l.nodes || []).forEach(function(id) {
+        heldNodes.add(id);
+        if (off) offHeldNodes.add(id);
+        if (off && nodeLayer) offNodes.add(id);
+      });
+    });
+    function edgeOff(id) { return !allOn && (offEdges.has(id) || !heldEdges.has(id)); }
+    Object.keys(edgeEls).forEach(function(id) { edgeEls[id].classList.toggle('layer-off', edgeOff(id)); });
+    Object.keys(nodeEls).forEach(function(name) {
+      const adj = adjacency[name] || [];
+      const stranded = adj.length
+        ? adj.every(function(a) { return edgeOff(a.edge); })
+        : !heldNodes.has(name) || offHeldNodes.has(name);
+      nodeEls[name].classList.toggle('layer-off', !allOn && (stranded || offNodes.has(name)));
+    });
+    folds.forEach(function(f) {
+      if (f.group) f.group.classList.toggle('layer-off', edgeOff(f.edges[0]));
+    });
+  }
+  // After the viewer's own handlers (on the box, on the buttons); a chain
+  // folded later takes its first line's state.
+  document.addEventListener('change', function(ev) {
+    const t = ev.target;
+    if (t && t.id && t.id.indexOf('layer-') === 0) applyLayers();
+  });
+  document.addEventListener('click', function(ev) {
+    const t = ev.target;
+    if (t && (t.id === 'layers-select-all' || t.id === 'layers-select-none')) applyLayers();
+  });
+  section.querySelector('input[data-fold]').addEventListener('change', applyLayers);
 
   // ---- An unticked evacuation antenna leaves the drawing ---------------
   const antenna = (MODEL.layers || []).find(function(l) { return l.key === '__ANTENNA_LAYER__'; });
