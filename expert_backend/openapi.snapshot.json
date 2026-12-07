@@ -1663,6 +1663,47 @@
         "summary": "Get Context Map Network"
       }
     },
+    "/api/context-map/sites": {
+      "get": {
+        "description": "The production sites of ``min_mw`` MW of capacity or more — the\nnuclear layer's drawing for every other type. Apart from\n``/api/context-map`` so the threshold (an operator's setting) can\nchange without rebuilding the map or reloading the study.",
+        "operationId": "get_context_map_sites_api_context_map_sites_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "min_mw",
+            "required": false,
+            "schema": {
+              "default": 200.0,
+              "maximum": 1000000.0,
+              "minimum": 0.0,
+              "title": "Min Mw",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Context Map Sites"
+      }
+    },
     "/api/contingency-diagram": {
       "post": {
         "operationId": "get_contingency_diagram_api_contingency_diagram_post",

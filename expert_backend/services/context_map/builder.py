@@ -69,9 +69,15 @@ class ContextMap:
     lat0: float
     vl_xy: dict[str, tuple[float, float]] = field(default_factory=dict)
     zone_xy: dict[str, tuple[float, float]] = field(default_factory=dict)
+    #: (lon, lat) of the voltage levels the map places — the production
+    #: sites' ring offsets are in degrees (``sites.site_layer``).
+    vl_lonlat: dict[str, tuple[float, float]] = field(default_factory=dict)
     #: The network outline (``network_layers.grid_outline``), built once
     #: when first asked for — see ``ContextMapService.outline``.
     outline: dict | None = None
+    #: The production sites by capacity threshold (``sites.site_layer``),
+    #: built when first asked for — see ``ContextMapService.sites``.
+    sites: dict[float, dict] = field(default_factory=dict)
 
 
 def _centroid(points: list[tuple[float, float]]) -> tuple[float, float] | None:
@@ -307,7 +313,8 @@ def build_context_map(snap: NetworkSnapshot, layout: dict[str, tuple[float, floa
         },
     }
     return ContextMap(payload=payload, zoning=zoning, lat0=lat0, vl_xy=vl_xy,
-                      zone_xy={z: geography.project(*p, lat0) for z, p in frame.zone_ll.items()})
+                      zone_xy={z: geography.project(*p, lat0) for z, p in frame.zone_ll.items()},
+                      vl_lonlat=dict(frame.vl_ll))
 
 
 @dataclass

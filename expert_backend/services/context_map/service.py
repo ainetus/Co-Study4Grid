@@ -34,6 +34,7 @@ from expert_backend.services.context_map.builder import (
 from expert_backend.services.context_map.georef import load_layout_points
 from expert_backend.services.context_map.network_layers import grid_outline
 from expert_backend.services.context_map.plants import load_plant_matching, resolve_plants_path
+from expert_backend.services.context_map.sites import site_layer
 from expert_backend.services.context_map.situation import load_situation, resolve_situation_path
 from expert_backend.services.context_map.snapshot import NetworkSnapshot, capture_snapshot
 from expert_backend.services.equipment_names import VoltageLevelNames
@@ -41,6 +42,9 @@ from expert_backend.services.equipment_names import VoltageLevelNames
 logger = logging.getLogger(__name__)
 
 LAYOUT_FILE_NAME = "grid_layout.json"
+#: Thresholds whose production sites a built map keeps (the operator types
+#: a threshold digit by digit: only the last few are worth keeping).
+MAX_CACHED_THRESHOLDS = 8
 
 
 def resolve_layout_path(layout_path: str | None, network_path: str | None) -> Path | None:
@@ -125,6 +129,30 @@ class ContextMapService:
                             time.perf_counter() - start,
                             sum(len(s) for s in cmap.outline["segments"].values()))
             return cmap.outline
+
+    def sites(self, min_mw: float) -> dict | None:
+        """The production sites of ``min_mw`` MW of capacity or more (see
+        ``sites.site_layer``), stamped with the map's ``capture_id``; ``None``
+        before a load. Built from the snapshot, like the map — no network
+        lock — and kept per threshold: changing it never reloads the study."""
+        cmap = self.get_map()
+        if cmap is None or self._snapshot is None:
+            return None
+        key = round(float(min_mw), 3)
+        with self._lock:
+            layer = cmap.sites.get(key)
+            if layer is None:
+                start = time.perf_counter()
+                layer = (site_layer(self._snapshot, cmap.zoning, cmap.vl_lonlat, cmap.lat0, key)
+                         if cmap.payload["available"]
+                         else {"min_mw": key, "total": 0, "plants": [], "units": []})
+                layer["capture_id"] = cmap.payload.get("capture_id")
+                while len(cmap.sites) >= MAX_CACHED_THRESHOLDS:
+                    cmap.sites.pop(next(iter(cmap.sites)))
+                cmap.sites[key] = layer
+                logger.info("Context map: %d production sites from %g MW built in %.3fs",
+                            layer["total"], key, time.perf_counter() - start)
+            return layer
 
     def elements(self, element_ids: list[str]) -> list[dict]:
         """Map geometry of the given elements (unknown ids are skipped)."""
