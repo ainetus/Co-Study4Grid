@@ -24,6 +24,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   (`capture/run_all.sh`) and the pages generated (`build.py`, one layout for
   both languages), so the guide can be regenerated after a UI change; see
   `docs/user-guide/README.md`. PDFs are tracked with Git LFS (`*.pdf`).
+- The root README points to it first: a line under the demo link, and a
+  *Getting-started guide* section, with a preview, at the top of the
+  table of contents.
 
 ### Fixes — an action simulated before the analysis keeps its SLD
 

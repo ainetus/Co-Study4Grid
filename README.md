@@ -4,6 +4,8 @@
 >
 > The demo runs the [European-Wide Studies in Practice](#european-wide-studies-in-practice) cases highlighted below.
 
+> **New to Co-Study4Grid?** Start with the [getting-started guide](#getting-started-guide): one real case walked through every view, your expertise first, then the AI — 21 printable pages in [English](docs/user-guide/Co-Study4Grid_Getting_Started_Guide.pdf) and [French](docs/user-guide/Guide_prise_en_main_Co-Study4Grid.pdf).
+
 **Co-Study4Grid** is a full-stack web application for **power grid contingency analysis and remedial action search**. It provides an interactive interface on top of the [`expert_op4grid_recommender`](https://github.com/marota/Expert_op4grid_recommender) library, letting grid operators simulate element disconnections, visualize and analyze network overflows, and explore prioritized remedial actions — topology changes, PST tap adjustments, renewable curtailment, load shedding, and generation redispatch — individually or combined.It adopts the supportive framework mindset from AI4RealNet European project, empowering and supporting the user in developping its expertise rather than automating it.
 
 The remedial action recommender is **pluggable**: pick the expert rule-based system, a random
@@ -21,6 +23,7 @@ to extend it.
 
 ## Table of Contents
 
+- [Getting-started guide](#getting-started-guide)
 - [Key Features](#key-features)
 - [References](#references)
 - [Architecture](#architecture)
@@ -34,6 +37,25 @@ to extend it.
 - [Project Resources](#project-resources)
 - [Changelog](#changelog)
 - [License](#license)
+
+---
+
+## Getting-started guide
+
+[![The getting-started guide: its cover and the overview of the screen](docs/user-guide/preview.jpg)](docs/user-guide/Co-Study4Grid_Getting_Started_Guide.pdf)
+
+A printable guide (21 A4-landscape pages) for operators who discover the tool. It follows one real case — the loss of the 400 kV line ATTAQL72MANDA near Calais, on 1 July 2025 at 11:00 — through every view. An overview of the screen numbers 14 steps, each detailed on its own page, in five phases:
+
+1. **Get to grips with the situation and its context** — load the study, read the Context map, explore the grid in N.
+2. **Diagnose** — trigger the contingency, analyse the N-1 state.
+3. **Propose your own remedial actions first** — from the catalogue, by switching in a substation's single-line diagram, with the power editor.
+4. **Call on AI assistance** — understand the constraint with the overflow graph, then compare the suggestions, their scores and combinations with your own actions.
+5. **Decide** — retain or reject, save and resume.
+
+- 📘 **English:** [Co-Study4Grid_Getting_Started_Guide.pdf](docs/user-guide/Co-Study4Grid_Getting_Started_Guide.pdf) (8.5 MB)
+- 📗 **Français :** [Guide_prise_en_main_Co-Study4Grid.pdf](docs/user-guide/Guide_prise_en_main_Co-Study4Grid.pdf) (8,6 Mo)
+
+The screenshots are scripted, so the guide can be regenerated after a UI change: see [`docs/user-guide/README.md`](docs/user-guide/README.md).
 
 ---
 
