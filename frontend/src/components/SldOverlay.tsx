@@ -30,7 +30,8 @@ export interface SldOverlayProps {
     overflowViewMode?: ViewMode;
     /**
      * Offer the Overflow sub-tab (the main window is on Overflow Analysis &
-     * Actions) — once the analysis has its card (`result.overflow_cut_action_id`).
+     * Actions) — once the analysis has its card (`result.overflow_cut_action_id`),
+     * from the moment the graph is computed.
      */
     overflowTabOffered?: boolean;
     /**
@@ -260,6 +261,11 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     // The action whose state the sub-tab draws (Action / Overflow).
     const stateActionId = sldStateActionId(vlOverlay);
     const overflowCutId = result?.overflow_cut_action_id ?? null;
+    // Its card: among the suggestions — or, the overflow analysis's before
+    // they are shown, the one the graph came with.
+    const stateActionDetail: ActionDetail | undefined = !stateActionId ? undefined
+        : result?.actions?.[stateActionId]
+            ?? (stateActionId === overflowCutId ? result?.overflow_cut_action ?? undefined : undefined);
     const sldMetric: FlowMetric = flowMetric === 'loading' && vlOverlay.branch_loading ? 'loading' : 'p';
     useSldFlowVisuals(overlayBodyRef, vlOverlay, sldView, sldMetric, monitoringFactor, previewActive);
 
@@ -284,8 +290,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         // still in the DOM, there is nothing to do. If the signature is
         // the same but the clones are missing (pan reconciliation ate
         // them), re-apply.
-        const actionDetailForSig: ActionDetail | undefined =
-            (stateActionId && result?.actions) ? result.actions[stateActionId] : undefined;
+        const actionDetailForSig = stateActionDetail;
         // Overloaded lines to halo: the very lists the NAD halos read
         // (utils/overloadHighlights), so the SLD and the NAD agree. N-1
         // tab: the N-1 diagram's own overloads — known as soon as the
@@ -439,8 +444,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         const highlightedCells = new Set<Element>();
 
         const actionId = stateActionId;
-        const actionDetail: ActionDetail | undefined =
-            (actionId && result?.actions) ? result.actions[actionId] : undefined;
+        const actionDetail = stateActionDetail;
 
         // --- Contingency highlight (contingency and action tabs) ---
         if (vlOverlay.tab !== 'n' && selectedContingency.length > 0) {

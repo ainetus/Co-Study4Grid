@@ -98,7 +98,19 @@ def as_suggestion(simulated: dict) -> dict:
     return card
 
 
+def add_to_suggestions(enriched_actions: dict, action_id: str | None, card: dict | None) -> None:
+    """The overflow analysis's card among the step-2 suggestions; when the
+    recommender suggested the same disconnection, that card becomes it."""
+    if action_id is None:
+        return
+    if action_id in enriched_actions:
+        enriched_actions[action_id] = as_suggestion(enriched_actions[action_id])
+    elif card is not None:
+        enriched_actions[action_id] = card
+
+
 __all__ = [
+    "add_to_suggestions",
     "DESCRIPTION_PREFIX",
     "DISCO_PREFIX",
     "OVERFLOW_CUT_ORIGIN",

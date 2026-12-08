@@ -7,6 +7,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — the SLD's Overflow sub-tab as soon as the overflow graph is computed
+
+- **OVERFLOW waited for *Show prioritized actions*.** The overflow analysis's
+  card (the lines the graph cut, disconnected) came with the suggestions, so
+  an SLD opened while working on the graph had no Overflow sub-tab. Step 2
+  now simulates it right after the graph — a new `overflow_cut` stream event,
+  before the discovery — and the SLD offers OVERFLOW from then on, the card
+  staying out of the feed until the suggestions are shown. It is the same
+  simulation the suggestions then carry, and its combined id leaves the
+  action dictionary again so the discovery does not take the cut for a
+  candidate.
+
 ### Fixes — readable voltage-level names on a large grid, and a click on the overflow graph's names
 
 - **The voltage-level names read at any zoom.** On a grid of 500 voltage

@@ -223,6 +223,10 @@ export function useAnalysis(): AnalysisState {
             actions: p?.actions ?? {},
             pdf_url: event.pdf_url,
             pdf_path: event.pdf_path,
+            // A new graph: its card comes next (`overflow_cut`), not the
+            // previous run's.
+            overflow_cut_action_id: null,
+            overflow_cut_action: null,
             // The overflow-graph build time is emitted on the
             // ``pdf`` event (before discovery + assessment finish)
             // so the iframe can display it below its title as soon
@@ -236,6 +240,17 @@ export function useAnalysis(): AnalysisState {
           if (setActiveTab) {
             setActiveTab('overflow');
           }
+        } else if (event.type === 'overflow_cut') {
+          // The overflow analysis's card, as soon as the graph is there: the
+          // SLD's Overflow sub-tab, while the suggestions are still to come
+          // (the card joins them with the `result`).
+          const cut = event as { overflow_cut_action_id?: string; action?: ActionDetail };
+          setResult((p: AnalysisResult | null) => ({
+            ...(p || {}),
+            actions: p?.actions ?? {},
+            overflow_cut_action_id: cut.overflow_cut_action_id ?? null,
+            overflow_cut_action: cut.action ?? null,
+          } as AnalysisResult));
         } else if (event.type === 'result') {
           const actionsWithFlags = { ...event.actions };
           // Provenance for recommender-produced actions: the model

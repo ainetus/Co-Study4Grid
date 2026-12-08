@@ -373,6 +373,33 @@ describe('SldOverlay', () => {
             expect(container.querySelector('#cell_cut.sld-highlight-action-original')).toBeTruthy();
             expect(container.querySelector('#cell_new.sld-highlight-overloaded-original')).toBeTruthy();
         });
+
+        it('is there from the graph on, before the suggestions are shown — with the card the graph came with', () => {
+            // The `overflow_cut` event: the card on the result, not in the feed.
+            const earlyResult = {
+                ...cutResult,
+                actions: {},
+                overflow_cut_action: cutResult.actions.disco_LINE_CUT,
+            } as AnalysisResult;
+            const { rerender } = render(<SldOverlay {...defaultProps} result={earlyResult} overflowTabOffered />);
+            expect(screen.getByTestId('sld-tab-overflow')).toBeInTheDocument();
+
+            const vlOverlay: VlOverlay = {
+                ...overflowOverlay,
+                svg: '<svg xmlns="http://www.w3.org/2000/svg">'
+                    + '<g><rect id="cell_cut" width="10" height="10"/></g>'
+                    + '<g><rect id="cell_new" width="10" height="10"/></g>'
+                    + '</svg>',
+                sldMetadata: JSON.stringify({ nodes: [
+                    { id: 'cell_cut', equipmentId: 'LINE_CUT' },
+                    { id: 'cell_new', equipmentId: 'LINE_NEW' },
+                ] }),
+            };
+            rerender(<SldOverlay {...defaultProps} result={earlyResult} vlOverlay={vlOverlay} />);
+            const container = screen.getByTestId('sld-overlay');
+            expect(container.querySelector('#cell_cut.sld-highlight-action-original')).toBeTruthy();
+            expect(container.querySelector('#cell_new.sld-highlight-overloaded-original')).toBeTruthy();
+        });
     });
 
     describe('post-action overload highlight (Bug 2)', () => {

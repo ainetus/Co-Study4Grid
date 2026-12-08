@@ -69,6 +69,7 @@ from expert_backend.services.analysis.mw_start_scoring import (
     is_na_action_type,
 )
 from expert_backend.services.analysis.overflow_cut import (
+    add_to_suggestions,
     as_suggestion,
     ensure_disconnections,
     overflow_cut_action_id,
@@ -703,6 +704,18 @@ class AnalysisMixin(_Base):
                     self._last_step2_signature = None
                     yield {"type": "pdf", "pdf_path": None}
 
+            # The state the graph sketches, as a card, as soon as the graph
+            # is there: the SLD's Overflow sub-tab needs no suggestion yet.
+            # One more load flow, counted with the enrichment.
+            _t_cut = time.time()
+            cut_action_id, cut_card = (
+                self._simulate_overflow_cut(context) if needs_graph else (None, None)
+            )
+            cut_time = time.time() - _t_cut
+            if cut_action_id:
+                yield sanitize_for_json({"type": "overflow_cut", "overflow_cut_action_id": cut_action_id,
+                                         "action": cut_card})
+
             # Part 2: action discovery, dispatched through the active
             # recommender at the library boundary, then the
             # Co-Study4Grid enrichment post-process (see the
@@ -715,13 +728,9 @@ class AnalysisMixin(_Base):
             enriched_actions, action_scores, enrichment_time = (
                 self._enrich_step2_results(results, context)
             )
-            # The state the graph sketches, as a card: one more load flow,
-            # counted with the enrichment.
-            _t_cut = time.time()
-            cut_action_id = (
-                self._add_overflow_cut_suggestion(context, enriched_actions) if needs_graph else None
-            )
-            enrichment_time += time.time() - _t_cut
+            # ... and among the suggestions.
+            add_to_suggestions(enriched_actions, cut_action_id, cut_card)
+            enrichment_time += cut_time
 
             logger.info(
                 "[Step 2] model=%s yielding result event with %d enriched actions "
@@ -771,22 +780,23 @@ class AnalysisMixin(_Base):
             logger.exception("Backend Error in Analysis Resolution")
             yield {"type": "error", "message": f"Backend Error in Analysis Resolution: {str(e)}"}
 
-    def _add_overflow_cut_suggestion(self, context: dict, enriched_actions: dict) -> str | None:
-        """Add the disconnection of the lines the overflow graph cut to the
-        suggestions (``analysis/overflow_cut.py``); its id, or None.
+    def _simulate_overflow_cut(self, context: dict) -> tuple:
+        """Simulate the disconnection of the lines the overflow graph cut
+        (``analysis/overflow_cut.py``); ``(id, card)``, or ``(None, None)``.
 
-        Simulated as a manual action — the step-1 observations, the
-        operator's overloads — so it is registered for the variant
-        diagrams. A failure leaves the suggestions as they are.
+        Run between the graph and the discovery, as a manual action — the
+        step-1 observations, the operator's overloads. It is registered in
+        ``_last_result`` on this contingency, which the discovery's result
+        keeps (``_with_earlier_simulations``), so the variant diagrams serve
+        it all along. Its combined id leaves the action dictionary again:
+        the discovery reads that dictionary, and must not take the cut for a
+        candidate. A failure leaves the analysis without the card.
         """
         lines = overflow_cut_lines(context)
         action_id = overflow_cut_action_id(lines)
         if action_id is None:
-            return None
-        if action_id in enriched_actions:
-            # The recommender suggested it too: one card.
-            enriched_actions[action_id] = as_suggestion(enriched_actions[action_id])
-            return action_id
+            return None, None
+        already_known = self._dict_action is not None and action_id in self._dict_action
         try:
             ensure_disconnections(self._dict_action, lines, self._build_action_entry_from_topology)
             simulated = self.simulate_manual_action(
@@ -796,9 +806,11 @@ class AnalysisMixin(_Base):
             )
         except Exception:
             logger.exception("[Step 2] overflow analysis card %s could not be simulated", action_id)
-            return None
-        enriched_actions[action_id] = as_suggestion(simulated)
-        return action_id
+            return None, None
+        finally:
+            if not already_known and "+" in action_id and self._dict_action is not None:
+                self._dict_action.pop(action_id, None)
+        return action_id, as_suggestion(simulated)
 
     def _run_step2_discovery(self, context: dict, recommender) -> tuple:
         """Dispatch action discovery through the active recommender.
