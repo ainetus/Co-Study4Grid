@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { computeHaloWidthPx, usePanZoom, wheelZoomFactor } from './usePanZoom';
 import { setSmoothPanZoomMode } from '../utils/smoothPanZoom';
+import { CLICK_SLOP_PX } from '../utils/svg/canvasProxy';
 import type { ViewBox } from '../types';
 
 /**
@@ -707,6 +708,38 @@ describe('usePanZoom', () => {
             flushFrames();
             expect(paints).toEqual([]);
             expect(setAttr).not.toHaveBeenCalledWith('viewBox', expect.anything());
+        });
+
+        // A hand cannot hold the mouse still: the first click of a double-click
+        // on a voltage level drifts. Taken for a drag, it would put the proxy
+        // up for the whole settle, and the second click — a press while the
+        // gesture attribute is set — would be ignored (no SLD).
+        it('a click that drifts within the click slop starts no gesture', () => {
+            const { container, svg } = setup();
+            press(container, 100);
+            move(101);
+            move(100 + CLICK_SLOP_PX);
+            release();
+            flushFrames();
+            expect(paints).toEqual([]);
+            expect(container.hasAttribute('data-gesture-proxy')).toBe(false);
+            act(() => { vi.advanceTimersByTime(1000); });
+            expect(svg.getAttribute('viewBox')).toBe('0 0 1000 800');
+        });
+
+        it('a drag past the slop carries the whole travel since the press', () => {
+            const { container, svg } = setup();
+            press(container, 100);
+            move(100 + CLICK_SLOP_PX);
+            flushFrames();
+            expect(paints).toEqual([]);
+            move(100 + CLICK_SLOP_PX + 4);
+            flushFrames();
+            expect(shown()).toBe(true);
+            expect(container.hasAttribute('data-gesture-proxy')).toBe(true);
+            release();
+            act(() => { vi.advanceTimersByTime(400); });
+            expect(svg.getAttribute('viewBox')).toBe(`${-(CLICK_SLOP_PX + 4)} 0 1000 800`);
         });
 
         it('zooms on the canvas and bakes after the wheel pause', () => {
