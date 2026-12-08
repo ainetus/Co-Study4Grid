@@ -291,7 +291,14 @@ the state tabs (`components/OverflowGeoView.tsx`):
   — coral for production, blue for consumption (from 1 MW), grey
   otherwise; a diamond for a hub; the name under it, placed by rank (hub,
   constrained path, |production − consumption|) and left out when it
-  would overlap a placed one.
+  would overlap a placed one. **Click a name: the voltage level's SLD**, as
+  on the state tabs; the ring answers like a disk (click zooms on it,
+  double-click opens the SLD). The graph layer is inert (its lines let the
+  NAD under them answer), so the ring, diamond and name opt back in
+  (`pointer-events` + pointer cursor in `App.css`, `data-vl-disk` /
+  `data-vl-name` for the click layer — [vl-disk-interactions.md § Names and
+  rings a view draws itself](vl-disk-interactions.md)); a dimmed node stays
+  inert. (The Hierarchical view's nodes open the SLD on a double-click.)
 - **Layers panel** (`OverflowGeoLayersPanel.tsx`, top-left): the
   viewer's layers by section with their counts and the layer rule of the
   hierarchical view (§ 3, Membership-based dim model: an unticked layer

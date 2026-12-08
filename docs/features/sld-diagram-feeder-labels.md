@@ -212,7 +212,7 @@ every view):
 | Place | How |
 |---|---|
 | SLD title | `displayName(vlOverlay.vlName)` (`MANDARINS 400kV`), the id in the tooltip and a copy button (`CopyIdButton`) |
-| NAD voltage-level labels | only substations are labelled: `applyVlNameBoxes` (run by `attachVlInteractions` on the N / N-1 / action tabs and by the action overview) hides a virtual bus's name box and connector — a point on a line, its `Piquage …` name shows on hover — and gives an unnamed substation's box its display name, once per diagram |
+| NAD voltage-level labels | only substations are labelled: `applyVlNameBoxes` (run by `attachVlInteractions` on the N / N-1 / action tabs and by the action overview) hides a virtual bus's name box and connector — a point on a line, its `Piquage …` name shows on hover — and gives an unnamed substation's box its display name, once per diagram. On a grid of 500 voltage levels or more the names drawn are `VlLabelLayer`'s (`vl-name-labels.md`): same rule — no virtual bus, the display name first, pypowsybl's own text only where there is none |
 | Generator / load / busbar labels | `build_feeder_labels(network, vl, injections, display_names)` adds them to `feeder_labels` (`kind` = `generator` / `load` / `busbar`); `applyFeederRelabels` swaps them like a branch — a busbar label is never wrapped |
 | Hover on any relabelled feeder | a `<title>` on its feeder group: the raw id (`MANDAL71WARAN · relation_5674501-400` for a branch) — never inside the `<text>`, whose content the label passes match on |
 | Injection name buttons (edit mode) | found by `data-feeder-equip` (the equipment id every relabelled text carries) once their text reads a name |

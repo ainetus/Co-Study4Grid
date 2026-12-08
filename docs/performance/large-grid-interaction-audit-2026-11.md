@@ -317,6 +317,16 @@ labels as one root-level `foreignObject.nad-text-nodes` with 10,495 HTML
 `div`s. At full extent, all 5,247 labels are laid out and painted although
 they are unreadable, and every overview settle restores them.
 
+*Follow-up (2026-12).* On a grid of 500 voltage levels or more the native
+labels are now `display: none` for good (`.svg-container[data-vl-labels]`,
+App.css — the render tree no longer holds the 10,495 `div`s, at any tier), and
+`VlLabelLayer` draws at most 600 SVG `<text>` in their place, laid out once per
+settle (3–9 ms for 3,635 voltage levels). This is structural: the pan / zoom
+timings of this audit were **not** re-measured with the layer. The zoom tiers'
+rule itself (`.nad-vl-nodes foreignObject`) is unchanged and still does not
+match this pypowsybl shape; see
+[`vl-name-labels.md`](../features/vl-name-labels.md).
+
 **RC8 — the opt-in modes do not escape RC1–RC4 on this machine.**
 - `gpu`: the transform itself is cheap, but gesture start/settle still toggle
   the culling (RC3/RC4) and `beginInteraction` reads `getBoundingClientRect()`

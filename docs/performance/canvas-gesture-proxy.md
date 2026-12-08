@@ -31,7 +31,9 @@ panel 1439×886 CSS px, dpr 1.
   contingency halos, in their computed colours — and, once they are
   readable (≥ 4 px on screen), the **flow values with their arrows and the
   VL labels**, so they stay on screen through the gesture and when it ends
-  (§3.4). Legends are not drawn.
+  (§3.4; on a grid of 500 voltage levels or more the VL names are
+  `VlLabelLayer`'s instead and come back at the settle — see *Large grids*
+  in §3.4). Legends are not drawn.
 - The live diagram catches up **once, 400 ms after the last wheel notch or
   mouse release**, under the canvas; at reading zoom the swap does not show.
   Text too small to read on the proxy (flow values at detail zoom, ~2.5 px)
@@ -288,6 +290,16 @@ backgrounds.
   (`nad-hide-vl-labels` on the container — usePanZoom observes that class and
   rebuilds); inline-hidden elements (the voltage filter) are skipped as
   everywhere.
+- **Large grids: the voltage-level names are not the proxy's** (2026-12).
+  From 500 voltage levels, `VlLabelLayer` names them in CSS px and hides
+  pypowsybl's own boxes (`[data-vl-labels]` → `display: none`, in App.css), so
+  `labelBox` finds no laid-out box (`offsetWidth` 0) and **draws no VL name**
+  on the proxy — and the layer's own names are an overlay hidden for the whole
+  gesture (`data-gesture-proxy` / `svg-interacting`), laid out again when the
+  view settles. A pan therefore shows the network and its flow arrows, then the
+  names with the settle (≈ 400 ms after the last event). Below 500 voltage
+  levels nothing changes: the proxy draws pypowsybl's names as described
+  above ([`vl-name-labels.md`](../features/vl-name-labels.md)).
 - **Fidelity** (probe `fidelity`: pixels differing by more than 16 / 48 levels
   between a proxy frame and the settled live SVG at the same view): reading
   zoom 0.41 % / 0.05 % (`main`: 9.3 % / 2.6 %), detail zoom 1.7 % / 1.0 %

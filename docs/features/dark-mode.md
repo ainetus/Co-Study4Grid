@@ -91,7 +91,12 @@ in `frontend/src/App.css` under `[data-theme="dark"]`:
   white "halo" pypowsybl strokes under each value (via `paint-order`)
   is repainted in the backdrop colour so light text isn't fringed/fuzzy.
 - **NAD VL labels** — HTML `<div>`s inside `<foreignObject>` (not
-  `<text>`). Given light text + a dark chip.
+  `<text>`). Given light text + a dark chip. On a large grid (≥ 500 voltage
+  levels) these are hidden and `VlLabelLayer`'s names are drawn instead:
+  SVG `<text>` (`.vl-label`) filled with `--color-text-primary` and haloed in
+  `--color-diagram-surface` — tokens only, so the theme swap re-colours them
+  with no per-theme rule (`vl-name-labels.md`; the hovered name takes
+  `--color-brand`).
 - **Action-overview dim rect** — the `.nad-overview-dim-rect` is set to
   `fill="white"` inline for light mode; a CSS `fill: var(--color-diagram-surface)`
   rule (a CSS property beats the inline presentation attribute) makes it
