@@ -301,6 +301,7 @@ Co-Study4Grid/
 | `expert_backend/tests/CLAUDE.md` | Test conventions, the `conftest.py` mock layer for `pypowsybl` / `expert_op4grid_recommender`, frontend Vitest patterns |
 | `frontend/CLAUDE.md` | Frontend internals: hook split, data flow, state reset, SVG performance levers, detached/tied tabs, interaction logger contract |
 | `docs/README.md` | Index of design/feature/perf/architecture/proposal docs. Start here for any `docs/**` lookup. |
+| `docs/user-guide/README.md` | Printable getting-started guide (French + English PDFs, 21 pages) and its scripted capture / build pipeline — regenerate it after a UI change |
 | `docs/features/save-results.md` | Save / reload session contract (JSON schema, reload flow, regression-guard matrix) |
 | `docs/features/adding-action-type.md` | Cross-cutting checklist for adding/upgrading a remedial-action type (lib → backend → frontend → save/log/reload triad → regression specs) |
 | `docs/features/interaction-logging.md` | Replay-ready event log contract |

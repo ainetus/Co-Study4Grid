@@ -14,7 +14,8 @@ docs/
 ├── backend/         Backend-scoped reference (recommender models, etc.)
 ├── architecture/    Refactoring plans, code-quality audits
 ├── proposals/       Not-yet-implemented ideas, brainstorm decks, rejected designs
-└── data/            External data pipelines (OSM → XIIDM conversion, etc.)
+├── data/            External data pipelines (OSM → XIIDM conversion, etc.)
+└── user-guide/      Printable getting-started guide (French + English PDFs) and its capture pipeline
 ```
 
 ## When to look where
@@ -26,6 +27,7 @@ docs/
 | Find an ongoing refactoring plan or quality audit | `architecture/` |
 | Evaluate or revive a rejected / proposed design | `proposals/` |
 | Regenerate a grid dataset | `data/` |
+| Hand an operator a printed guide, or update it after a UI change | `user-guide/` |
 
 ## Active feature docs (`features/`)
 
