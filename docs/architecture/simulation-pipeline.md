@@ -85,7 +85,7 @@ variants.
 | `_dict_action` | full action dictionary from `action_file_path` + auto-generated `disco_*`. |
 | `_analysis_context` | `{obs, obs_simu_defaut, lines_overloaded_names, …}` captured at step1, reused at step2 / manual / superposition. |
 | `_cached_obs_n1` | post-contingency observation built once per (network, contingency). Drives the `prebuilt_obs_simu_defaut` fast path of `run_analysis_step1`. |
-| `_last_result` | last `{prioritized_actions, action_scores, …}` payload. Survives reload via the session JSON. |
+| `_last_result` | last `{prioritized_actions, action_scores, …}` payload. Survives reload via the session JSON. Its `prioritized_actions` are where the variant diagrams (NAD, SLD) find an action's observation: each entry records the `contingency` it was simulated on, and step 2 keeps the earlier entries of its own contingency it does not simulate again (first guesses, starred suggestions of an earlier run — `AnalysisMixin._with_earlier_simulations`). |
 | `_last_step2_signature` | identity of (network, contingency, lines_overloaded, model). Reused step2 → step2 skips overflow-graph rebuild on a model swap. |
 
 The two singletons share **the same Network** because

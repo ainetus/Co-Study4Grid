@@ -356,6 +356,7 @@ class SimulationMixin(_Base):
             "half_open_overloads": sanitize_for_json(half_open_overloads),
             "switched_branches": metrics.get("switched_branches", []),
             "is_estimated": False,
+            "contingency": list(norm_contingency),
         }
 
         action_data["curtailment_details"] = self._compute_curtailment_details(
@@ -761,7 +762,6 @@ class SimulationMixin(_Base):
                 "[simulate_manual_action] NEW _dict_action['%s'] (no existing entry)", action_id
             )
             self._dict_action[action_id] = action_data
-
 
     @with_network_lock
     def compute_superposition(self, action1_id: str, action2_id: str, disconnected_elements):

@@ -705,12 +705,12 @@ class AnalysisMixin(_Base):
 
             # Part 2: action discovery, dispatched through the active
             # recommender at the library boundary, then the
-            # Co-Study4Grid enrichment post-process (see the two
+            # Co-Study4Grid enrichment post-process (see the
             # helpers below for the details).
             results, action_prediction_time, assessment_time = (
                 self._run_step2_discovery(context, recommender)
             )
-            self._last_result = results
+            self._last_result = self._with_earlier_simulations(results)
 
             enriched_actions, action_scores, enrichment_time = (
                 self._enrich_step2_results(results, context)
@@ -829,6 +829,36 @@ class AnalysisMixin(_Base):
         # Older upstream — surface the total as "prediction" and leave
         # "assessment" at 0 rather than fabricating a split.
         return results, total_disc_time, 0.0
+
+    def _with_earlier_simulations(self, results: dict) -> dict:
+        """The discovery ``results`` as ``_last_result``, plus the actions
+        already simulated on the same contingency that they lack.
+
+        The variant diagrams (NAD, SLD) read an action's observation from
+        ``_last_result``, and the operator keeps the actions simulated
+        before an analysis — a first guess, a suggestion starred in an
+        earlier run. Replacing it outright left their SLD failing with
+        "not found in last analysis result". Every entry records the
+        contingency it was simulated on (``simulate_manual_action``, and
+        here for the analysis' own), so the actions of another contingency
+        still go; on a shared id the fresh result wins. The result event is
+        built from ``results`` itself: nothing kept is suggested again.
+        """
+        contingency = list(self._last_disconnected_elements or [])
+        fresh = results.get("prioritized_actions") or {}
+        for entry in fresh.values():
+            entry["contingency"] = contingency
+        earlier = (self._last_result or {}).get("prioritized_actions") or {}
+        kept = {
+            action_id: entry for action_id, entry in earlier.items()
+            if action_id not in fresh
+            and entry.get("contingency") is not None
+            and sorted(entry["contingency"]) == sorted(contingency)
+        }
+        if kept:
+            logger.info("[Step 2] Kept %d action(s) simulated earlier on %s: %s",
+                        len(kept), contingency, sorted(kept))
+        return {**results, "prioritized_actions": {**fresh, **kept}}
 
     def _enrich_step2_results(self, results: dict, context: dict) -> tuple:
         """Co-Study4Grid post-processing of the discovery output.

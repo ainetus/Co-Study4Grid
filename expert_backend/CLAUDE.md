@@ -560,7 +560,10 @@ Analysis:
   Caches the overflow graph by an input signature
   (`_last_step2_signature`); a re-run with an identical signature
   skips the graph rebuild and re-executes only action discovery — the
-  model-swap fast path.
+  model-swap fast path. Its results do not replace the actions already
+  simulated on the contingency in `_last_result` (each entry records its
+  `contingency`): a first guess keeps its variant diagrams, NAD and SLD
+  (`_with_earlier_simulations`).
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active
