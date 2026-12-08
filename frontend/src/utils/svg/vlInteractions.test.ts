@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetadataIndex, NodeMeta } from '../../types';
 import { applyVlNameBoxes, attachVlInteractions, isVirtualBus, VL_SINGLE_CLICK_DELAY_MS } from './vlInteractions';
-import { GESTURE_PROXY_ATTR } from './canvasProxy';
+import { CLICK_SLOP_PX, GESTURE_PROXY_ATTR } from './canvasProxy';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -144,6 +144,22 @@ describe('attachVlInteractions', () => {
         disk.dispatchEvent(mouse('click', 80, 80)); // moved ~99px → a pan
         vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
         expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('keeps a click that drifts up to the click slop, and only that far', () => {
+        const { container, disk } = makeContainer();
+        const onSelect = vi.fn();
+        cleanups.push(attachVlInteractions(container, makeMetaIndex(), { onSelect }));
+
+        disk.dispatchEvent(mouse('mousedown', 10, 10));
+        disk.dispatchEvent(mouse('click', 10 + CLICK_SLOP_PX, 10));
+        vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+        expect(onSelect).toHaveBeenCalledTimes(1);
+
+        disk.dispatchEvent(mouse('mousedown', 10, 10));
+        disk.dispatchEvent(mouse('click', 10 + CLICK_SLOP_PX + 1, 10));
+        vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+        expect(onSelect).toHaveBeenCalledTimes(1);
     });
 
     it('ignores clicks that do not land on a VL disk', () => {
@@ -320,6 +336,44 @@ describe('attachVlInteractions', () => {
         document.elementsFromPoint = orig;
     });
 
+    // A tab detached to a popup window lives in another document, whose
+    // client coordinates the main one knows nothing about.
+    it('walks the paint stack of the container\'s own document (a detached window)', () => {
+        const popup = document.implementation.createHTMLDocument('popup');
+        const container = popup.createElement('div');
+        const svg = popup.createElementNS(SVG_NS, 'svg');
+        const group = popup.createElementNS(SVG_NS, 'g');
+        group.id = 'vl1-svg';
+        const disk = popup.createElementNS(SVG_NS, 'circle');
+        const edge = popup.createElementNS(SVG_NS, 'path');
+        group.appendChild(disk);
+        svg.append(group, edge);
+        container.appendChild(svg);
+        popup.body.appendChild(container);
+
+        const popupStack = vi.fn(() => [edge, disk]);
+        const mainStack = vi.fn(() => []);
+        popup.elementsFromPoint = popupStack as unknown as typeof popup.elementsFromPoint;
+        const orig = document.elementsFromPoint;
+        document.elementsFromPoint = mainStack as unknown as typeof document.elementsFromPoint;
+
+        const onSelect = vi.fn();
+        cleanups.push(attachVlInteractions(container, makeMetaIndex(), { onSelect, displayName: () => 'Paris' }));
+        edge.dispatchEvent(mouse('mousedown'));
+        edge.dispatchEvent(mouse('click'));
+        vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+        document.elementsFromPoint = orig;
+
+        expect(onSelect).toHaveBeenCalledWith('VL_400');
+        expect(popupStack).toHaveBeenCalledTimes(1);
+        expect(mainStack).not.toHaveBeenCalled();
+
+        // Its hover tooltip is created in that window too, labels hidden.
+        container.classList.add('nad-hide-vl-labels');
+        disk.dispatchEvent(mouse('mouseover'));
+        expect(container.querySelector('.cs4g-vl-hover-tooltip')?.ownerDocument).toBe(popup);
+    });
+
     it('opens the SLD (not select) when the VL name box is clicked', () => {
         const { container } = makeContainer();
         const fo = document.createElementNS(SVG_NS, 'foreignObject');
@@ -348,17 +402,25 @@ describe('attachVlInteractions', () => {
     // Only substations are labelled on the diagram, by the names every other
     // view reads: a PyPSA virtual bus (a point on a line) shows no label.
     describe('name boxes', () => {
-        const withNameBox = (text: string, vlId = 'VL_400') => {
+        // `framed`: pypowsybl 1.15 puts each box in a foreignObject of its own
+        // (inside `g.nad-text-nodes`) and numbers THAT; up to 1.14 one root
+        // foreignObject holds them all and the box carries the id.
+        const withNameBox = (text: string, vlId = 'VL_400', framed = false) => {
             const { container, disk } = makeContainer();
-            const fo = document.createElementNS(SVG_NS, 'foreignObject');
+            const fo = document.createElementNS(SVG_NS, framed ? 'g' : 'foreignObject');
             fo.setAttribute('class', 'nad-text-nodes');
             const box = document.createElement('div');
-            box.id = '1';
             box.className = 'nad-label-box';
             const line = document.createElement('div');
             line.textContent = text;
             box.appendChild(line);
-            fo.appendChild(box);
+            let frame: SVGElement | HTMLElement = box;
+            if (framed) {
+                frame = document.createElementNS(SVG_NS, 'foreignObject');
+                frame.appendChild(box);
+            }
+            frame.id = '1';
+            fo.appendChild(framed ? frame : box);
             const edges = document.createElementNS(SVG_NS, 'g');
             edges.setAttribute('class', 'nad-text-edges');
             const connector = document.createElementNS(SVG_NS, 'polyline');
@@ -371,8 +433,37 @@ describe('attachVlInteractions', () => {
             const node: NodeMeta = { ...meta.nodesBySvgId.get('vl1-svg')!, equipmentId: vlId };
             meta.nodesBySvgId = new Map([['vl1-svg', node]]);
             meta.textNodesBySvgId = new Map([['1', node]]);
-            return { container, meta, box, line, connector, disk };
+            return { container, meta, box, frame, line, connector, disk };
         };
+
+        describe('with a foreignObject around each box (pypowsybl 1.15)', () => {
+            it('hides the whole frame and the connector of a virtual bus', () => {
+                const { container, meta, frame, connector } = withNameBox(
+                    'Liaison 225 kV n°2 Échalas - Le Soleil 225kV', 'VL_virtual_way_130228930_1-225', true);
+                cleanups.push(attachVlInteractions(container, meta, { displayName: () => 'Piquage ECHALAS / RIVIERE (LA) 225kV' }));
+                expect(frame.style.display).toBe('none');
+                expect(connector.style.display).toBe('none');
+            });
+
+            it('reads the display name on the name line of the box, leaving the frame whole', () => {
+                const { container, meta, box, frame, line } = withNameBox('way_9-225 225kV', 'VL_400', true);
+                cleanups.push(attachVlInteractions(container, meta, {
+                    displayName: (id) => (id === 'VL_400' ? 'Poste près de BRAVO / CHARLIE 225kV' : id),
+                }));
+                expect(line.textContent).toBe('Poste près de BRAVO / CHARLIE 225kV');
+                expect(box.firstElementChild).toBe(line);
+                expect(frame.firstElementChild).toBe(box);
+            });
+
+            it('opens the SLD when the box is clicked: the id sits on the frame around it', () => {
+                const { container, meta, line } = withNameBox('PARIS 400kV', 'VL_400', true);
+                const onOpenSld = vi.fn();
+                cleanups.push(attachVlInteractions(container, meta, { onOpenSld }));
+                line.dispatchEvent(mouse('mousedown'));
+                line.dispatchEvent(mouse('click'));
+                expect(onOpenSld).toHaveBeenCalledWith('VL_400');
+            });
+        });
 
         it('reads the display name when it differs from the drawn one', () => {
             const { container, meta, line } = withNameBox('way_9-225 225kV');

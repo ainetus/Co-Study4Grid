@@ -305,6 +305,32 @@ describe('UX consistency — interaction paint culling', () => {
 });
 
 // ------------------------------------------------------------------
+// Voltage-level disks answer over their whole surface (CSS contract)
+// ------------------------------------------------------------------
+
+describe('UX consistency — what is painted over a VL disk lets the pointer through', () => {
+    // The disks come first in the NAD SVG; the flow arrows, the branch lines
+    // and the label connectors are painted over them (on a large grid the
+    // boosted arrows pile up on the disk). With a pointer of their own they
+    // took the cursor, the hover and the click away from the part of the disk
+    // they cover — and the branch tooltip answered there instead of the VL.
+    // None has a handler: BranchLabelLayer finds a branch by geometry.
+    const readCss = () => readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+
+    it('gives the arrows, branch lines and label connectors no pointer events', () => {
+        expect(readCss()).toMatch(
+            /\.svg-container\s+\.nad-edge-infos,\s*\.svg-container\s+\.nad-branch-edges,\s*\.svg-container\s+\.nad-text-edges\s*{[^}]*pointer-events:\s*none/s,
+        );
+    });
+
+    it('keeps the pointer cursor on the disks and the name boxes themselves', () => {
+        expect(readCss()).toMatch(
+            /\.svg-container\s+\.nad-vl-nodes,\s*\.svg-container\s+\.nad-label-box\s*{[^}]*cursor:\s*pointer/s,
+        );
+    });
+});
+
+// ------------------------------------------------------------------
 // The SLD's Loading % view (CSS contract of utils/svg/sldFlowVisuals.ts)
 // ------------------------------------------------------------------
 

@@ -540,6 +540,16 @@ export const buildCanvasProxy = (
 export const GESTURE_PROXY_ATTR = 'data-gesture-proxy';
 
 /**
+ * Pointer travel (px) that still counts as a click, not a drag: a press that
+ * moves no farther starts no gesture (`usePanZoom`) and its release is a click
+ * (`vlInteractions`). A hand cannot hold a mouse still — the first click of a
+ * double-click on a voltage level routinely drifts a pixel or two. Taken for a
+ * drag, it put the proxy up for the settle that follows, and the second click
+ * of the double-click (a press while `GESTURE_PROXY_ATTR` is set) was ignored.
+ */
+export const CLICK_SLOP_PX = 6;
+
+/**
  * Quiet time before rebuilding after the live diagram changed. Highlight and
  * filter changes come in bursts (Inspect typing, a contingency repainting its
  * deltas) and the rebuild is a ~0.1 s task on the European grid: run right

@@ -6,7 +6,7 @@
 
 import type { MetadataIndex, NodeMeta } from '../../types';
 import { colors } from '../../styles/tokens';
-import { GESTURE_PROXY_ATTR } from './canvasProxy';
+import { CLICK_SLOP_PX, GESTURE_PROXY_ATTR } from './canvasProxy';
 
 /**
  * Interactive voltage-level disk behaviours for the NAD diagram:
@@ -23,11 +23,15 @@ import { GESTURE_PROXY_ATTR } from './canvasProxy';
  *   3. Dbl-clk — double-click on the disk (or name box) opens the VL's SLD.
  *
  * The disk is interactive across its WHOLE area, even where a branch is
- * drawn on top of it: when the direct hit-test lands on an occluding edge
- * (not the disk), we fall back to `document.elementsFromPoint` and pick the
- * first VL disk / name box in the paint stack under the cursor. This runs
- * only on discrete pointer events (never per frame), so the performance
- * contract below is untouched.
+ * drawn on top of it. The flow arrows, branch lines and label connectors
+ * take no pointer events at all (`pointer-events: none` in App.css): the
+ * pointer lands on the disk beneath, so its cursor, hover and clicks hold
+ * under every arrow and the branch tooltip never answers in its place.
+ * Should something else still cover the disk and the direct hit-test miss
+ * it, we fall back to `elementsFromPoint` and pick the first VL disk / name
+ * box in the paint stack under the cursor. This runs only on discrete
+ * pointer events (never per frame), so the performance contract below is
+ * untouched.
  *
  * Performance contract (the whole point of the delegation design):
  *   - A FIXED handful of listeners on the container, never one-per-node,
@@ -49,7 +53,8 @@ import { GESTURE_PROXY_ATTR } from './canvasProxy';
  * The handlers do NOT call `preventDefault`/`stopPropagation` on
  * `mousedown`, so usePanZoom's panning still starts normally on a drag.
  * A click is told apart from a pan by the pointer travel between
- * mousedown and click (`DRAG_THRESHOLD_PX`).
+ * mousedown and click (`CLICK_SLOP_PX`, shared with usePanZoom, which starts
+ * no gesture for a press that stays within it).
  */
 
 const SVG_TOOLTIP_CLASS = 'cs4g-vl-hover-tooltip';
@@ -58,9 +63,6 @@ const HIDE_VL_LABELS_CLASS = 'nad-hide-vl-labels';
 /** Single-click is deferred this long so a double-click can pre-empt it.
  *  Mirrors `PIN_SINGLE_CLICK_DELAY_MS` used by the action-overview pins. */
 export const VL_SINGLE_CLICK_DELAY_MS = 250;
-
-/** Pointer travel (px) above which a mouseup is treated as a pan, not a click. */
-const DRAG_THRESHOLD_PX = 6;
 
 export interface VlInteractionHandlers {
     /** Single-click on a VL disk — receives the VL equipment id. */
@@ -90,6 +92,11 @@ export const isVirtualBus = (vlId: string): boolean => vlId.includes('virtual_')
  * / CAPELLE (LA) 225kV`. One pass over the text nodes, writing only those
  * boxes; idempotent. pypowsybl numbers a box's connector right after it
  * (`nad-text-edges`, id + 1); without it only the box hides.
+ *
+ * pypowsybl carries the box's id in two shapes: on the `.nad-label-box` div
+ * (one root `foreignObject` holding them all, up to 1.14) or on a
+ * `foreignObject` of its own around it (`g.nad-text-nodes`, 1.15). Both are
+ * found; the latter hides whole.
  */
 export const applyVlNameBoxes = (
     root: ParentNode,
@@ -99,7 +106,8 @@ export const applyVlNameBoxes = (
     let byId: Map<string, Element> | null = null;
     const find = (id: string): Element | undefined => {
         byId ??= new Map(Array.from(
-            root.querySelectorAll('.nad-label-box[id], .nad-text-edges [id]'), el => [el.id, el] as const,
+            root.querySelectorAll('.nad-label-box[id], .nad-text-nodes > foreignObject[id], .nad-text-edges [id]'),
+            el => [el.id, el] as const,
         ));
         return byId.get(id);
     };
@@ -112,7 +120,9 @@ export const applyVlNameBoxes = (
         }
         const name = displayName?.(vl.equipmentId);
         if (!name || name === vl.equipmentId) return;
-        const line = find(svgId)?.firstElementChild;
+        const found = find(svgId);
+        const box = found?.matches('.nad-label-box') ? found : found?.querySelector('.nad-label-box');
+        const line = box?.firstElementChild;
         if (line && line.textContent !== name) line.textContent = name;
     });
 };
@@ -164,10 +174,13 @@ export const attachVlInteractions = (
     // Resolve a VL under the pointer even when a branch is drawn ON TOP of its
     // disk: the direct hit-test then lands on the edge, so we walk the whole
     // paint stack at (clientX, clientY) and take the first element that resolves
-    // to a VL. Only runs when the direct hit misses — never per frame.
+    // to a VL. Only runs when the direct hit misses — never per frame. The
+    // container's own document: a tab detached to a popup window lives in
+    // another one, whose coordinates the main document knows nothing about.
+    const doc = container.ownerDocument;
     const resolveAt = (clientX: number, clientY: number): Resolved | null => {
-        if (typeof document.elementsFromPoint !== 'function') return null;
-        for (const el of document.elementsFromPoint(clientX, clientY)) {
+        if (typeof doc.elementsFromPoint !== 'function') return null;
+        for (const el of doc.elementsFromPoint(clientX, clientY)) {
             if (el === container || !container.contains(el)) continue;
             const hit = resolveDirect(el);
             if (hit) return hit;
@@ -192,7 +205,7 @@ export const attachVlInteractions = (
 
     const showTooltip = (node: NodeMeta, clientX: number, clientY: number) => {
         if (!tooltip) {
-            const t = document.createElement('div');
+            const t = doc.createElement('div');
             t.className = SVG_TOOLTIP_CLASS;
             t.style.position = 'absolute';
             t.style.pointerEvents = 'none';
@@ -299,7 +312,7 @@ export const attachVlInteractions = (
 
     const onClick = (evt: MouseEvent) => {
         // A pan (pointer travelled) is not a selection.
-        if (Math.hypot(evt.clientX - downX, evt.clientY - downY) > DRAG_THRESHOLD_PX) return;
+        if (Math.hypot(evt.clientX - downX, evt.clientY - downY) > CLICK_SLOP_PX) return;
         const res = pressedVl();
         if (!res) return;
         // Clicking the VL NAME BOX opens its SLD directly — no double-click
