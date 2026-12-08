@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { useRef } from 'react';
 import BranchLabelLayer, { BRANCH_LABELS_ATTR } from './BranchLabelLayer';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
+import { setVlLabelHit } from '../utils/svg/vlLabelHits';
 import type { VlInRange } from '../utils/voltageFilter';
 import type { DiagramData, EdgeMeta, FlowMetric, MetadataIndex, NodeMeta, ViewMode } from '../types';
 
@@ -135,6 +136,19 @@ describe('BranchLabelLayer', () => {
         expect(tip).toHaveTextContent('CANTEP6-410 MW70.4 %');
         fireEvent.mouseMove(screen.getByTestId('container'), { clientX: 300, clientY: 200 });
         await waitFor(() => expect(screen.queryByTestId('branch-tooltip')).toBeNull());
+    });
+
+    it('leaves a voltage level\'s name to the voltage level: no branch tooltip over one', async () => {
+        render(<Harness />);
+        await waitFor(() => expect(screen.getByText('41%')).toBeInTheDocument());
+        const container = screen.getByTestId('container');
+        // A name VlLabelLayer draws (no hit-test target) covers the point next to the branch.
+        setVlLabelHit(container, (x, y) => (x === 300 && y === 303 ? 'CANTEP7' : null));
+        fireEvent.mouseMove(container, { clientX: 300, clientY: 303 });
+        expect(screen.queryByTestId('branch-tooltip')).toBeNull();
+        setVlLabelHit(container, null);
+        fireEvent.mouseMove(container, { clientX: 300, clientY: 303 });
+        expect(await screen.findByTestId('branch-tooltip')).toHaveTextContent('CANTEY761');
     });
 
     it('hides the labels during a pan / zoom gesture', async () => {

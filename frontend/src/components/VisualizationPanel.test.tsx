@@ -11,7 +11,7 @@ import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import VisualizationPanel from './VisualizationPanel';
-import type { DiagramData, AnalysisResult, TabId, ActionOverviewFilters } from '../types';
+import type { DiagramData, AnalysisResult, TabId, ActionOverviewFilters, MetadataIndex } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 
 // The Geo view of the Overflow tab reads its graph from the backend.
@@ -19,6 +19,13 @@ vi.mock('../api', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../api')>();
     return { ...actual, api: { ...actual.api, getOverflowGraph: vi.fn().mockResolvedValue({ nodes: [], edges: [], layers: [] }) } };
 });
+
+// The voltage-level names are VlLabelLayer's own business (VlLabelLayer.test.tsx):
+// here only what the panel hands it.
+const vlLayerProps = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock('./VlLabelLayer', () => ({
+    default: (props: Record<string, unknown>) => { vlLayerProps.push(props); return null; },
+}));
 
 // D4 consolidation: VisualizationPanel groups the detached-tabs, overflow,
 // and action-overview wiring into three cohesive object props (`detach`,
@@ -111,6 +118,39 @@ describe('VisualizationPanel', () => {
         render(<VisualizationPanel {...createDefaultProps({ contextMap })} />);
         expect(screen.queryByTestId('tab-button-context')).toBeNull();
         expect(screen.getAllByTestId(/^tab-button-/)[0]).toHaveAttribute('data-testid', 'tab-button-n');
+    });
+
+    it('names the voltage levels of each NAD tab that has a diagram, the contingency and overloads first', () => {
+        vlLayerProps.length = 0;
+        const meta = (tag: string) => ({ tag }) as unknown as MetadataIndex;
+        const [metaN, metaN1, metaAction] = [meta('n'), meta('n1'), meta('action')];
+        const voltageFilter = (id: string) => id !== 'HIDDEN';
+        const nominalVoltages = { A: 400 };
+        const displayName = (id: string) => id;
+        // As the app holds them: one state, the same references from a render to the next.
+        const props = createDefaultProps({
+            activeTab: 'contingency', displayName,
+            nDiagram: { svg: '<svg>n</svg>', metadata: null },
+            n1Diagram: { svg: '<svg>n1</svg>', metadata: null, lines_overloaded: ['OVERLOADED'] },
+            selectedContingency: ['CONTINGENCY'],
+            branchLabels: {
+                metaIndexes: { n: metaN, contingency: metaN1, action: metaAction },
+                showValues: true, onToggleValues: vi.fn(), voltageFilter, nominalVoltages,
+            },
+        });
+        const view = render(<VisualizationPanel {...props} />);
+        const last = (m: MetadataIndex) => vlLayerProps.filter(p => p.metaIndex === m).at(-1);
+        // The N-1 tab: its metadata, the names, the voltages, the kV filter, and who is named first.
+        expect(last(metaN1)).toMatchObject({ displayName, nominalVoltages, voltageFilter, emphasis: ['CONTINGENCY', 'OVERLOADED'] });
+        // The N tab has no contingency to name first.
+        expect(last(metaN)).toMatchObject({ nominalVoltages, voltageFilter });
+        expect(last(metaN)?.emphasis).toBeUndefined();
+        // The Remedial action tab has no diagram yet: nothing to name.
+        expect(last(metaAction)).toBeUndefined();
+        // Re-rendered as it is, the same list: a new one each time would lay the names out again each time.
+        const emphasis = last(metaN1)?.emphasis;
+        view.rerender(<VisualizationPanel {...props} />);
+        expect(last(metaN1)?.emphasis).toBe(emphasis);
     });
 
     it('makes the N-1 tab glow while its ready diagram waits for a visit', () => {

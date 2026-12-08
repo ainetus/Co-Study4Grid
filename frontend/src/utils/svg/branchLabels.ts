@@ -286,11 +286,16 @@ export const buildLabelItems = (
     return items;
 };
 
-interface Box { x0: number; y0: number; x1: number; y1: number }
+export interface Box { x0: number; y0: number; x1: number; y1: number }
 
-/** Placed boxes, hashed by screen cell, to refuse a label over another. */
-class CollisionGrid {
+/** Placed boxes, hashed by screen cell, to refuse a label over another (less than `gap` px apart). */
+export class CollisionGrid {
     private cells = new Map<number, Box[]>();
+    private readonly gap: number;
+
+    constructor(gap: number = LABEL_GAP_PX) {
+        this.gap = gap;
+    }
 
     private keys(b: Box): number[] {
         const keys: number[] = [];
@@ -302,7 +307,7 @@ class CollisionGrid {
 
     free(b: Box): boolean {
         return this.keys(b).every(k => !(this.cells.get(k) ?? []).some(o =>
-            b.x0 < o.x1 + LABEL_GAP_PX && o.x0 < b.x1 + LABEL_GAP_PX && b.y0 < o.y1 + LABEL_GAP_PX && o.y0 < b.y1 + LABEL_GAP_PX));
+            b.x0 < o.x1 + this.gap && o.x0 < b.x1 + this.gap && b.y0 < o.y1 + this.gap && o.y0 < b.y1 + this.gap));
     }
 
     add(b: Box): void {

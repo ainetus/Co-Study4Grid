@@ -7,6 +7,7 @@
 import type { MetadataIndex, NodeMeta } from '../../types';
 import { colors } from '../../styles/tokens';
 import { CLICK_SLOP_PX, GESTURE_PROXY_ATTR } from './canvasProxy';
+import { vlLabelAt } from './vlLabelHits';
 
 /**
  * Interactive voltage-level disk behaviours for the NAD diagram:
@@ -63,6 +64,15 @@ const HIDE_VL_LABELS_CLASS = 'nad-hide-vl-labels';
 /** Single-click is deferred this long so a double-click can pre-empt it.
  *  Mirrors `PIN_SINGLE_CLICK_DELAY_MS` used by the action-overview pins. */
 export const VL_SINGLE_CLICK_DELAY_MS = 250;
+
+/**
+ * A voltage level a view draws itself over the NAD — the overflow graph's ring
+ * and name in the Geo view — says which one in an attribute (its equipment id)
+ * and answers as the NAD's own do: a ring like the disk, a name like the name
+ * box (one click opens the SLD).
+ */
+export const VL_DISK_ATTR = 'data-vl-disk';
+export const VL_NAME_ATTR = 'data-vl-name';
 
 export interface VlInteractionHandlers {
     /** Single-click on a VL disk — receives the VL equipment id. */
@@ -144,7 +154,7 @@ export const attachVlInteractions = (
 ): (() => void) => {
     if (!container || !metaIndex || metaIndex.nodesBySvgId.size === 0) return NOOP;
 
-    const { nodesBySvgId } = metaIndex;
+    const { nodesBySvgId, nodesByEquipmentId } = metaIndex;
     const textNodesBySvgId = metaIndex.textNodesBySvgId ?? new Map<string, NodeMeta>();
     const { onSelect, onOpenSld, displayName } = handlers;
     // Only substations are labelled, by the names every other view reads.
@@ -153,6 +163,14 @@ export const attachVlInteractions = (
     // What a hit resolved to: the VL, and whether it landed on the name box
     // (`viaText`) rather than the disk — the two get different click actions.
     interface Resolved { node: NodeMeta; viaText: boolean; }
+
+    // A ring or a name a view drew itself, by the VL id it carries.
+    const resolveDrawn = (el: Element): Resolved | null => {
+        const name = el.getAttribute(VL_NAME_ATTR);
+        const vlId = name ?? el.getAttribute(VL_DISK_ATTR);
+        const node = vlId ? nodesByEquipmentId.get(vlId) : undefined;
+        return node ? { node, viaText: name !== null } : null;
+    };
 
     // Climb from the event target to the enclosing VL node group (disk) or VL
     // name box (`nad-label-box`, keyed by its text-node svgId), if any.
@@ -166,6 +184,8 @@ export const attachVlInteractions = (
                 const textNode = textNodesBySvgId.get(id);
                 if (textNode) return { node: textNode, viaText: true };
             }
+            const drawn = resolveDrawn(el);
+            if (drawn) return drawn;
             el = el.parentElement;
         }
         return null;
@@ -258,7 +278,10 @@ export const attachVlInteractions = (
         if (!res) return;
         hoveredSvgId = res.node.svgId;
         // A virtual bus has no label on the diagram: its name shows on hover.
-        if (labelsHidden || isVirtualBus(res.node.equipmentId)) showTooltip(res.node, evt.clientX, evt.clientY);
+        // A name box the view drew itself already says it.
+        if (isVirtualBus(res.node.equipmentId) || (labelsHidden && !res.viaText)) {
+            showTooltip(res.node, evt.clientX, evt.clientY);
+        }
     };
 
     const onOut = (evt: MouseEvent) => {
@@ -304,10 +327,19 @@ export const attachVlInteractions = (
         return pressed;
     };
 
+    // A name VlLabelLayer draws over the diagram is no hit-test target (it
+    // takes no pointer events: a press on one still pans): it is found by
+    // position, and what is drawn on top is what is clicked.
+    const resolveLabel = (clientX: number, clientY: number): Resolved | null => {
+        const vlId = vlLabelAt(container, clientX, clientY);
+        const node = vlId ? nodesByEquipmentId.get(vlId) : undefined;
+        return node ? { node, viaText: true } : null;
+    };
+
     const onDown = (evt: MouseEvent) => {
         downX = evt.clientX;
         downY = evt.clientY;
-        pressed = proxyUp() ? null : resolveDirect(evt.target) ?? undefined;
+        pressed = proxyUp() ? null : resolveLabel(evt.clientX, evt.clientY) ?? resolveDirect(evt.target) ?? undefined;
     };
 
     const onClick = (evt: MouseEvent) => {

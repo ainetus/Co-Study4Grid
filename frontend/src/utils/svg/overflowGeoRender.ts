@@ -15,6 +15,7 @@
 
 import type { Point } from './branchLabels';
 import type { RoutedEdge, RoutedGraph } from './overflowGeo';
+import { VL_DISK_ATTR, VL_NAME_ATTR } from './vlInteractions';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export const OVERFLOW_GEO_LAYER_CLASS = 'nad-overflow-geo-layer';
@@ -95,17 +96,21 @@ export const applyOverflowGeoLayer = (
             class: `nad-overflow-node nad-overflow-node--${kind}${node.is_hub ? ' nad-overflow-node--hub' : ''}`,
             'data-node-id': node.id,
         });
-        g.appendChild(el('circle', { class: 'nad-overflow-node__ring', cx: x, cy: y, r: ring, 'data-r': ring }));
+        // The ring and the name answer like the voltage level's disk and name box (vlInteractions.ts).
+        g.appendChild(el('circle', {
+            class: 'nad-overflow-node__ring', cx: x, cy: y, r: ring, 'data-r': ring, [VL_DISK_ATTR]: node.id,
+        }));
         if (node.is_hub) {
             g.appendChild(el('path', {
                 class: 'nad-overflow-node__hub', 'data-x': x, 'data-y': y, 'data-h': disk * HUB_RATIO,
-                d: diamond(x, y, disk * HUB_RATIO),
+                d: diamond(x, y, disk * HUB_RATIO), [VL_DISK_ATTR]: node.id,
             }));
         }
         // Names compete for room: hubs, then the constrained path, then by production / consumption.
         const rank = (node.is_hub ? 2e9 : 0) + (node.on_constrained_path ? 1e9 : 0) + Math.abs(node.value ?? 0);
         const label = el('text', {
             class: 'nad-overflow-node__label', 'text-anchor': 'middle', 'data-x': x, 'data-y': y, 'data-rank': rank,
+            [VL_NAME_ATTR]: node.id,
         });
         label.textContent = node.name;
         g.appendChild(label);
