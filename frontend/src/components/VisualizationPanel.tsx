@@ -17,6 +17,7 @@ import DiagramLegend from './DiagramLegend';
 import FlowViewToggles, { ValuesSwitch } from './FlowViewToggles';
 import ContingencyActionPins from './ContingencyActionPins';
 import BranchLabelLayer from './BranchLabelLayer';
+import VlLabelLayer from './VlLabelLayer';
 import DiagramLabelToggles from './DiagramLabelToggles';
 import InspectSearchField from './InspectSearchField';
 import { filterInspectables } from '../utils/inspectables';
@@ -386,6 +387,12 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         () => n1Diagram?.lines_overloaded ?? result?.lines_overloaded ?? EMPTY_STRING_ARRAY,
         [n1Diagram?.lines_overloaded, result?.lines_overloaded],
     );
+    // The voltage levels the names (VlLabelLayer) set first: both ends of the
+    // contingency and of each overloaded line.
+    const emphasisBranches = React.useMemo(
+        () => [...selectedContingency, ...overloadedLinesMemo],
+        [selectedContingency, overloadedLinesMemo],
+    );
     // Pins exist once an analysis or a manual simulation has given actions:
     // the Contingency tab's Pins switch only shows then.
     const hasPins = !!hasActions || !!unsimulatedActionIds?.length;
@@ -527,6 +534,12 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                     <BranchLabelLayer containerRef={tabContainerRef} diagram={tabDiagram} metaIndex={branchLabels?.metaIndexes[tabId] ?? null}
                         mode={tabViewMode} metric={flowMetricForTabFn(tabId)} monitoringFactor={monitoringFactor ?? 0.95} displayName={displayName}
                         values={branchLabels?.showValues ?? true} voltageFilter={branchLabels?.voltageFilter} />
+                )}
+                {/* The voltage-level names, readable on a large grid (a smaller one keeps pypowsybl's own). */}
+                {hasDiagramForTab && (
+                    <VlLabelLayer containerRef={tabContainerRef} metaIndex={branchLabels?.metaIndexes[tabId] ?? null}
+                        displayName={displayName} nominalVoltages={branchLabels?.nominalVoltages}
+                        voltageFilter={branchLabels?.voltageFilter} emphasis={tabId === 'n' ? undefined : emphasisBranches} />
                 )}
                 {/* Top-right cluster: MW / Loading %, Flows / Impacts
                     and the value labels' switch. Only rendered when

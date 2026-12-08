@@ -350,8 +350,8 @@ export function useDiagramHighlights({
   );
   const branchLabels = useMemo<BranchLabelControls>(() => ({
     metaIndexes: { n: diagrams.nMetaIndex, contingency: diagrams.n1MetaIndex, action: diagrams.actionMetaIndex },
-    showValues, onToggleValues, voltageFilter,
-  }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues, voltageFilter]);
+    showValues, onToggleValues, voltageFilter, nominalVoltages: nominalVoltageMap,
+  }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues, voltageFilter, nominalVoltageMap]);
 
   return { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
 }

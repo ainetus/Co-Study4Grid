@@ -231,6 +231,18 @@ frontend/
     │   │                           # are pins, the `Pins` switch
     │   ├── DiagramLabelToggles.tsx # `🏷 VL` names toggle beside the
     │   │                           # Inspect field
+    │   ├── VlLabelLayer.tsx        # Readable voltage-level names over each
+    │   │                           # NAD tab of a large grid (≥ 500 VLs), in
+    │   │                           # CSS px (pypowsybl's own, ~4 px specks,
+    │   │                           # hidden by `data-vl-labels`): by rank
+    │   │                           # (contingency / overload ends, kV, branch
+    │   │                           # count), under each disk, none over
+    │   │                           # another; laid out on settle, hidden
+    │   │                           # mid-gesture; takes no pointer events —
+    │   │                           # a click on a name is found by position
+    │   │                           # (`vlLabelHits`) and opens the SLD; the
+    │   │                           # hovered name is underlined (a cursor
+    │   │                           # flip would restyle the whole diagram)
     │   ├── BranchLabelLayer.tsx    # Readable flow labels over each NAD tab,
     │   │                           # in CSS px (pypowsybl's user-unit values
     │   │                           # are hidden by `data-branch-labels`):
@@ -332,6 +344,10 @@ frontend/
         │   ├── branchLabels.ts        #   (+ branchLabels: BranchLabelLayer's
         │   │                          #   geometry read, per-view texts, label
         │   │                          #   placement, hover index)
+        │   ├── vlLabels.ts            #   (+ vlLabels / vlLabelHits: VlLabelLayer's
+        │   │                          #   items + rank, native names, layout,
+        │   │                          #   hit test, and the container → hit registry
+        │   │                          #   the click layer asks first)
         │   ├── actionPinData.ts       # - deltaVisuals: flow-delta colouring
         │   ├── actionPinRender.ts     # - actionPin{Data,Render}: overview pin layer
         │   ├── highlights.ts          # - highlights: contingency / overload halos
@@ -659,8 +675,19 @@ performance levers are applied today:
   waits until the press is a click, so a pan never pays it. A VL name
   box is a target too (click → SLD); `applyVlNameBoxes` finds it in both
   pypowsybl shapes (id on the box, up to 1.14 / on a `foreignObject`
-  around it, 1.15). Full
-  write-up: [`docs/features/vl-disk-interactions.md`](../docs/features/vl-disk-interactions.md).
+  around it, 1.15). A glyph a view draws itself says which voltage level
+  it stands on (`data-vl-disk` / `data-vl-name`, `VL_DISK_ATTR` /
+  `VL_NAME_ATTR`) and answers like the disk / the name box — the overflow
+  graph's ring, diamond and name in the Geo view (the layer is inert; those
+  opt back in in `App.css`, a dimmed node does not) — and the names of
+  `VlLabelLayer` are found by position (`vlLabelAt`, asked first on a
+  press). Full
+  write-up: [`docs/features/vl-disk-interactions.md`](../docs/features/vl-disk-interactions.md),
+  names of a large grid: [`docs/features/vl-name-labels.md`](../docs/features/vl-name-labels.md).
+  **Never flip the pointer cursor (or any inherited property) on a
+  diagram container for a hover**: it restyles the whole subtree (~85 ms
+  on the European grid's 104 000 SVG nodes) — set a class on the one
+  element instead.
 - **SVG DOM recycling** (`utils/svgPatch.ts`, PR #108): on N-1 /
   action tab switches the N-state `SVGSVGElement` is cloned and
   patched with per-branch deltas from the new

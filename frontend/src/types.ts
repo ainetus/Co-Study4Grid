@@ -309,6 +309,8 @@ export interface BranchLabelControls {
     onToggleValues: (show: boolean) => void;
     /** The kV filter's test (utils/voltageFilter.ts): the branches it hides carry no label and no hover. Null while it hides nothing. */
     voltageFilter?: ((vlId: string) => boolean) | null;
+    /** Voltage level → nominal voltage (kV): the rank of the voltage-level names (components/VlLabelLayer.tsx). */
+    nominalVoltages?: Readonly<Record<string, number>>;
 }
 
 /** Flows (absolute state) or Impacts (change vs the reference state). */

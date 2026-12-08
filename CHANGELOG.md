@@ -7,6 +7,36 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — readable voltage-level names on a large grid, and a click on the overflow graph's names
+
+- **The voltage-level names read at any zoom.** On a grid of 500 voltage
+  levels or more, pypowsybl draws a name as big as its disk, in user units: a
+  ~4 px speck at the zoom where a region is in view, beside flow values that
+  read at any zoom. The Network, Contingency and Remedial action tabs now name
+  the voltage levels in CSS px (`VlLabelLayer`, as `BranchLabelLayer` does for
+  the flows): 11 px under each disk, laid out when the view settles, by rank —
+  the ends of the contingency and of the overloaded lines first, in bold, then
+  by voltage, then by number of branches — a name that would overlap one already
+  placed left out (zoom in to read it), at most 600. A press on a name still
+  pans and the wheel still zooms (the layer takes no pointer events); a click
+  opens the SLD, as a name box did; the name under the pointer is underlined.
+  pypowsybl's own names and their connectors are hidden meanwhile (so the canvas
+  gesture proxy draws no name on such a grid: the names are hidden during a pan
+  or zoom, as the flow values are, and come back when the view settles); a
+  smaller grid keeps them. Laying out 3 635 voltage levels of the European grid takes 3–9 ms.
+  Details: [`docs/features/vl-name-labels.md`](docs/features/vl-name-labels.md).
+- **No pointer cursor over a name, on purpose.** The cursor is inherited:
+  flipping it on the diagram container restyled its whole subtree — ~85 ms per
+  flip on the European grid (104 000 SVG nodes), measured — where a class on
+  the one hovered name costs under 0.5 ms.
+- **Overflow Geo view: click a name → its SLD.** The overflow graph's layer let
+  every pointer event through to the dimmed NAD, so a click on one of its
+  names did nothing. Its ring, diamond and name now take the pointer (the lines
+  still let it through): the name opens the voltage level's SLD on one click, the
+  ring answers like a disk (click zooms on it, double-click opens the SLD); a
+  node dimmed by the layers panel stays inert, and no branch tooltip shows over
+  a node.
+
 ### Documentation — a printable getting-started guide
 
 - **`docs/user-guide/`**: a 21-page A4-landscape guide, in French

@@ -129,6 +129,25 @@ describe('OverflowGeoView', () => {
         expect(interactionLogger.getLog().some(e => e.type === 'overflow_select_all_layers')).toBe(true);
     });
 
+    it('opens the SLD of a voltage level from its name (one click) or its ring (double-click)', async () => {
+        const onVlOpen = vi.fn();
+        const { container } = renderView({ onVlOpen });
+        await waitFor(() => expect(container.querySelector('[data-node-id="VL_B"] .nad-overflow-node__label')).not.toBeNull());
+        const name = container.querySelector('[data-node-id="VL_B"] .nad-overflow-node__label') as Element;
+        fireEvent.mouseDown(name);
+        fireEvent.click(name);
+        expect(onVlOpen).toHaveBeenCalledTimes(1);
+        expect(onVlOpen).toHaveBeenLastCalledWith('VL_B');
+        // The ring answers as the disk: a click selects (zooms), a double-click opens the SLD.
+        const ring = container.querySelector('[data-node-id="VL_A"] .nad-overflow-node__ring') as Element;
+        fireEvent.mouseDown(ring);
+        fireEvent.doubleClick(ring);
+        expect(onVlOpen).toHaveBeenCalledTimes(2);
+        expect(onVlOpen).toHaveBeenLastCalledWith('VL_A');
+        const opened = interactionLogger.getLog().filter(e => e.type === 'overflow_node_double_clicked');
+        expect(opened.map(e => e.details)).toEqual([{ name: 'VL_B' }, { name: 'VL_A' }]);
+    });
+
     it('labels the graph\'s lines unless the Values switch is off', () => {
         const { rerender } = render(<OverflowGeoView {...baseProps()} />);
         expect(labelLayerProps.at(-1)?.values).toBe(true);

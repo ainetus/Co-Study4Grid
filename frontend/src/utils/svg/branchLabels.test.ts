@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EdgeMeta, MetadataIndex } from '../../types';
 import {
-    applyAffine, BranchIndex, buildLabelItems, ENDS_MIN_PX, invertAffine, LABEL_HEIGHT_PX, layoutLabels, PLAIN_MIN_PX, POINTER_LENGTH_PX,
+    applyAffine, BranchIndex, buildLabelItems, CollisionGrid, ENDS_MIN_PX, invertAffine, LABEL_HEIGHT_PX, layoutLabels, PLAIN_MIN_PX, POINTER_LENGTH_PX,
     readBranchGeometry, type Affine, type BranchGeometry, type LabelItem, type Point,
 } from './branchLabels';
 
@@ -283,6 +283,40 @@ describe('BranchIndex', () => {
             geom('TWIN1', [0, 0], [1000, 0]), geom('TWIN2', [0, 1], [1000, 1]), geom('FAR', [0, 30], [1000, 30]),
         ]);
         expect(index.nearest([500, 0.2], 8, 2).map(g => g.id)).toEqual(['TWIN1', 'TWIN2']);
+    });
+});
+
+// The grid the voltage-level names (vlLabels.ts) share with the flow labels.
+describe('CollisionGrid', () => {
+    const box = (x0: number, y0: number, x1: number, y1: number) => ({ x0, y0, x1, y1 });
+
+    it('refuses a box over a placed one, or closer than the gap (3 px by default)', () => {
+        const grid = new CollisionGrid();
+        grid.add(box(0, 0, 10, 10));
+        expect(grid.free(box(5, 5, 15, 15))).toBe(false);
+        expect(grid.free(box(12, 0, 22, 10))).toBe(false);
+        expect(grid.free(box(13, 0, 23, 10))).toBe(true);
+        expect(grid.free(box(0, 13, 10, 23))).toBe(true);
+        expect(grid.free(box(0, 12, 10, 22))).toBe(false);
+    });
+
+    it('takes its own gap', () => {
+        const tight = new CollisionGrid(0);
+        tight.add(box(0, 0, 10, 10));
+        expect(tight.free(box(10, 0, 20, 10))).toBe(true);
+        expect(tight.free(box(9, 0, 19, 10))).toBe(false);
+        const wide = new CollisionGrid(20);
+        wide.add(box(0, 0, 10, 10));
+        expect(wide.free(box(25, 0, 35, 10))).toBe(false);
+        expect(wide.free(box(30, 0, 40, 10))).toBe(true);
+    });
+
+    it('sees a box that spans several of its cells, and one far away does not matter', () => {
+        const grid = new CollisionGrid();
+        grid.add(box(0, 0, 300, 10));
+        expect(grid.free(box(250, 0, 260, 10))).toBe(false);
+        expect(grid.free(box(250, 40, 260, 50))).toBe(true);
+        expect(grid.free(box(1000, 0, 1010, 10))).toBe(true);
     });
 });
 

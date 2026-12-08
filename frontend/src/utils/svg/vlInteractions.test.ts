@@ -6,8 +6,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetadataIndex, NodeMeta } from '../../types';
-import { applyVlNameBoxes, attachVlInteractions, isVirtualBus, VL_SINGLE_CLICK_DELAY_MS } from './vlInteractions';
+import {
+    applyVlNameBoxes, attachVlInteractions, isVirtualBus, VL_DISK_ATTR, VL_NAME_ATTR, VL_SINGLE_CLICK_DELAY_MS,
+} from './vlInteractions';
 import { CLICK_SLOP_PX, GESTURE_PROXY_ATTR } from './canvasProxy';
+import { setVlLabelHit } from './vlLabelHits';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -511,6 +514,145 @@ describe('attachVlInteractions', () => {
             const plain = withNameBox('PARIS 400kV');
             cleanups.push(attachVlInteractions(plain.container, plain.meta, {}));
             expect(plain.line.textContent).toBe('PARIS 400kV');
+        });
+    });
+
+    // VlLabelLayer draws the names of a large grid over the diagram and takes no
+    // pointer events (a press on one still pans): the click layer finds a name by
+    // position, and what is drawn on top is what is clicked.
+    describe('names a layer draws over the diagram', () => {
+        const withNames = () => {
+            const { container, disk } = makeContainer();
+            const meta = makeMetaIndex();
+            const other: NodeMeta = { equipmentId: 'VL_225', svgId: 'vl2-svg', x: 0, y: 0 };
+            meta.nodesByEquipmentId.set('VL_225', other);
+            meta.nodesBySvgId.set('vl2-svg', other);
+            // VL_225's name covers (7, 9) — on the disk of VL_400.
+            setVlLabelHit(container, (x, y) => (x === 7 && y === 9 ? 'VL_225' : x === 7 && y === 9000 ? 'VL_UNKNOWN' : null));
+            return { container, disk, meta };
+        };
+
+        it('opens the SLD on a click on a name, even where a disk lies under it', () => {
+            const { container, disk, meta } = withNames();
+            const onSelect = vi.fn();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, meta, { onSelect, onOpenSld }));
+            disk.dispatchEvent(mouse('mousedown', 7, 9));
+            disk.dispatchEvent(mouse('click', 7, 9));
+            expect(onOpenSld).toHaveBeenCalledTimes(1);
+            expect(onOpenSld).toHaveBeenCalledWith('VL_225');
+            vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+            expect(onSelect).not.toHaveBeenCalled();
+        });
+
+        it('opens the SLD on a double click on a name, and leaves a press elsewhere to the disk', () => {
+            const { container, disk, meta } = withNames();
+            const onSelect = vi.fn();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, meta, { onSelect, onOpenSld }));
+            disk.dispatchEvent(mouse('mousedown', 7, 9));
+            disk.dispatchEvent(mouse('dblclick', 7, 9));
+            expect(onOpenSld).toHaveBeenCalledWith('VL_225');
+            onOpenSld.mockClear();
+            disk.dispatchEvent(mouse('mousedown', 1, 1));
+            disk.dispatchEvent(mouse('click', 1, 1));
+            vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+            expect(onSelect).toHaveBeenCalledWith('VL_400');
+            expect(onOpenSld).not.toHaveBeenCalled();
+        });
+
+        it('lets a drag from a name pan, and ignores a name of a voltage level the diagram does not know', () => {
+            const { container, disk, meta } = withNames();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, meta, { onOpenSld }));
+            disk.dispatchEvent(mouse('mousedown', 7, 9));
+            disk.dispatchEvent(mouse('click', 7 + CLICK_SLOP_PX + 1, 9));
+            expect(onOpenSld).not.toHaveBeenCalled();
+            container.dispatchEvent(mouse('mousedown', 7, 9000));
+            container.dispatchEvent(mouse('click', 7, 9000));
+            expect(onOpenSld).not.toHaveBeenCalled();
+        });
+
+        it('finds nothing while the gesture proxy covers the diagram', () => {
+            const { container, disk, meta } = withNames();
+            const onOpenSld = vi.fn();
+            container.setAttribute(GESTURE_PROXY_ATTR, '');
+            cleanups.push(attachVlInteractions(container, meta, { onOpenSld }));
+            disk.dispatchEvent(mouse('mousedown', 7, 9));
+            disk.dispatchEvent(mouse('click', 7, 9));
+            expect(onOpenSld).not.toHaveBeenCalled();
+        });
+    });
+
+    // The overflow graph (Geo view) draws its own ring and name over the NAD:
+    // they say which voltage level they stand on, and answer as the NAD's do.
+    describe('glyphs a view draws itself', () => {
+        const withGlyphs = () => {
+            const { container } = makeContainer();
+            const svg = container.querySelector('svg')!;
+            const glyph = (tag: string, attr: string, vlId: string) => {
+                const el = document.createElementNS(SVG_NS, tag);
+                el.setAttribute(attr, vlId);
+                svg.appendChild(el);
+                return el;
+            };
+            return {
+                container,
+                ring: glyph('circle', VL_DISK_ATTR, 'VL_400'),
+                name: glyph('text', VL_NAME_ATTR, 'VL_400'),
+                stray: glyph('text', VL_NAME_ATTR, 'VL_UNKNOWN'),
+            };
+        };
+
+        it('opens the SLD on one click on the name, like a name box', () => {
+            const { container, name } = withGlyphs();
+            const onSelect = vi.fn();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, makeMetaIndex(), { onSelect, onOpenSld }));
+            name.dispatchEvent(mouse('mousedown'));
+            name.dispatchEvent(mouse('click'));
+            expect(onOpenSld).toHaveBeenCalledWith('VL_400');
+            vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+            expect(onSelect).not.toHaveBeenCalled();
+        });
+
+        it('selects on a click on the ring and opens the SLD on a double-click, like the disk', () => {
+            const { container, ring } = withGlyphs();
+            const onSelect = vi.fn();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, makeMetaIndex(), { onSelect, onOpenSld }));
+            ring.dispatchEvent(mouse('mousedown'));
+            ring.dispatchEvent(mouse('click'));
+            vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+            expect(onSelect).toHaveBeenCalledWith('VL_400');
+            expect(onOpenSld).not.toHaveBeenCalled();
+            ring.dispatchEvent(mouse('mousedown'));
+            ring.dispatchEvent(mouse('dblclick'));
+            expect(onOpenSld).toHaveBeenCalledWith('VL_400');
+        });
+
+        it('leaves alone a glyph of a voltage level the diagram does not know', () => {
+            const { container, stray } = withGlyphs();
+            const onSelect = vi.fn();
+            const onOpenSld = vi.fn();
+            cleanups.push(attachVlInteractions(container, makeMetaIndex(), { onSelect, onOpenSld }));
+            stray.dispatchEvent(mouse('mousedown'));
+            stray.dispatchEvent(mouse('click'));
+            vi.advanceTimersByTime(VL_SINGLE_CLICK_DELAY_MS);
+            expect(onSelect).not.toHaveBeenCalled();
+            expect(onOpenSld).not.toHaveBeenCalled();
+        });
+
+        it('names the voltage level on hover over its ring, not over its name (already drawn)', () => {
+            const { container, ring, name } = withGlyphs();
+            container.classList.add('nad-hide-vl-labels');
+            cleanups.push(attachVlInteractions(container, makeMetaIndex(), {}));
+            name.dispatchEvent(mouse('mouseover'));
+            expect(container.querySelector('.cs4g-vl-hover-tooltip')).toBeNull();
+            ring.dispatchEvent(mouse('mouseover'));
+            const tooltip = container.querySelector<HTMLDivElement>('.cs4g-vl-hover-tooltip');
+            expect(tooltip?.style.display).toBe('block');
+            expect(tooltip?.textContent).toBe('VL_400');
         });
     });
 

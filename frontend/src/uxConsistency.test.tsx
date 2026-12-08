@@ -331,6 +331,73 @@ describe('UX consistency — what is painted over a VL disk lets the pointer thr
 });
 
 // ------------------------------------------------------------------
+// The overflow graph's nodes take the pointer in the Geo view
+// ------------------------------------------------------------------
+
+describe('UX consistency — the overflow graph\'s nodes answer in the Geo view', () => {
+    // The graph layer lets the pointer through to the NAD under it (its lines
+    // are no target). A node's ring, diamond and NAME are: the name opens the
+    // voltage level's SLD, as a name box does on the state tabs.
+    const readCss = () => readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+
+    it('keeps the layer itself inert', () => {
+        expect(readCss()).toMatch(/\.nad-overflow-geo-layer\s*{[^}]*pointer-events:\s*none/s);
+    });
+
+    it('lets the ring, the diamond and the name take the pointer, with the pointer cursor', () => {
+        expect(readCss()).toMatch(
+            /\.nad-overflow-node__ring,\s*\.nad-overflow-node__hub,\s*\.nad-overflow-node__label\s*{[^}]*pointer-events:\s*visiblePainted[^}]*cursor:\s*pointer/s,
+        );
+    });
+
+    it('keeps a dimmed node inert', () => {
+        expect(readCss()).toMatch(
+            /\.nad-overflow-geo-layer\s+\.is-dimmed\s+:is\(\.nad-overflow-node__ring,\s*\.nad-overflow-node__hub,\s*\.nad-overflow-node__label\)\s*{[^}]*pointer-events:\s*none/s,
+        );
+    });
+});
+
+// ------------------------------------------------------------------
+// Readable voltage-level names (CSS contract of components/VlLabelLayer.tsx)
+// ------------------------------------------------------------------
+
+describe('UX consistency — the readable voltage-level names', () => {
+    const readCss = () => readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+    // Every shape pypowsybl draws a voltage-level name in, which the `🏷 VL`
+    // switch hides: the layer's own hiding must list the same ones, or a name
+    // would be drawn twice (the layer's, and pypowsybl's speck).
+    const SHAPES = [
+        '.nad-text-nodes', 'foreignObject.nad-text-nodes', '.nad-vl-nodes foreignObject',
+        '.nad-label-nodes foreignObject', '.nad-label-nodes', '.nad-label-box', '.nad-text-edges',
+    ];
+
+    it.each(SHAPES)('hides pypowsybl\'s own name shape %s while the layer names the voltage levels', (shape) => {
+        const css = readCss();
+        expect(css).toContain(`.svg-container.nad-hide-vl-labels ${shape}`);
+        expect(css).toContain(`.svg-container[data-vl-labels] ${shape}`);
+    });
+
+    it('does so as the switch does: display none, over pypowsybl\'s own stylesheet', () => {
+        expect(readCss()).toMatch(/\.svg-container\[data-vl-labels\]\s+\.nad-text-edges\s*{[^}]*display:\s*none\s*!important/s);
+    });
+
+    it('underlines the name under the pointer in the brand colour, and sets no cursor on the container', () => {
+        // The cursor is inherited: flipping it on the container restyles its whole subtree (~85 ms on the
+        // European grid's 104 000 SVG nodes), where a class on one name costs nothing.
+        const css = readCss();
+        expect(css).toMatch(/\.vl-label--hover\s*{[^}]*fill:\s*var\(--color-brand\)[^}]*text-decoration:\s*underline/s);
+        expect(css).not.toMatch(/data-vl-label-hover/);
+    });
+
+    it('draws a name from the design tokens, with a halo of the diagram\'s own colour', () => {
+        const rule = readCss().match(/\.vl-label\s*{([^}]*)}/s)?.[1] ?? '';
+        expect(rule).toMatch(/fill:\s*var\(--color-text-primary\)/);
+        expect(rule).toMatch(/stroke:\s*var\(--color-diagram-surface\)/);
+        expect(rule).toMatch(/paint-order:\s*stroke/);
+    });
+});
+
+// ------------------------------------------------------------------
 // The SLD's Loading % view (CSS contract of utils/svg/sldFlowVisuals.ts)
 // ------------------------------------------------------------------
 

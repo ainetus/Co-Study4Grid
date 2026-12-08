@@ -13,6 +13,7 @@ import {
 } from '../utils/svg/branchLabels';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
 import { maxLoading } from '../utils/svg/loadingVisuals';
+import { vlLabelAt } from '../utils/svg/vlLabelHits';
 import { branchInRange, type VlInRange } from '../utils/voltageFilter';
 import { colors, radius, space, text } from '../styles/tokens';
 
@@ -247,7 +248,10 @@ export default function BranchLabelLayer({
             const view = viewRef.current;
             const c = cache.current;
             const target = e.target as Element | null;
-            if (e.buttons || !view || !c.geoms.length || isGesture(container) || target?.closest?.('.nad-vl-nodes, .nad-label-box')) {
+            // Over a voltage level — its disk, or its name, whichever renderer (VlLabelLayer's names are no target) — the VL answers, not a branch.
+            if (e.buttons || !view || !c.geoms.length || isGesture(container)
+                || target?.closest?.('.nad-vl-nodes, .nad-label-box, .nad-overflow-node')
+                || vlLabelAt(container, e.clientX, e.clientY) !== null) {
                 showHover([]);
                 return;
             }

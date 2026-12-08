@@ -10,6 +10,7 @@ import type { RoutedEdge, RoutedGraph } from './overflowGeo';
 import {
     OVERFLOW_GEO_LAYER_CLASS, applyOverflowGeoDimming, applyOverflowGeoLayer, rescaleOverflowGeoLayer,
 } from './overflowGeoRender';
+import { VL_DISK_ATTR, VL_NAME_ATTR } from './vlInteractions';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -83,6 +84,14 @@ describe('applyOverflowGeoLayer', () => {
         const b = container.querySelector('[data-node-id="B"]');
         expect(b?.getAttribute('class')).toBe('nad-overflow-node nad-overflow-node--none nad-overflow-node--hub');
         expect(b?.querySelector('.nad-overflow-node__hub')).not.toBeNull();
+    });
+
+    it('tags each ring, diamond and name with the voltage level it stands on, for the click layer', () => {
+        applyOverflowGeoLayer(container, ROUTED, 10);
+        const b = container.querySelector('[data-node-id="B"]');
+        expect(b?.querySelector('.nad-overflow-node__ring')?.getAttribute(VL_DISK_ATTR)).toBe('B');
+        expect(b?.querySelector('.nad-overflow-node__hub')?.getAttribute(VL_DISK_ATTR)).toBe('B');
+        expect(b?.querySelector('.nad-overflow-node__label')?.getAttribute(VL_NAME_ATTR)).toBe('B');
     });
 
     it('sits under the action pins and is redrawn, not stacked', () => {

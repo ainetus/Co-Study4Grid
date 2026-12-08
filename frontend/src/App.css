@@ -264,6 +264,19 @@ circle.nad-highlight {
     font-weight: 600;
     font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
 }
+/* The layer lets the pointer through to the NAD under it, but a node answers:
+   its ring and diamond like the voltage level's disk, its name like a name box
+   (utils/svg/vlInteractions.ts — one click on the name opens the SLD). A dimmed
+   node is out of the picture: inert. */
+.nad-overflow-node__ring,
+.nad-overflow-node__hub,
+.nad-overflow-node__label {
+    pointer-events: visiblePainted;
+    cursor: pointer;
+}
+.nad-overflow-geo-layer .is-dimmed :is(.nad-overflow-node__ring, .nad-overflow-node__hub, .nad-overflow-node__label) {
+    pointer-events: none;
+}
 .nad-overflow-geo-layer .is-dimmed { opacity: 0.12; }
 
 /* Highlight overloaded lines in orange (clone-based halo) */
@@ -531,6 +544,40 @@ circle.nad-highlight {
 .branch-label--important rect {
     fill-opacity: 1;
     stroke: rgba(0, 0, 0, 0.35);
+}
+
+/* ===== Readable voltage-level names (components/VlLabelLayer.tsx) =====
+   On a large grid the layer names the voltage levels in CSS px, so pypowsybl's
+   own names (user units: ~4 px specks) and their connectors are hidden — the
+   shapes `.nad-hide-vl-labels` lists. The layer takes no pointer events (a press
+   on a name still pans); the name under the pointer is underlined rather than
+   given a pointer cursor, which would restyle the container's whole subtree. */
+.svg-container[data-vl-labels] .nad-text-nodes,
+.svg-container[data-vl-labels] foreignObject.nad-text-nodes,
+.svg-container[data-vl-labels] .nad-vl-nodes foreignObject,
+.svg-container[data-vl-labels] .nad-label-nodes foreignObject,
+.svg-container[data-vl-labels] .nad-label-nodes,
+.svg-container[data-vl-labels] .nad-label-box,
+.svg-container[data-vl-labels] .nad-text-edges {
+    display: none !important;
+}
+
+.vl-label {
+    font: 600 11px Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+    fill: var(--color-text-primary);
+    stroke: var(--color-diagram-surface);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+}
+
+.vl-label--important {
+    font-weight: 700;
+}
+
+.vl-label--hover {
+    fill: var(--color-brand);
+    text-decoration: underline;
 }
 
 .branch-label--loading-warn-1 rect { fill: var(--signal-loading-warn-1); }

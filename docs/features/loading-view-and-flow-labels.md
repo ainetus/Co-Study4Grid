@@ -72,7 +72,10 @@ pypowsybl writes each flow value in user units beside its arrow. On a large
 grid these values are specks until the operator zooms far in. The label layer
 writes them instead, in 11–12 px pills over the diagram whatever the zoom.
 pypowsybl's text is hidden: `.svg-container[data-branch-labels] .nad-edge-infos
-text`. Its arrows stay.
+text`. Its arrows stay. (The voltage-level names get the same treatment from
+`VlLabelLayer`, a sibling layer just under this one — see
+[vl-name-labels.md](vl-name-labels.md); a flow value may sit over a name, and
+the branch tooltip stays off a name as it does off a disk.)
 
 - **Where.** A branch short on screen gets one label at its **middle**,
   showing its larger end. A branch at least `ENDS_MIN_PX` (180 px) long gets
@@ -126,7 +129,9 @@ text`. Its arrows stay.
   of a gesture, a resize, a new view or diagram. It is hidden while a pan /
   zoom gesture runs (`data-gesture-proxy` or `svg-interacting` on the
   container). Because pypowsybl's text is hidden, the canvas gesture proxy
-  draws no flow values on these tabs; it still draws the VL labels.
+  draws no flow values on these tabs; it still draws pypowsybl's VL labels
+  below 500 voltage levels — from there `VlLabelLayer`'s names replace them,
+  and are hidden during the gesture like these labels.
 
 ### Hover
 

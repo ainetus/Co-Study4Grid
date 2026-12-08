@@ -351,4 +351,10 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
         expect(test('VL400')).toBe(true);
         expect(test('VL225')).toBe(false);
     });
+
+    it("hands the nominal voltages to the voltage-level names, which rank by them", () => {
+        const nominalVoltageMap = { VL400: 400, VL225: 225 };
+        const { result } = render(makeDiagramsState({ uniqueVoltages: [225, 400], nominalVoltageMap }));
+        expect(result.current.branchLabels.nominalVoltages).toEqual(nominalVoltageMap);
+    });
 });

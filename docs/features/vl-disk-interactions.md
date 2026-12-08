@@ -9,7 +9,7 @@ each disk:
 |---------|--------|
 | **Hover** | Shows the VL name in a small floating tooltip — but only while the on-diagram VL labels are hidden (the `🏷 VL` toggle), or for a PyPSA virtual bus, which is never labelled. When the labels are visible the name is already drawn, so the tooltip stays out of the way. |
 | **Single-click (disk)** | Selects the VL: fills the bottom-left **Inspect** field with the VL id, auto-zooms / highlights it, and surfaces the `📄 SLD` shortcut — exactly as typing the name into the Inspect box would. |
-| **Single-click (name box)** | Opens the VL's Single Line Diagram overlay directly — the name label next to the disk is a second, larger click target for the SLD. |
+| **Single-click (name box)** | Opens the VL's Single Line Diagram overlay directly — the name label next to the disk is a second, larger click target for the SLD. On a large grid the name is `VlLabelLayer`'s ([vl-name-labels.md](vl-name-labels.md)); in the Overflow Geo view it is the overflow graph's own name (§ *Names and rings a view draws itself*). |
 | **Double-click (disk or name box)** | Opens the VL's Single Line Diagram overlay (the same entry point as the `📄 SLD` button / `onVlOpen`). |
 
 This is the disk-driven complement to the **Inspect** search field: the
@@ -73,6 +73,30 @@ disk **or** text-node svgId — so both shapes click through. So does
 `foreignObject` in the 1.15 shape) and its connector, and writes a display
 name on the box's first line: it found the id on the box only, and under
 1.15 left all the virtual buses' labels on the diagram.
+
+### Names and rings a view draws itself
+
+Two views put their own voltage-level glyphs over the NAD, and the click
+layer answers them as it answers the NAD's own:
+
+- **The overflow graph's nodes** (Geo view of the Overflow tab,
+  `overflowGeoRender.ts`): a ring (and a hub's diamond) carries
+  `data-vl-disk="<vl id>"` — it answers like the **disk** (click zooms on it,
+  double-click opens its SLD) — and the name under it
+  `data-vl-name="<vl id>"` — it answers like a **name box** (one click opens
+  the SLD). The graph layer itself takes no pointer events (its lines let the
+  NAD under them answer), so `App.css` gives the ring, diamond and name
+  `pointer-events: visiblePainted` and the pointer cursor, and a **dimmed**
+  node (its layer unticked) none. `resolveDirect` reads the attributes while it
+  climbs, next to the NAD's ids; the hover tooltip is skipped over a name (it
+  already says it); `BranchLabelLayer`'s branch tooltip stays off a node. Before
+  this, the whole layer was inert: a click on one of the graph's names did
+  nothing.
+- **The names of a large NAD** (`VlLabelLayer`, see
+  [vl-name-labels.md](vl-name-labels.md)): no hit-test target at all (a press on
+  one must still pan, the wheel zoom), so `attachVlInteractions` asks
+  `vlLabelAt(container, x, y)` (`vlLabelHits.ts`) first on a press — a name
+  drawn over a disk wins — and opens the SLD on a click, like a name box.
 
 ## Where it lives
 
@@ -192,14 +216,23 @@ last.
   `CLICK_SLOP_PX` is a click, one pixel more a pan); the paint stack read
   from the container's own document (a detached window); the name boxes of
   both pypowsybl shapes (id on the box / on a `foreignObject` around it):
-  virtual bus hidden, display name written on the box's line, click → SLD.
+  virtual bus hidden, display name written on the box's line, click → SLD;
+  the glyphs a view draws itself (`data-vl-name` → one click opens the SLD,
+  `data-vl-disk` → select / double-click, an unknown voltage level ignored, no
+  tooltip over a name) and the names `VlLabelLayer` draws (a click on one wins
+  over a disk beneath, a drag does not click, nothing while the proxy covers
+  the diagram).
+- **`OverflowGeoView.test.tsx`, `overflowGeoRender.test.ts`** — the graph's
+  ring / diamond / name carry the voltage level; a click on a name opens its
+  SLD, a double-click on a ring too (`overflow_node_double_clicked` logged).
 - **`frontend/src/hooks/usePanZoom.test.tsx`** (canvas proxy mode) — a click
   that drifts within the slop starts no gesture (no proxy, no attribute, no
   viewBox write), and a drag past it carries the whole travel since the
   press.
 - **`frontend/src/uxConsistency.test.tsx`** — the CSS contract: the arrows,
   branch lines and label connectors take no pointer events; the disks and
-  name boxes keep their pointer cursor.
+  name boxes keep their pointer cursor; the overflow graph's ring, diamond and
+  name take the pointer (a dimmed node does not).
 - **`frontend/src/App.stateManagement.test.tsx`** (`Voltage-level disk
   interaction wiring`) — captures the handlers App passes to
   `attachVlInteractions` and invokes them, asserting `onSelect` flows into
