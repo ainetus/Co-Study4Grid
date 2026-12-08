@@ -17,13 +17,37 @@ field finds an asset by name; the disk finds it by pointing at it.
 
 ### The whole disk is a target, even under a branch
 
-A branch is often drawn ON TOP of a VL disk, which would otherwise steal
-the pointer hit-test from the disk beneath it. The handlers resolve this:
-when the direct hit-test lands on something that is not a VL (an occluding
-edge, or empty space), they fall back to `document.elementsFromPoint` and
-take the **first VL disk / name box in the paint stack** under the cursor.
-So the disk is interactive across its whole area regardless of what is
-painted over it. The fallback only runs on discrete pointer events — a
+The disks are the FIRST thing pypowsybl writes in the NAD SVG: the branch
+lines, the flow arrows (`.nad-edge-infos`) and the label connectors
+(`.nad-text-edges`) are all painted over them. On a large grid it is worse —
+`boostSvgForLargeGrid` scales the disks and the arrows by the same factor,
+but pypowsybl puts each arrow a few hundred native units from the disk's
+centre (on `pypsa_eur_fr225_400`, all 3 980 arrows lie inside the boosted
+disk of their nearest voltage level: a median 113 units from its centre, for
+a 1 641-unit radius), so the arrows of all the lines arriving at a
+substation pile up **on its disk**, and the lines run across it. With a pointer of their own
+they took the cursor, the hover and the click away from the part of the disk
+they cover — and the branch tooltip (`BranchLabelLayer`) answered there
+instead of the voltage level: a substation that read as partly a line.
+
+So **those three groups take no pointer events** (`pointer-events: none` in
+`App.css`, a static rule, no per-frame cost). The pointer lands on the disk
+beneath them: the pointer cursor, the hover and the clicks hold over its
+whole surface, and the branch tooltip stays off a disk. Nothing needs them
+as targets — `BranchLabelLayer` finds a hovered branch by geometry
+(`BranchIndex`), not by hit test — and a hit test of the diagram has that
+many fewer candidates.
+
+What can still cover a disk is a *name box* — of its own VL, or of a
+neighbour's: on a boosted grid the labels are larger than the disks. A name
+box is a target too, and the one painted on top wins: what you see is what
+you click.
+
+When the direct hit-test still lands on something that is not a VL, the
+handlers fall back to the container's own `document.elementsFromPoint`
+(the popup window's, for a detached tab — the main document knows nothing of
+its coordinates) and take the **first VL disk / name box in the paint stack**
+under the cursor. The fallback only runs on discrete pointer events — a
 click / double-click (resolved once per press), hover while the labels are
 hidden — never per frame, so the performance contract below is unchanged.
 It is a hit test of the whole diagram (~33 ms on the 99k-node European
@@ -32,13 +56,23 @@ and a pan never needs it (see *The click-vs-pan subtlety*).
 
 ### The name box is resolved through the metadata
 
-pypowsybl renders each VL name as a `<div class="nad-label-box" id="…">`
-inside a root-level `<foreignObject class="nad-text-nodes">`. The box `id`
-is the NAD metadata **text-node** svgId, which the metadata index
-(`metaIndex.textNodesBySvgId`, built from `metadata.textNodes` via each
-entry's `vlNode` link / `equipmentId`) maps to the same VL `NodeMeta` the
-disk resolves to. A delegated handler climbs from the click target to the
-first ancestor whose `id` is a known disk **or** text-node svgId.
+pypowsybl renders each VL name as a `<div class="nad-label-box">`, in one of
+two shapes that carry the NAD metadata **text-node** svgId differently:
+
+- up to 1.14, `<div class="nad-label-box" id="…">` inside ONE root-level
+  `<foreignObject class="nad-text-nodes">`;
+- from 1.15, a `<foreignObject id="…">` of its own around each box, in a
+  `<g class="nad-text-nodes">` (the box has no id).
+
+The id is the one the metadata index (`metaIndex.textNodesBySvgId`, built
+from `metadata.textNodes` via each entry's `vlNode` link / `equipmentId`)
+maps to the same VL `NodeMeta` the disk resolves to. A delegated handler
+climbs from the click target to the first ancestor whose `id` is a known
+disk **or** text-node svgId — so both shapes click through. So does
+`applyVlNameBoxes`, which hides a virtual bus's box (the whole
+`foreignObject` in the 1.15 shape) and its connector, and writes a display
+name on the box's first line: it found the id on the box only, and under
+1.15 left all the virtual buses' labels on the diagram.
 
 ## Where it lives
 
@@ -113,9 +147,22 @@ The fix: **capture the VL on `mousedown`**, whose hit-test still lands on
 the live disk (the browser fixes the event target before any handler runs,
 so the cull class set by usePanZoom's handler does not change it), and use
 the captured node in the click / double-click handlers. A press is told
-apart from a pan by pointer travel (`DRAG_THRESHOLD_PX`), and the
+apart from a pan by pointer travel (`CLICK_SLOP_PX`, 6 px), and the
 single-click action is deferred `VL_SINGLE_CLICK_DELAY_MS` (250 ms) so a
 double-click pre-empts it.
+
+**A click is not a drag — on both sides.** `CLICK_SLOP_PX` is shared with
+`usePanZoom`: in the 'canvas' mode a press starts no gesture until the
+pointer has travelled farther than that from where it went down. It used to
+start at the first pixel, and a hand cannot hold a mouse still — the first
+click of a double-click on a substation routinely drifts one or two. That
+drift put the canvas proxy up (`data-gesture-proxy`), the press that opens
+the double-click's second half arrived while it was up and was ignored, and
+`dblclick` then cancelled the pending single-click on top: **neither a select
+nor the SLD** — silently, whenever the first click drifted, while a perfectly
+steady double-click worked. The press point stays the origin of the drag, so
+the first frame past the slop catches up with the whole travel: no pixel is
+lost, the pan just starts 6 px late.
 
 Only the cheap part — climbing from the `mousedown` target — runs on the
 press. The paint-stack fallback (a press on an edge drawn over the disk, or
@@ -141,7 +188,18 @@ last.
   no-op guards; the paint-stack fallback: never run for a pan, run once on
   the click at the press point, shared by a double-click, still finding the
   disk when the press made the diagram transparent (classic path), never
-  owed for a press on the disk itself.
+  owed for a press on the disk itself; the click slop (a click that drifts
+  `CLICK_SLOP_PX` is a click, one pixel more a pan); the paint stack read
+  from the container's own document (a detached window); the name boxes of
+  both pypowsybl shapes (id on the box / on a `foreignObject` around it):
+  virtual bus hidden, display name written on the box's line, click → SLD.
+- **`frontend/src/hooks/usePanZoom.test.tsx`** (canvas proxy mode) — a click
+  that drifts within the slop starts no gesture (no proxy, no attribute, no
+  viewBox write), and a drag past it carries the whole travel since the
+  press.
+- **`frontend/src/uxConsistency.test.tsx`** — the CSS contract: the arrows,
+  branch lines and label connectors take no pointer events; the disks and
+  name boxes keep their pointer cursor.
 - **`frontend/src/App.stateManagement.test.tsx`** (`Voltage-level disk
   interaction wiring`) — captures the handlers App passes to
   `attachVlInteractions` and invokes them, asserting `onSelect` flows into

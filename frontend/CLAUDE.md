@@ -644,12 +644,22 @@ performance levers are applied today:
   `.nad-vl-nodes { cursor: pointer }` CSS rule, and during pan/zoom the
   existing `.svg-interacting` rule disables SVG hit-testing so no
   handler resolves a node mid-gesture. A click is told apart from a pan
-  by pointer travel; the single-click action is deferred
-  `VL_SINGLE_CLICK_DELAY_MS` so a double-click pre-empts it. The press
-  only climbs from its target: the paint-stack fallback for a disk under
-  an edge (`elementsFromPoint`, a hit test of the whole NAD — ~33 ms on
-  the European grid) waits until the press is a click, so a pan never
-  pays it. Full
+  by pointer travel (`CLICK_SLOP_PX`, shared with `usePanZoom`, which
+  starts no gesture within it); the single-click action is deferred
+  `VL_SINGLE_CLICK_DELAY_MS` so a double-click pre-empts it. The disks
+  are the first thing in the SVG, so the flow arrows, branch lines and
+  label connectors are painted over them (on a large grid the boosted
+  arrows pile up on the disk): those three groups take
+  `pointer-events: none` (`App.css`), so the pointer is on the disk
+  beneath and its cursor / hover / clicks hold over its whole surface
+  (and `BranchLabelLayer`'s branch tooltip stays off it). The press
+  only climbs from its target: the paint-stack fallback for a disk
+  under anything else (`elementsFromPoint` of the container's own
+  document, a hit test of the whole NAD — ~33 ms on the European grid)
+  waits until the press is a click, so a pan never pays it. A VL name
+  box is a target too (click → SLD); `applyVlNameBoxes` finds it in both
+  pypowsybl shapes (id on the box, up to 1.14 / on a `foreignObject`
+  around it, 1.15). Full
   write-up: [`docs/features/vl-disk-interactions.md`](../docs/features/vl-disk-interactions.md).
 - **SVG DOM recycling** (`utils/svgPatch.ts`, PR #108): on N-1 /
   action tab switches the N-state `SVGSVGElement` is cloned and
@@ -732,8 +742,10 @@ Modes:
   notch-by-notch zooming and successive drags stay on the proxy: it then
   writes the live viewBox ONCE (skipped if the view did not move) and clears
   the canvas two frames later, so the SVG repaint never shows. A drag only
-  starts the proxy once the pointer travels (a plain click — VL select, SLD
-  — draws nothing), and a new press takes over a pending settle.
+  starts the proxy once the pointer travels more than `CLICK_SLOP_PX` (6 px,
+  from the press point) — a click, even a shaky one (VL select, SLD), draws
+  nothing and leaves the diagram answering the next press, e.g. the second
+  click of a double-click — and a new press takes over a pending settle.
   - **The canvas never changes style once mounted**: composited
     (`will-change: transform`), click-through (`pointer-events: none`),
     shown by drawing an opaque frame and hidden by clearing to transparent.
