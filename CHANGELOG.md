@@ -7,6 +7,24 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Documentation — a printable getting-started guide
+
+- **`docs/user-guide/`**: a 21-page A4-landscape guide, in French
+  (`Guide_prise_en_main_Co-Study4Grid.pdf`) and English
+  (`Co-Study4Grid_Getting_Started_Guide.pdf`). An overview of the screen
+  numbers 14 steps, each detailed on its own page, in five phases: get to
+  grips with the situation and its context, diagnose, propose your own
+  remedial actions first (catalogue, SLD manoeuvre, power editor), call on
+  AI assistance — a page on reading the overflow graph, the scores against
+  the influences it shows, the suggestions compared with yours — and decide.
+  Annexes give the colours, the action-type pictograms, the gestures and a
+  glossary. One real case runs through it (fr225_400, 1 July 2025 11:00,
+  loss of ATTAQL72MANDA).
+- The screenshots are scripted through the Chrome DevTools protocol
+  (`capture/run_all.sh`) and the pages generated (`build.py`, one layout for
+  both languages), so the guide can be regenerated after a UI change; see
+  `docs/user-guide/README.md`. PDFs are tracked with Git LFS (`*.pdf`).
+
 ### Fixes — an action simulated before the analysis keeps its SLD
 
 - **The SLD's ACTION sub-tab of a first guess** — an action simulated
