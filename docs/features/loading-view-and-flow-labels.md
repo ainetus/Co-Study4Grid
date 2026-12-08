@@ -139,7 +139,9 @@ listed, the most loaded first, up to 4. The tooltip shows whatever the
 There is no hit test of the diagram: the branches' segments are hashed on a
 grid of user space (`BranchIndex`, built on the first hover), and each move is
 a lookup. Nothing runs while a button is down or a gesture runs, or over a VL
-disk / label, which keep their own hover.
+disk / label, which keep their own hover — the whole disk: the arrows and
+lines painted over it take no pointer events, so the pointer is on the disk
+there (`docs/features/vl-disk-interactions.md`).
 
 ### The SLD overlay (`utils/svg/sldFlowVisuals.ts`, `hooks/useSldFlowVisuals.ts`)
 

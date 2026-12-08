@@ -195,6 +195,19 @@ This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface t
     cursor: pointer;
 }
 
+/* The flow arrows, the branch lines and the label connectors are painted
+   over the voltage-level disks (the disks come first in the SVG, and on a
+   large grid the boosted arrows pile up on them) and take no pointer events:
+   the pointer lands on the disk beneath, so its cursor, hover, click and
+   double-click hold over its whole surface, and the branch tooltip
+   (BranchLabelLayer finds a branch by geometry, not by hit test) leaves a
+   disk alone. Nothing here has a handler of its own. */
+.svg-container .nad-edge-infos,
+.svg-container .nad-branch-edges,
+.svg-container .nad-text-edges {
+    pointer-events: none;
+}
+
 /* ===== Highlight styles ===== */
 
 .nad-highlight {

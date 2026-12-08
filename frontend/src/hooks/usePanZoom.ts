@@ -14,7 +14,7 @@ import {
     composeSnapshotMarkup,
     rasterizeMarkupToCanvas,
 } from '../utils/svg/bitmapSnapshot';
-import { createCanvasProxyController } from '../utils/svg/canvasProxy';
+import { CLICK_SLOP_PX, createCanvasProxyController } from '../utils/svg/canvasProxy';
 
 /**
  * Custom Hook for SVG Pan/Zoom via viewBox manipulation.
@@ -785,8 +785,10 @@ export const usePanZoom = (
             wheelTimerId.current = setTimeout(settleGesture, modeRef.current === 'canvas' ? CANVAS_SETTLE_MS : WHEEL_SETTLE_MS);
         };
 
-        // Canvas path: the press waits for the pointer to travel before the
-        // gesture starts, so a plain click (VL select, SLD) draws nothing.
+        // Canvas path: the press waits for the pointer to travel beyond the
+        // click slop before the gesture starts, so a click (VL select, SLD) —
+        // even a shaky one — draws nothing and leaves the diagram answering the
+        // next press, e.g. the second click of a double-click.
         let deferredStart = false;
         let dragPointerId: number | null = null;
         const handlePointerDown = (e: PointerEvent) => { dragPointerId = e.pointerId; };
@@ -796,7 +798,10 @@ export const usePanZoom = (
             if (!activeRef.current || !viewBoxRef.current || !isDragging.current) return;
             e.preventDefault();
             if (deferredStart) {
-                if (e.clientX === startPoint.current.x && e.clientY === startPoint.current.y) return;
+                // The travel since the press, not since the last frame: the
+                // press point stays the origin, so the first frame of the drag
+                // catches up with the whole slop and no pixel is lost.
+                if (Math.hypot(e.clientX - startPoint.current.x, e.clientY - startPoint.current.y) <= CLICK_SLOP_PX) return;
                 deferredStart = false;
                 startGesture();
                 // The proxy is click-through: capture the pointer, or every

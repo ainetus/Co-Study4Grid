@@ -7,6 +7,32 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — the substation answers over its whole disk, and a shaky double-click still opens the SLD
+
+- **The flow arrows no longer mask the disk.** The disks are the first thing
+  pypowsybl writes in the NAD, so the arrows, the branch lines and the label
+  connectors are painted over them — on a large grid the arrows of all the
+  lines arriving at a substation pile up on its disk. They took the pointer
+  cursor, the hover and the click from the part of the disk they cover, and
+  the branch tooltip answered there instead of the voltage level. They now
+  take no pointer events: the pointer is on the disk wherever it is, whatever
+  is drawn over it (a static `pointer-events: none`; the tooltip still finds
+  a branch by geometry, away from the disks).
+- **A double-click whose first click drifts opens the SLD.** In the canvas
+  pan/zoom mode a press started the gesture at the first pixel of travel, and
+  while it ran (the settle is 400 ms) a press on a substation was ignored: a
+  double-click whose first click drifted a pixel — the usual case on a
+  trackpad — did nothing, not even the select. A press now starts no gesture
+  before it has travelled `CLICK_SLOP_PX` (6 px, the limit `vlInteractions`
+  already took for a click); the drag keeps the whole travel since the press.
+- **The paint-stack fallback of a detached tab** reads its own window's
+  `document` (it read the main one, blind to the popup's coordinates).
+- **pypowsybl 1.15 labels.** 1.15 puts each VL name box in a `foreignObject`
+  of its own and numbers that, not the box: the virtual buses' labels (191 on
+  fr225_400) stayed on the diagram, connector gone, and the display names
+  (`Poste près de …`) were not written. Both shapes are found now. Clicking a
+  name box opened the SLD with both and still does.
+
 ### Features — the overflow analysis's state, as a card and in the SLD
 
 - **A card for the overflow analysis.** The overflow graph is the change of
