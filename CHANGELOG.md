@@ -7,6 +7,23 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — an action simulated before the analysis keeps its SLD
+
+- **The SLD's ACTION sub-tab of a first guess** — an action simulated
+  before *Analyze & Suggest*, an SLD manoeuvre for instance — failed after
+  the analysis with *Action 'user_topo_…' not found in last analysis
+  result*. Step 2 replaced the backend's record of the simulated actions,
+  where the variant diagrams read them, while the action feed keeps them;
+  the network view only showed through the frontend's cached diagram, or
+  its re-simulation fallback. Step 2 now keeps the actions already
+  simulated on its contingency that it does not simulate again — first
+  guesses, and the suggestions of an earlier run the operator starred —
+  each recording the contingency it was simulated on: those of another
+  contingency still go, and an action the analysis simulates again takes
+  its new state. Their network view no longer needs that cache or a
+  re-simulation either: the backend patches it.
+- Tests: `test_step2_keeps_earlier_simulations.py`.
+
 ### Features — the overflow analysis's state, as a card and in the SLD
 
 - **A card for the overflow analysis.** The overflow graph is the change of
