@@ -306,41 +306,60 @@ def test_graph_skipping_model_does_not_reuse_or_seed_cache(tmp_path):
 
 
 def _run_step2_with_cut(svc, recommender):
-    """Run step 2 on a context whose overflow graph cut `L1`; the events."""
+    """Run step 2 on a context whose overflow graph cut `L1`: its events,
+    and the order the cut and the discovery ran in."""
     svc._analysis_context["obs_simu_defaut"] = SimpleNamespace(name_line=["L1"])
     svc._dict_action = {"disco_L1": {"content": {}}}
-    svc.simulate_manual_action = MagicMock(return_value={
-        "action_id": "disco_L1", "content": {}, "description_unitaire": "Ouverture de la ligne 'L1'",
-        "max_rho": 1.3,
-    })
+    order = []
+
+    def simulate(action_id, contingency, **kwargs):
+        order.append("cut")
+        # As the real one: registered in _last_result, on this contingency.
+        svc._last_result = {"prioritized_actions": {
+            action_id: {"observation": "cut obs", "contingency": list(contingency)}}}
+        return {"action_id": action_id, "content": {}, "max_rho": 1.3,
+                "description_unitaire": "Ouverture de la ligne 'L1'"}
+
+    def discovery(*args, **kwargs):
+        order.append("discovery")
+        return dict(_DISCOVERY_RESULT)
+
+    svc.simulate_manual_action = MagicMock(side_effect=simulate)
     with patch(
         "expert_backend.recommenders.registry.build_recommender", return_value=recommender,
     ), patch(
         "expert_backend.services.analysis_mixin.run_analysis_step2_graph", side_effect=lambda ctx: ctx,
     ), patch(
-        "expert_backend.services.analysis_mixin.run_analysis_step2_discovery",
-        return_value=dict(_DISCOVERY_RESULT),
+        "expert_backend.services.analysis_mixin.run_analysis_step2_discovery", side_effect=discovery,
     ):
-        return list(svc.run_analysis_step2(
+        events = list(svc.run_analysis_step2(
             selected_overloads=["L1"], all_overloads=["L1"],
             monitor_deselected=False, additional_lines_to_cut=[],
         ))
+    return events, order
 
 
-def test_result_event_carries_the_overflow_analysis_card(tmp_path):
-    """With the overflow graph, step 2 adds the disconnection of the lines
-    it cut to the suggestions and names it in the result event."""
+_CUT_CARD = {"description_unitaire": "Overflow analysis: Ouverture de la ligne 'L1'",
+             "max_rho": 1.3, "origin": "overflow_analysis"}
+
+
+def test_the_overflow_analysis_card_comes_with_the_graph(tmp_path):
+    """With the overflow graph, step 2 simulates the disconnection of the
+    lines it cut right after it — an `overflow_cut` event, before the
+    discovery — then adds it to the suggestions of the result event."""
     svc = RecommenderService()
     _seed_step2_state(svc, tmp_path)
-    events = _run_step2_with_cut(svc, _graph_required_recommender())
+    events, order = _run_step2_with_cut(svc, _graph_required_recommender())
 
-    result = next(e for e in events if e.get("type") == "result")
-    assert result["overflow_cut_action_id"] == "disco_L1"
-    assert result["actions"]["disco_L1"] == {
-        "description_unitaire": "Overflow analysis: Ouverture de la ligne 'L1'",
-        "max_rho": 1.3, "origin": "overflow_analysis",
-    }
+    assert [e["type"] for e in events] == ["pdf", "overflow_cut", "result"]
+    assert order == ["cut", "discovery"]
+    assert events[1] == {"type": "overflow_cut", "overflow_cut_action_id": "disco_L1", "action": _CUT_CARD}
     svc.simulate_manual_action.assert_called_once_with("disco_L1", ["LINE_C"], lines_overloaded=["L1"])
+    result = events[2]
+    assert result["overflow_cut_action_id"] == "disco_L1"
+    assert result["actions"]["disco_L1"] == _CUT_CARD
+    # The discovery's result keeps it: the SLD reads its state there.
+    assert svc._last_result["prioritized_actions"]["disco_L1"]["observation"] == "cut obs"
 
 
 def test_no_overflow_analysis_card_without_the_graph(tmp_path):
@@ -350,12 +369,12 @@ def test_no_overflow_analysis_card_without_the_graph(tmp_path):
     no_graph_rec = MagicMock()
     no_graph_rec.requires_overflow_graph = False
     no_graph_rec.name = "random"
-    events = _run_step2_with_cut(svc, no_graph_rec)
+    events, order = _run_step2_with_cut(svc, no_graph_rec)
 
-    result = next(e for e in events if e.get("type") == "result")
-    assert result["overflow_cut_action_id"] is None
-    assert result["actions"] == {}
-    svc.simulate_manual_action.assert_not_called()
+    assert [e["type"] for e in events] == ["pdf", "result"]
+    assert order == ["discovery"]
+    assert events[-1]["overflow_cut_action_id"] is None
+    assert events[-1]["actions"] == {}
 
 
 def test_result_event_restores_antenna_meta_from_discovery():

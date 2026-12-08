@@ -244,6 +244,12 @@ export interface AnalysisResult {
      * sub-tab draws. Null / absent without an overflow graph.
      */
     overflow_cut_action_id?: string | null;
+    /**
+     * That card's details, from the moment the graph is computed (the
+     * step-2 `overflow_cut` event) — before it joins `actions` with the
+     * other suggestions, so the SLD's Overflow sub-tab reads it meanwhile.
+     */
+    overflow_cut_action?: ActionDetail | null;
 }
 
 // Describes the disconnected radial pocket of an islanded-contingency

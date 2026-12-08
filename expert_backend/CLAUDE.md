@@ -645,6 +645,11 @@ with `application/x-ndjson`. Events are JSON lines:
   the referenced file is now an interactive `.html` viewer by default
   (`config.VISUALIZATION_FORMAT="html"` set in
   `recommender_service.update_config`) and `.pdf` on legacy installs.
+- `{"type":"overflow_cut", "overflow_cut_action_id":..., "action":...}`
+  (step 2, right after `pdf`, before the discovery) — the overflow
+  analysis's card: the lines the graph cut, disconnected
+  (`AnalysisMixin._simulate_overflow_cut`). The SLD's Overflow sub-tab
+  reads it before the suggestions arrive.
 - `{"type":"result", ...}` or `{"type":"metrics", ...}` /
   `{"type":"diagram", ...}` — final payloads.
 - `{"type":"error", "message":...}` — failure event; stream closes.

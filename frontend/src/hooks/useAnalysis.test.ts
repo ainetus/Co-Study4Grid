@@ -899,6 +899,41 @@ describe('useAnalysis', () => {
             expect(result.current.result?.actions.act_1.origin).toBe('expert');
         });
 
+        it('has the overflow analysis\'s card from the graph on, out of the feed until the display', async () => {
+            mockRunAnalysisStep1.mockResolvedValue({ can_proceed: true, message: '', lines_overloaded: ['LINE_A'] });
+            const card = { ...actionPayload, origin: 'overflow_analysis' };
+            const events = [
+                { type: 'pdf', pdf_url: '/results/pdf/g.html', pdf_path: '/tmp/g.html' },
+                { type: 'overflow_cut', overflow_cut_action_id: 'disco_LINE_A', action: card },
+                {
+                    type: 'result', active_model: 'expert',
+                    actions: { act_1: actionPayload, disco_LINE_A: card },
+                    overflow_cut_action_id: 'disco_LINE_A',
+                    lines_overloaded: ['LINE_A'], message: 'Done', dc_fallback: false,
+                },
+            ].map(e => JSON.stringify(e)).join('\n');
+            mockRunAnalysisStep2Stream.mockResolvedValue({ ok: true, body: makeStream(`${events}\n`) });
+
+            const { result } = renderHook(() => useAnalysis());
+            await act(async () => {
+                await result.current.handleRunAnalysis(['LINE_X'], vi.fn(), vi.fn());
+            });
+            // Before "Show prioritized actions": the SLD's Overflow sub-tab has
+            // its card, the feed has no suggestion.
+            expect(result.current.result?.overflow_cut_action_id).toBe('disco_LINE_A');
+            expect(result.current.result?.overflow_cut_action).toEqual(card);
+            expect(result.current.result?.actions).toEqual({});
+
+            // A new analysis: its graph's card, not the previous one's.
+            mockRunAnalysisStep2Stream.mockResolvedValue({ ok: true, body: makeStream(`${JSON.stringify(
+                { type: 'pdf', pdf_url: '/results/pdf/h.html', pdf_path: '/tmp/h.html' })}\n`) });
+            await act(async () => {
+                await result.current.handleRunAnalysis(['LINE_X'], vi.fn(), vi.fn());
+            });
+            expect(result.current.result?.overflow_cut_action_id).toBeNull();
+            expect(result.current.result?.overflow_cut_action).toBeNull();
+        });
+
         it('defaults origin to "expert" when the result event omits active_model', async () => {
             mockRunAnalysisStep1.mockResolvedValue({ can_proceed: true, message: '', lines_overloaded: ['LINE_A'] });
             const resultEvent = JSON.stringify({

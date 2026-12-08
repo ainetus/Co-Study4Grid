@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 from expert_backend.services.analysis.overflow_cut import (
     OVERFLOW_CUT_ORIGIN,
+    add_to_suggestions,
     as_suggestion,
     ensure_disconnections,
     overflow_cut_action_id,
@@ -84,47 +85,63 @@ def _service(**overrides):
         _dict_action={"disco_L2": {"description_unitaire": "own"}},
         _build_action_entry_from_topology=_build_entry,
         _last_disconnected_elements=["CONTINGENCY"],
-        simulate_manual_action=MagicMock(return_value={
-            "action_id": "disco_L0+disco_L2", "content": {}, "lines_overloaded": [],
-            "description_unitaire": "[COMBINED] a + b", "max_rho": 0.9,
-        }),
     )
+
+    def simulate(action_id, *args, **kwargs):
+        # As the real one: the combined id lands in the action dictionary.
+        svc._dict_action[action_id] = {"observation": "obs"}
+        return {"action_id": action_id, "content": {}, "lines_overloaded": [],
+                "description_unitaire": "[COMBINED] a + b", "max_rho": 0.9}
+
+    svc.simulate_manual_action = MagicMock(side_effect=simulate)
     for key, value in overrides.items():
         setattr(svc, key, value)
     return svc
 
 
-class TestStep2Suggestion:
-    def test_simulated_as_a_manual_action_and_added(self):
-        svc, enriched = _service(), {"other": {"max_rho": 0.5}}
-        action_id = AnalysisMixin._add_overflow_cut_suggestion(svc, _context([2, 0]), enriched)
-        assert action_id == "disco_L0+disco_L2"
+_CARD = {"description_unitaire": "Overflow analysis: a + b", "max_rho": 0.9, "origin": OVERFLOW_CUT_ORIGIN}
+
+
+class TestSimulatedAfterTheGraph:
+    def test_simulated_as_a_manual_action(self):
+        svc = _service()
+        assert AnalysisMixin._simulate_overflow_cut(svc, _context([2, 0])) == ("disco_L0+disco_L2", _CARD)
         # On the step-1 contingency, against the operator's overloads.
         svc.simulate_manual_action.assert_called_once_with(
             "disco_L0+disco_L2", ["CONTINGENCY"], lines_overloaded=["L2", "L0"])
-        # The missing disconnection is in the dictionary; the file's own is kept.
+        # The missing disconnection is in the dictionary, the file's own is
+        # kept; the combined id is not: the discovery reads that dictionary.
         assert set(svc._dict_action) == {"disco_L0", "disco_L2"}
         assert svc._dict_action["disco_L2"] == {"description_unitaire": "own"}
-        assert enriched["disco_L0+disco_L2"] == {
-            "description_unitaire": "Overflow analysis: a + b", "max_rho": 0.9, "origin": OVERFLOW_CUT_ORIGIN}
-        assert enriched["other"] == {"max_rho": 0.5}
+
+    def test_a_single_disconnection_stays_in_the_dictionary(self):
+        svc = _service()
+        assert AnalysisMixin._simulate_overflow_cut(svc, _context([1]))[0] == "disco_L1"
+        assert "disco_L1" in svc._dict_action
+
+    def test_no_card_without_a_cut(self):
+        svc = _service()
+        assert AnalysisMixin._simulate_overflow_cut(svc, _context(None)) == (None, None)
+        svc.simulate_manual_action.assert_not_called()
+
+    def test_a_failed_simulation_gives_no_card(self):
+        svc = _service(simulate_manual_action=MagicMock(side_effect=RuntimeError("diverged")))
+        assert AnalysisMixin._simulate_overflow_cut(svc, _context([0])) == (None, None)
+
+
+class TestAmongTheSuggestions:
+    def test_added_to_the_suggestions(self):
+        enriched = {"other": {"max_rho": 0.5}}
+        add_to_suggestions(enriched, "disco_L0+disco_L2", dict(_CARD))
+        assert enriched == {"other": {"max_rho": 0.5}, "disco_L0+disco_L2": _CARD}
 
     def test_a_suggestion_of_the_recommender_too_stays_one_card(self):
-        svc = _service()
         enriched = {"disco_L1": {"description_unitaire": "Ouverture de la ligne 'L1'", "max_rho": 1.1}}
-        assert AnalysisMixin._add_overflow_cut_suggestion(svc, _context([1]), enriched) == "disco_L1"
-        svc.simulate_manual_action.assert_not_called()
+        add_to_suggestions(enriched, "disco_L1", dict(_CARD))
         assert enriched["disco_L1"] == {"description_unitaire": "Overflow analysis: Ouverture de la ligne 'L1'",
                                         "max_rho": 1.1, "origin": OVERFLOW_CUT_ORIGIN}
 
-    def test_no_card_without_a_cut(self):
-        svc, enriched = _service(), {}
-        assert AnalysisMixin._add_overflow_cut_suggestion(svc, _context(None), enriched) is None
-        svc.simulate_manual_action.assert_not_called()
-        assert enriched == {}
-
-    def test_a_failed_simulation_leaves_the_suggestions_alone(self):
-        svc = _service(simulate_manual_action=MagicMock(side_effect=RuntimeError("diverged")))
+    def test_nothing_without_a_card(self):
         enriched = {"other": {}}
-        assert AnalysisMixin._add_overflow_cut_suggestion(svc, _context([0]), enriched) is None
+        add_to_suggestions(enriched, None, None)
         assert enriched == {"other": {}}

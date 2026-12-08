@@ -656,20 +656,34 @@ operator's extra lines to cut (`extra_lines_to_cut_ids`) — are
 disconnected from the N-1 state. That state is now a card, and the SLD
 shows it.
 
-- **The card.** Step 2 simulates the disconnection of those lines as a
-  manual action (the step-1 observations, the operator's overloads —
-  `AnalysisMixin._add_overflow_cut_suggestion`, helpers in
-  `expert_backend/services/analysis/overflow_cut.py`) and adds it to the
-  suggestions: `disco_<line>` joined by `+`, sorted like every combined
+- **The card, as soon as the graph is there.** Right after the graph —
+  the `pdf` event — and before the discovery, step 2 simulates the
+  disconnection of those lines as a manual action (the step-1
+  observations, the operator's overloads — `AnalysisMixin._simulate_overflow_cut`,
+  helpers in `expert_backend/services/analysis/overflow_cut.py`) and
+  streams it: `{"type": "overflow_cut", "overflow_cut_action_id", "action"}`.
+  Registered in `_last_result` on the contingency, it survives the
+  discovery's result (`_with_earlier_simulations`), so its variant
+  diagrams are served from then on. Its combined id leaves the action
+  dictionary again at once: the discovery reads that dictionary and must
+  not take the cut for a candidate. The frontend keeps it on the result —
+  `overflow_cut_action_id` and `overflow_cut_action`, out of `actions` —
+  so the SLD's Overflow sub-tab works while the suggestions are still to
+  come or not yet shown; a new graph (`pdf` event) clears both.
+- **Among the suggestions.** The result event then adds that same card to
+  the suggestions (`overflow_cut.add_to_suggestions`, no second simulation),
+  so it joins the feed with the others on *Show prioritized actions*:
+  `disco_<line>` joined by `+`, sorted like every combined
   id, so a reload or a Game Mode lever reads it part by part; a
   `disco_<line>` the action dictionary lacks is added to it first.
   Its `origin` is `overflow_analysis` (the card's source row reads
   *Overflow analysis*) and its description starts with `Overflow
   analysis:`. It is sorted with the other suggestions — by max loading,
   usually low in the list, since cutting the overloads moves their flow
-  onto other lines. The result event names it, `overflow_cut_action_id`
+  onto other lines. The result event names it again, `overflow_cut_action_id`
   (`null` without an overflow graph, in antenna mode, or when its
-  simulation failed — the suggestions are then left as they are), and
+  simulation failed — no `overflow_cut` event then, and the suggestions
+  are left as they are), and
   the session saves it (`analysis.overflow_cut_action_id`). Simulated in
   AC like the other cards, its flows can differ a little from a graph
   built in DC (`USE_DC_FOR_OVERFLOW_GRAPH`). A recommender suggestion
@@ -677,10 +691,12 @@ shows it.
   list it among its computed pairs (the operator combined nothing), and
   the action-type filter reads each of its parts by its id.
 - **The Overflow sub-tab.** On Overflow Analysis & Actions the SLD
-  overlay offers it, between N-1 and ACTION (`sld-tab-overflow`), once
-  the analysis has its card; a voltage level opened there (a node, a
+  overlay offers it, between N-1 and ACTION (`sld-tab-overflow`), from
+  the `overflow_cut` event on — while the operator works on the graph,
+  before any suggestion is shown; a voltage level opened there (a node, a
   VL disk — not a pin, which opens its action) opens on it. It draws that
-  card's action-variant SLD (`/api/action-variant-sld`), the cut lines
+  card's action-variant SLD (`/api/action-variant-sld`; its details from
+  `actions`, else from `overflow_cut_action`), the cut lines
   outlined as the card's targets and the overloads left after it haloed.
   It reads in **Impacts** by default, the change vs N-1, as the graph
   does; its *Flows | Impacts* switch is its own
@@ -1147,9 +1163,12 @@ enforce these field sets.
   lines the graph cut (kept overloads, then extras; none in antenna mode),
   the sorted `disco_` id, the disconnections the dictionary lacks, the
   card (origin, description), simulated on the step-1 contingency against
-  the operator's overloads, one card with a recommender suggestion, a
-  failed simulation leaving the suggestions alone. `test_model_composition.py`
-  — the result event names it, and there is none without the graph.
+  the operator's overloads with its combined id out of the dictionary
+  again, one card with a recommender suggestion, a failed simulation
+  giving none. `test_model_composition.py` — the `overflow_cut` event
+  between the `pdf` event and the discovery, the card kept in
+  `_last_result` past the discovery and named by the result event; none
+  without the graph.
 - `test_overflow_html_dim_logic.py` — section grouping, member-
   ship-based dim model, edge-id alignment guard, `is_overload ⊂
   is_monitored` semantics.
