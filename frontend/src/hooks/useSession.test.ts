@@ -1149,6 +1149,7 @@ describe('useSession — handleRestoreSession', () => {
                 combined_actions: {},
                 active_model: 'random_overflow',
                 compute_overflow_graph: true,
+                overflow_cut_action_id: 'disco_L1',
                 actions: {},
             },
         }));
@@ -1163,6 +1164,8 @@ describe('useSession — handleRestoreSession', () => {
         expect(restored).not.toBeNull();
         expect(restored!.active_model).toBe('random_overflow');
         expect(restored!.compute_overflow_graph).toBe(true);
+        // The SLD's Overflow sub-tab comes back with its card.
+        expect(restored!.overflow_cut_action_id).toBe('disco_L1');
     });
 
     it('restores all per-stage execution-time fields onto the live result', async () => {

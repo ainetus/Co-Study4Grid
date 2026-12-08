@@ -59,6 +59,7 @@ Configuration in `frontend/vite.config.ts` (Vitest plugin).
 |------|-------------|
 | `test_recommender_simulation.py` | Real data simulation with small test grid |
 | `test_split_analysis.py` | Two-step analysis workflow (step1 overload detect, step2 resolve) |
+| `test_overflow_cut.py` | The overflow analysis as a step-2 card (`services/analysis/overflow_cut.py`): the lines the graph cut (kept overloads then extras, none in antenna mode), the sorted `disco_` id, the disconnections the dictionary lacks, the card's origin / description, `AnalysisMixin._add_overflow_cut_suggestion` (simulated on the step-1 contingency, one card with a recommender suggestion, a failed simulation leaves the suggestions alone). The result event's `overflow_cut_action_id` is in `test_model_composition.py`. |
 | `test_step1_outcome_normalization.py` | `_normalize_step1_outcome` — tolerates the recommender's typed-pipeline return (single `AnalysisContext`/`AnalysisResult`) as well as the legacy `(res, context)` 2-tuple; tuple + isinstance + structural-fallback paths, plus the service short-circuit/proceed decision. Real-dataclass cases skip under the mock layer. |
 | `test_combined_actions_integration.py` | Combined action workflow integration (incl. PR #114 LS/curtailment in combined pairs) |
 | `test_combined_actions_scenario.py` | Real-world combined action scenarios |

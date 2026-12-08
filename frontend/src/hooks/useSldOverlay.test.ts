@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useSldOverlay } from './useSldOverlay';
+import { sldStateActionId, useSldOverlay } from './useSldOverlay';
 
 vi.mock('../api', () => ({
     api: {
@@ -430,6 +430,77 @@ describe('useSldOverlay', () => {
             });
 
             expect(api.getActionVariantSld).not.toHaveBeenCalled();
+        });
+    });
+
+    // The overflow analysis's state: the N-1 with the lines its graph cut
+    // disconnected — the card `AnalysisResult.overflow_cut_action_id` names.
+    describe('Overflow sub-tab', () => {
+        const actSld = (svg: string) => ({
+            svg, sld_metadata: null, flow_deltas: {}, reactive_flow_deltas: {}, asset_deltas: {}, changed_switches: {},
+            branch_loading: { L1: [90, 91] }, loading_deltas: { L1: { delta: 20, category: 'positive' } },
+        } as unknown as Awaited<ReturnType<typeof api.getActionVariantSld>>);
+
+        it('draws the overflow analysis\'s card, keeping the selected action for the Action sub-tab', async () => {
+            vi.mocked(api.getN1Sld).mockResolvedValue({ svg: '<svg>N1</svg>', sld_metadata: null });
+            vi.mocked(api.getActionVariantSld).mockResolvedValue(actSld('<svg>CUT</svg>'));
+            const { result } = renderHook(() => useSldOverlay('contingency', 'ACT_42'));
+            result.current.overflowCutActionIdForSld.current = 'disco_L1+disco_L2';
+            act(() => { result.current.handleVlDoubleClick('ACT_42', 'VL_400'); });
+            await vi.waitFor(() => { expect(result.current.vlOverlay!.loading).toBe(false); });
+
+            act(() => { result.current.handleOverlaySldTabChange('overflow'); });
+            await vi.waitFor(() => { expect(result.current.vlOverlay!.svg).toBe('<svg>CUT</svg>'); });
+            expect(api.getActionVariantSld).toHaveBeenCalledWith('disco_L1+disco_L2', 'VL_400');
+            const overlay = result.current.vlOverlay!;
+            expect(overlay.tab).toBe('overflow');
+            expect(overlay.overflowActionId).toBe('disco_L1+disco_L2');
+            expect(overlay.actionId).toBe('ACT_42');
+            expect(overlay.loading_deltas).toEqual({ L1: { delta: 20, category: 'positive' } });
+            expect(sldStateActionId(overlay)).toBe('disco_L1+disco_L2');
+            expect(sldStateActionId({ ...overlay, tab: 'action' })).toBe('ACT_42');
+            expect(sldStateActionId({ ...overlay, tab: 'contingency' })).toBeNull();
+        });
+
+        it('says so before any analysis', async () => {
+            vi.mocked(api.getN1Sld).mockResolvedValue({ svg: '<svg>N1</svg>', sld_metadata: null });
+            const { result } = renderHook(() => useSldOverlay('contingency'));
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400'); });
+            await vi.waitFor(() => { expect(result.current.vlOverlay!.loading).toBe(false); });
+            act(() => { result.current.handleOverlaySldTabChange('overflow'); });
+            await vi.waitFor(() => { expect(result.current.vlOverlay!.loading).toBe(false); });
+            expect(api.getActionVariantSld).not.toHaveBeenCalled();
+            expect(result.current.vlOverlay!.error).toBe('No overflow analysis yet: run Analyze & Suggest first.');
+        });
+
+        it('opens on it from Overflow Analysis & Actions once the analysis has its card — a selected action too', () => {
+            vi.mocked(api.getActionVariantSld).mockImplementation(() => new Promise(() => { /* never resolves */ }));
+            vi.mocked(api.getN1Sld).mockImplementation(() => new Promise(() => { /* never resolves */ }));
+            const { result } = renderHook(() => useSldOverlay('overflow', 'ACT_42'));
+            // No card yet: the N-1 the graph is built from, or the selected action.
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400'); });
+            expect(result.current.vlOverlay!.tab).toBe('contingency');
+            act(() => { result.current.handleVlDoubleClick('ACT_42', 'VL_400'); });
+            expect(result.current.vlOverlay!.tab).toBe('action');
+
+            result.current.overflowCutActionIdForSld.current = 'disco_L1';
+            act(() => { result.current.handleVlDoubleClick('ACT_42', 'VL_400'); });
+            expect(result.current.vlOverlay!.tab).toBe('overflow');
+            expect(api.getActionVariantSld).toHaveBeenLastCalledWith('disco_L1', 'VL_400');
+            // A pin still opens its action.
+            act(() => { result.current.handleVlDoubleClick('ACT_42', 'VL_400', 'action'); });
+            expect(result.current.vlOverlay!.tab).toBe('action');
+        });
+
+        it('is refreshed with its card', async () => {
+            vi.mocked(api.getActionVariantSld).mockResolvedValue(actSld('<svg>CUT</svg>'));
+            const { result } = renderHook(() => useSldOverlay('overflow'));
+            result.current.overflowCutActionIdForSld.current = 'disco_L1';
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400'); });
+            await vi.waitFor(() => { expect(result.current.vlOverlay!.overflowActionId).toBe('disco_L1'); });
+            vi.mocked(api.getActionVariantSld).mockClear();
+            act(() => { result.current.refreshCurrentIfAction('disco_L1'); });
+            expect(api.getActionVariantSld).toHaveBeenCalledWith('disco_L1', 'VL_400');
         });
     });
 });

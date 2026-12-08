@@ -243,14 +243,15 @@ export function useAnalysis(): AnalysisState {
           // the result event). Preserve an existing `origin` so a
           // "first guess" the operator added before analysis keeps
           // its `"user"` provenance even when the model re-emits
-          // the same id.
+          // the same id. The overflow analysis's card comes stamped
+          // `overflow_analysis` by the backend.
           const resultModel: string = event.active_model || 'expert';
           for (const id in actionsWithFlags) {
             const existing = (prevResultRef.current?.actions?.[id] || {}) as Partial<ActionDetail>;
             actionsWithFlags[id] = {
               ...actionsWithFlags[id],
               is_manual: false,
-              origin: existing.origin ?? resultModel,
+              origin: existing.origin ?? actionsWithFlags[id].origin ?? resultModel,
               is_islanded: existing.is_islanded ?? actionsWithFlags[id].is_islanded,
               estimated_max_rho: existing.estimated_max_rho ?? actionsWithFlags[id].max_rho,
               estimated_max_rho_line: existing.estimated_max_rho_line ?? actionsWithFlags[id].max_rho_line,

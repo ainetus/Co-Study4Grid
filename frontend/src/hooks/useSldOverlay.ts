@@ -20,6 +20,11 @@ export interface SldOverlayState {
      * the same contingency the rest of the UI is showing.
      */
     selectedContingencyForSld: MutableRefObject<string[]>;
+    /**
+     * The overflow analysis's card (`AnalysisResult.overflow_cut_action_id`),
+     * kept current by the host: the Overflow sub-tab draws its state.
+     */
+    overflowCutActionIdForSld: MutableRefObject<string | null>;
     handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab) => void;
     handleOverlaySldTabChange: (sldTab: SldTab) => void;
     handleOverlayClose: () => void;
@@ -32,6 +37,16 @@ export interface SldOverlayState {
      * overlay is closed or targets a different action.
      */
     refreshCurrentIfAction: (actionId: string) => void;
+}
+
+/**
+ * The action whose state an SLD sub-tab draws: the overflow analysis's card
+ * on Overflow, the selected action on Action; none on N / N-1.
+ */
+export function sldStateActionId(overlay: VlOverlay): string | null {
+    if (overlay.tab === 'overflow') return overlay.overflowActionId || null;
+    if (overlay.tab === 'action') return overlay.actionId || null;
+    return null;
 }
 
 /**
@@ -48,6 +63,7 @@ export interface SldOverlayState {
 export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | null): SldOverlayState {
     const [vlOverlay, setVlOverlay] = useState<VlOverlay | null>(null);
     const selectedContingencyForSld = useRef<string[]>([]);
+    const overflowCutActionIdForSld = useRef<string | null>(null);
     // Mirror the selectedActionId into a ref so the fetch closure
     // can read the latest value without being re-created on every
     // action change — keeping `fetchSldVariant`'s identity stable.
@@ -93,19 +109,25 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
                 branchLoading = res.branch_loading;
                 loadingDeltas = res.loading_deltas;
             } else {
-                // Fallback to the live selectedActionId if the
-                // overlay was opened from a tab where no action
-                // was carried along (the stored `actionId` is ''
-                // in that case). This prevents a backend error
-                // when the operator switches to the action
-                // sub-tab AFTER opening the SLD from the N /
+                // The Overflow sub-tab draws the overflow analysis's card.
+                // The Action one falls back to the live selectedActionId if
+                // the overlay was opened from a tab where no action was
+                // carried along (the stored `actionId` is '' in that case).
+                // This prevents a backend error when the operator switches
+                // to the action sub-tab AFTER opening the SLD from the N /
                 // N-1 tab.
-                const effectiveActionId = (actionId && actionId.length > 0)
-                    ? actionId
-                    : (selectedActionIdRef.current ?? '');
+                const overflowTab = sldTab === 'overflow';
+                const effectiveActionId = overflowTab
+                    ? (overflowCutActionIdForSld.current ?? '')
+                    : (actionId && actionId.length > 0)
+                        ? actionId
+                        : (selectedActionIdRef.current ?? '');
                 if (!effectiveActionId) {
+                    const error = overflowTab
+                        ? 'No overflow analysis yet: run Analyze & Suggest first.'
+                        : 'No action selected. Pick an action first and then re-open the SLD.';
                     setVlOverlay(prev => prev && prev.tab === sldTab
-                        ? { ...prev, loading: false, error: 'No action selected. Pick an action first and then re-open the SLD.' }
+                        ? { ...prev, loading: false, error }
                         : prev
                     );
                     return;
@@ -123,12 +145,12 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
                 switchLabels = res.switch_labels;
                 branchLoading = res.branch_loading;
                 loadingDeltas = res.loading_deltas;
-                // Persist the resolved actionId back onto the
-                // overlay so subsequent re-renders and highlight
-                // passes can find it on `vlOverlay.actionId`.
+                // Persist the resolved id back onto the overlay so
+                // subsequent re-renders and highlight passes can find it
+                // (`sldStateActionId`).
                 setVlOverlay(prev =>
                     prev && prev.vlName === vlName && prev.tab === sldTab
-                        ? { ...prev, actionId: effectiveActionId }
+                        ? (overflowTab ? { ...prev, overflowActionId: effectiveActionId } : { ...prev, actionId: effectiveActionId })
                         : prev
                 );
             }
@@ -170,7 +192,9 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
         // whenever no actionId is in flight (typical for an overflow-
         // graph node click that isn't a pin). Fall back to 'contingency' in
         // that case so the operator sees the contingency state the
-        // overflow graph was built from.
+        // overflow graph was built from. Once the analysis has its card,
+        // Overflow Analysis & Actions opens on the state its graph
+        // sketches: the Overflow sub-tab.
         let initialTab: SldTab;
         if (forceTab) {
             initialTab = forceTab;
@@ -178,6 +202,8 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
             initialTab = 'n';
         } else if (activeTab === 'contingency') {
             initialTab = 'contingency';
+        } else if (activeTab === 'overflow' && overflowCutActionIdForSld.current) {
+            initialTab = 'overflow';
         } else if (actionId) {
             initialTab = 'action';
         } else {
@@ -199,7 +225,7 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
     }, []);
 
     const refreshCurrentIfAction = useCallback((actionId: string) => {
-        if (!vlOverlay || vlOverlay.actionId !== actionId) return;
+        if (!vlOverlay || (vlOverlay.actionId !== actionId && sldStateActionId(vlOverlay) !== actionId)) return;
         fetchSldVariant(vlOverlay.vlName, vlOverlay.actionId, vlOverlay.tab, selectedContingencyForSld.current);
     }, [vlOverlay, fetchSldVariant]);
 
@@ -207,6 +233,7 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
         vlOverlay,
         setVlOverlay,
         selectedContingencyForSld,
+        overflowCutActionIdForSld,
         handleVlDoubleClick,
         handleOverlaySldTabChange,
         handleOverlayClose,

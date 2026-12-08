@@ -641,6 +641,49 @@ if (tabMode === 'action') return !!actionDiagram || !!vlOverlay.actionId;
 scoped to an action, regardless of whether the main NAD is on the
 action variant.
 
+### 6.8b The overflow analysis's state: its card and the SLD's Overflow sub-tab
+
+The overflow graph is the change of the flows when the lines it cuts —
+the overloads kept for it (`lines_overloaded_ids_kept`), then the
+operator's extra lines to cut (`extra_lines_to_cut_ids`) — are
+disconnected from the N-1 state. That state is now a card, and the SLD
+shows it.
+
+- **The card.** Step 2 simulates the disconnection of those lines as a
+  manual action (the step-1 observations, the operator's overloads —
+  `AnalysisMixin._add_overflow_cut_suggestion`, helpers in
+  `expert_backend/services/analysis/overflow_cut.py`) and adds it to the
+  suggestions: `disco_<line>` joined by `+`, sorted like every combined
+  id, so a reload or a Game Mode lever reads it part by part; a
+  `disco_<line>` the action dictionary lacks is added to it first.
+  Its `origin` is `overflow_analysis` (the card's source row reads
+  *Overflow analysis*) and its description starts with `Overflow
+  analysis:`. It is sorted with the other suggestions — by max loading,
+  usually low in the list, since cutting the overloads moves their flow
+  onto other lines. The result event names it, `overflow_cut_action_id`
+  (`null` without an overflow graph, in antenna mode, or when its
+  simulation failed — the suggestions are then left as they are), and
+  the session saves it (`analysis.overflow_cut_action_id`). Simulated in
+  AC like the other cards, its flows can differ a little from a graph
+  built in DC (`USE_DC_FOR_OVERFLOW_GRAPH`). A recommender suggestion
+  with the same id becomes that card. The Combine Actions modal does not
+  list it among its computed pairs (the operator combined nothing), and
+  the action-type filter reads each of its parts by its id.
+- **The Overflow sub-tab.** On Overflow Analysis & Actions the SLD
+  overlay offers it, between N-1 and ACTION (`sld-tab-overflow`), once
+  the analysis has its card; a voltage level opened there (a node, a
+  VL disk — not a pin, which opens its action) opens on it. It draws that
+  card's action-variant SLD (`/api/action-variant-sld`), the cut lines
+  outlined as the card's targets and the overloads left after it haloed.
+  It reads in **Impacts** by default, the change vs N-1, as the graph
+  does; its *Flows | Impacts* switch is its own
+  (`useDiagrams.overflowSldViewMode`, back to Impacts at each study,
+  logged in `view_state.overflow_sld_view_mode`) — no network view shows
+  that state — while *MW | Loading %* is the network views' metric, as on
+  every sub-tab. A manoeuvre edited there combines with the card, as one
+  edited on ACTION combines with the selected action
+  (`sldStateActionId`).
+
 ### 6.9 Pins toggle UI
 
 **The standalone `📌 Pins` toolbar button in `VisualizationPanel`
@@ -1036,6 +1079,7 @@ enforce these field sets.
 | `expert_backend/services/overflow_labels.py` | Nodes labelled by the app's display names when served (§ 4b). |
 | `expert_backend/services/overflow_relayout.py` | The hierarchical graph laid out again with `dot`: names, font, NAD voltage rings, sqrt widths, backbone, halos (§ 4c). |
 | `expert_backend/services/overflow_readability.py` | The layer rule (an unticked layer takes its members off, § 3), report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
+| `expert_backend/services/analysis/overflow_cut.py` | The overflow analysis as a card: the lines the graph cut, the `disco_` id, the dictionary entries it lacks, the step-2 card (§ 6.8b). |
 | `expert_backend/services/overflow_selection.py` | Back to the whole graph after selecting a node: empty space, the selected node again, *Show all* chip, *Clear selection*; a pan is not a click (§ 4d). |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
@@ -1043,8 +1087,8 @@ enforce these field sets.
 | `frontend/src/utils/svg/overflowPinPayload.ts` | `buildOverflowPinPayload` + `buildOverflowUnsimulatedPinPayload` — anchor priority, filter application, and unsimulated-pin payload (with multi-line `title`). |
 | `frontend/src/utils/svg/actionPinData.ts` | Exports the shared `buildUnsimulatedPinTitle(id, scoreInfo)` helper consumed by both the Action Overview and the overflow unsimulated payload builder. |
 | `frontend/src/components/VisualizationPanel.tsx` | Iframe ref + message router (incl. `cs4g:overflow-pins-toggled`), popover state, pin payload + on/off rebroadcast via `cs4g:pins`. The standalone `📌 Pins` toolbar button was retired in 0.8.0. |
-| `frontend/src/components/SldOverlay.tsx` | Sub-tab visibility logic (`actionDiagram` OR `vlOverlay.actionId`). |
-| `frontend/src/hooks/useSldOverlay.ts` | `handleVlDoubleClick(actionId, vlName, forceTab?)` — forceTab path used by the pin double-click. |
+| `frontend/src/components/SldOverlay.tsx` | Sub-tab visibility logic (`actionDiagram` OR `vlOverlay.actionId`; the Overflow sub-tab on Overflow Analysis & Actions, § 6.8b). |
+| `frontend/src/hooks/useSldOverlay.ts` | `handleVlDoubleClick(actionId, vlName, forceTab?)` — forceTab path used by the pin double-click; the Overflow sub-tab's fetch and `sldStateActionId` (§ 6.8b). |
 | `frontend/src/App.tsx` | Wires `overflowPinsEnabled`, `overflowPins`, `handlePinPreview`, `handleOverflowPinDoubleClick`, `overviewFilters` flow. |
 
 ---
@@ -1092,6 +1136,13 @@ enforce these field sets.
   another node moves it, an edge or a pin keeps it, and a pan — over empty
   space, ending on the graph group, starting on a node — neither clears
   nor selects.
+- `test_overflow_cut.py` — the overflow analysis's card (§ 6.8b): the
+  lines the graph cut (kept overloads, then extras; none in antenna mode),
+  the sorted `disco_` id, the disconnections the dictionary lacks, the
+  card (origin, description), simulated on the step-1 contingency against
+  the operator's overloads, one card with a recommender suggestion, a
+  failed simulation leaving the suggestions alone. `test_model_composition.py`
+  — the result event names it, and there is none without the graph.
 - `test_overflow_html_dim_logic.py` — section grouping, member-
   ship-based dim model, edge-id alignment guard, `is_overload ⊂
   is_monitored` semantics.
@@ -1121,7 +1172,22 @@ enforce these field sets.
 - `components/OverflowGeoView.pins.test.tsx` — the actions overview it
   absorbed (pins, popover, filters, fit, inspect, logging).
 - `hooks/useOverflowLayout.test.ts` — Geo by default.
-- `hooks/useSldOverlay.test.ts` — `forceTab` override.
+- `hooks/useSldOverlay.test.ts` — `forceTab` override; the Overflow
+  sub-tab (its card's SLD, the selected action kept for ACTION, the
+  message before any analysis, opened on it from Overflow Analysis &
+  Actions, refreshed with its card).
+- `components/SldOverlay.test.tsx` § *Overflow sub-tab* — offered on
+  Overflow Analysis & Actions with a card, between N-1 and ACTION,
+  Impacts by default in a mode of its own, the cut lines and the
+  overloads left highlighted.
+- `hooks/useAnalysis.test.ts`, `components/ActionCard.test.tsx`,
+  `utils/sessionUtils.test.ts`, `hooks/useSession.test.ts`,
+  `components/CombinedActionsModal.test.tsx`, `utils/feedEntries.test.ts`,
+  `hooks/useDiagrams.test.ts`, `hooks/useDiagramHighlights.test.ts`,
+  `hooks/useManualSimulation.test.ts` — the card's origin through the
+  display, its source row, the session round trip, kept out of the
+  computed pairs, the type filter on its parts, the sub-tab's own mode
+  and its reset, an edit combined with the card.
 - `utils/specConformance.test.ts` — every wire-format event has its
   required fields documented.
 - `scripts/check_standalone_parity.py` — auto-generated standalone

@@ -75,6 +75,25 @@ describe('CombinedActionsModal', () => {
         expect(screen.getByText('75.0%')).toBeInTheDocument();
     });
 
+    it('lists a pair the operator simulated, not the overflow analysis\'s card', () => {
+        const simulated = (description: string, extra = {}) => ({
+            description_unitaire: description, max_rho: 0.6, rho_before: [0.9], rho_after: [0.6],
+            max_rho_line: 'L1', is_rho_reduction: true, ...extra,
+        });
+        const analysisResult: AnalysisResult = {
+            ...mockAnalysisResult,
+            actions: {
+                ...mockAnalysisResult.actions,
+                'act1+act3': simulated('[COMBINED] Action 1 + Action 3'),
+                'disco_L5+disco_L6': simulated('Overflow analysis: cut', { origin: 'overflow_analysis' }),
+            },
+        };
+        render(<CombinedActionsModal {...defaultProps} analysisResult={analysisResult} />);
+        expect(screen.getAllByText('act3').length).toBeGreaterThan(0);
+        expect(screen.queryByText('disco_L5')).toBeNull();
+        expect(screen.queryByText('disco_L6')).toBeNull();
+    });
+
     it('hides Computed Pairs rows whose max-ρ exceeds the Max-loading threshold', async () => {
         // The Max-loading spinner in the shared ActionFilterRings
         // must filter the Computed Pairs table the same way it

@@ -164,6 +164,8 @@ interface VisualizationPanelProps {
     voltageRange: [number, number];
     onVoltageRangeChange: (range: [number, number]) => void;
     actionViewMode: 'network' | 'delta';
+    /** Flows / Impacts on the SLD's Overflow sub-tab (its own; Impacts by default). */
+    overflowSldViewMode?: 'network' | 'delta';
     /** The main window's MW / Loading % metric — the SLD overlay follows it, as it follows `actionViewMode`. */
     flowMetric?: FlowMetric;
     onViewModeChange: (mode: 'network' | 'delta') => void;
@@ -257,6 +259,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     voltageRange,
     onVoltageRangeChange,
     actionViewMode,
+    overflowSldViewMode,
     flowMetric,
     onViewModeChange,
     inspectQuery,
@@ -1199,6 +1202,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         key={vlOverlay.vlName}
                         vlOverlay={vlOverlay}
                         actionViewMode={actionViewMode}
+                        overflowViewMode={overflowSldViewMode}
+                        overflowTabOffered={activeTab === 'overflow'}
                         onViewModeChange={onSldViewModeChange}
                         onFlowMetricChange={onSldFlowMetricChange}
                         flowMetric={flowMetric}

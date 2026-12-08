@@ -484,6 +484,7 @@ export function useSession(): SessionState {
           // re-attached to the live `result`, so the reminder vanished.
           active_model: a.active_model ?? undefined,
           compute_overflow_graph: a.compute_overflow_graph ?? undefined,
+          overflow_cut_action_id: a.overflow_cut_action_id ?? null,
           // Per-stage timings (seconds). Optional for backward
           // compatibility — saved sessions from before the breakdown
           // was added simply restore with these fields undefined and

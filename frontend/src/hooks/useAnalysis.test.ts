@@ -876,6 +876,29 @@ describe('useAnalysis', () => {
             expect(result.current.pendingAnalysisResult?.actions?.act_1?.origin).toBe('random_overflow');
         });
 
+        it('keeps the overflow analysis\'s card as the backend stamps it, through the display', async () => {
+            mockRunAnalysisStep1.mockResolvedValue({ can_proceed: true, message: '', lines_overloaded: ['LINE_A'] });
+            const resultEvent = JSON.stringify({
+                type: 'result', active_model: 'expert',
+                actions: { act_1: actionPayload, disco_LINE_A: { ...actionPayload, origin: 'overflow_analysis' } },
+                overflow_cut_action_id: 'disco_LINE_A',
+                lines_overloaded: ['LINE_A'], message: 'Done', dc_fallback: false,
+            });
+            mockRunAnalysisStep2Stream.mockResolvedValue({ ok: true, body: makeStream(`${resultEvent}\n`) });
+
+            const { result } = renderHook(() => useAnalysis());
+            await act(async () => {
+                await result.current.handleRunAnalysis(['LINE_X'], vi.fn(), vi.fn());
+            });
+            act(() => {
+                result.current.handleDisplayPrioritizedActions(new Set());
+            });
+
+            expect(result.current.result?.overflow_cut_action_id).toBe('disco_LINE_A');
+            expect(result.current.result?.actions.disco_LINE_A.origin).toBe('overflow_analysis');
+            expect(result.current.result?.actions.act_1.origin).toBe('expert');
+        });
+
         it('defaults origin to "expert" when the result event omits active_model', async () => {
             mockRunAnalysisStep1.mockResolvedValue({ can_proceed: true, message: '', lines_overloaded: ['LINE_A'] });
             const resultEvent = JSON.stringify({

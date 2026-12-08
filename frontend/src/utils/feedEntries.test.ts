@@ -87,6 +87,17 @@ describe('passesFeedFilters', () => {
         expect(passesFeedFilters('disco_B', actions.disco_B, actions, f, 1, types)).toBe(false);
         expect(passesFeedFilters('reco_A+disco_B', actions['reco_A+disco_B'], actions, f, 1, types)).toBe(true);
     });
+
+    it('reads every part, by its id when it has no card — the overflow analysis\'s disconnections', () => {
+        const actions = { 'disco_A+disco_B+disco_C': detail(1.1, { origin: 'overflow_analysis' }) };
+        const id = 'disco_A+disco_B+disco_C';
+        expect(passesFeedFilters(id, actions[id], actions, filters({ actionType: 'disco', threshold: 1.5 }), 1, noTypes)).toBe(true);
+        expect(passesFeedFilters(id, actions[id], actions, filters({ actionType: 'reco', threshold: 1.5 }), 1, noTypes)).toBe(false);
+        // The third part counts too.
+        const mixed = { 'pst_X+reco_Y+disco_Z': detail(0.9) };
+        expect(passesFeedFilters('pst_X+reco_Y+disco_Z', mixed['pst_X+reco_Y+disco_Z'], mixed,
+            filters({ actionType: 'disco' }), 1, noTypes)).toBe(true);
+    });
 });
 
 describe('sortFeedEntries', () => {

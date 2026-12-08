@@ -12,6 +12,7 @@ import { interactionLogger } from '../utils/interactionLogger';
 import {
     DEFAULT_ACTION_OVERVIEW_FILTERS,
     matchesActionTypeFilter,
+    OVERFLOW_ANALYSIS_ORIGIN,
     resolveRowSeverity,
     rowPassesActionFilters,
     rowPassesSeverityFilter,
@@ -163,8 +164,11 @@ const CombinedActionsModal: React.FC<Props> = ({
         const combinedCanonicalKeys = new Set(combinedEntries.map(([id]) => canonicalizeId(id)));
 
         // Also include any simulated pairs in result.actions not in combined_actions
+        // — not the overflow analysis's card, the lines its graph cut: no pair
+        // the operator combined.
         const simulatedOnly = Object.entries(analysisResult?.actions || {})
-            .filter(([id]) => id.includes('+') && !combined_actions[id] && !combinedCanonicalKeys.has(canonicalizeId(id)));
+            .filter(([id, data]) => id.includes('+') && !combined_actions[id] && !combinedCanonicalKeys.has(canonicalizeId(id))
+                && data.origin !== OVERFLOW_ANALYSIS_ORIGIN);
 
         const allPairs = [
             ...combinedEntries.map(([id, ca]) => {

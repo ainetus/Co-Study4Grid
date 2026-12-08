@@ -134,6 +134,8 @@ export function buildSessionResult(input: SessionInput): SessionResult {
             // OR when the operator opted in. Persisted so a reload knows
             // whether the Overflow Analysis tab will have content.
             compute_overflow_graph: result.compute_overflow_graph ?? null,
+            // The overflow analysis's card: the SLD's Overflow sub-tab.
+            overflow_cut_action_id: result.overflow_cut_action_id ?? null,
             // Per-stage execution times (seconds). Persisted so a reload
             // shows the same "Suggestions produced by …" breakdown the
             // operator saw at run time.

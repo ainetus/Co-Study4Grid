@@ -224,6 +224,10 @@ describe('useManualSimulation', () => {
 
             rerender({ ov: overlay({ tab: 'action', actionId: 'ACT_1' }) });
             expect(result.current.sldEditBaseActionId).toBe('ACT_1');
+
+            // On the overflow analysis's state, the manoeuvre combines with its card.
+            rerender({ ov: overlay({ tab: 'overflow', actionId: 'ACT_1', overflowActionId: 'disco_L1' }) });
+            expect(result.current.sldEditBaseActionId).toBe('disco_L1');
         });
     });
 });

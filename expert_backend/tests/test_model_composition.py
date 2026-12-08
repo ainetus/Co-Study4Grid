@@ -305,6 +305,59 @@ def test_graph_skipping_model_does_not_reuse_or_seed_cache(tmp_path):
     assert svc._last_step2_context is None
 
 
+def _run_step2_with_cut(svc, recommender):
+    """Run step 2 on a context whose overflow graph cut `L1`; the events."""
+    svc._analysis_context["obs_simu_defaut"] = SimpleNamespace(name_line=["L1"])
+    svc._dict_action = {"disco_L1": {"content": {}}}
+    svc.simulate_manual_action = MagicMock(return_value={
+        "action_id": "disco_L1", "content": {}, "description_unitaire": "Ouverture de la ligne 'L1'",
+        "max_rho": 1.3,
+    })
+    with patch(
+        "expert_backend.recommenders.registry.build_recommender", return_value=recommender,
+    ), patch(
+        "expert_backend.services.analysis_mixin.run_analysis_step2_graph", side_effect=lambda ctx: ctx,
+    ), patch(
+        "expert_backend.services.analysis_mixin.run_analysis_step2_discovery",
+        return_value=dict(_DISCOVERY_RESULT),
+    ):
+        return list(svc.run_analysis_step2(
+            selected_overloads=["L1"], all_overloads=["L1"],
+            monitor_deselected=False, additional_lines_to_cut=[],
+        ))
+
+
+def test_result_event_carries_the_overflow_analysis_card(tmp_path):
+    """With the overflow graph, step 2 adds the disconnection of the lines
+    it cut to the suggestions and names it in the result event."""
+    svc = RecommenderService()
+    _seed_step2_state(svc, tmp_path)
+    events = _run_step2_with_cut(svc, _graph_required_recommender())
+
+    result = next(e for e in events if e.get("type") == "result")
+    assert result["overflow_cut_action_id"] == "disco_L1"
+    assert result["actions"]["disco_L1"] == {
+        "description_unitaire": "Overflow analysis: Ouverture de la ligne 'L1'",
+        "max_rho": 1.3, "origin": "overflow_analysis",
+    }
+    svc.simulate_manual_action.assert_called_once_with("disco_L1", ["LINE_C"], lines_overloaded=["L1"])
+
+
+def test_no_overflow_analysis_card_without_the_graph(tmp_path):
+    svc = RecommenderService()
+    _seed_step2_state(svc, tmp_path)
+    svc._compute_overflow_graph = False
+    no_graph_rec = MagicMock()
+    no_graph_rec.requires_overflow_graph = False
+    no_graph_rec.name = "random"
+    events = _run_step2_with_cut(svc, no_graph_rec)
+
+    result = next(e for e in events if e.get("type") == "result")
+    assert result["overflow_cut_action_id"] is None
+    assert result["actions"] == {}
+    svc.simulate_manual_action.assert_not_called()
+
+
 def test_result_event_restores_antenna_meta_from_discovery():
     """Regression guard for the antenna_meta mirror-drift bug: the
     model-aware generator must forward ``antenna_meta`` from the

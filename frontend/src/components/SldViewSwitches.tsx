@@ -24,6 +24,12 @@ const VIEW_MODES: Option<ViewMode>[] = [
     { value: 'delta', label: 'Impacts', title: 'Impacts: the change vs the reference state — N for N-1, N-1 for an action (the network views switch too)' },
 ];
 
+// The Overflow sub-tab's mode is its own: no network view shows its state.
+const OVERFLOW_VIEW_MODES: Option<ViewMode>[] = [
+    { value: 'network', label: 'Flows', title: 'Flows: the values once the lines the overflow graph cut are disconnected' },
+    { value: 'delta', label: 'Impacts', title: 'Impacts: the change vs N-1, as the overflow graph shows it' },
+];
+
 const pill = { fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '10px' } as const;
 
 function HeaderSwitch<T extends string>({ testId, buttonTestId, label, options, value, onChange }: {
@@ -71,12 +77,13 @@ function HeaderSwitch<T extends string>({ testId, buttonTestId, label, options, 
  * the network views' toggles, in the overlay. The overlay reads the main
  * window's view, so switching here switches the network views too; it is
  * the way to change it from Overflow Analysis & Actions, which has neither
- * toggle. Without a handler each is a label. Loading % needs the voltage
+ * toggle. The Overflow sub-tab keeps its own Flows / Impacts (Impacts by
+ * default, as the overflow graph). Without a handler each is a label. Loading % needs the voltage
  * level's `branch_loading`; Impacts have no meaning on N (their reference).
  */
 export default function SldViewSwitches({ tab, view, metric, loadingAvailable, onViewModeChange, onMetricChange }: {
     tab: SldTab;
-    /** The view the SLD is drawn in: Flows on N, whatever the main window's. */
+    /** The view the SLD is drawn in: Flows on N, the sub-tab's own on Overflow, else the main window's. */
     view: ViewMode;
     /** The metric it is drawn in: MW when the voltage level has no loading. */
     metric: FlowMetric;
@@ -95,7 +102,8 @@ export default function SldViewSwitches({ tab, view, metric, loadingAvailable, o
                 </span>
             )}
             {onViewModeChange && tab !== 'n' ? (
-                <HeaderSwitch testId="sld-overlay-view-mode" buttonTestId="sld-view-mode" label="Flows or Impacts" options={VIEW_MODES} value={view}
+                <HeaderSwitch testId="sld-overlay-view-mode" buttonTestId="sld-view-mode" label="Flows or Impacts"
+                    options={tab === 'overflow' ? OVERFLOW_VIEW_MODES : VIEW_MODES} value={view}
                     onChange={m => onViewModeChange(tab, m)} />
             ) : (
                 <span data-testid="sld-overlay-view-mode"

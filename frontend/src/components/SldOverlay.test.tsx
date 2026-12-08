@@ -292,6 +292,89 @@ describe('SldOverlay', () => {
         });
     });
 
+    describe('Overflow sub-tab (the overflow analysis\'s state)', () => {
+        // The lines the overflow graph cut, disconnected: a card of the
+        // suggestions whose state the sub-tab draws.
+        const cutResult = {
+            actions: {
+                disco_LINE_CUT: {
+                    description_unitaire: 'Overflow analysis: Ouverture de la ligne \'LINE_CUT\'',
+                    rho_before: null, rho_after: null, max_rho: 1.2, max_rho_line: 'LINE_NEW',
+                    is_rho_reduction: false, origin: 'overflow_analysis',
+                    action_topology: { lines_or_bus: { LINE_CUT: -1 }, lines_ex_bus: { LINE_CUT: -1 }, gens_bus: {}, loads_bus: {} },
+                    lines_overloaded_after: ['LINE_NEW'],
+                },
+                act_1: { description_unitaire: 'the selected action', rho_before: null, rho_after: null,
+                    max_rho: 0.5, max_rho_line: '', is_rho_reduction: true },
+            },
+            lines_overloaded: ['LINE_CUT'],
+            overflow_cut_action_id: 'disco_LINE_CUT',
+            pdf_path: null, pdf_url: null, message: '', dc_fallback: false,
+        } as unknown as AnalysisResult;
+        const overflowOverlay: VlOverlay = {
+            ...baseVlOverlay, tab: 'overflow', actionId: 'act_1', overflowActionId: 'disco_LINE_CUT',
+        };
+
+        it('is offered on Overflow Analysis & Actions once the analysis has its card', () => {
+            const onOverlaySldTabChange = vi.fn();
+            const { rerender } = render(<SldOverlay {...defaultProps} result={cutResult} overflowTabOffered
+                onOverlaySldTabChange={onOverlaySldTabChange} />);
+            const tab = screen.getByTestId('sld-tab-overflow');
+            expect(tab).toHaveTextContent('OVERFLOW');
+            expect(tab.getAttribute('title')).toContain('lines its graph cut disconnected');
+            fireEvent.click(tab);
+            expect(onOverlaySldTabChange).toHaveBeenCalledWith('overflow');
+            // Another main tab, or no analysis card: no Overflow sub-tab.
+            rerender(<SldOverlay {...defaultProps} result={cutResult} />);
+            expect(screen.queryByTestId('sld-tab-overflow')).toBeNull();
+            rerender(<SldOverlay {...defaultProps} result={{ ...cutResult, overflow_cut_action_id: null }} overflowTabOffered />);
+            expect(screen.queryByTestId('sld-tab-overflow')).toBeNull();
+            // Kept while the overlay is on it, whatever the main tab.
+            rerender(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay} />);
+            expect(screen.getByTestId('sld-tab-overflow')).toBeInTheDocument();
+        });
+
+        it('sits between N-1 and ACTION', () => {
+            render(<SldOverlay {...defaultProps} result={cutResult} overflowTabOffered
+                n1Diagram={{ svg: '<svg/>', metadata: null }} actionDiagram={{ svg: '<svg/>', metadata: null }} />);
+            const labels = ['N', 'N-1', 'OVERFLOW', 'ACTION'].map(label => screen.getByText(label));
+            for (let i = 1; i < labels.length; i++) {
+                expect(labels[i - 1].compareDocumentPosition(labels[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            }
+        });
+
+        it('reads in Impacts by default, in a mode of its own', () => {
+            const onViewModeChange = vi.fn();
+            const { rerender } = render(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay}
+                actionViewMode="network" onViewModeChange={onViewModeChange} />);
+            // The network views read Flows; the overflow state its change vs N-1.
+            expect(screen.getByTestId('sld-view-mode-delta')).toHaveAttribute('aria-pressed', 'true');
+            expect(screen.getByTestId('sld-view-mode-delta').getAttribute('title')).toBe('Impacts: the change vs N-1, as the overflow graph shows it');
+            fireEvent.click(screen.getByTestId('sld-view-mode-network'));
+            expect(onViewModeChange).toHaveBeenCalledWith('overflow', 'network');
+            rerender(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay}
+                actionViewMode="delta" overflowViewMode="network" onViewModeChange={onViewModeChange} />);
+            expect(screen.getByTestId('sld-view-mode-network')).toHaveAttribute('aria-pressed', 'true');
+        });
+
+        it('highlights the cut lines and the overloads left — the card\'s, not the selected action\'s', () => {
+            const vlOverlay: VlOverlay = {
+                ...overflowOverlay,
+                svg: '<svg xmlns="http://www.w3.org/2000/svg">'
+                    + '<g><rect id="cell_cut" width="10" height="10"/></g>'
+                    + '<g><rect id="cell_new" width="10" height="10"/></g>'
+                    + '</svg>',
+                sldMetadata: JSON.stringify({ nodes: [
+                    { id: 'cell_cut', equipmentId: 'LINE_CUT' },
+                    { id: 'cell_new', equipmentId: 'LINE_NEW' },
+                ] }),
+            };
+            const { container } = render(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={vlOverlay} />);
+            expect(container.querySelector('#cell_cut.sld-highlight-action-original')).toBeTruthy();
+            expect(container.querySelector('#cell_new.sld-highlight-overloaded-original')).toBeTruthy();
+        });
+    });
+
     describe('post-action overload highlight (Bug 2)', () => {
         // Minimal SVG + metadata so the cell-lookup machinery inside the
         // SldOverlay highlight effect can resolve an equipment id to a

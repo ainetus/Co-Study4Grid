@@ -1183,9 +1183,12 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
 
     it('brings the view back to its defaults and logs the view the study starts from', () => {
         const { result } = renderHook(() => useDiagrams([], [], []));
+        // The SLD's Overflow sub-tab opens in Impacts, as the overflow graph.
+        expect(result.current.overflowSldViewMode).toBe('delta');
         act(() => {
             result.current.setFlowMetric('loading');
             result.current.setActionViewMode('delta');
+            result.current.setOverflowSldViewMode('network');
             result.current.setShowValues(false);
             result.current.setShowVoltageLevelNames(false);
         });
@@ -1195,6 +1198,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
 
         expect(result.current.flowMetric).toBe('p');
         expect(result.current.actionViewMode).toBe('network');
+        expect(result.current.overflowSldViewMode).toBe('delta');
         expect(result.current.showValues).toBe(true);
         expect(result.current.showVoltageLevelNames).toBe(true);
         expect(result.current.viewResetGeneration).toBe(generation + 1);
@@ -1203,7 +1207,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('view_state');
         expect(log[0].details).toMatchObject({
-            view_mode: 'network', flow_metric: 'p', show_values: true, show_vl_names: true,
+            view_mode: 'network', overflow_sld_view_mode: 'delta', flow_metric: 'p', show_values: true, show_vl_names: true,
             sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false,
         });
         expect(typeof log[0].details.theme).toBe('string');

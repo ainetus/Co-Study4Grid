@@ -10,7 +10,7 @@ import type { ActionDetail, NodeMeta, EdgeMeta } from '../types';
 import type { ModelDescriptor } from '../api';
 import { colors, radius, text } from '../styles/tokens';
 import { clampRedispatchDelta, redispatchTotal } from '../utils/injectionActions';
-import { ACTION_TYPE_LABELS, classifyActionTypes, type ActionTypeKind } from '../utils/actionTypes';
+import { ACTION_TYPE_LABELS, OVERFLOW_ANALYSIS_ORIGIN, classifyActionTypes, type ActionTypeKind } from '../utils/actionTypes';
 import { collectActionTargets, groupTitleTargets, humanizeIds, type ActionLocation, type ActionTarget } from '../utils/actionLabels';
 import { overloadsAfterAction, overloadsTooltip } from '../utils/overloadsAfter';
 import { SeverityIcon, type SeverityKind } from './SeverityIcon';
@@ -108,13 +108,16 @@ const ActionCard: React.FC<ActionCardProps> = ({
 }) => {
     const maxRhoPct = details.max_rho != null ? (details.max_rho * 100).toFixed(1) : null;
 
-    // Provenance for the unfolded card's source row: `origin` is either
-    // the literal `"user"` (manual simulation) or a recommender model id.
+    // Provenance for the unfolded card's source row: `origin` is the
+    // literal `"user"` (manual simulation), `"overflow_analysis"` (the
+    // lines the overflow graph cut, disconnected) or a recommender model id.
     const originLabel = details.origin == null
         ? null
         : details.origin === 'user'
             ? 'Manual simulation (user)'
-            : (availableModels?.find(m => m.name === details.origin)?.label ?? details.origin);
+            : details.origin === OVERFLOW_ANALYSIS_ORIGIN
+                ? 'Overflow analysis'
+                : (availableModels?.find(m => m.name === details.origin)?.label ?? details.origin);
     const severityOf = (rho: number) =>
         rho > monitoringFactor ? 'red' as const : rho > (monitoringFactor - 0.05) ? 'orange' as const : 'green' as const;
     const severity = details.max_rho != null
