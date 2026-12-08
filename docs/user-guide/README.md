@@ -8,6 +8,7 @@ annexes (colours and action symbols, gestures, glossary).
 |------|---------|
 | `Guide_prise_en_main_Co-Study4Grid.pdf` | French guide (≈ 8.6 MB) |
 | `Co-Study4Grid_Getting_Started_Guide.pdf` | English guide (≈ 8.5 MB) |
+| `preview.jpg` | Its cover and overview side by side, shown in the root README |
 
 The steps follow one case end to end, in five phases: get to grips with the
 situation and its context (1–3), diagnose (4–5), propose your own remedial
@@ -51,6 +52,21 @@ To render a PDF, start a headless Chrome on port 9362
 (`google-chrome --headless=new --remote-debugging-port=9362`), then
 `node capture/render.mjs guide_print` (or `guide_en_print`); it also reports
 any block that overflows its page.
+
+After a new English PDF, rebuild `preview.jpg` (pages 1–2, 1600 px wide):
+
+```bash
+pdftoppm -r 110 -f 1 -l 2 -png Co-Study4Grid_Getting_Started_Guide.pdf /tmp/pv
+python3 - <<'EOF'
+from PIL import Image
+a, b = (Image.open(f'/tmp/pv-0{i}.png').convert('RGB') for i in (1, 2))
+im = Image.new('RGB', (a.width + 24 + b.width, max(a.height, b.height)), 'white')
+im.paste(a, (0, 0))
+im.paste(b, (a.width + 24, 0))
+im = im.resize((1600, round(im.height * 1600 / im.width)), Image.LANCZOS)
+im.save('preview.jpg', quality=86, subsampling=0, optimize=True)
+EOF
+```
 
 ## Capture again (after a UI change)
 
