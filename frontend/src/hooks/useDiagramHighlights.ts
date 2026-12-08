@@ -127,11 +127,14 @@ export function useDiagramHighlights({
 
   // The SLD overlay lives in the main window and reads its mode: its
   // switch is the twin of the main window's toggle — and the only one on
-  // Overflow Analysis & Actions, which has none.
+  // Overflow Analysis & Actions, which has none. The Overflow sub-tab has a
+  // mode of its own (Impacts by default, as the overflow graph): no network
+  // view shows its state.
   const handleSldViewModeChange = useCallback((tab: SldTab, mode: 'network' | 'delta') => {
     if (tab === 'n') return;
     interactionLogger.record('view_mode_changed', { mode, tab, scope: 'sld' });
-    diagrams.setActionViewMode(mode);
+    if (tab === 'overflow') diagrams.setOverflowSldViewMode(mode);
+    else diagrams.setActionViewMode(mode);
   }, [diagrams]);
 
   // Active power vs loading rate: same window scoping as the view mode.

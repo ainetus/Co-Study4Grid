@@ -7,6 +7,31 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the overflow analysis's state, as a card and in the SLD
+
+- **A card for the overflow analysis.** The overflow graph is the change of
+  the flows when the lines it cuts — the overloads kept for it, then the
+  extra lines to cut — are disconnected from the N-1 state. Step 2 now
+  simulates that disconnection and adds it to the suggestions, a card like
+  the others: `disco_<line>` (joined by `+` when it cuts several), its
+  description starting with *Overflow analysis:*, its source *Overflow
+  analysis*. It sorts with the others by max loading — usually low, since
+  cutting the overloads moves their flow onto other lines — and can be
+  starred, combined or edited like any card. The step-2 result names it
+  (`overflow_cut_action_id`) and the session saves it. None without an
+  overflow graph or in antenna mode; a failed simulation leaves the
+  suggestions as they were.
+- **An Overflow sub-tab in the SLD.** On Overflow Analysis & Actions the SLD
+  overlay offers *OVERFLOW*, between N-1 and ACTION, and opens a voltage
+  level on it: that card's state, the cut lines outlined and the overloads
+  left haloed. It reads in **Impacts** by default — the change vs N-1, as
+  the graph shows it — with its own *Flows | Impacts* switch (the network
+  views keep theirs), and *Loading %* like every sub-tab. A manoeuvre edited
+  there combines with the card.
+- The Combine Actions modal keeps that card out of its computed pairs, and
+  the action-type filter now reads every part of a combined action (by its
+  id when it has no card), not just the first two.
+
 ### Features — the Context map opens on the overview; the legend picks the units by type and load
 
 - **The map opens on the overview** — the zones' pies, consumption rings and

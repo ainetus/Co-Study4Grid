@@ -1039,6 +1039,9 @@ function App() {
   useEffect(() => {
     diagrams.selectedContingencyForSld.current = selectedContingency;
   }, [selectedContingency, diagrams.selectedContingencyForSld]);
+  useEffect(() => {
+    diagrams.overflowCutActionIdForSld.current = result?.overflow_cut_action_id ?? null;
+  }, [result?.overflow_cut_action_id, diagrams.overflowCutActionIdForSld]);
 
 
   // Context tab: the situation map, fetched on every study load.
@@ -1713,6 +1716,7 @@ function App() {
             voltageRange={voltageRange}
             onVoltageRangeChange={handleVoltageRangeChange}
             actionViewMode={actionViewMode}
+            overflowSldViewMode={diagrams.overflowSldViewMode}
             flowMetric={diagrams.flowMetric}
             onViewModeChange={handleViewModeChange}
             viewModeForTab={viewModeForTab}

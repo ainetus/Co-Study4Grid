@@ -68,6 +68,7 @@ const makeDiagramsState = (overrides: Partial<DiagramsState> = {}): DiagramsStat
         n1SvgContainerRef: makeContainer(),
         actionSvgContainerRef: makeContainer(),
         setActionViewMode: vi.fn(),
+        setOverflowSldViewMode: vi.fn(),
         flowMetric: 'p',
         setFlowMetric: vi.fn(),
         showValues: true,
@@ -302,6 +303,17 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
 
         act(() => result.current.handleSldViewModeChange('n', 'delta'));
         expect(diagrams.setActionViewMode).toHaveBeenCalledTimes(1);
+    });
+
+    it('the SLD\'s switch on the Overflow sub-tab sets its own mode, not the network views\'', async () => {
+        const { interactionLogger } = await import('../utils/interactionLogger');
+        const record = vi.spyOn(interactionLogger, 'record');
+        const diagrams = makeDiagramsState({ activeTab: 'overflow' });
+        const { result } = render(diagrams);
+        act(() => result.current.handleSldViewModeChange('overflow', 'network'));
+        expect(diagrams.setOverflowSldViewMode).toHaveBeenCalledWith('network');
+        expect(diagrams.setActionViewMode).not.toHaveBeenCalled();
+        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'network', tab: 'overflow', scope: 'sld' });
     });
 
     it('the SLD\'s MW / Loading % switch sets the main window\'s metric, on N too', async () => {

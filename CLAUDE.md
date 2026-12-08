@@ -98,7 +98,10 @@ Co-Study4Grid/
 │   │   │                          # feeders, Context tab; a stretch between two
 │   │   │                          # taps by its corridor (Tronçon A — B)
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
-│   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher
+│   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
+│   │   │                          # overflow_cut (the lines the overflow graph cut,
+│   │   │                          # disconnected: a step-2 card, the SLD's
+│   │   │                          # Overflow sub-tab)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
 │   │                              # obs_prewarm (post-contingency obs cache prewarm
@@ -425,7 +428,7 @@ guards the reductions documented in
 | GET  | `/api/voltage-level-substations` | Map voltage level IDs to their parent substation IDs (used by the SLD overlay and overflow pin pipeline) |
 | POST | `/api/run-analysis` | Run full N-1 contingency analysis (streaming NDJSON, legacy) |
 | POST | `/api/run-analysis-step1` | Two-step analysis Part 1: detect overloads |
-| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON) |
+| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card named by `overflow_cut_action_id` (the SLD's Overflow sub-tab) |
 | GET  | `/api/network-diagram` | Get N-state network SVG diagram (NAD), with `branch_loading` (each branch's loading at each end, % of that end's permanent limit) |
 | POST | `/api/contingency-diagram` | Get post-contingency N-1 diagram with flow deltas, `branch_loading` and `loading_deltas` (vs N) |
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |

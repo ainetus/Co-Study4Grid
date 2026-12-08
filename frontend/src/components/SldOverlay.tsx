@@ -14,6 +14,7 @@ import { useSldFeederRelabel } from '../hooks/useSldFeederRelabel';
 import { useSldFeederNav } from '../hooks/useSldFeederNav';
 import { useSldInjectionNameButtons } from '../hooks/useSldInjectionNameButtons';
 import { useSldFlowVisuals } from '../hooks/useSldFlowVisuals';
+import { sldStateActionId } from '../hooks/useSldOverlay';
 import { colors } from '../styles/tokens';
 import SldEditPanel from './SldEditPanel';
 import CopyIdButton from './CopyIdButton';
@@ -25,6 +26,13 @@ import type { SwitchToggleEntry, InjectionChangeEntry } from '../hooks/useSldTop
 export interface SldOverlayProps {
     vlOverlay: VlOverlay;
     actionViewMode: 'network' | 'delta';
+    /** Flows / Impacts on the Overflow sub-tab — its own; Impacts by default. */
+    overflowViewMode?: ViewMode;
+    /**
+     * Offer the Overflow sub-tab (the main window is on Overflow Analysis &
+     * Actions) — once the analysis has its card (`result.overflow_cut_action_id`).
+     */
+    overflowTabOffered?: boolean;
     /**
      * Switch Flows / Impacts from the overlay's header. The overlay reads
      * the main window's mode, so this switches the network views as well —
@@ -132,7 +140,8 @@ export interface SldOverlayProps {
 }
 
 const SldOverlay: React.FC<SldOverlayProps> = ({
-    vlOverlay, actionViewMode, onViewModeChange, onFlowMetricChange, flowMetric = 'p',
+    vlOverlay, actionViewMode, overflowViewMode = 'delta', overflowTabOffered = false,
+    onViewModeChange, onFlowMetricChange, flowMetric = 'p',
     onOverlayClose, onOverlaySldTabChange,
     n1Diagram, actionDiagram,
     selectedContingency, result,
@@ -246,7 +255,11 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     // Flow values in the diagram tabs' view: MW or Loading %, Flows or
     // Impacts. The N state is the Impacts' reference: Flows there, as on its
     // NAD tab. Declared before the highlight pass, which clones the cells.
-    const sldView: ViewMode = vlOverlay.tab === 'n' ? 'network' : actionViewMode;
+    const sldView: ViewMode = vlOverlay.tab === 'n' ? 'network'
+        : vlOverlay.tab === 'overflow' ? overflowViewMode : actionViewMode;
+    // The action whose state the sub-tab draws (Action / Overflow).
+    const stateActionId = sldStateActionId(vlOverlay);
+    const overflowCutId = result?.overflow_cut_action_id ?? null;
     const sldMetric: FlowMetric = flowMetric === 'loading' && vlOverlay.branch_loading ? 'loading' : 'p';
     useSldFlowVisuals(overlayBodyRef, vlOverlay, sldView, sldMetric, monitoringFactor, previewActive);
 
@@ -272,19 +285,19 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         // the same but the clones are missing (pan reconciliation ate
         // them), re-apply.
         const actionDetailForSig: ActionDetail | undefined =
-            (vlOverlay.actionId && result?.actions) ? result.actions[vlOverlay.actionId] : undefined;
+            (stateActionId && result?.actions) ? result.actions[stateActionId] : undefined;
         // Overloaded lines to halo: the very lists the NAD halos read
         // (utils/overloadHighlights), so the SLD and the NAD agree. N-1
         // tab: the N-1 diagram's own overloads — known as soon as the
         // contingency is applied, before any "Analyze & Suggest" —
-        // narrowed to the operator's selection. Action tab: what is
-        // still overloaded after the action (none when its card says
-        // "Solved"). Overloads the action resolved are NOT haloed.
+        // narrowed to the operator's selection. Action (and Overflow) tab:
+        // what is still overloaded after the action (none when its card
+        // says "Solved"). Overloads the action resolved are NOT haloed.
         let overloadedLinesToShow: string[] = [];
         if (vlOverlay.tab === 'contingency') {
             overloadedLinesToShow = computeN1OverloadHighlights(
                 result?.lines_overloaded, n1Diagram?.lines_overloaded, selectedOverloads ?? new Set<string>());
-        } else if (vlOverlay.tab === 'action') {
+        } else if (stateActionId) {
             overloadedLinesToShow = computeActionOverloadHighlights(
                 actionDetailForSig, result?.lines_overloaded, monitoringFactor);
         }
@@ -300,7 +313,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             svgLen: vlOverlay.svg.length,
             meta: vlOverlay.sldMetadata?.length ?? 0,
             tab: vlOverlay.tab,
-            actionId: vlOverlay.actionId,
+            actionId: stateActionId,
             changedSwitches: vlOverlay.changed_switches
                 ? Object.keys(vlOverlay.changed_switches).sort()
                 : [],
@@ -425,7 +438,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
 
         const highlightedCells = new Set<Element>();
 
-        const actionId = vlOverlay.actionId;
+        const actionId = stateActionId;
         const actionDetail: ActionDetail | undefined =
             (actionId && result?.actions) ? result.actions[actionId] : undefined;
 
@@ -440,8 +453,8 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             }
         }
 
-        // --- Action target highlights (action tab) ---
-        if (vlOverlay.tab === 'action' && actionDetail) {
+        // --- Action target highlights (action tab; on Overflow, the cut lines) ---
+        if (actionDetail) {
             const topo = actionDetail.action_topology;
             const isCoupling = isCouplingAction(actionId, actionDetail.description_unitaire);
 
@@ -951,8 +964,12 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                             onViewModeChange={onViewModeChange} onMetricChange={onFlowMetricChange} />
                     </div>
                     <div style={{ display: 'flex', gap: '4px' }}>
-                        {(['n', 'contingency', 'action'] as SldTab[]).filter(tabMode => {
+                        {(['n', 'contingency', 'overflow', 'action'] as SldTab[]).filter(tabMode => {
                             if (tabMode === 'contingency') return !!n1Diagram;
+                            // The overflow analysis's state, while exploring it.
+                            if (tabMode === 'overflow') {
+                                return !!overflowCutId && (overflowTabOffered || vlOverlay.tab === 'overflow');
+                            }
                             // The SLD's "action" sub-tab depends on the
                             // overlay being scoped to an action — NOT on
                             // the main-window NAD already being on the
@@ -969,6 +986,10 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                         }).map(tabMode => (
                             <button
                                 key={tabMode}
+                                data-testid={`sld-tab-${tabMode}`}
+                                title={tabMode === 'overflow'
+                                    ? 'The overflow analysis\'s state: the N-1 with the lines its graph cut disconnected (its card is among the suggestions)'
+                                    : undefined}
                                 onMouseDown={e => e.stopPropagation()}
                                 onClick={(e) => { e.stopPropagation(); onOverlaySldTabChange(tabMode); }}
                                 style={{

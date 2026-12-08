@@ -26,6 +26,7 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
 import { useSldTopologyEdit, type SldTopologyEditState } from './useSldTopologyEdit';
+import { sldStateActionId } from './useSldOverlay';
 import type { ActionDetail, AnalysisResult, DiagramData } from '../types';
 import type { DiagramsState } from './useDiagrams';
 
@@ -225,12 +226,11 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
         // (recreated each render) would only add churn.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [diagrams.vlOverlay, sldTopologyEdit.setEditMode, sldTopologyEdit.editMode]);
-    const sldEditBaseActionId = useMemo(() => {
-        const overlay = diagrams.vlOverlay;
-        if (!overlay) return null;
-        if (overlay.tab !== 'action') return null;
-        return overlay.actionId && overlay.actionId.length > 0 ? overlay.actionId : null;
-    }, [diagrams.vlOverlay]);
+    // Edited on a post-action SLD (Action, or the overflow analysis's state on
+    // Overflow), the manoeuvre combines with that action.
+    const sldEditBaseActionId = useMemo(
+        () => diagrams.vlOverlay ? sldStateActionId(diagrams.vlOverlay) : null,
+        [diagrams.vlOverlay]);
 
     // Target-topology preview: when the operator has staged switch toggles,
     // fetch a re-rendered SLD (target switch states + topological-colouring

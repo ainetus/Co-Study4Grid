@@ -63,7 +63,7 @@ export const isFeedCard = (id: string, details: ActionDetail): boolean => {
 /**
  * Whether a card passes the shared overview filters: the severity
  * category + max-loading threshold, AND the action-type chip.
- * Combined actions are in scope for the type chip when EITHER
+ * Combined actions are in scope for the type chip when ANY
  * constituent matches — they're inherently multi-type, so hiding
  * them because only one side matches would surprise the operator.
  * `actionType ?? 'all'` keeps legacy call sites that don't set the
@@ -83,11 +83,12 @@ export const passesFeedFilters = (
     )) return false;
     const typeFilter = overviewFilters.actionType ?? 'all';
     if (typeFilter === 'all') return true;
-    const matches = (actionId: string, d: ActionDetail | undefined): boolean => !!d
-        && matchesActionTypeFilter(typeFilter, actionId, d.description_unitaire, scoreTypeByActionId.get(actionId) ?? null);
-    if (!id.includes('+')) return matches(id, details);
-    const [id1, id2] = id.split('+');
-    return matches(id1, actions[id1]) || matches(id2, actions[id2]);
+    const matches = (actionId: string, description: string | undefined): boolean =>
+        matchesActionTypeFilter(typeFilter, actionId, description, scoreTypeByActionId.get(actionId) ?? null);
+    if (!id.includes('+')) return matches(id, details.description_unitaire);
+    // Every part; one without a card of its own (the overflow analysis's
+    // disconnections, `disco_<line>`) reads by its id.
+    return id.split('+').some(part => matches(part, actions[part]?.description_unitaire));
 };
 
 /**

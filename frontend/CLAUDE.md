@@ -95,7 +95,11 @@ frontend/
     │   │                           # disco/reco + injection default-delta +
     │   │                           # coupling maneuver)
     │   ├── usePanZoom.ts           # ViewBox state, zoom-to-element
-    │   ├── useSldOverlay.ts        # Single-Line-Diagram overlay
+    │   ├── useSldOverlay.ts        # Single-Line-Diagram overlay: N / N-1 /
+    │   │                           # action sub-tabs + Overflow (the lines the
+    │   │                           # overflow graph cut, disconnected — its
+    │   │                           # card, result.overflow_cut_action_id;
+    │   │                           # sldStateActionId)
     │   ├── useSldFlowVisuals.ts    # The SLD's values in the diagrams' view
     │   │                           # (MW / Loading % × Flows / Impacts):
     │   │                           # a self-gated layout effect over
@@ -286,6 +290,8 @@ frontend/
     │   ├── SldViewSwitches.tsx     # The SLD header's MW | Loading % and
     │   │                           # Flows | Impacts switches — the main
     │   │                           # window's toggles, in the overlay
+    │   │                           # (the Overflow sub-tab's Flows |
+    │   │                           # Impacts is its own, Impacts first)
     │   ├── AppSidebar.tsx          # Sidebar layout shell (summary +
     │   │                           # contingency picker + children).
     │   │                           # Collapsible to a 32-px strip via

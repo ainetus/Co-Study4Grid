@@ -400,6 +400,20 @@ describe('buildSessionResult — action origin', () => {
         expect(out.analysis!.actions.reco_1.origin).toBe('random_overflow');
     });
 
+    it('saves the overflow analysis\'s card and which one it is — the SLD\'s Overflow sub-tab', () => {
+        const out = buildSessionResult({
+            ...baseInput,
+            result: makeResult({
+                actions: { disco_L1: makeAction('C', { origin: 'overflow_analysis' }) },
+                overflow_cut_action_id: 'disco_L1',
+            }),
+        });
+        expect(out.analysis!.actions.disco_L1.origin).toBe('overflow_analysis');
+        expect(out.analysis!.overflow_cut_action_id).toBe('disco_L1');
+        // None without an overflow graph.
+        expect(buildSessionResult({ ...baseInput, result: makeResult({}) }).analysis!.overflow_cut_action_id).toBeNull();
+    });
+
     it('leaves origin undefined when the action has none (legacy / un-tracked)', () => {
         const out = buildSessionResult({
             ...baseInput,

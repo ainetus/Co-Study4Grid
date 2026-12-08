@@ -162,6 +162,14 @@ the recommender's).
 - **`Flows | Impacts`** on the N-1 and action sub-tabs; N keeps a `Flows`
   label (the Impacts' reference). Logged as
   `view_mode_changed { scope: 'sld', tab: <its sub-tab> }`.
+- **The Overflow sub-tab** (Overflow Analysis & Actions: the N-1 with the
+  lines the overflow graph cut disconnected — the overflow analysis's card,
+  [`interactive-overflow-analysis.md`](interactive-overflow-analysis.md)
+  § 6.8b) has a `Flows | Impacts` of its own, **Impacts by default** — the
+  change vs N-1, as the graph shows it — since no network view draws that
+  state (`useDiagrams.overflowSldViewMode`, reset with each study and
+  logged in `view_state.overflow_sld_view_mode`). Its `MW | Loading %` is
+  the network views' metric, as everywhere.
 
 The header wraps: under a long voltage-level name, the switches go to the
 next line rather than out of the overlay.

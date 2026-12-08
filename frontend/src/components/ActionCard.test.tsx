@@ -731,6 +731,12 @@ describe('ActionCard', () => {
                 .toHaveTextContent('Random (post overflow analysis)');
         });
 
+        it('names the overflow analysis\'s card', () => {
+            const details = { ...baseDetails, origin: 'overflow_analysis' };
+            render(<ActionCard {...defaultProps} details={details} isViewing availableModels={models} />);
+            expect(screen.getByTitle('Source: Overflow analysis')).toHaveTextContent('Overflow analysis');
+        });
+
         it('falls back to the raw origin id when no model matches', () => {
             const details = { ...baseDetails, origin: 'ml_policy_v9' };
             render(<ActionCard {...defaultProps} details={details} isViewing availableModels={models} />);

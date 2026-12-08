@@ -68,6 +68,12 @@ from expert_backend.services.analysis.mw_start_scoring import (
     get_pst_tap_start,
     is_na_action_type,
 )
+from expert_backend.services.analysis.overflow_cut import (
+    as_suggestion,
+    ensure_disconnections,
+    overflow_cut_action_id,
+    overflow_cut_lines,
+)
 from expert_backend.services.analysis.pdf_watcher import find_latest_pdf
 from typing import TYPE_CHECKING, Any
 
@@ -709,6 +715,13 @@ class AnalysisMixin(_Base):
             enriched_actions, action_scores, enrichment_time = (
                 self._enrich_step2_results(results, context)
             )
+            # The state the graph sketches, as a card: one more load flow,
+            # counted with the enrichment.
+            _t_cut = time.time()
+            cut_action_id = (
+                self._add_overflow_cut_suggestion(context, enriched_actions) if needs_graph else None
+            )
+            enrichment_time += time.time() - _t_cut
 
             logger.info(
                 "[Step 2] model=%s yielding result event with %d enriched actions "
@@ -738,6 +751,9 @@ class AnalysisMixin(_Base):
                 "lines_we_care_about": list(lines_we_care_about) if lines_we_care_about is not None else None,
                 "active_model": recommender.name,
                 "compute_overflow_graph": needs_graph,
+                # The card of the lines the overflow graph cut, disconnected
+                # (in `actions`) — the SLD's Overflow sub-tab. None without it.
+                "overflow_cut_action_id": cut_action_id,
                 "message": "Analysis completed",
                 "dc_fallback": False,
                 "step1_time": step1_time,
@@ -754,6 +770,35 @@ class AnalysisMixin(_Base):
         except Exception as e:
             logger.exception("Backend Error in Analysis Resolution")
             yield {"type": "error", "message": f"Backend Error in Analysis Resolution: {str(e)}"}
+
+    def _add_overflow_cut_suggestion(self, context: dict, enriched_actions: dict) -> str | None:
+        """Add the disconnection of the lines the overflow graph cut to the
+        suggestions (``analysis/overflow_cut.py``); its id, or None.
+
+        Simulated as a manual action — the step-1 observations, the
+        operator's overloads — so it is registered for the variant
+        diagrams. A failure leaves the suggestions as they are.
+        """
+        lines = overflow_cut_lines(context)
+        action_id = overflow_cut_action_id(lines)
+        if action_id is None:
+            return None
+        if action_id in enriched_actions:
+            # The recommender suggested it too: one card.
+            enriched_actions[action_id] = as_suggestion(enriched_actions[action_id])
+            return action_id
+        try:
+            ensure_disconnections(self._dict_action, lines, self._build_action_entry_from_topology)
+            simulated = self.simulate_manual_action(
+                action_id,
+                self._last_disconnected_elements,
+                lines_overloaded=list(context.get("lines_overloaded_names") or []),
+            )
+        except Exception:
+            logger.exception("[Step 2] overflow analysis card %s could not be simulated", action_id)
+            return None
+        enriched_actions[action_id] = as_suggestion(simulated)
+        return action_id
 
     def _run_step2_discovery(self, context: dict, recommender) -> tuple:
         """Dispatch action discovery through the active recommender.

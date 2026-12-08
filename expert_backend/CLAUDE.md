@@ -95,6 +95,10 @@ expert_backend/
 │   │   ├── mw_start_scoring.py    # - MW-at-start dispatcher + per-type math
 │   │   │                          #   (incl. the `redispatch` classify tag, 0.8.0)
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
+│   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
+│   │   │                          #   card (`disco_` ids, origin overflow_analysis,
+│   │   │                          #   `overflow_cut_action_id`) — the SLD's
+│   │   │                          #   Overflow sub-tab
 │   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
