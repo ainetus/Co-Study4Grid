@@ -147,6 +147,41 @@ as the id and the raw description. The lines (*Simulated Line*, *Line
 on hover. Everything the tables send or record stays an id: sorting, the
 filters, the simulate buttons, the session file and the interaction log.
 
+## Compare Actions — the cards side by side
+
+**Compare**, on the right of the *Remedial Actions* title, opens a table of
+the actions the feed lists — the selected cards, the suggestions revealed so
+far (not the ones still behind *Show N more*) and the rejected ones, as the
+shared overview filter leaves them: what is compared is what is on screen.
+It is greyed out while the feed lists none. **+ Manual Selection** and
+**++ Combine**, the two ways to add an action, sit on the right of the
+*Selected Actions* title instead; in a narrow sidebar the title takes two
+lines first (as *Remedial Actions* used to), the buttons drop under it last,
+and the Manual Selection dropdown opens under that header.
+
+| Column | Reads |
+|---|---|
+| Action | the title the card gives it (`ActionName`, the id on hover / copy), a *Selected* / *Suggested* / *Rejected* chip, and *divergent* / *islanded* for a load-flow failure or an islanding |
+| Contingency overload — Loading, Line | of the lines the contingency overloads, the one still the most loaded after the action: its loading (`rho_after`, aligned with the overloads as on the card) and its name; its N-1 loading (`rho_before`) on hover, and *open one end · N MVAr* when the action leaves it open at one end (charging current, not power flow) |
+| Max loading — Loading, Line | the highest loading in the network after the action (`max_rho`) and its line (`max_rho_line`) — the card's max-loading row |
+
+Each loading takes the card's colours: above the monitoring factor red,
+within 5 % of it orange, else green. When the two *Line* columns name the
+same line, the contingency's overload is still the most loaded line of the
+network; when they differ, the action moved the constraint elsewhere.
+
+The table opens sorted by max loading, lowest first — the feed's own order. A
+click on a *Loading* header sorts by that column, lowest first; a second one
+flips it. Faults, then rows without a figure, stay last either way, and the
+other loading breaks a tie. The row of the action on view is highlighted.
+✕, *Close*, Escape or a click on the backdrop closes it (focus returns to
+*Compare*). It records `compare_modal_opened` (`n_actions`),
+`compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`
+([`interaction-logging.md`](interaction-logging.md)).
+
+Code: `components/ActionComparisonModal.tsx` (the modal, owned by
+`ActionFeed`), `utils/actionComparison.ts` (the rows and their order, pure).
+
 ## Design principles applied
 
 No design skill was available when this landed, so the redesign states its
@@ -210,4 +245,9 @@ in `uxConsistency.test.tsx`, and the provenance end-to-end
 `App.actionOrigin.test.tsx`. The tables: `ActionName.test.tsx`,
 `ActionSearchDropdown.test.tsx` and `ActionFeed.test.tsx` (Manual Selection
 rows, search by name), `ComputedPairsTable.test.tsx`,
-`ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`.
+`ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`. Compare
+Actions: `utils/actionComparison.test.ts` (the overload still the most
+loaded, the order), `ActionComparisonModal.test.tsx` (columns, chips, the
+open-one-end note, sorting, closing, logging) and the *header layout and the
+Compare Actions table* block of `ActionFeed.test.tsx` (the buttons' places,
+the rows listed — revealed suggestions only).

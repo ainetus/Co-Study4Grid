@@ -7,6 +7,27 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — Compare Actions: the action results in one table
+
+- **Compare**, on the right of the *Remedial Actions* title, opens a table of
+  the actions the feed lists (selected, the suggestions revealed so far,
+  rejected): for each, its name, the loading of the line the contingency
+  overloaded that is still the most loaded after it, that line, the max
+  loading after it, and the line that carries it — the two figures of its
+  card, in the card's colours, with a *Selected* / *Suggested* / *Rejected*
+  chip. It opens sorted by max loading, lowest first (the feed's order); a
+  click on either *Loading* header sorts by it, a second one flips it. The
+  N-1 loading of the overloaded line shows on hover, and a line the action
+  leaves open at one end says so. Greyed out while the feed lists no action.
+- **+ Manual Selection and ++ Combine move to the right of *Selected
+  Actions*** — the two ways to add an action, next to where it lands; the
+  Manual Selection dropdown now opens under that header. In a narrow sidebar
+  the title takes two lines first, the buttons drop under it last.
+- New interaction-log events `compare_modal_opened` (`n_actions`),
+  `compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`.
+  Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "Compare Actions".
+
 ### Fixes — the SLD's Overflow sub-tab as soon as the overflow graph is computed
 
 - **OVERFLOW waited for *Show prioritized actions*.** The overflow analysis's
