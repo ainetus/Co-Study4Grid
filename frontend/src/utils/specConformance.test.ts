@@ -99,6 +99,10 @@ const SPEC: Record<string, SpecRow> = {
   combine_single_simulated:       { required: new Set(['action_id', 'target_mw', 'simulated_max_rho']) },
   combine_modal_tab_changed:      { required: new Set(['tab']) },
   combine_selection_cleared:      { required: new Set() },
+  // --- Compare Actions ---
+  compare_modal_opened:           { required: new Set(['n_actions']) },
+  compare_modal_closed:           { required: new Set() },
+  compare_modal_sorted:           { required: new Set(['column', 'direction']) },
   // --- Visualization ---
   diagram_tab_changed:            { required: new Set(['tab']) },
   tab_detached:                   { required: new Set(['tab']) },

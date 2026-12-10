@@ -15,14 +15,17 @@ import type { ModelDescriptor } from '../api';
 import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import CombinedActionsModal from './CombinedActionsModal';
+import ActionComparisonModal from './ActionComparisonModal';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
 import SuggestionRevealBar from './SuggestionRevealBar';
+import { Glyph } from './Glyph';
 import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
 import { actionTitle, humanizeIds } from '../utils/actionLabels';
+import { buildComparisonRows } from '../utils/actionComparison';
 
 /**
  * Per-stage analysis execution-time breakdown (seconds), grouped (D4)
@@ -173,6 +176,22 @@ const FIRST_GUESS_REQUIRED_HINT = 'Make a first guess to unlock the recommendati
 const foundLabel = (n: number): string =>
     n === 0 ? 'No prioritized action found' : `${n} prioritized action${n === 1 ? '' : 's'} found`;
 
+/** The feed's header buttons (Compare, + Manual Selection, ++ Combine),
+ *  brand-filled while what they open is open. */
+const headerButtonStyle = (active: boolean, disabled = false): React.CSSProperties => ({
+    background: active ? colors.brand : colors.surfaceMuted,
+    color: active ? colors.textOnBrand : disabled ? colors.textTertiary : colors.textPrimary,
+    border: 'none',
+    borderRadius: '6px',
+    padding: '4px 10px',
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    fontSize: '13px',
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+});
+/** The smaller pair beside the Selected Actions title. */
+const compactButton: React.CSSProperties = { fontSize: '12px', padding: '3px 8px' };
+
 const ActionFeed: React.FC<ActionFeedProps> = ({
     actions,
     actionScores,
@@ -242,6 +261,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [combineModalOpen, setCombineModalOpen] = useState(false);
+    const [compareModalOpen, setCompareModalOpen] = useState(false);
     const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
     const [loadingActions, setLoadingActions] = useState(false);
     const [simulating, setSimulating] = useState<string | null>(null);
@@ -799,6 +819,14 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         return sortedActionEntries.filter(([id]) => rejectedActionIds.has(id));
     }, [sortedActionEntries, rejectedActionIds]);
 
+    // The Compare Actions table lists what the feed lists: the selected
+    // cards, the suggestions revealed so far, the rejected ones.
+    const comparisonRows = useMemo(() => buildComparisonRows([
+        ...selectedEntries.map(([id, details]) => ({ id, details, status: 'selected' as const })),
+        ...revealedEntries.map(({ entry: [id, details] }) => ({ id, details, status: 'suggested' as const })),
+        ...rejectedEntries.map(([id, details]) => ({ id, details, status: 'rejected' as const })),
+    ], linesOverloaded), [selectedEntries, revealedEntries, rejectedEntries, linesOverloaded]);
+
     const activeAnalysisResult = useMemo(() => {
         if (pendingAnalysisResult) return pendingAnalysisResult;
         return {
@@ -846,81 +874,20 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
 
     return (
         <div style={{ padding: '15px' }}>
-            {/* Header with search */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', position: 'relative' }}>
+            {/* Header: the Compare Actions table on the right of the title. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
                 <h3 data-testid="action-feed-header" style={{ margin: 0, flex: 1 }}>Remedial Actions</h3>
                 <button
-                    onClick={handleOpenSearch}
-                    style={{
-                        background: searchOpen ? colors.brand : colors.surfaceMuted,
-                        color: searchOpen ? colors.textOnBrand : colors.textPrimary,
-                        border: 'none',
-                        borderRadius: '6px',
-                        padding: '4px 10px',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        marginRight: '6px'
-                    }}
+                    data-testid="compare-actions-button"
+                    onClick={() => setCompareModalOpen(true)}
+                    disabled={comparisonRows.length === 0}
+                    title={comparisonRows.length === 0
+                        ? 'No action to compare yet'
+                        : 'Compare the listed actions in a table: the loading of the contingency\'s overloaded line and the max loading after each one'}
+                    style={{ ...headerButtonStyle(compareModalOpen, comparisonRows.length === 0), display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 >
-                    + Manual Selection
+                    <Glyph kind="table" /> Compare
                 </button>
-                <button
-                    onClick={() => setCombineModalOpen(true)}
-                    style={{
-                        background: combineModalOpen ? colors.brand : colors.surfaceMuted,
-                        color: combineModalOpen ? colors.textOnBrand : colors.textPrimary,
-                        border: 'none',
-                        borderRadius: '6px',
-                        padding: '4px 10px',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        fontWeight: 600,
-                    }}
-                >
-                    ++ Combine
-                </button>
-
-                {/* Search dropdown — when scored actions are available
-                    (analysis has produced suggestions), expand to a wide
-                    centered overlay that mirrors the Combine Actions
-                    modal layout so the score table has room for its
-                    Action ID, MW Start and Score columns. */}
-                {searchOpen && (
-                    <ActionSearchDropdown
-                        dropdownRef={dropdownRef}
-                        searchInputRef={searchInputRef}
-                        searchQuery={searchQuery}
-                        onSearchQueryChange={setSearchQuery}
-                        filters={dropdownFilters}
-                        onFiltersChange={setDropdownFilters}
-                        error={error}
-                        loadingActions={loadingActions}
-                        scoredActionsList={scoredActionsList}
-                        filteredActions={filteredActions}
-                        actionScores={actionScores}
-                        actions={actions}
-                        cardEditMw={cardEditMw}
-                        onCardEditMwChange={(actionId, value) => setCardEditMw(prev => ({ ...prev, [actionId]: value }))}
-                        cardEditTap={cardEditTap}
-                        onCardEditTapChange={(actionId, value) => setCardEditTap(prev => ({ ...prev, [actionId]: value }))}
-                        simulating={simulating}
-                        resimulating={resimulating}
-                        onAddAction={handleAddAction}
-                        onResimulate={handleResimulate}
-                        onResimulateTap={handleResimulateTap}
-                        monitoringFactor={monitoringFactor}
-                        displayName={displayName}
-                        onClose={() => {
-                            interactionLogger.record('manual_search_toggled', { open: false });
-                            setSearchOpen(false);
-                            setSearchQuery('');
-                        }}
-                        onShowTooltip={showTooltip}
-                        onHideTooltip={hideTooltip}
-                        wide={hasAnyScoredAction}
-                    />
-                )}
             </div>
             {/* Action-dictionary info now lives in NoticesPanel
                 (tier-warning-system PR — see `docs/proposals/ui-design-critique.md`
@@ -929,10 +896,65 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 a single dismissable pill instead of up to five
                 concurrent banners. */}
             <div style={{ marginBottom: '15px' }}>
-                <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', color: colors.textPrimary, borderBottom: `1px solid ${colors.borderSubtle}`, paddingBottom: '4px', display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: '8px' }}>
-                    Selected Actions
-                    {selectedEntries.length > 0 && <span style={{ background: colors.surfaceMuted, color: colors.textSecondary, fontSize: '11px', padding: '2px 6px', borderRadius: '10px' }}>{selectedEntries.length}</span>}
-                </h4>
+                {/* The Selected Actions header carries the two ways to add an
+                    action on its right — in a narrow sidebar the title takes
+                    two lines first, the buttons drop under it last; the
+                    Manual Selection dropdown opens under the header. */}
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 8px', margin: '0 0 10px 0', borderBottom: `1px solid ${colors.borderSubtle}`, paddingBottom: '4px' }}>
+                    <h4 data-testid="selected-actions-header" style={{ margin: 0, flex: 1, fontSize: '14px', color: colors.textPrimary }}>
+                        Selected Actions
+                        {selectedEntries.length > 0 && <span style={{ display: 'inline-block', verticalAlign: 'middle', marginLeft: '8px', background: colors.surfaceMuted, color: colors.textSecondary, fontSize: '11px', padding: '2px 6px', borderRadius: '10px' }}>{selectedEntries.length}</span>}
+                    </h4>
+                    <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
+                        <button onClick={handleOpenSearch} style={{ ...headerButtonStyle(searchOpen), ...compactButton }}>
+                            + Manual Selection
+                        </button>
+                        <button onClick={() => setCombineModalOpen(true)} style={{ ...headerButtonStyle(combineModalOpen), ...compactButton }}>
+                            ++ Combine
+                        </button>
+                    </div>
+
+                    {/* Search dropdown — when scored actions are available
+                        (analysis has produced suggestions), expand to a wide
+                        centered overlay that mirrors the Combine Actions
+                        modal layout so the score table has room for its
+                        Action ID, MW Start and Score columns. */}
+                    {searchOpen && (
+                        <ActionSearchDropdown
+                            dropdownRef={dropdownRef}
+                            searchInputRef={searchInputRef}
+                            searchQuery={searchQuery}
+                            onSearchQueryChange={setSearchQuery}
+                            filters={dropdownFilters}
+                            onFiltersChange={setDropdownFilters}
+                            error={error}
+                            loadingActions={loadingActions}
+                            scoredActionsList={scoredActionsList}
+                            filteredActions={filteredActions}
+                            actionScores={actionScores}
+                            actions={actions}
+                            cardEditMw={cardEditMw}
+                            onCardEditMwChange={(actionId, value) => setCardEditMw(prev => ({ ...prev, [actionId]: value }))}
+                            cardEditTap={cardEditTap}
+                            onCardEditTapChange={(actionId, value) => setCardEditTap(prev => ({ ...prev, [actionId]: value }))}
+                            simulating={simulating}
+                            resimulating={resimulating}
+                            onAddAction={handleAddAction}
+                            onResimulate={handleResimulate}
+                            onResimulateTap={handleResimulateTap}
+                            monitoringFactor={monitoringFactor}
+                            displayName={displayName}
+                            onClose={() => {
+                                interactionLogger.record('manual_search_toggled', { open: false });
+                                setSearchOpen(false);
+                                setSearchQuery('');
+                            }}
+                            onShowTooltip={showTooltip}
+                            onHideTooltip={hideTooltip}
+                            wide={hasAnyScoredAction}
+                        />
+                    )}
+                </div>
                 {selectedEntries.length > 0 ? (
                     <>
                         {!dismissedSelectedWarning && selectedEntries.some(([id]) => manuallyAddedIds.has(id) && analysisActionIds.has(id)) && (() => {
@@ -1369,6 +1391,16 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 onSimulateSingleAction={onActionResimulated}
                 monitoringFactor={monitoringFactor}
                 linesOverloaded={linesOverloaded}
+                displayName={displayName}
+            />
+
+            <ActionComparisonModal
+                isOpen={compareModalOpen}
+                onClose={() => setCompareModalOpen(false)}
+                rows={comparisonRows}
+                monitoringFactor={monitoringFactor}
+                viewingActionId={selectedActionId}
+                actionScores={actionScores}
                 displayName={displayName}
             />
         </div>
