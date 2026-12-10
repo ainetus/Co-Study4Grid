@@ -3701,4 +3701,89 @@ describe('ActionFeed', () => {
             expect(screen.queryByTestId('suggestion-reveal-bar')).not.toBeInTheDocument();
         });
     });
+
+    describe('header layout and the Compare Actions table', () => {
+        const act = (rhoAfter: number, maxRho: number, maxLine: string): ActionDetail => ({
+            description_unitaire: 'd', rho_before: [1.2], rho_after: [rhoAfter],
+            max_rho: maxRho, max_rho_line: maxLine, is_rho_reduction: true,
+        });
+        const actions: Record<string, ActionDetail> = {
+            act_sel: act(0.7, 0.9, 'LINE_9'),
+            act_sug: act(0.8, 0.8, 'LINE_1'),
+            act_hidden: act(0.85, 0.85, 'LINE_1'),
+            act_rej: act(0.6, 0.6, 'LINE_1'),
+        };
+        const props = {
+            ...defaultProps,
+            actions,
+            selectedActionIds: new Set(['act_sel']),
+            rejectedActionIds: new Set(['act_rej']),
+        };
+
+        it('puts Compare on the right of the Remedial Actions title, Manual Selection and Combine on the right of Selected Actions', () => {
+            render(<ActionFeed {...props} />);
+            const feedHeaderRow = screen.getByTestId('action-feed-header').parentElement!;
+            expect(within(feedHeaderRow).getByTestId('compare-actions-button')).toHaveTextContent('Compare');
+            expect(within(feedHeaderRow).queryByText('+ Manual Selection')).not.toBeInTheDocument();
+            expect(within(feedHeaderRow).queryByText('++ Combine')).not.toBeInTheDocument();
+
+            const selectedRow = screen.getByTestId('selected-actions-header').parentElement!;
+            expect(screen.getByTestId('selected-actions-header')).toHaveTextContent('Selected Actions1');
+            const manual = within(selectedRow).getByText('+ Manual Selection');
+            const combine = within(selectedRow).getByText('++ Combine');
+            // Title first, then the two buttons.
+            expect(screen.getByTestId('selected-actions-header').compareDocumentPosition(manual) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(manual.compareDocumentPosition(combine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+
+        it('opens the Manual Selection dropdown under the Selected Actions header', async () => {
+            render(<ActionFeed {...props} />);
+            fireEvent.click(screen.getByText('+ Manual Selection'));
+            const selectedRow = screen.getByTestId('selected-actions-header').parentElement!;
+            expect(within(selectedRow).getByTestId('manual-selection-dropdown')).toBeInTheDocument();
+            await waitFor(() => expect(screen.queryByText('Loading actions...')).not.toBeInTheDocument());
+        });
+
+        it('disables Compare while the feed lists no action', () => {
+            render(<ActionFeed {...defaultProps} />);
+            const button = screen.getByTestId('compare-actions-button');
+            expect(button).toBeDisabled();
+            expect(button).toHaveAttribute('title', 'No action to compare yet');
+            fireEvent.click(button);
+            expect(screen.queryByTestId('compare-modal')).not.toBeInTheDocument();
+        });
+
+        it('compares what the feed lists — selected, revealed suggestions, rejected — and closes on Escape', () => {
+            interactionLogger.clear();
+            render(
+                <ActionFeed
+                    {...props}
+                    selectedActionId="act_sug"
+                    reveal={{
+                        displayedIds: new Set(['act_sug']), hiddenIds: new Set(['act_hidden']),
+                        step: 1, onShowMore: vi.fn(), onShowAll: vi.fn(),
+                    }}
+                />,
+            );
+            fireEvent.click(screen.getByTestId('compare-actions-button'));
+            const modal = screen.getByTestId('compare-modal');
+            expect(within(modal).getByTestId('compare-row-act_sel')).toHaveAttribute('data-status', 'selected');
+            expect(within(modal).getByTestId('compare-row-act_sug')).toHaveAttribute('data-status', 'suggested');
+            expect(within(modal).getByTestId('compare-row-act_rej')).toHaveAttribute('data-status', 'rejected');
+            expect(within(modal).queryByTestId('compare-row-act_hidden')).not.toBeInTheDocument();
+            // The action on view is marked; its loadings read as on its card.
+            expect(within(modal).getByTestId('compare-row-act_sug')).toHaveClass('selected');
+            expect(within(modal).getByTestId('compare-row-act_sel-overload-rho')).toHaveTextContent('70.0%');
+            expect(within(modal).getByTestId('compare-row-act_sel-overload-line')).toHaveTextContent('LINE_1');
+            expect(within(modal).getByTestId('compare-row-act_sel-max-rho')).toHaveTextContent('90.0%');
+            expect(within(modal).getByTestId('compare-row-act_sel-max-line')).toHaveTextContent('LINE_9');
+
+            fireEvent.keyDown(document, { key: 'Escape' });
+            expect(screen.queryByTestId('compare-modal')).not.toBeInTheDocument();
+            expect(interactionLogger.getLog().map(e => [e.type, e.details])).toEqual([
+                ['compare_modal_opened', { n_actions: 3 }],
+                ['compare_modal_closed', {}],
+            ]);
+        });
+    });
 });

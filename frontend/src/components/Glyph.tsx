@@ -9,7 +9,7 @@ import React from 'react';
 
 export type GlyphKind =
     | 'gauge' | 'after' | 'openEnd' | 'user' | 'model' | 'pin'
-    | 'copy' | 'check' | 'star' | 'cross' | 'warning' | 'info';
+    | 'copy' | 'check' | 'star' | 'cross' | 'warning' | 'info' | 'table';
 
 // Same family as ActionTypeIcon / SeverityIcon: a 16-unit grid, 1.6
 // strokes, `currentColor` — the caller owns the tint, the glyph the shape.
@@ -80,6 +80,13 @@ const GLYPHS: Record<GlyphKind, React.ReactNode> = {
             <circle cx="8" cy="8" r="6.2" />
             <path d="M8 7.3 V11.4" />
             <circle cx="8" cy="4.9" r="0.8" fill="currentColor" stroke="none" />
+        </>
+    ),
+    // A grid of rows and columns: the actions compared side by side.
+    table: (
+        <>
+            <rect x="2" y="3" width="12" height="10" rx="1.4" />
+            <path d="M2 6.6 H14 M2 9.8 H14 M6.4 3 V13" />
         </>
     ),
 };

@@ -191,6 +191,10 @@ SPEC_DETAILS: dict[str, dict] = {
     "combine_single_simulated": _spec_row({"action_id", "target_mw", "simulated_max_rho"}),
     "combine_modal_tab_changed": _spec_row({"tab"}),
     "combine_selection_cleared": _spec_row(set()),
+    # --- Compare Actions ---
+    "compare_modal_opened":     _spec_row({"n_actions"}),
+    "compare_modal_closed":     _spec_row(set()),
+    "compare_modal_sorted":     _spec_row({"column", "direction"}),
     # --- Visualization ---
     "diagram_tab_changed":      _spec_row({"tab"}),
     "tab_detached":             _spec_row({"tab"}),

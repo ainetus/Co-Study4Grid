@@ -117,6 +117,10 @@ type InteractionType =
   | 'combine_pair_estimated'       // Superposition estimation computed
   | 'combine_pair_simulated'       // Full simulation of combined pair
   | 'combine_single_simulated'     // Simulation of ONE action from Explore Pairs (editable MW)
+  // === Compare Actions ===
+  | 'compare_modal_opened'         // User opened the Compare Actions table
+  | 'compare_modal_closed'         // User closed the Compare Actions table
+  | 'compare_modal_sorted'         // User sorted the Compare Actions table by a loading column
   // === Visualization ===
   | 'diagram_tab_changed'          // User switched tab (context / n / contingency / overflow / action)
   | 'tab_detached'                 // User detached a viz tab into its own browser window
@@ -287,6 +291,14 @@ Each event's `details` field contains **all parameters needed to replay** the us
 | `combine_pair_estimated` | `{ action1_id, action2_id, estimated_max_rho: number, estimated_max_rho_line: string }` | *(auto after pair selected — wait point)* |
 | `combine_pair_simulated` | `{ combined_id: string, action1_id, action2_id, simulated_max_rho: number\|null }` | Click "Simulate" on pair row |
 | `combine_single_simulated` | `{ action_id: string, target_mw: number\|null, simulated_max_rho: number\|null }` — one action of the Explore Pairs table simulated alone, with its editable MW (before 2026-11 it was logged as a `combine_pair_simulated` with no `action2_id`). | Edit the MW of a row → click Simulate |
+
+### Compare Actions
+
+| Event | Details | Replay Action |
+|-------|---------|---------------|
+| `compare_modal_opened` | `{ n_actions: number }` — the rows the table lists: the feed's selected cards, the suggestions revealed so far and the rejected ones. | Click **Compare** on the right of the *Remedial Actions* title |
+| `compare_modal_closed` | `{}` — ✕, Close, Escape or a click on the backdrop. | Close the table |
+| `compare_modal_sorted` | `{ column: 'overload' \| 'max', direction: 'asc' \| 'desc' }` — the table sorted by the loading of the contingency's overloaded line still the most loaded (`overload`) or by the max loading (`max`); a first click sorts ascending, a second one flips it. The table opens sorted by `max` ascending, the feed's own order. | Click the column's *Loading* header |
 
 ### Visualization
 

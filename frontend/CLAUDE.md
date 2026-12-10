@@ -277,6 +277,12 @@ frontend/
     │   │                               # coverage, recommender thresholds).
     │   │                               # Manual dismiss only — no auto-
     │   │                               # hide on analysis lifecycle.
+    │   ├── ActionComparisonModal.tsx # Compare Actions: the feed's cards in one
+    │   │                           # table — the contingency's overload still the
+    │   │                           # most loaded + the max loading, with their
+    │   │                           # lines; sortable (utils/actionComparison.ts).
+    │   │                           # Opened by Compare, right of the Remedial
+    │   │                           # Actions title (docs/features/action-card.md)
     │   ├── CombinedActionsModal.tsx, ComputedPairsTable.tsx,
     │   ├── ExplorePairsTab.tsx        # Explore Pairs tab: editable MW
     │   │                           # setpoint for injection rows (LS,
