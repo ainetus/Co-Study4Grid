@@ -112,6 +112,24 @@ describe('ActionComparisonModal', () => {
         ]);
     });
 
+    it('keeps the headers, loadings and line ids whole — no break inside a word', () => {
+        renderModal();
+        // .action-table lets a cell break anywhere; that squeezed the short
+        // columns to a few characters ("Loadin / g", "MANDAL71WAR / AN").
+        for (const key of ['overload', 'max']) {
+            const sort = screen.getByTestId(`compare-sort-${key}`);
+            expect(sort).toHaveStyle({ whiteSpace: 'nowrap' });
+            expect(sort.closest('th')).toHaveStyle({ overflowWrap: 'normal', wordBreak: 'normal' });
+        }
+        for (const cell of ['overload-line', 'max-line']) {
+            expect(screen.getByTestId(`compare-row-disco_L_X-${cell}`)).toHaveStyle({ overflowWrap: 'normal', wordBreak: 'normal' });
+        }
+        expect(screen.getByTestId('compare-row-disco_L_X-max-rho')).toHaveStyle({ whiteSpace: 'nowrap' });
+        for (const th of within(screen.getByTestId('compare-table')).getAllByText('Line', { selector: 'th' })) {
+            expect(th).toHaveStyle({ overflowWrap: 'normal' });
+        }
+    });
+
     it('marks a fault and leaves its missing figures blank', () => {
         const faultRows = buildComparisonRows([
             { id: 'disco_L_X', status: 'suggested', details: detail({ rho_after: null, max_rho: null, non_convergence: 'diverged' }) },
