@@ -488,6 +488,12 @@ describe('UX consistency — the constraint reads apart from the flows that grow
         expect(distance(overload, '#d32f2f')).toBeGreaterThan(15);
     });
 
+    it('keeps the overflow graph\'s overloaded line black in both themes (cut, out of the computation)', () => {
+        expect(token('--signal-overflow-overload-line')).toBe('#000000');
+        const dark = readSrc('styles/tokens.css').split('[data-theme="dark"] {')[1];
+        expect(dark).not.toContain('--signal-overflow-overload-line');
+    });
+
     it('halos the overloads in the constraint colour, and paints the SLD\'s Impacts as the NAD\'s', () => {
         const css = readSrc('App.css');
         expect(css).toMatch(/\.nad-overloaded path,[^{]*{[^}]*stroke:\s*var\(--signal-overload\)/s);

@@ -103,19 +103,24 @@ class TestDarkTheme:
         assert 'g.edge path[stroke="grey"]' in out
         assert 'g.edge polygon[fill="grey"]' in out
 
-    def test_black_overload_edges_become_red(self) -> None:
+    def test_black_overload_edges_stay_black(self) -> None:
+        """The overloaded line is cut: black in both themes, its halo keeping
+        it in sight; its arrowhead takes an outline of the halo's colour."""
+        from expert_backend.services.overflow_palette import OVERLOAD_HALO
+
         out = inject_overlay(_BASE_HTML)
-        assert 'g.edge path[stroke="black"]' in out
-        assert 'g.edge path[stroke="#000000"]' in out
-        # The retarget colour is the danger red.
-        assert "#ef4444" in out
+        assert 'g.edge path[stroke="black"]' not in out
+        # No longer repainted red (the pins' own red cross stays).
+        assert "stroke: #ef4444 !important" not in out and "fill: #ef4444 !important" not in out
+        assert (f'html[data-cs4g-theme="dark"] #stage svg g.edge polygon[fill="#000000"] '
+                f'{{ stroke: {OVERLOAD_HALO} !important; }}') in out
 
     def test_edge_rules_are_scoped_to_edges_not_nodes(self) -> None:
         """Node ellipses must keep their authored colours — every edge
         recolour rule must be qualified by ``g.edge`` so a black node
         border or a white node fill is never caught."""
         out = inject_overlay(_BASE_HTML)
-        for needle in ('path[stroke="black"]', 'polygon[fill="grey"]',
+        for needle in ('polygon[fill="black"]', 'polygon[fill="grey"]',
                        'g.edge text'):
             idx = out.find(needle)
             assert idx != -1
@@ -662,9 +667,9 @@ def test_legend_keys_the_constraint_as_the_geo_view_does() -> None:
     assert f"linear-gradient(90deg, #000000 50%, {DELTA_NEGATIVE} 50%)" in rule(path)
     assert "background: #000000" in rule(overload) and f"border-color: {OVERLOAD_HALO}" in rule(overload)
     assert f"{path} svg, {overload} svg {{ display: none; }}" in style
-    # Drawn red in dark, as the overloaded line.
-    assert f"linear-gradient(90deg, #ef4444 50%, {DELTA_NEGATIVE} 50%)" in rule(f'html[data-cs4g-theme="dark"] {path}')
-    assert "background: #ef4444" in rule(f'html[data-cs4g-theme="dark"] {overload}')
+    # Black in dark too, as the overloaded line.
+    palette = style.split('<style id="cs4g-palette-style">')[1].split("</style>")[0]
+    assert 'html[data-cs4g-theme="dark"] #sidebar' not in palette
     # Re-injected once only.
     assert inject_overlay(style).count('<style id="cs4g-palette-style">') == 1
 

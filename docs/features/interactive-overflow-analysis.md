@@ -274,8 +274,8 @@ the state tabs (`components/OverflowGeoView.tsx`):
   the NAD lacks is a straight segment between its voltage levels, else
   counted as off the map. Colour from the recommender's: + orange / −
   blue (Impacts palette), null grey, antenna ochre, the overloaded line
-  black (red in dark mode) — **black counts as the overload even
-  without `is_overload`**. Width `2 + 10·sqrt(|report| / max)` screen px
+  black in both themes (cut, out of the computation) — **black counts as
+  the overload even without `is_overload`**. Width `2 + 10·sqrt(|report| / max)` screen px
   (`non-scaling-stroke`), a chevron along the flow at mid-length, the
   NAD's brick-orange halo under an overload (denser than the others,
   0.85), yellow under a low-margin line, a dark casing under the
@@ -402,11 +402,11 @@ before the relabel and the overlay:
   single stroke; `add_halos` slides a translucent stroke under it — the
   NAD's overload brick orange (`#d65616`, opacity 0.85) under an
   overload, yellow under a low-margin line (0.55; class `cs4g-halo`).
-  Black counts as the overload even without the flag. The sidebar keys
-  them as the Geo view's panel does (`overflow_palette.py`, with the
-  Impacts colours of the redispatch): *Constrained path* black and blue,
-  *Overloads* black within the brick orange (red for black in dark, as
-  the edges).
+  Black counts as the overload even without the flag; it stays black on
+  the dark canvas, its arrowhead outlined in the brick orange. The
+  sidebar keys them as the Geo view's panel does (`overflow_palette.py`,
+  with the Impacts colours of the redispatch): *Constrained path* black
+  and blue, *Overloads* black within the brick orange.
 - **Once per file**: `relayout_overflow_file` caches on the file's path,
   mtime, size and number of display names (a network loaded later lays it
   out again); `<!-- cs4g-relayout:1 -->` marks the result so it is never

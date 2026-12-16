@@ -13,9 +13,11 @@
   (``OverflowGeoLayersPanel.tsx``): the constrained path in the colours of
   its lines — the overload black, the negative reports blue — and an
   overload black within the constraint's brick orange (``OVERLOAD_HALO``,
-  the relayout's halo, tokens.css ``--signal-overload``). The overlay's
-  dark sheet draws the overloaded line red, so are they. A swatch follows
+  the relayout's halo, tokens.css ``--signal-overload``). A swatch follows
   its layer's checkbox (``layer-`` + the layer key).
+* **The overloaded line stays black in both themes** — cut, out of the
+  computation. On the dark canvas its brick halo keeps it in sight, and its
+  arrowhead, past the halo, takes an outline of the halo's colour.
 """
 from __future__ import annotations
 
@@ -24,9 +26,9 @@ from expert_backend.services.overflow_relayout import OVERLOAD_HALO
 
 STYLE_ID = "cs4g-palette-style"
 
-# The overloaded line: black, red on the dark canvas (overflow_overlay.py).
+# The overloaded line, black in both themes (tokens.css
+# --signal-overflow-overload-line).
 OVERLOAD_LINE = "#000000"
-OVERLOAD_LINE_DARK = "#ef4444"
 
 _PATH = "#sidebar #layer-semantic-on-constrained-path + .swatch"
 _OVERLOAD = "#sidebar #layer-semantic-is-overload + .swatch"
@@ -48,10 +50,8 @@ PALETTE_BLOCK = f"""<style id="{STYLE_ID}">
     box-shadow: 0 0 0 1px {OVERLOAD_HALO};
   }}
   {_PATH} svg, {_OVERLOAD} svg {{ display: none; }}
-  {_DARK} {_PATH} {{
-    background: linear-gradient(90deg, {OVERLOAD_LINE_DARK} 50%, {DELTA_NEGATIVE} 50%) !important;
-  }}
-  {_DARK} {_OVERLOAD} {{ background: {OVERLOAD_LINE_DARK} !important; }}
+  {_DARK} #stage svg g.edge polygon[fill="black"],
+  {_DARK} #stage svg g.edge polygon[fill="#000000"] {{ stroke: {OVERLOAD_HALO} !important; }}
 </style>
 """
 

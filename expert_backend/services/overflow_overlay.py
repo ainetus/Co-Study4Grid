@@ -281,16 +281,8 @@ def _build_overlay_block() -> str:
     fill: #e6e8eb !important;
     stroke: #e6e8eb !important;
   }}
-  /* "Overload" edges are drawn black → invisible on dark; repaint red. */
-  html[data-cs4g-theme="dark"] #stage svg g.edge path[stroke="black"],
-  html[data-cs4g-theme="dark"] #stage svg g.edge path[stroke="#000000"] {{
-    stroke: #ef4444 !important;
-  }}
-  html[data-cs4g-theme="dark"] #stage svg g.edge polygon[fill="black"],
-  html[data-cs4g-theme="dark"] #stage svg g.edge polygon[fill="#000000"] {{
-    fill: #ef4444 !important;
-    stroke: #ef4444 !important;
-  }}
+  /* The overloaded line stays black on dark: its halo keeps it in sight
+     (overflow_palette.py outlines its arrowhead). */
 
 </style>
 <script id="cs4g-overlay-script">

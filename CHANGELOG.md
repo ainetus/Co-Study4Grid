@@ -17,8 +17,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   graph's *Positive* reports — so an overload read like one more of them.
   The brick sits between that orange and the red of the 400 kV lines, apart
   from both. In the overflow graph the overloaded line stays black (it is
-  cut for the computation), under a denser halo (0.85) so the brick reads
-  as such.
+  cut for the computation), now in the dark theme too, which drew it red:
+  its halo, denser (0.85) so the brick reads as such, keeps it in sight on
+  the dark canvas.
 - **SLD Impacts**: a feeder whose flow grows takes the NAD's Impacts orange;
   it took the overload colour, so an overloaded feeder read orange on orange.
 - **Legend**: *Constrained path* is keyed black and blue, the colours of its

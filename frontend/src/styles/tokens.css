@@ -154,8 +154,11 @@ remaining hex-literal count after each migration.
   /* Overflow Analysis tab, Geo view (the overflow graph over the N-1
      NAD, utils/svg/overflowGeoRender.ts): the recommender's codes — the
      overloaded line black, its antennas ochre, its production / load
-     nodes coral / light blue, a low-margin line under a yellow halo. */
-  --signal-overflow-overload-line: #1f2937;
+     nodes coral / light blue, a low-margin line under a yellow halo.
+     The overloaded line is black in both themes: cut, out of the
+     computation; its brick-orange halo keeps it in sight on the dark
+     backdrop. */
+  --signal-overflow-overload-line: #000000;
   --signal-overflow-antenna: #b8860b;
   --signal-overflow-prod: #ff7f50;
   --signal-overflow-load: #4aa3d8;
@@ -222,8 +225,6 @@ remaining hex-literal count after each migration.
   --color-surface-muted: #232830;      /* sidebar / cards */
   --color-surface-raised: #2a3038;     /* hover / raised tiles */
   --color-diagram-surface: #0c0f13;    /* near-black diagram backdrop */
-  /* The Geo view's overloaded line: red, as the hierarchical view's in dark. */
-  --signal-overflow-overload-line: #ef4444;
   --color-diagram-veil: rgba(12, 15, 19, 0.78);
 
   /* Borders */
