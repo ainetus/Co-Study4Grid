@@ -7,6 +7,17 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the overflow graph's reports on the N-1 SLD
+
+- **An *Overflow graph* switch in the SLD header, on N-1.** Once the analysis
+  has an overflow graph, the N-1 sub-tab — the state the operator edits and
+  acts from — can read it: each branch feeder shows its line's report, the
+  flow it takes over (`+16`) or sheds (`-25`) when the lines the graph cut are
+  cut, in the graph's colours (orange, blue, the cut overloads dark, the
+  antennas gold); a feeder the graph leaves out reads a grey dash. A mode of
+  its own: *MW | Loading %* and *Flows | Impacts* are greyed while it is on.
+  Off at each study, logged as `sld_overflow_graph_toggled`.
+
 ### Features — the SLD keeps its values while maneuvers are staged
 
 - **The flow values stay, in the active view, until *Simulate action*.**

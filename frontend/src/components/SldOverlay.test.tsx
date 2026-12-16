@@ -11,6 +11,12 @@ import '@testing-library/jest-dom/vitest';
 import SldOverlay from './SldOverlay';
 import type { VlOverlay, SldTab, DiagramData, AnalysisResult } from '../types';
 
+const getOverflowGraph = vi.fn();
+vi.mock('../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../api')>();
+    return { ...actual, api: { ...actual.api, getOverflowGraph: (file: string) => getOverflowGraph(file) } };
+});
+
 vi.mock('../utils/svgUtils', () => ({
     isCouplingAction: vi.fn(() => false),
 }));
@@ -304,6 +310,82 @@ describe('SldOverlay', () => {
                 previewSvg={hoverOverlay().svg} previewMetadata={hoverOverlay().sldMetadata} />);
             fireEvent.mouseMove(container.querySelector('#L1_P')!, { clientX: 30, clientY: 20 });
             expect(screen.getByTestId('sld-feeder-tooltip')).toHaveTextContent('P-19 MW');
+        });
+    });
+
+    describe('N-1 in the Overflow graph mode (the graph\'s reports)', () => {
+        const feeder = (id: string, p: string) =>
+            `<g class="sld-extern-cell" id="cell_${id}"><polyline points="0,0 0,10"/>`
+            + `<g class="sld-feeder-info sld-in sld-active-power" id="${id}_P"><text class="sld-label">${p}</text></g>`
+            + `<g class="sld-feeder-info sld-out sld-reactive-power" id="${id}_Q"><text class="sld-label">3</text></g></g>`;
+        const n1Overlay: VlOverlay = {
+            ...baseVlOverlay, tab: 'contingency',
+            svg: `<svg xmlns="http://www.w3.org/2000/svg">${feeder('LINE_A', '-19')}${feeder('LINE_B', '50')}</svg>`,
+            sldMetadata: JSON.stringify({ nodes: [], feederInfos: [
+                { id: 'LINE_A_P', equipmentId: 'LINE_A', componentType: 'ARROW_ACTIVE', side: 'ONE' },
+                { id: 'LINE_A_Q', equipmentId: 'LINE_A', componentType: 'ARROW_REACTIVE', side: 'ONE' },
+                { id: 'LINE_B_P', equipmentId: 'LINE_B', componentType: 'ARROW_ACTIVE', side: 'ONE' },
+                { id: 'LINE_B_Q', equipmentId: 'LINE_B', componentType: 'ARROW_REACTIVE', side: 'ONE' },
+            ] }),
+            branch_loading: { LINE_A: [40, 41], LINE_B: [20, 20] },
+        };
+        const graphResult = {
+            actions: {}, lines_overloaded: [], pdf_path: null, pdf_url: '/results/pdf/g.html',
+            message: '', dc_fallback: false,
+        } as unknown as AnalysisResult;
+        const edge = (id: string, line: string, report: number, color: string) => ({
+            id, source: 'A', target: 'B', line, report, color, style: null, loading_before: null, loading_after: null,
+            on_constrained_path: false, in_red_loop: false, in_evacuation_antenna: false,
+            is_overload: false, is_monitored: false, is_extra_cut: false,
+        });
+        const props = {
+            ...defaultProps, vlOverlay: n1Overlay, result: graphResult,
+            onViewModeChange: vi.fn(), onFlowMetricChange: vi.fn(),
+        };
+        beforeEach(() => {
+            getOverflowGraph.mockReset();
+            getOverflowGraph.mockResolvedValue({ nodes: [], layers: [], edges: [edge('e1', 'LINE_A', 16.4, 'coral')] });
+        });
+        const label = (id: string) => screen.getByTestId('sld-overlay').querySelector(`#${id}_P .sld-label`)!;
+
+        it('is offered on N-1 once the graph is read, and switched from the header', async () => {
+            const onChange = vi.fn();
+            render(<SldOverlay {...props} onOverflowGraphModeChange={onChange} />);
+            const toggle = await screen.findByTestId('sld-overflow-graph-toggle');
+            expect(getOverflowGraph).toHaveBeenCalledWith('g.html');
+            expect(toggle).toHaveAttribute('aria-pressed', 'false');
+            expect(label('LINE_A').textContent).toBe('-19');
+            fireEvent.click(toggle);
+            expect(onChange).toHaveBeenCalledWith(true);
+        });
+
+        it('reads the graph\'s reports in its colours, the other switches greyed', async () => {
+            const onChange = vi.fn();
+            render(<SldOverlay {...props} overflowGraphMode onOverflowGraphModeChange={onChange} />);
+            const toggle = await screen.findByTestId('sld-overflow-graph-toggle');
+            expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            expect(label('LINE_A').textContent).toBe('+16');
+            expect(label('LINE_A').classList.contains('sld-overflow-text-positive')).toBe(true);
+            expect(label('LINE_B').textContent).toBe('—');
+            for (const id of ['sld-view-mode-delta', 'sld-flow-metric-loading']) {
+                expect(screen.getByTestId(id)).toBeDisabled();
+            }
+            fireEvent.click(toggle);
+            expect(onChange).toHaveBeenCalledWith(false);
+        });
+
+        it('only on N-1, and only with a graph', async () => {
+            const { rerender } = render(<SldOverlay {...props} vlOverlay={{ ...n1Overlay, tab: 'n' }}
+                overflowGraphMode onOverflowGraphModeChange={vi.fn()} />);
+            await Promise.resolve();
+            expect(getOverflowGraph).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('sld-overflow-graph-toggle')).toBeNull();
+            expect(label('LINE_A').textContent).toBe('-19');
+            rerender(<SldOverlay {...props} result={{ ...graphResult, pdf_url: null }}
+                overflowGraphMode onOverflowGraphModeChange={vi.fn()} />);
+            await Promise.resolve();
+            expect(getOverflowGraph).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('sld-overflow-graph-toggle')).toBeNull();
         });
     });
 

@@ -707,6 +707,23 @@ shows it.
   edited on ACTION combines with the selected action
   (`sldStateActionId`).
 
+### 6.8c The graph's reports on the N-1 SLD
+
+The N-1 state is the one the operator edits and acts from, so its SLD can
+read the overflow graph: its header's **Overflow graph** switch
+(`sld-overflow-graph-toggle`, N-1 sub-tab only, once `GET /api/overflow-graph`
+gave the graph of `result.pdf_url`) turns every branch feeder into its line's
+report — `+16` / `-25`, whole MW — in the graph's colours (the line's role,
+`overflowGeo.edgeRole`: positive, negative, overload, antenna, null), and the
+feeders the graph leaves out into a grey dash (`utils/svg/sldFlowVisuals`,
+`paintOverflowReports`; `overflowGeo.overflowReportsOf` maps the graph's lines
+by branch id). It is a mode of its own: the MW / Loading % and Flows / Impacts
+switches are greyed while it is on, and come back as they were. It shows the
+whole graph, whatever the Geo view's layers or threshold. The fetch is
+`hooks/useOverflowGraph` (the Geo view's too), run while the SLD is on N-1.
+The switch is a view setting: `useDiagrams.sldOverflowGraph`, off at each
+study (`view_state.sld_overflow_graph`), logged as `sld_overflow_graph_toggled`.
+
 ### 6.9 Pins toggle UI
 
 **The standalone `📌 Pins` toolbar button in `VisualizationPanel`

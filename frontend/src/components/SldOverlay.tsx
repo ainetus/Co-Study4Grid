@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { DiagramData, AnalysisResult, ActionDetail, VlOverlay, SldTab, SldFeederNode, FlowMetric, ViewMode } from '../types';
 import { isCouplingAction } from '../utils/svgUtils';
 import { buildFriendlyToEquip, overloadCandidates } from '../utils/svg/feederLabels';
@@ -14,6 +14,8 @@ import { useSldFeederRelabel } from '../hooks/useSldFeederRelabel';
 import { useSldFeederNav } from '../hooks/useSldFeederNav';
 import { useSldInjectionNameButtons } from '../hooks/useSldInjectionNameButtons';
 import { useSldFlowVisuals } from '../hooks/useSldFlowVisuals';
+import { useOverflowGraph } from '../hooks/useOverflowGraph';
+import { overflowReportsOf } from '../utils/svg/overflowGeo';
 import { sldStateActionId } from '../hooks/useSldOverlay';
 import { colors } from '../styles/tokens';
 import SldEditPanel from './SldEditPanel';
@@ -34,6 +36,14 @@ export interface SldOverlayProps {
      * from the moment the graph is computed.
      */
     overflowTabOffered?: boolean;
+    /**
+     * The N-1 sub-tab in its Overflow graph mode: each branch feeder reads
+     * its line's report in the overflow graph (`result.pdf_url`), in the
+     * graph's colours, instead of MW / Loading % and Flows / Impacts.
+     */
+    overflowGraphMode?: boolean;
+    /** Its switch, in the header: offered on N-1 once the graph is read. */
+    onOverflowGraphModeChange?: (on: boolean) => void;
     /**
      * Switch Flows / Impacts from the overlay's header. The overlay reads
      * the main window's mode, so this switches the network views as well —
@@ -154,6 +164,7 @@ const OPEN_POS_DETACHED = { x: 16, y: 48 };
 
 const SldOverlay: React.FC<SldOverlayProps> = ({
     vlOverlay, actionViewMode, overflowViewMode = 'delta', overflowTabOffered = false,
+    overflowGraphMode = false, onOverflowGraphModeChange,
     onViewModeChange, onFlowMetricChange, flowMetric = 'p',
     onOverlayClose, onOverlaySldTabChange,
     n1Diagram, actionDiagram,
@@ -286,7 +297,12 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     // The diagram on screen with the SLD's flows: the maneuver preview reads
     // the state before the maneuvers until Simulate — the operator's guide.
     const shownOverlay = previewActive ? { ...vlOverlay, svg: previewSvg, sldMetadata: previewMetadata } : vlOverlay;
-    useSldFlowVisuals(overlayBodyRef, shownOverlay, sldView, sldMetric, monitoringFactor);
+    // The overflow graph's reports on the N-1 state — the state the operator
+    // works on and acts from. Read while the SLD is on N-1.
+    const overflowGraph = useOverflowGraph(vlOverlay.tab === 'contingency' ? result?.pdf_url : null).graph;
+    const overflowReports = useMemo(() => (overflowGraph ? overflowReportsOf(overflowGraph) : null), [overflowGraph]);
+    const graphMode = vlOverlay.tab === 'contingency' && overflowGraphMode && !!overflowReports;
+    useSldFlowVisuals(overlayBodyRef, shownOverlay, sldView, sldMetric, monitoringFactor, graphMode ? overflowReports : null);
 
     // ===== Highlight impacted assets on the SLD =====
     // Uses a clone-behind technique: clones target elements and inserts them as
@@ -986,7 +1002,9 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                         {/* The view the values are in — the network views' toggles, switchable here */}
                         <SldViewSwitches tab={vlOverlay.tab} view={sldView} metric={sldMetric}
                             loadingAvailable={!!vlOverlay.branch_loading}
-                            onViewModeChange={onViewModeChange} onMetricChange={onFlowMetricChange} />
+                            onViewModeChange={onViewModeChange} onMetricChange={onFlowMetricChange}
+                            overflowGraph={vlOverlay.tab === 'contingency' && overflowReports && onOverflowGraphModeChange
+                                ? { on: graphMode, onChange: onOverflowGraphModeChange } : undefined} />
                     </div>
                     <div style={{ display: 'flex', gap: '4px' }}>
                         {(['n', 'contingency', 'overflow', 'action'] as SldTab[]).filter(tabMode => {

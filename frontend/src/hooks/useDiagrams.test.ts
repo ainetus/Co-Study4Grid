@@ -1197,8 +1197,15 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
 
     it('brings the view back to its defaults and logs the view the study starts from', () => {
         const { result } = renderHook(() => useDiagrams([], [], [], undefined, false, false));
-        // The SLD's Overflow sub-tab opens in Impacts, as the overflow graph.
+        // The SLD's Overflow sub-tab opens in Impacts, as the overflow graph;
+        // its N-1 sub-tab out of the Overflow graph mode.
         expect(result.current.overflowSldViewMode).toBe('delta');
+        expect(result.current.sldOverflowGraph).toBe(false);
+        act(() => result.current.handleSldOverflowGraphToggle(true));
+        expect(result.current.sldOverflowGraph).toBe(true);
+        expect(interactionLogger.getLog().map(e => [e.type, e.details]))
+            .toEqual([['sld_overflow_graph_toggled', { enabled: true }]]);
+        interactionLogger.clear();
         act(() => {
             result.current.setFlowMetric('loading');
             result.current.setActionViewMode('delta');
@@ -1213,6 +1220,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(result.current.flowMetric).toBe('p');
         expect(result.current.actionViewMode).toBe('network');
         expect(result.current.overflowSldViewMode).toBe('delta');
+        expect(result.current.sldOverflowGraph).toBe(false);
         expect(result.current.showValues).toBe(true);
         expect(result.current.showVoltageLevelNames).toBe(true);
         expect(result.current.viewResetGeneration).toBe(generation + 1);
@@ -1221,7 +1229,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('view_state');
         expect(log[0].details).toMatchObject({
-            view_mode: 'network', overflow_sld_view_mode: 'delta', flow_metric: 'p', show_values: true, show_vl_names: true,
+            view_mode: 'network', overflow_sld_view_mode: 'delta', sld_overflow_graph: false, flow_metric: 'p', show_values: true, show_vl_names: true,
             sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false, sld_in_detached_window: false,
         });
         expect(typeof log[0].details.theme).toBe('string');

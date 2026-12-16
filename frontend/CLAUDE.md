@@ -68,6 +68,9 @@ frontend/
     │   │                           # Geo / Hierarchical switch (a view change;
     │   │                           # Geo — OverflowGeoView over the N-1 NAD —
     │   │                           # by default: DEFAULT_OVERFLOW_LAYOUT)
+    │   ├── useOverflowGraph.ts     # GET /api/overflow-graph for an analysis'
+    │   │                           # file — the Geo view's graph, and the SLD's
+    │   │                           # N-1 Overflow graph mode (read while on N-1)
     │   ├── useOverflowGeoGraph.ts  # The Geo view's graph layer: GET
     │   │                           # /api/overflow-graph, layers, threshold,
     │   │                           # drawn while on screen (none before an analysis)
@@ -317,7 +320,9 @@ frontend/
     │   │                           # Flows | Impacts switches — the main
     │   │                           # window's toggles, in the overlay
     │   │                           # (the Overflow sub-tab's Flows |
-    │   │                           # Impacts is its own, Impacts first)
+    │   │                           # Impacts is its own, Impacts first);
+    │   │                           # on N-1, `Overflow graph`: the graph's
+    │   │                           # reports, the two others greyed
     │   ├── AppSidebar.tsx          # Sidebar layout shell (summary +
     │   │                           # contingency picker + children).
     │   │                           # Collapsible to a 32-px strip via
@@ -375,7 +380,8 @@ frontend/
         │   │                          #   overload bridge (see useSldFeederRelabel +
         │   │                          #   docs/features/sld-diagram-feeder-labels.md)
         │   └── sldFlowVisuals.ts      # - the SLD's flow values: MW Impacts, Loading %
-        │                              #   (each branch feeder's end, its change)
+        │                              #   (each branch feeder's end, its change), and
+        │                              #   the overflow graph's reports (N-1 mode)
         ├── contextMapGeometry.ts      # Context tab geometry: Carte-Front point
         │                              # sizing (pies, arrows), matplotlib arc3
         │                              # arrows, pie slices, highlight box,

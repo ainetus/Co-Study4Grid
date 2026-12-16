@@ -11,14 +11,14 @@
 // has built a graph — the view then shows the N-1 NAD and the pins only.
 
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
-import { api } from '../api';
+import { useOverflowGraph } from './useOverflowGraph';
 import type { DiagramData, FlowDelta, MetadataIndex, OverflowGraph, OverflowGraphLayer, ViewBox } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { getIdMap } from '../utils/svg/idMap';
 import { readBranchGeometry } from '../utils/svg/branchLabels';
 import { readPinBaseRadius } from '../utils/svg/actionPinRender';
 import {
-    belowThreshold, dimmedByLayers, overflowFileOf, overflowGeoFitRect, routeOverflowGraph, unplacedEdges,
+    belowThreshold, dimmedByLayers, overflowGeoFitRect, routeOverflowGraph, unplacedEdges,
 } from '../utils/svg/overflowGeo';
 import {
     applyOverflowGeoDimming, applyOverflowGeoLayer, OVERFLOW_GEO_LAYER_CLASS, unitsPerPx,
@@ -55,24 +55,9 @@ export function useOverflowGeoGraph(
     /** On screen: the graph is drawn then, its rings sized on the disks as laid out. */
     visible: boolean,
 ): OverflowGeoGraphState {
-    const file = overflowFileOf(pdfUrl);
-    const [fetched, setFetched] = useState<{ file: string; graph: OverflowGraph | null; error: string | null } | null>(null);
-    const graph = file && fetched?.file === file ? fetched.graph : null;
-    const error = file && fetched?.file === file ? fetched.error : null;
+    const { graph, error, loading } = useOverflowGraph(pdfUrl);
     const [ticked, setTicked] = useState<{ graph: OverflowGraph | null; keys: ReadonlySet<string> }>({ graph: null, keys: EMPTY_SET });
     const [threshold, setThreshold] = useState(0);
-
-    useEffect(() => {
-        if (!file) return;
-        let cancelled = false;
-        api.getOverflowGraph(file).then(
-            g => { if (!cancelled) setFetched({ file, graph: g, error: null }); },
-            (e: unknown) => {
-                if (!cancelled) setFetched({ file, graph: null, error: e instanceof Error ? e.message : String(e) });
-            },
-        );
-        return () => { cancelled = true; };
-    }, [file]);
 
     // Every layer ticked for a new graph, as the hierarchical viewer starts.
     const tickedKeys = useMemo<ReadonlySet<string>>(
@@ -146,7 +131,7 @@ export function useOverflowGeoGraph(
     const graphFit = useMemo(() => (graph && n1MetaIndex ? overflowGeoFitRect(graph, n1MetaIndex) : null), [graph, n1MetaIndex]);
 
     return {
-        graph, error, loading: !!file && !graph && !error,
+        graph, error, loading,
         tickedKeys, toggleLayer, toggleAll, threshold, setThreshold, maxReport, unplaced, graphFit, labelDiagram,
     };
 }

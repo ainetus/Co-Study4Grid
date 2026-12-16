@@ -1718,6 +1718,8 @@ function App() {
             onVoltageRangeChange={handleVoltageRangeChange}
             actionViewMode={actionViewMode}
             overflowSldViewMode={diagrams.overflowSldViewMode}
+            sldOverflowGraph={diagrams.sldOverflowGraph}
+            onSldOverflowGraphChange={diagrams.handleSldOverflowGraphToggle}
             flowMetric={diagrams.flowMetric}
             onViewModeChange={handleViewModeChange}
             viewModeForTab={viewModeForTab}

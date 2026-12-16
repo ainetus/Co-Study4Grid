@@ -134,6 +134,8 @@ Co-Study4Grid/
 │       │                          # highlight pipeline + Flow/Impacts view-mode state) /
 │       │                          # useOverflowIframe (PR #116 — iframe lifecycle, layer
 │       │                          # toggles, postMessage bridge, pin overlay payload) /
+│       │                          # useOverflowGraph (the graph as data: the Geo
+│       │                          # view, the SLD's N-1 Overflow graph mode) /
 │       │                          # useOverflowGeoGraph / useOverviewPins /
 │       │                          # usePinPopover / useActionPinLayer (the Overflow
 │       │                          # Analysis & Actions tab's Geo view: graph layer,

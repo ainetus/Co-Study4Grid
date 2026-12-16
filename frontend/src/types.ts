@@ -1077,6 +1077,7 @@ export type InteractionType =
     | 'overflow_layout_mode_toggled'
     | 'overflow_pins_toggled'
     | 'contingency_pins_toggled'
+    | 'sld_overflow_graph_toggled'
     | 'overflow_pin_clicked'
     | 'overflow_pin_double_clicked'
     | 'overflow_layer_toggled'

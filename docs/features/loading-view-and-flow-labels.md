@@ -181,6 +181,22 @@ the recommender's).
   state (`useDiagrams.overflowSldViewMode`, reset with each study and
   logged in `view_state.overflow_sld_view_mode`). Its `MW | Loading %` is
   the network views' metric, as everywhere.
+- **`Overflow graph`** on the N-1 sub-tab, once the analysis has an overflow
+  graph: a mode of its own, over the two others (greyed while it is on). Each
+  branch feeder reads its line's report in the graph — the flow it takes
+  over (`+16`) or sheds (`-25`) when the lines the graph cut are cut, whole
+  MW — in the graph's colours (`sld-overflow-<role>`, the Geo view's: orange
+  takes over, blue sheds, the overloads the graph cut dark, the evacuation
+  antennas gold); a feeder the graph leaves out (a branch below its report
+  threshold, a load, a generator) reads a grey dash, and the Q arrows are
+  hidden — one figure per feeder, as the graph. The arrows stay the N-1
+  flow's: a report reads along it. The state is N-1's, the one the operator
+  edits and acts from, so a maneuver staged there reads against the graph.
+  The graph comes from `GET /api/overflow-graph` (`hooks/useOverflowGraph`,
+  read while the SLD is on N-1); the switch is
+  `useDiagrams.sldOverflowGraph` (off at each study, `view_state.sld_overflow_graph`),
+  logged as `sld_overflow_graph_toggled { enabled }`. See
+  [`interactive-overflow-analysis.md`](interactive-overflow-analysis.md) § 6.8c.
 
 The header wraps: under a long voltage-level name, the switches go to the
 next line rather than out of the overlay.

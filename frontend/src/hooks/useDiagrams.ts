@@ -37,6 +37,8 @@ export const VIEW_DEFAULTS = {
   viewMode: 'network' as 'network' | 'delta',
   /** The SLD's Overflow sub-tab: the change vs N-1, as the overflow graph shows it. */
   overflowSldViewMode: 'delta' as 'network' | 'delta',
+  /** The SLD's N-1 sub-tab in its Overflow graph mode (the graph's reports): off. */
+  sldOverflowGraph: false,
   flowMetric: 'p' as FlowMetric,
   showValues: true,
   showVoltageLevelNames: true,
@@ -127,6 +129,10 @@ export interface DiagramsState {
   /** Flows / Impacts on the SLD's Overflow sub-tab — its own, Impacts by default. */
   overflowSldViewMode: 'network' | 'delta';
   setOverflowSldViewMode: (v: 'network' | 'delta') => void;
+  /** The SLD's N-1 sub-tab reads the overflow graph's reports (its own mode, over MW / Loading % and Flows / Impacts). */
+  sldOverflowGraph: boolean;
+  /** Its switch: logged as `sld_overflow_graph_toggled`. */
+  handleSldOverflowGraphToggle: (enabled: boolean) => void;
   // Active power vs loading rate — orthogonal to the view mode, and
   // window-scoped the same way (see useDiagramHighlights).
   flowMetric: FlowMetric;
@@ -349,6 +355,11 @@ export function useDiagrams(
     setActionViewMode(mode);
   }, []);
   const [overflowSldViewMode, setOverflowSldViewMode] = useState<'network' | 'delta'>(VIEW_DEFAULTS.overflowSldViewMode);
+  const [sldOverflowGraph, setSldOverflowGraph] = useState<boolean>(VIEW_DEFAULTS.sldOverflowGraph);
+  const handleSldOverflowGraphToggle = useCallback((enabled: boolean) => {
+    interactionLogger.record('sld_overflow_graph_toggled', { enabled });
+    setSldOverflowGraph(enabled);
+  }, []);
   const [flowMetric, setFlowMetric] = useState<FlowMetric>(VIEW_DEFAULTS.flowMetric);
 
   const [showVoltageLevelNames, setShowVoltageLevelNames] = useState<boolean>(VIEW_DEFAULTS.showVoltageLevelNames);
@@ -357,6 +368,7 @@ export function useDiagrams(
   const resetViewDefaults = useCallback((prefs: StudyViewPrefs) => {
     setActionViewMode(VIEW_DEFAULTS.viewMode);
     setOverflowSldViewMode(VIEW_DEFAULTS.overflowSldViewMode);
+    setSldOverflowGraph(VIEW_DEFAULTS.sldOverflowGraph);
     setFlowMetric(VIEW_DEFAULTS.flowMetric);
     setShowValues(VIEW_DEFAULTS.showValues);
     setShowVoltageLevelNames(VIEW_DEFAULTS.showVoltageLevelNames);
@@ -368,6 +380,7 @@ export function useDiagrams(
     interactionLogger.record('view_state', {
       view_mode: VIEW_DEFAULTS.viewMode,
       overflow_sld_view_mode: VIEW_DEFAULTS.overflowSldViewMode,
+      sld_overflow_graph: VIEW_DEFAULTS.sldOverflowGraph,
       flow_metric: VIEW_DEFAULTS.flowMetric,
       show_values: VIEW_DEFAULTS.showValues,
       show_vl_names: VIEW_DEFAULTS.showVoltageLevelNames,
@@ -1228,6 +1241,7 @@ export function useDiagrams(
     actionViewMode, setActionViewMode,
     handleViewModeChange,
     overflowSldViewMode, setOverflowSldViewMode,
+    sldOverflowGraph, handleSldOverflowGraphToggle,
     flowMetric, setFlowMetric,
     showVoltageLevelNames, setShowVoltageLevelNames,
     showValues, setShowValues,
@@ -1266,7 +1280,7 @@ export function useDiagrams(
   }), [
     activeTab, nDiagram, n1Diagram, n1Loading, n1Pending, actionPending,
     selectedActionId, actionDiagram, actionDiagramLoading, actionViewMode, handleViewModeChange,
-    overflowSldViewMode, flowMetric,
+    overflowSldViewMode, sldOverflowGraph, handleSldOverflowGraphToggle, flowMetric,
     showVoltageLevelNames,
     showValues, resetViewDefaults, viewResetGeneration,
     contingencyPinsShown, handleContingencyPinsToggle, handleContingencyPinsArrived,
