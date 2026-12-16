@@ -490,7 +490,7 @@ pages.append(f'''
 S = {}
 # the session folder the capture saved (latest one), quoted on step 14
 _sess = sorted((ROOT.parents[1] / "sessions").glob("costudy4grid_session_*"))
-SESSION_DIR = _sess[-1].name if _sess else "costudy4grid_session_relation_5674508-400_2026-12-08T13-00-00"
+SESSION_DIR = _sess[-1].name if _sess else "costudy4grid_session_relation_5674508-400_2026-12-16T11-41-13"
 
 # ---- Step 1 — Load the study ----------------------------------------------
 f1, h1 = fig("s01_boot", (0, 0, 800, 72), 0, 2.4, 52.0, [
