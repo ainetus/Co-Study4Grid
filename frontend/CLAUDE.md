@@ -288,7 +288,9 @@ frontend/
     │   ├── ActionComparisonModal.tsx # Compare Actions: the feed's cards in one
     │   │                           # table — the contingency's overload still the
     │   │                           # most loaded + the max loading, with their
-    │   │                           # lines; sortable (utils/actionComparison.ts).
+    │   │                           # lines; sortable (utils/actionComparison.ts);
+    │   │                           # a Decision column selects / rejects each
+    │   │                           # action (the card's star / cross handlers).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
     │   ├── CombinedActionsModal.tsx, ComputedPairsTable.tsx,

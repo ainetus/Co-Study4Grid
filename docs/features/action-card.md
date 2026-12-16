@@ -161,9 +161,10 @@ and the Manual Selection dropdown opens under that header.
 
 | Column | Reads |
 |---|---|
-| Action | the title the card gives it (`ActionName`, the id on hover / copy), a *Selected* / *Suggested* / *Rejected* chip, and *divergent* / *islanded* for a load-flow failure or an islanding |
+| Action | the title the card gives it (`ActionName`, the id on hover / copy), and *divergent* / *islanded* for a load-flow failure or an islanding |
 | Contingency overload — Loading, Line | of the lines the contingency overloads, the one still the most loaded after the action: its loading (`rho_after`, aligned with the overloads as on the card) and its name; its N-1 loading (`rho_before`) on hover, and *open one end · N MVAr* when the action leaves it open at one end (charging current, not power flow) |
 | Max loading — Loading, Line | the highest loading in the network after the action (`max_rho`) and its line (`max_rho_line`) — the card's max-loading row |
+| Decision | **Select** / **Reject** — the card's star and cross, through the same handlers. The decision taken shows pressed (*★ Selected*, *✕ Rejected*) and inert; the other button changes it: a selected action rejected leaves the selection, a rejected one selected joins it. A suggestion has neither pressed |
 
 Each loading takes the card's colours: above the monitoring factor red,
 within 5 % of it orange, else green. When the two *Line* columns name the
@@ -182,8 +183,17 @@ The action names wrap at their spaces and take the room left; a very long id
 widens the table, whose body then scrolls.
 ✕, *Close*, Escape or a click on the backdrop closes it (focus returns to
 *Compare*). It records `compare_modal_opened` (`n_actions`),
-`compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`
-([`interaction-logging.md`](interaction-logging.md)).
+`compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`;
+a decision records the card's own `action_favorited` / `action_rejected`
+(or `action_favorite_blocked`) ([`interaction-logging.md`](interaction-logging.md)).
+
+The table is where the operator can decide with every result in sight: a
+decision moves the card in the feed behind (Selected / Suggested / Rejected
+Actions) while its row keeps its place, with its new decision. Since the
+table lists the suggestions the feed reveals, a suggestion decided here makes
+room for the next one, which joins the table as in the feed. In Game Mode a
+*Select* past the study's action cap is refused as on a card — its toast
+shows above the modal (`NotificationHost` sits above the modals).
 
 Code: `components/ActionComparisonModal.tsx` (the modal, owned by
 `ActionFeed`), `utils/actionComparison.ts` (the rows and their order, pure).
@@ -253,7 +263,9 @@ in `uxConsistency.test.tsx`, and the provenance end-to-end
 rows, search by name), `ComputedPairsTable.test.tsx`,
 `ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`. Compare
 Actions: `utils/actionComparison.test.ts` (the overload still the most
-loaded, the order), `ActionComparisonModal.test.tsx` (columns, chips, the
-open-one-end note, cells kept whole, sorting, closing, logging) and the *header layout and the
+loaded, the order), `ActionComparisonModal.test.tsx` (columns, the
+decisions — pressed, inert, select / reject — the open-one-end note, cells
+kept whole, sorting, closing, logging, a toast above the backdrop) and the *header layout and the
 Compare Actions table* block of `ActionFeed.test.tsx` (the buttons' places,
-the rows listed — revealed suggestions only).
+the rows listed — revealed suggestions only — and a decision taken from the
+table, the row keeping its place).
