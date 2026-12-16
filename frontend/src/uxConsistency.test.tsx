@@ -456,6 +456,49 @@ describe('UX consistency — the SLD Loading % view', () => {
 });
 
 // ------------------------------------------------------------------
+// The constraint's colour
+// ------------------------------------------------------------------
+
+describe('UX consistency — the constraint reads apart from the flows that grow', () => {
+    const readSrc = (file: string) => readFileSync(resolve(__dirname, file), 'utf-8');
+    const token = (name: string) => {
+        const m = readSrc('styles/tokens.css').match(new RegExp(`${name}:\\s*(#[0-9a-f]{6});`, 'i'));
+        if (!m) throw new Error(`no ${name} in tokens.css`);
+        return m[1];
+    };
+    // CIELAB (D65): the distance between two colours as the eye tells them apart.
+    const lab = (hex: string) => {
+        const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        const [r, g, b] = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
+        const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+        const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+        const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+        const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+        return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+    };
+    const distance = (a: string, b: string) => {
+        const [la, lb] = [lab(a), lab(b)];
+        return Math.hypot(la[0] - lb[0], la[1] - lb[1], la[2] - lb[2]);
+    };
+
+    it('keeps the overload halo apart from the Impacts orange and from pypowsybl\'s 400 kV red', () => {
+        const overload = token('--signal-overload');
+        // The former #ff8c00 stood 7 from the Impacts orange: the two read as one.
+        expect(distance(overload, token('--signal-delta-positive'))).toBeGreaterThan(25);
+        expect(distance(overload, '#d32f2f')).toBeGreaterThan(15);
+    });
+
+    it('halos the overloads in the constraint colour, and paints the SLD\'s Impacts as the NAD\'s', () => {
+        const css = readSrc('App.css');
+        expect(css).toMatch(/\.nad-overloaded path,[^{]*{[^}]*stroke:\s*var\(--signal-overload\)/s);
+        expect(css).toMatch(/\.sld-highlight-clone\.sld-highlight-overloaded path,[^{]*{[^}]*stroke:\s*var\(--signal-overload\)/s);
+        expect(css).toMatch(/\.nad-overflow-edge__halo--overload\s*{\s*stroke:\s*var\(--signal-overload\);\s*stroke-opacity:\s*0\.85;/);
+        expect(css).toMatch(/\.sld-delta-positive path,[^{]*{[^}]*stroke:\s*var\(--signal-delta-positive\)/s);
+        expect(css).toMatch(/\.sld-delta-text-positive\s*{[^}]*fill:\s*var\(--signal-delta-positive\)/s);
+    });
+});
+
+// ------------------------------------------------------------------
 // Recommendation #4 — Tier the warning system
 // ------------------------------------------------------------------
 

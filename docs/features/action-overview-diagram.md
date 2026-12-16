@@ -88,7 +88,7 @@ The SVG layers are ordered as follows (back to front):
 
 | Layer | Content | Opacity | Purpose |
 |---|---|---|---|
-| 1. `.nad-overview-highlight-layer` | Clone of contingency + overloaded edges | 1.0 | Matches N-1 tab halos (yellow contingency, orange overloads) |
+| 1. `.nad-overview-highlight-layer` | Clone of contingency + overloaded edges | 1.0 | Matches N-1 tab halos (yellow contingency, brick-orange overloads) |
 | 2. Original NAD content | All voltage-level nodes, edges, labels | 1.0 | The actual network diagram |
 | 3. `.nad-overview-dim-rect` | White `<rect>` covering the entire viewBox | 0.65 | Dims the network + highlight halos so pins pop |
 | 4. `.nad-action-overview-pins` | Teardrop pins + combined curves + un-simulated layer | 1.0 | Unitary pins, status symbols, combined curves + midpoint pins, dashed un-simulated previews |

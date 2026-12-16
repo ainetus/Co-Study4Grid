@@ -107,7 +107,7 @@ const GEO_PZ_OPTIONS = {
  * the overflow graph drawn over it: each line along its branch, coloured
  * by the sign of its report (the Impacts palette), as wide as the square
  * root of it, arrowed along the flow, labelled by BranchLabelLayer; an
- * overload under the orange halo, the constrained path on a dark casing;
+ * overload under the brick-orange halo, the constrained path on a dark casing;
  * each node ringed on its voltage-level disk, a hub in a diamond.
  *
  * Pins: single click opens the action's card next to it (a click on the

@@ -56,11 +56,13 @@ import logging
 import re
 from pathlib import Path
 
-# Flow redispatch in the NAD's Impacts palette (DELTA_*), and the
-# readability controls (font, report threshold, folds) the overlay ships.
+# The viewer in the app's colours: Impacts palette, structural swatches.
+from expert_backend.services.overflow_palette import (
+    PALETTE_BLOCK,
+    STYLE_ID as _PALETTE_STYLE_ID,
+)
+# The readability controls (font, report threshold, folds) the overlay ships.
 from expert_backend.services.overflow_readability import (
-    DELTA_NEGATIVE,
-    DELTA_POSITIVE,
     READABILITY_BLOCK,
     SCRIPT_ID as _READABILITY_SCRIPT_ID,
     STYLE_ID as _READABILITY_STYLE_ID,
@@ -290,16 +292,6 @@ def _build_overlay_block() -> str:
     stroke: #ef4444 !important;
   }}
 
-  /* Flow redispatch in the Impacts palette (DELTA_* above): upstream
-     draws it coral / blue. Edges only — a coral NODE is a production. */
-  #stage svg g.edge path[stroke="coral"],
-  #stage svg g.edge polygon[stroke="coral"] {{ stroke: {DELTA_POSITIVE}; }}
-  #stage svg g.edge polygon[fill="coral"] {{ fill: {DELTA_POSITIVE}; }}
-  #stage svg g.edge path[stroke="blue"],
-  #stage svg g.edge polygon[stroke="blue"] {{ stroke: {DELTA_NEGATIVE}; }}
-  #stage svg g.edge polygon[fill="blue"] {{ fill: {DELTA_NEGATIVE}; }}
-  #sidebar .swatch[style="background:coral"] {{ background: {DELTA_POSITIVE} !important; }}
-  #sidebar .swatch[style="background:blue"] {{ background: {DELTA_NEGATIVE} !important; }}
 </style>
 <script id="cs4g-overlay-script">
 (function() {{
@@ -1099,6 +1091,7 @@ def inject_overlay(html: str) -> str:
     # accumulate duplicate event listeners (cheap string match — both
     # blocks carry deterministic ids).
     for marker in ('<style id="cs4g-overlay-style">', '<script id="cs4g-overlay-script">',
+                   f'<style id="{_PALETTE_STYLE_ID}">',
                    f'<style id="{_READABILITY_STYLE_ID}">', f'<script id="{_READABILITY_SCRIPT_ID}">',
                    f'<style id="{_SELECTION_STYLE_ID}">', f'<script id="{_SELECTION_SCRIPT_ID}">'):
         start = html.find(marker)
@@ -1115,7 +1108,7 @@ def inject_overlay(html: str) -> str:
     # is unavailable — e.g. a runtime image that ships only the built bundle —
     # degrade gracefully: serve the upstream viewer unchanged rather than 500.
     try:
-        block = _build_overlay_block() + READABILITY_BLOCK + SELECTION_BLOCK
+        block = _build_overlay_block() + PALETTE_BLOCK + READABILITY_BLOCK + SELECTION_BLOCK
     except OSError:
         logger.warning(
             "pinGlyph.js unavailable — serving the overflow viewer without the "

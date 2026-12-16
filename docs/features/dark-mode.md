@@ -131,8 +131,10 @@ iframe served from the backend. Theming it requires both sides:
     body / `#sidebar` / `#stage` surfaces, the white graphviz canvas
     polygon repainted dark, and **edge** fixes scoped to `g.edge`:
     flow-value labels lightened, grey "null redispatch" edges →
-    near-white, black "overload" edges → red (`#ef4444`). Node
-    ellipses and their labels are never touched.
+    near-white, black "overload" edges → red (`#ef4444`) — and so do the
+    *Constrained path* / *Overloads* legend swatches
+    (`overflow_palette.py`). Node ellipses and their labels are never
+    touched.
 
 > Because the dark CSS + handler are injected **server-side**, a change
 > to `overflow_overlay.py` requires a **backend restart** to take

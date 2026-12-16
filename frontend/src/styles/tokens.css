@@ -126,7 +126,12 @@ remaining hex-literal count after each migration.
      Used by NAD/SLD highlight CSS in App.css. These are visual signals
      for grid concepts (contingency, action target, overload, breaker)
      and intentionally bright/saturated to read on top of the diagram. */
-  --signal-overload: #ff8c00;
+  /* The constraint: the overloaded lines' halo (NAD, SLD, overflow graph),
+     the Context map's overloads, the N-1 tab's glow. A brick orange, between
+     the Impacts orange (--signal-delta-positive) and the red of pypowsybl's
+     400 kV lines (#d32f2f), and clearly apart from both: the constraint is
+     found at a glance among the lines whose flow grows. */
+  --signal-overload: #d65616;
   --signal-contingency: #ffe033;
   --signal-action-target: #ff4081;
   --signal-action-target-strong: #ec407a;

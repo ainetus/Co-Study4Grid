@@ -7,6 +7,25 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the constraint in brick orange, apart from the flows that grow
+
+- **Overloads are haloed in a brick orange** (`--signal-overload`,
+  `#d65616`, was `#ff8c00`): on the N-1 and Remedial action diagrams and
+  SLDs, the Overflow Analysis & Actions tab's Geo view and hierarchical
+  graph, the Context map and the N-1 tab's glow. The former orange stood a
+  hair from the Impacts orange of the lines whose flow grows — the overflow
+  graph's *Positive* reports — so an overload read like one more of them.
+  The brick sits between that orange and the red of the 400 kV lines, apart
+  from both. In the overflow graph the overloaded line stays black (it is
+  cut for the computation), under a denser halo (0.85) so the brick reads
+  as such.
+- **SLD Impacts**: a feeder whose flow grows takes the NAD's Impacts orange;
+  it took the overload colour, so an overloaded feeder read orange on orange.
+- **Legend**: *Constrained path* is keyed black and blue, the colours of its
+  lines — the overload and the negative reports — in the Geo view's panel
+  and in the hierarchical view's sidebar, whose *Overloads* is keyed black
+  within the brick orange, as in the Geo view.
+
 ### Features — select or reject from the Compare Actions table
 
 - **A Decision column** ends each row of the Compare Actions table: **Select**

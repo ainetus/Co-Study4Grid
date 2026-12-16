@@ -71,7 +71,7 @@ export default function DiagramLegend({ tabId, uniqueVoltages, vlNamesHidden, fl
     if (tabId === 'action') {
       list.push({ color: 'var(--signal-action-target)', label: 'Action target', detail: 'pink halo on the remedial action' });
     }
-    list.push({ color: 'var(--signal-overload)', label: 'Overloaded line', detail: 'orange halo (ρ ≥ 100% of monitoring factor)' });
+    list.push({ color: 'var(--signal-overload)', label: 'Overloaded line', detail: 'brick-orange halo (ρ ≥ 100% of monitoring factor)' });
     if (flowMetric === 'loading') {
       list.push({ color: 'var(--signal-loading-low)', label: 'Loading below 50 %', detail: 'grey line, % of the permanent limit' });
       list.push({

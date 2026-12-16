@@ -24,8 +24,8 @@ contract stay the recommender's own:
   readable without the large ones saturating;
 * reports read ``+29 MW`` / ``-62 MW``;
 * the constrained path is one ``dot`` group: a straight backbone;
-* an overload is a single stroke under the NAD's orange halo, a low-margin
-  line under a yellow one.
+* an overload is a single stroke under the NAD's brick-orange halo, a
+  low-margin line under a yellow one.
 
 Nothing changes when the HTML has no model, was already relaid out, or
 ``dot`` fails: the caller serves what it had.
@@ -72,9 +72,10 @@ _NAD_VOLTAGE_COLORS: tuple[tuple[float, str], ...] = (
     (0.0, "#afb42b"),
 )
 
-# Halos drawn under an overload (the NAD's ``--signal-overload``) and a
-# low-margin line.
-OVERLOAD_HALO = "#ff8c00"
+# Halos drawn under an overload (the NAD's ``--signal-overload``, the
+# constraint's brick orange — test_overflow_overlay pins it to tokens.css)
+# and a low-margin line.
+OVERLOAD_HALO = "#d65616"
 LOW_MARGIN_HALO = "#ffd54f"
 
 BACKBONE_GROUP = "cs4g_constrained_path"
@@ -319,7 +320,7 @@ def finish_html(html: str) -> str:
 
 
 def add_halos(html: str) -> str:
-    """A wide translucent stroke under every overload (orange) and
+    """A wide translucent stroke under every overload (brick orange) and
     low-margin line (yellow), as the NAD halos them."""
     svg_match = re.search(r"<svg[^>]*>.*?</svg>", html, re.DOTALL)
     if not svg_match:
@@ -345,7 +346,8 @@ def add_halos(html: str) -> str:
         halo.set("fill", "none")
         halo.set("stroke", OVERLOAD_HALO if overload else LOW_MARGIN_HALO)
         halo.set("stroke-width", f"{width + (12 if overload else 8):.2f}")
-        halo.set("stroke-opacity", "0.55")
+        # Denser under an overload: the constraint reads brick, not salmon.
+        halo.set("stroke-opacity", "0.85" if overload else "0.55")
         halo.set("stroke-linecap", "round")
         path.addprevious(halo)
         changed = True
