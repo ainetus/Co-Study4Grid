@@ -103,19 +103,24 @@ class TestDarkTheme:
         assert 'g.edge path[stroke="grey"]' in out
         assert 'g.edge polygon[fill="grey"]' in out
 
-    def test_black_overload_edges_become_red(self) -> None:
+    def test_black_overload_edges_stay_black(self) -> None:
+        """The overloaded line is cut: black in both themes, its halo keeping
+        it in sight; its arrowhead takes an outline of the halo's colour."""
+        from expert_backend.services.overflow_palette import OVERLOAD_HALO
+
         out = inject_overlay(_BASE_HTML)
-        assert 'g.edge path[stroke="black"]' in out
-        assert 'g.edge path[stroke="#000000"]' in out
-        # The retarget colour is the danger red.
-        assert "#ef4444" in out
+        assert 'g.edge path[stroke="black"]' not in out
+        # No longer repainted red (the pins' own red cross stays).
+        assert "stroke: #ef4444 !important" not in out and "fill: #ef4444 !important" not in out
+        assert (f'html[data-cs4g-theme="dark"] #stage svg g.edge polygon[fill="#000000"] '
+                f'{{ stroke: {OVERLOAD_HALO} !important; }}') in out
 
     def test_edge_rules_are_scoped_to_edges_not_nodes(self) -> None:
         """Node ellipses must keep their authored colours — every edge
         recolour rule must be qualified by ``g.edge`` so a black node
         border or a white node fill is never caught."""
         out = inject_overlay(_BASE_HTML)
-        for needle in ('path[stroke="black"]', 'polygon[fill="grey"]',
+        for needle in ('polygon[fill="black"]', 'polygon[fill="grey"]',
                        'g.edge text'):
             idx = out.find(needle)
             assert idx != -1
@@ -630,7 +635,7 @@ def test_redispatch_colours_are_the_nads_impacts_palette() -> None:
     """Edges coral / blue are recoloured with tokens.css's
     --signal-delta-positive / --signal-delta-negative, and so are their
     legend swatches; nodes keep their production / consumption fills."""
-    from expert_backend.services.overflow_overlay import DELTA_NEGATIVE, DELTA_POSITIVE
+    from expert_backend.services.overflow_palette import DELTA_NEGATIVE, DELTA_POSITIVE
 
     tokens = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "styles" / "tokens.css").read_text()
     assert re.search(rf"--signal-delta-positive:\s*{DELTA_POSITIVE};", tokens, re.IGNORECASE)
@@ -642,6 +647,31 @@ def test_redispatch_colours_are_the_nads_impacts_palette() -> None:
     assert f'g.edge polygon[fill="blue"] {{ fill: {DELTA_NEGATIVE}; }}' in style
     assert f'.swatch[style="background:coral"] {{ background: {DELTA_POSITIVE} !important; }}' in style
     assert 'g.node ellipse[fill="coral"]' not in style
+
+
+def test_legend_keys_the_constraint_as_the_geo_view_does() -> None:
+    """The overload halo is tokens.css's --signal-overload (the constraint's
+    brick orange); the legend keys an overload black within it and the
+    constrained path black and blue, in place of the viewer's own lines."""
+    from expert_backend.services.overflow_palette import DELTA_NEGATIVE, OVERLOAD_HALO
+
+    tokens = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "styles" / "tokens.css").read_text()
+    assert re.search(rf"--signal-overload:\s*{OVERLOAD_HALO};", tokens, re.IGNORECASE)
+
+    style = inject_overlay(_BASE_HTML)
+
+    def rule(selector: str) -> str:
+        return style.split(selector + " {")[1].split("}")[0]
+
+    path, overload = "#sidebar #layer-semantic-on-constrained-path + .swatch", "#sidebar #layer-semantic-is-overload + .swatch"
+    assert f"linear-gradient(90deg, #000000 50%, {DELTA_NEGATIVE} 50%)" in rule(path)
+    assert "background: #000000" in rule(overload) and f"border-color: {OVERLOAD_HALO}" in rule(overload)
+    assert f"{path} svg, {overload} svg {{ display: none; }}" in style
+    # Black in dark too, as the overloaded line.
+    palette = style.split('<style id="cs4g-palette-style">')[1].split("</style>")[0]
+    assert 'html[data-cs4g-theme="dark"] #sidebar' not in palette
+    # Re-injected once only.
+    assert inject_overlay(style).count('<style id="cs4g-palette-style">') == 1
 
 
 def test_search_also_matches_the_display_name() -> None:

@@ -274,11 +274,12 @@ the state tabs (`components/OverflowGeoView.tsx`):
   the NAD lacks is a straight segment between its voltage levels, else
   counted as off the map. Colour from the recommender's: + orange / −
   blue (Impacts palette), null grey, antenna ochre, the overloaded line
-  black (red in dark mode) — **black counts as the overload even
-  without `is_overload`**. Width `2 + 10·sqrt(|report| / max)` screen px
+  black in both themes (cut, out of the computation) — **black counts as
+  the overload even without `is_overload`**. Width `2 + 10·sqrt(|report| / max)` screen px
   (`non-scaling-stroke`), a chevron along the flow at mid-length, the
-  NAD's orange halo under an overload, yellow under a low-margin line, a
-  dark casing under the constrained path, dashes / dots for reconnectable
+  NAD's brick-orange halo under an overload (denser than the others,
+  0.85), yellow under a low-margin line, a dark casing under the
+  constrained path, dashes / dots for reconnectable
   / non-reconnectable lines.
 - **Reports** are written by `BranchLabelLayer`, fed the reports as
   `flow_deltas`: the Impacts reading (`-48`), its hover tooltip (both
@@ -309,7 +310,10 @@ the state tabs (`components/OverflowGeoView.tsx`):
   badge's legend and the two filters — *Show unsimulated* and *Combined
   only*, the shared `overviewFilters` the action feed and the iframe
   sidebar also read (inactive while the pins are off) — and the count of
-  lines off the map. Without a graph only the pins' part shows. Logged as in the iframe:
+  lines off the map. Each layer has the chip of what it draws: Positive
+  orange, Negative blue; *Constrained path* black and blue, the colours of
+  its lines (the overload, the negative reports); *Overloads* black within
+  the constraint's brick orange. Without a graph only the pins' part shows. Logged as in the iframe:
   `overflow_layer_toggled`, `overflow_select_all_layers`,
   `overflow_pins_toggled`; the two filters as on the overview
   (`overview_unsimulated_toggled`, `overview_filter_changed` with
@@ -396,9 +400,13 @@ before the relabel and the overlay:
   path is drawn as a straight vertical spine.
 - **Overload / low margin**: the `X:yellow:X` compound colour becomes a
   single stroke; `add_halos` slides a translucent stroke under it — the
-  NAD's overload orange (`#ff8c00`) under an overload, yellow under a
-  low-margin line (class `cs4g-halo`). Black counts as the overload even
-  without the flag.
+  NAD's overload brick orange (`#d65616`, opacity 0.85) under an
+  overload, yellow under a low-margin line (0.55; class `cs4g-halo`).
+  Black counts as the overload even without the flag; it stays black on
+  the dark canvas, its arrowhead outlined in the brick orange. The
+  sidebar keys them as the Geo view's panel does (`overflow_palette.py`,
+  with the Impacts colours of the redispatch): *Constrained path* black
+  and blue, *Overloads* black within the brick orange.
 - **Once per file**: `relayout_overflow_file` caches on the file's path,
   mtime, size and number of display names (a network loaded later lays it
   out again); `<!-- cs4g-relayout:1 -->` marks the result so it is never

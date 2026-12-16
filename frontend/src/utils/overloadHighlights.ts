@@ -8,8 +8,8 @@
 import type { ActionDetail } from '../types';
 
 /**
- * Compute the list of overloaded line IDs that should receive an
- * orange halo on the N-1 tab — the N-1 NAD, the N-1 SLD and the
+ * Compute the list of overloaded line IDs that should receive a
+ * brick-orange halo on the N-1 tab — the N-1 NAD, the N-1 SLD and the
  * Context tab all read it, so the three views agree.
  *
  * Source priority:
@@ -18,7 +18,7 @@ import type { ActionDetail } from '../types';
  *   2. `n1DiagramOverloads` — what the backend reports along with the
  *      N-1 diagram fetch (`n1Diagram.lines_overloaded`). This is the
  *      EARLY source: it is available as soon as the user picks a
- *      contingency, so the orange halos must show up immediately on
+ *      contingency, so the overload halos must show up immediately on
  *      the N-1 view — without waiting for the user to run "Analyze &
  *      Suggest". The previous implementation forgot this fallback,
  *      which made the N-1 overload halos disappear until after a
@@ -43,7 +43,7 @@ export function computeN1OverloadHighlights(
 
 /**
  * Compute the list of line IDs still overloaded after an action — the
- * orange halos of the action NAD and of the action SLD, so both agree.
+ * brick-orange halos of the action NAD and of the action SLD, so both agree.
  *
  * ActionCard severity classification (`components/ActionCard.tsx`):
  *   - red:    `max_rho > monitoringFactor`         ("Still overloaded")

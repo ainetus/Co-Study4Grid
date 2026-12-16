@@ -54,7 +54,10 @@ const swatchStyle = (layer: OverflowGraphLayer): React.CSSProperties => {
         case 'color:dimgray': return { ...base, background: 'var(--signal-delta-neutral)' };
         case 'semantic:is_overload': return { ...base, background: 'var(--signal-overflow-overload-line)', boxShadow: '0 0 0 2px var(--signal-overload)' };
         case 'semantic:is_monitored': return { ...base, boxShadow: 'inset 0 0 0 3px var(--signal-overflow-low-margin)' };
-        case 'semantic:on_constrained_path': return { ...base, background: colors.textPrimary };
+        // The colours of the path's lines: the overload (black) and the negative reports.
+        case 'semantic:on_constrained_path': return {
+            ...base, background: 'linear-gradient(90deg, var(--signal-overflow-overload-line) 50%, var(--signal-delta-negative) 50%)',
+        };
         case 'semantic:in_evacuation_antenna': return { ...base, background: 'var(--signal-overflow-antenna)' };
         case 'node:prod': return { ...base, borderRadius: '50%', width: '10px', border: '2px solid var(--signal-overflow-prod)' };
         case 'node:load': return { ...base, borderRadius: '50%', width: '10px', border: '2px solid var(--signal-overflow-load)' };

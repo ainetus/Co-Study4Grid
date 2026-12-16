@@ -560,7 +560,7 @@ const useSeparatedLines = (
     };
 }, [highlights, consignations, g]);
 
-/** The contingency (yellow) and its overloads (orange, their loading beside
+/** The contingency (yellow) and its overloads (brick orange, their loading beside
  *  them), Co-Study's halo colours. */
 const Highlights: React.FC<{
     highlights: ContextHighlight[]; g: Geometry; onHover: ContextMapLayersProps['onHover'];

@@ -204,9 +204,10 @@ def test_overloads_and_low_margin_lines_get_a_halo_under_them() -> None:
     overload = out.split('id="edge1"')[1].split("</g>")[0]
     assert overload.index("cs4g-halo-overload") < overload.index('stroke="black"')
     assert f'stroke="{OVERLOAD_HALO}"' in overload
-    assert 'stroke-width="20.00"' in overload
+    assert 'stroke-width="20.00"' in overload and 'stroke-opacity="0.85"' in overload
     low_margin = out.split('id="edge2"')[1].split("</g>")[0]
     assert f'stroke="{LOW_MARGIN_HALO}"' in low_margin and 'stroke-width="10.00"' in low_margin
+    assert 'stroke-opacity="0.55"' in low_margin
     assert "cs4g-halo" not in out.split('id="edge3"')[1]
     black = add_halos(SVG_EDGES.replace('<g id="edge3" class="edge">', '<g id="edge3" class="edge" data-attr-color="black">'))
     assert "cs4g-halo-overload" in black.split('id="edge3"')[1]

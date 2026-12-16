@@ -31,7 +31,7 @@ export const getBackgroundLayer = (container: HTMLElement): Element | null => {
 };
 
 /**
- * Apply orange highlights to overloaded line edges on a given SVG container.
+ * Apply the constraint's brick-orange halo to overloaded line edges on a given SVG container.
  */
 export const applyOverloadedHighlights = (
     container: HTMLElement,
@@ -391,7 +391,7 @@ export const applyActionTargetHighlights = (
 };
 
 /**
- * Apply orange halo to every disconnected branch in the contingency
+ * Apply the yellow contingency halo to every disconnected branch in the contingency
  * state.  Accepts a single element ID (legacy N-1 case) or a list of
  * element IDs (N-K contingency).
  */

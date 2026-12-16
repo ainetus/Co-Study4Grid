@@ -129,6 +129,15 @@ describe('OverflowGeoView', () => {
         expect(interactionLogger.getLog().some(e => e.type === 'overflow_select_all_layers')).toBe(true);
     });
 
+    it('keys the constrained path in the colours of its lines: the overload black, the negative reports blue', async () => {
+        const { container } = renderView();
+        await screen.findByText('Constrained path');
+        const swatch = container.querySelector('input[data-layer="semantic:on_constrained_path"] + span') as HTMLElement;
+        expect(swatch.getAttribute('style')).toContain(
+            'linear-gradient(90deg, var(--signal-overflow-overload-line) 50%, var(--signal-delta-negative) 50%)',
+        );
+    });
+
     it('opens the SLD of a voltage level from its name (one click) or its ring (double-click)', async () => {
         const onVlOpen = vi.fn();
         const { container } = renderView({ onVlOpen });

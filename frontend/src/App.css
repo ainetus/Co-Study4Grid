@@ -248,7 +248,8 @@ circle.nad-highlight {
     stroke-width: 1px;
 }
 .nad-overflow-edge__halo { stroke-opacity: 0.55; }
-.nad-overflow-edge__halo--overload { stroke: var(--signal-overload); }
+/* Denser: the constraint's brick orange reads as such, not as a pale salmon. */
+.nad-overflow-edge__halo--overload { stroke: var(--signal-overload); stroke-opacity: 0.85; }
 .nad-overflow-edge__halo--low-margin { stroke: var(--signal-overflow-low-margin); }
 /* The constrained path: a dark casing under its lines. */
 .nad-overflow-edge__casing { stroke: var(--color-text-primary); stroke-opacity: 0.45; }
@@ -279,7 +280,7 @@ circle.nad-highlight {
 }
 .nad-overflow-geo-layer .is-dimmed { opacity: 0.12; }
 
-/* Highlight overloaded lines in orange (clone-based halo) */
+/* Highlight overloaded lines in the constraint's brick orange (clone-based halo) */
 .nad-overloaded {
     opacity: 1 !important;
 }
@@ -593,14 +594,15 @@ circle.nad-highlight {
 /* ===== SLD overlay delta flow visualization ===== */
 /* Applied to feeder group elements (sld-top-feeder / sld-bottom-feeder) inside
    the Single Line Diagram overlay when in Impacts mode.  Cascades into child
-   wires, arrows, symbols. */
+   wires, arrows, symbols. The NAD's Impacts colours: an overloaded feeder
+   whose flow grows reads orange under its brick-orange halo. */
 
 .sld-delta-positive path,
 .sld-delta-positive line,
 .sld-delta-positive polyline,
 .sld-delta-positive rect,
 .sld-delta-positive circle {
-    stroke: var(--signal-overload) !important;
+    stroke: var(--signal-delta-positive) !important;
     stroke-width: 2px !important;
 }
 
@@ -661,7 +663,7 @@ circle.nad-highlight {
 
 /* Delta text label styling */
 .sld-delta-text-positive {
-    fill: var(--signal-overload) !important;
+    fill: var(--signal-delta-positive) !important;
 }
 
 .sld-delta-text-negative {
@@ -825,7 +827,7 @@ circle.nad-highlight {
     fill: none !important;
 }
 
-/* Overloaded lines on SLD (orange halo, consistent with contingency style) */
+/* Overloaded lines on SLD (brick-orange halo, consistent with contingency style) */
 .sld-highlight-clone.sld-highlight-overloaded {
     filter: drop-shadow(0 0 4px var(--signal-overload)) drop-shadow(0 0 8px var(--signal-overload));
 }

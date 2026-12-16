@@ -8,11 +8,17 @@ Remedial action tab reads like the diagram it was opened from.
 | Halo | Colour token | NAD class | SLD class | N-1 tab | Action tab |
 |------|--------------|-----------|-----------|---------|------------|
 | Contingency | `--signal-contingency` (yellow) | `.nad-contingency-highlight` | `.sld-highlight-contingency` | tripped branch(es) | tripped branch(es) |
-| Overload | `--signal-overload` (orange) | `.nad-overloaded` | `.sld-highlight-overloaded` | N-1 overloads | lines still overloaded after the action |
+| Overload | `--signal-overload` (brick orange) | `.nad-overloaded` | `.sld-highlight-overloaded` | N-1 overloads | lines still overloaded after the action |
 | Action target | `--signal-action-target` (pink) | `.nad-action-target` | `.sld-highlight-action` | — | lines / loads / generators / PSTs acted on, coupler of a coupling action |
 | Switch | `--signal-breaker` (light purple) | — | `.sld-highlight-breaker` | — | breakers the action changed |
 
 The N sub-tab draws none (no contingency applied there), as on the N NAD.
+
+The overload's brick orange (`#d65616`) sits between the Impacts orange and
+the red of pypowsybl's 400 kV lines, apart from both. In the Impacts view a
+feeder whose flow grows takes the NAD's Impacts orange
+(`--signal-delta-positive`, `.sld-delta-positive`), so an overloaded feeder
+whose flow grew reads orange inside its brick halo.
 
 ## Which elements get a halo
 

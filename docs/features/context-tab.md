@@ -14,7 +14,7 @@ the map shows **~2.7 s** after *Load Study*, while the N-state NAD lands at
 
 Once a contingency is set and its overloads identified, the map draws them in
 Co-Study's halo colours — **yellow** (`--signal-contingency`) for the
-contingency, **orange** (`--signal-overload`) for the overloads — so both read
+contingency, **brick orange** (`--signal-overload`) for the overloads — so both read
 the same way as on the N-1 diagram. A contingency and an overload on twin
 circuits (the same two substations) would cover each other: such lines are
 drawn side by side, leaving and rejoining their shared substations
@@ -65,15 +65,15 @@ When the operator commits a contingency and the study has a Context tab
 1. the **Context** tab opens — not the N-1 tab — with the contingency in
    yellow, framed automatically (`ContextMapView`: unless the operator moved
    the map since);
-2. once the N-1 computation names the overloads, they appear in orange with
-   their **loading after the contingency written beside each line** (an orange
-   pill, e.g. *112 %*, placed clear of its line). Hovering the pill names the
+2. once the N-1 computation names the overloads, they appear in brick orange
+   with their **loading after the contingency written beside each line** (a
+   brick-orange pill, e.g. *112 %*, placed clear of its line). Hovering the pill names the
    line and gives its loading before → after the contingency, and the
    threshold it is judged against (the monitoring factor: a line counts as
    overloaded from 95 % of its limit by default); the sidebar's percentages
    tell the same before → after on hover. The map frames them with the
    contingency;
-3. the **N-1 tab glows** (a pulsing orange halo, `.tab-attention` in
+3. the **N-1 tab glows** (a pulsing brick-orange halo, `.tab-attention` in
    `App.css`; static under `prefers-reduced-motion`) to invite the next step,
    until the operator opens it (`useDiagrams.n1Attention`).
 
@@ -95,7 +95,7 @@ reloaded session keeps its own tab.
 | Production sites | `couches._draw_nuclear`, for every type | The nuclear drawing — a ring of unit dots in an outline — for every other generation type: one site per type per substation from the operator's capacity threshold (200 MW by default), its outline a fine pastel of the colour of its **type**. Not drawn on opening — the map opens on the overview — they are shown from the legend's colour key, type by type, and by load with a slider. See *Production sites* and *Showing the units: by type, by load*. |
 | Network outline (*liseré*) | `fond._draw_network` | A thin pastel trace of the 400 kV (red `#e08b8b`) and 225 kV (green `#7fc39a`) circuits, under the transfers and the zones — to place flows and outages on the real grid. Two independent legend boxes, **off by default**. See *Network layers*. |
 | Consignations | `couches._draw_consignations` | The extra-high-voltage circuits the situation takes out: a greyed core inside a casing of the voltage's colour (400 kV red, wide and solid; 225 kV green, narrower and dashed — the second channel for colour-blind readers), a dot at each end, a transformer as a point; hover names the circuit. **On by default**; hideable from the legend. See *Network layers*. |
-| Highlights | — (Co-Study) | Contingency + overloads, dark casing under the signal colour, each overload's loading in an orange pill beside its line, an attention ring around them, auto-framing and a *Zoom to contingency* button. |
+| Highlights | — (Co-Study) | Contingency + overloads, dark casing under the signal colour, each overload's loading in a brick-orange pill beside its line, an attention ring around them, auto-framing and a *Zoom to contingency* button. |
 
 Every drawn transfer carries its value. On the country mesh the value sits
 halfway along the visible arrow (two close countries would otherwise put it
@@ -559,7 +559,7 @@ When fewer than two zones can be placed on the ground, there is no map at all
 | `POST /api/context-map/elements` `{element_ids}` | `{elements: ContextMapElement[]}` — `points` (voltage-level positions, `null` without georeference), `zone_points`, `zones`, `kind`, `name`. At most 500 ids. |
 
 Overloads come from the same source and selection filter as the N-1 tab's
-orange halos (`computeN1OverloadHighlights`); their loading (ρ) comes from
+brick-orange halos (`computeN1OverloadHighlights`); their loading (ρ) comes from
 `n1Diagram.lines_overloaded_rho`, and their loading before the contingency
 from `n1Diagram.lines_overloaded_rho_before` (the N currents cached with the
 N diagram over the permanent limits, `overloads.get_n_state_loading`; `null`

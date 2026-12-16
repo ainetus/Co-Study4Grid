@@ -144,6 +144,10 @@ expert_backend/
 │   ├── overflow_readability.py    # <style>+<script> the overlay injects:
 │   │                              # report threshold, passive-chain folding,
 │   │                              # app font, label outlines; DELTA_* palette
+│   ├── overflow_palette.py        # <style> the overlay injects: the viewer in
+│   │                              # the app's colours — redispatch in the
+│   │                              # Impacts palette, the legend's Constrained
+│   │                              # path / Overloads swatches as the Geo view's
 │   ├── overflow_selection.py      # <style>+<script> the overlay injects: back
 │   │                              # to the whole graph after a node selection
 │   │                              # (empty space, the node again, Show all chip,
