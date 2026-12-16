@@ -1402,6 +1402,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 viewingActionId={selectedActionId}
                 actionScores={actionScores}
                 displayName={displayName}
+                onActionFavorite={onActionFavorite}
+                onActionReject={onActionReject}
             />
         </div>
     );
