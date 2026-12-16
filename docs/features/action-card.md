@@ -153,7 +153,9 @@ filters, the simulate buttons, the session file and the interaction log.
 the actions the feed lists — the selected cards, the suggestions revealed so
 far (not the ones still behind *Show N more*) and the rejected ones, as the
 shared overview filter leaves them: what is compared is what is on screen.
-It is greyed out while the feed lists none. **+ Manual Selection** and
+While suggestions stay hidden, the table's footer carries the feed's own
+*Show N more* / *Show all* (below). It is greyed out while the feed lists
+none. **+ Manual Selection** and
 **++ Combine**, the two ways to add an action, sit on the right of the
 *Selected Actions* title instead; in a narrow sidebar the title takes two
 lines first (as *Remedial Actions* used to), the buttons drop under it last,
@@ -164,16 +166,16 @@ and the Manual Selection dropdown opens under that header.
 | Action | the title the card gives it (`ActionName`, the id on hover / copy), and *divergent* / *islanded* for a load-flow failure or an islanding |
 | Contingency overload — Loading, Line | of the lines the contingency overloads, the one still the most loaded after the action: its loading (`rho_after`, aligned with the overloads as on the card) and its name; its N-1 loading (`rho_before`) on hover, and *open one end · N MVAr* when the action leaves it open at one end (charging current, not power flow) |
 | Max loading — Loading, Line | the highest loading in the network after the action (`max_rho`) and its line (`max_rho_line`) — the card's max-loading row |
-| Decision | **Select** / **Reject** — the card's star and cross, through the same handlers. The decision taken shows pressed (*★ Selected*, *✕ Rejected*) and inert; the other button changes it: a selected action rejected leaves the selection, a rejected one selected joins it. A suggestion has neither pressed |
+| Decision | the card's star (select) and cross (reject), pictograms alone — each named by its tooltip — through the same handlers. The decision taken shows pressed (tinted, the star filled) and inert; the other button changes it: a selected action rejected leaves the selection, a rejected one selected joins it. A suggestion has neither pressed |
 
 Each loading takes the card's colours: above the monitoring factor red,
 within 5 % of it orange, else green. When the two *Line* columns name the
 same line, the contingency's overload is still the most loaded line of the
 network; when they differ, the action moved the constraint elsewhere.
 
-The table opens sorted by max loading, lowest first — the feed's own order. A
-click on a *Loading* header sorts by that column, lowest first; a second one
-flips it. Faults, then rows without a figure, stay last either way, and the
+Each opening starts sorted by max loading, lowest first — the feed's own
+order — whatever the last look sorted by. A click on a *Loading* header sorts
+by that column, lowest first; a second one flips it. Faults, then rows without a figure, stay last either way, and the
 other loading breaks a tie. The row of the action on view is highlighted.
 Headers, loadings and line ids never break inside a word: the shared
 `.action-table` rule lets a cell break anywhere (for the long ids of the
@@ -185,7 +187,9 @@ widens the table, whose body then scrolls.
 *Compare*). It records `compare_modal_opened` (`n_actions`),
 `compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`;
 a decision records the card's own `action_favorited` / `action_rejected`
-(or `action_favorite_blocked`) ([`interaction-logging.md`](interaction-logging.md)).
+(or `action_favorite_blocked`), and the footer's reveal the feed's own
+`suggestions_show_more` / `suggestions_show_all`
+([`interaction-logging.md`](interaction-logging.md)).
 
 The table is where the operator can decide with every result in sight: a
 decision moves the card in the feed behind (Selected / Suggested / Rejected
@@ -194,6 +198,15 @@ table lists the suggestions the feed reveals, a suggestion decided here makes
 room for the next one, which joins the table as in the feed. In Game Mode a
 *Select* past the study's action cap is refused as on a card — its toast
 shows above the modal (`NotificationHost` sits above the modals).
+
+Nor does comparing more suggestions mean going back to the feed: while its
+progressive reveal still hides some, the footer carries the feed's own bar
+(`SuggestionRevealBar`) beside *Close* — *N of M suggestions shown*, **Show N
+more**, **Show all** — through the same `useSuggestionReveal` controls. The
+suggestions it reveals join the table, sorted in, and the feed's list behind;
+the bar leaves once every suggestion is listed. A result still awaiting
+*Show prioritized actions* is not offered: that button also switches the
+diagram tab.
 
 Code: `components/ActionComparisonModal.tsx` (the modal, owned by
 `ActionFeed`), `utils/actionComparison.ts` (the rows and their order, pure).
@@ -264,8 +277,10 @@ rows, search by name), `ComputedPairsTable.test.tsx`,
 `ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`. Compare
 Actions: `utils/actionComparison.test.ts` (the overload still the most
 loaded, the order), `ActionComparisonModal.test.tsx` (columns, the
-decisions — pressed, inert, select / reject — the open-one-end note, cells
-kept whole, sorting, closing, logging, a toast above the backdrop) and the *header layout and the
-Compare Actions table* block of `ActionFeed.test.tsx` (the buttons' places,
-the rows listed — revealed suggestions only — and a decision taken from the
-table, the row keeping its place).
+decisions — pressed, inert, select / reject, the star and the cross alone
+named by their tooltip — the open-one-end note, cells kept whole, sorting and
+its reset on each opening, the reveal footer, closing, logging, a toast above
+the backdrop) and the *header layout and the Compare Actions table* block of
+`ActionFeed.test.tsx` (the buttons' places, the rows listed — revealed
+suggestions only — a decision taken from the table, the row keeping its
+place, and a suggestion revealed from the table joining its rows).

@@ -290,7 +290,9 @@ frontend/
     │   │                           # most loaded + the max loading, with their
     │   │                           # lines; sortable (utils/actionComparison.ts);
     │   │                           # a Decision column selects / rejects each
-    │   │                           # action (the card's star / cross handlers).
+    │   │                           # action (the card's star / cross handlers);
+    │   │                           # its footer reveals more suggestions (the
+    │   │                           # feed's SuggestionRevealBar).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
     │   ├── CombinedActionsModal.tsx, ComputedPairsTable.tsx,
@@ -337,6 +339,7 @@ frontend/
     │   │                           # switch, monitoring-coverage hint).
     │   ├── SuggestionRevealBar.tsx # "N of M shown · Show N more · Show all"
     │   │                           # bar under the Suggested Actions list
+    │   │                           # and in the Compare Actions footer
     │   ├── NotificationHost.tsx    # Renders the typed notification store
     │   │                           # (D5) as dismissible bottom-right toasts
     │   │                           # in an aria-live region (severity =
