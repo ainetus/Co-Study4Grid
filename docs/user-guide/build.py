@@ -429,7 +429,7 @@ pages.append(f'''
     <p class="lede">{fr("Analyser une contingence N-1 et construire la parade : votre expertise d’abord, puis l’assistance de l’IA, vue par vue.")}</p>
     <ul class="phase-list">{phase_items}</ul>
     <p class="howto">{fr("Commencez par la <b>vue d’ensemble</b> (page 2) : chaque numéro posé sur l’écran renvoie à la page qui détaille cette vue. Les onglets numérotés au bord des pages permettent de la retrouver d’un coup de pouce.")}</p>
-    <p class="meta">{fr("Captures réalisées le 8 décembre 2026 sur la version de développement (après la 0.9.0), réseau France 225/400 kV et situation réelle reconstituée du 1er juillet 2025 à 11 h (données ouvertes PyPSA-Eur, OpenStreetMap, Energy-Charts, ENTSO-E).")}</p>
+    <p class="meta">{fr("Captures réalisées le 16 décembre 2026 sur la version de développement (après la 0.9.0), réseau France 225/400 kV et situation réelle reconstituée du 1er juillet 2025 à 11 h (données ouvertes PyPSA-Eur, OpenStreetMap, Energy-Charts, ENTSO-E).")}</p>
   </div>
   <figure class="cover-art" style="top:{(70.71 - CH) / 2 - 2.2:.2f}cqw;width:{CW:.2f}cqw">
     <div class="cover-shot" style="height:{CH:.2f}cqw"><img src="{cover_src}" alt=""></div>
@@ -490,7 +490,7 @@ pages.append(f'''
 S = {}
 # the session folder the capture saved (latest one), quoted on step 14
 _sess = sorted((ROOT.parents[1] / "sessions").glob("costudy4grid_session_*"))
-SESSION_DIR = _sess[-1].name if _sess else "costudy4grid_session_relation_5674508-400_2026-12-08T13-00-00"
+SESSION_DIR = _sess[-1].name if _sess else "costudy4grid_session_relation_5674508-400_2026-12-16T11-41-13"
 
 # ---- Step 1 — Load the study ----------------------------------------------
 f1, h1 = fig("s01_boot", (0, 0, 800, 72), 0, 2.4, 52.0, [
@@ -620,9 +620,9 @@ S[4] = step_page(4, "simuler la perte d’un ouvrage pour faire apparaître les 
         ("B", "Choisir", "ici ATTAQL72MANDA (Les Attaques – Mandarins, 400 kV). Plusieurs choix donnent une contingence N-k."),
         ("C", "Sélection", "chaque ouvrage devient une étiquette, ✕ pour le retirer."),
         ("D", "▶ Trigger", "lance le calcul de l’état N-1."),
-        ("E", "Sur la carte", "la carte se cadre sur l’incident : contingence en jaune, surcharge en orange avec son taux (105 %), cerclées."),
+        ("E", "Sur la carte", "la carte se cadre sur l’incident : contingence en jaune, surcharge en orange brique avec son taux (105 %), cerclées."),
         ("F", "Contingency · Overloads", "rappel de l’ouvrage perdu et des surcharges, bouton « Zoom to contingency »."),
-        ("G", "Contingency (N-1)", "l’onglet clignote en orange : le schéma N-1 est prêt."),
+        ("G", "Contingency (N-1)", "l’onglet clignote en orange brique : le schéma N-1 est prêt."),
     ], "b")
     + box("info", "Bon à savoir", "Pour changer de contingence, cliquez <i>Clear</i> dans le bandeau du haut ; une confirmation est demandée si une analyse existe déjà."))
 
@@ -640,6 +640,10 @@ row = 1.6 + h1 + 2.0
 f2, h2 = fig("s05_popover", (250, 92, 345, 126), 0, row, 23.0, [], tag="Détail « ? »")
 f3, h3 = fig("s05_n1_loading", (600, 230, 520, 330), 24.6, row, 16.0, [], tag="Loading %")
 f4, h4 = fig("s05_n1_impacts", (600, 230, 520, 330), 41.6, row, 16.0, [], tag="Impacts")
+# The tooltip's first section (the overloaded line), wherever it opens.
+_tip = M["s05_branch_tip"]["marks"]["tip"]
+_TIP_CROP = (_tip["x"], _tip["y"], _tip["width"], 104)
+
 S[5] = step_page(5, "comprendre la surcharge : où, de combien, et ce qui a changé par rapport à N.",
     f1 + f2 + f3 + f4,
     callouts([
@@ -647,12 +651,12 @@ S[5] = step_page(5, "comprendre la surcharge : où, de combien, et ce qui a chan
         ("B", "Overloads", "MANDAL71WARAN à 105,2 %. Clic = zoom ; double-clic = exclure ou réintégrer la ligne dans les contraintes à résoudre."),
         ("C", "?", "lignes surveillées, surcharges déjà présentes en N, cases à cocher des surcharges N-1 à traiter."),
         ("D", "Halo jaune", "l’ouvrage perdu."),
-        ("E", "Halo orange", "la ligne en surcharge : 1 874 MW."),
+        ("E", "Halo orange brique", "la ligne en surcharge : 1 874 MW."),
         ("F", "Flows · Impacts", "valeurs de l’état N-1, ou écart par rapport à N : orange = hausse, bleu = baisse."),
         ("G", "MW · Loading %", "transits ou taux de charge."),
     ], "b")
     + box("try with-img", "À essayer", "Survolez la ligne : transit et taux de charge à chaque extrémité, puis l’écart avec N (+678,8 MW, +38,6 points).",
-          plain_img("s05_branch_tip", (884, 310, 378, 104), "boximg", wcqw=12.4))
+          plain_img("s05_branch_tip", _TIP_CROP, "boximg", wcqw=12.4))
     + box("info", "Bon à savoir", "Une ligne est signalée en surcharge dès 95 % de sa limite permanente (facteur de surveillance réglable dans ⚙)."))
 
 # ---- Step 6 — First guess from the catalogue ------------------------------
@@ -720,7 +724,7 @@ S[7] = step_page(7, "construire une manœuvre qui n’est pas au catalogue, dire
         ("A", "Survol d’un poste", "son nom s’affiche (noms masqués avec 🏷 VL). Double-clic, ou clic sur son nom : le schéma unifilaire s’ouvre."),
         ("B", "WARANDE 400kV", "nom du poste ; ⧉ copie son identifiant."),
         ("C", "N · N-1 · ACTION", "le poste dans chaque état ; <i>MW · Loading %</i> et <i>Flows · Impacts</i> en tête."),
-        ("D", "Départ en surcharge", "halo orange ; chaque départ porte le nom du poste d’en face (ici MANDARINS 400kV = MANDAL71WARAN) ; un clic sur ce nom ouvre ce poste."),
+        ("D", "Départ en surcharge", "halo orange brique ; chaque départ porte le nom du poste d’en face (ici MANDARINS 400kV = MANDAL71WARAN) ; un clic sur ce nom ouvre ce poste."),
         ("E", "Clic sur un disjoncteur", "prépare la manœuvre : pointillés magenta = ouverture ; valeurs grisées pendant l’aperçu."),
         ("F", "Edit topology", "liste des manœuvres préparées, <i>Reset</i>, puis <i>Simulate action</i>."),
         ("G", "Groupe, charge, échange", "clic sur son nom : éditeur de puissance. Ici, aux Mandarins, l’export vers la Grande-Bretagne passe de 1 550 à 950 MW, puis « Appliquer » et <i>Simulate action</i>."),
@@ -751,7 +755,7 @@ S[8] = step_page(8, "vérifier sur le réseau ce que fait votre manœuvre, et o�
         ("A", "Remedial Action", "l’onglet porte l’étiquette de l’action affichée ; un clic sur une carte l’ouvre ici."),
         ("B", "Halo rose", "l’organe manœuvré : MANDAL71WARAN, ouverte côté Warande."),
         ("C", "Halo jaune", "la contingence."),
-        ("D", "Nouvelle surcharge", "ATTAQL61MANDA à 138,6 %, halo orange."),
+        ("D", "Nouvelle surcharge", "ATTAQL61MANDA à 138,6 %, halo orange brique."),
         ("E", "Carte ouverte", "taux max et lignes encore chargées ; « open one end · 19.9 MVAr » : ligne ouverte d’un seul côté, qui ne porte plus que son courant de charge."),
         ("F", "Nom souligné", "clic = zoom sur l’ouvrage dans cette vue (en bas)."),
         ("G", "Poste", "clic = zoom ; double-clic = schéma du poste après action."),
@@ -852,7 +856,10 @@ hier, hh = fig("s09_hier", (680, 340, 920, 440), 0, 0, 30.0, [
     dict(l="F", pt=(1424, 401), at="c", dx=22, dy=10),
 ], ph="d")
 ovcard, och = fig("s10_ovcard", (31, 860, 323, 95), 0, 0, 28.6, [], ph="d")
-sldov, soh = fig("s09_sld_overflow", (417, 126, 744, 430), 0, 0, 28.0, [
+# The SLD overlay (captured with a 12 px margin), its top 430 px.
+_c = M["s09_sld_overflow"]["clip"]
+_SLD_CROP = (_c["x"] + 12, _c["y"] + 12, _c["width"] - 24, 430)
+sldov, soh = fig("s09_sld_overflow", _SLD_CROP, 0, 0, 28.0, [
     dict(l="G", k="subOverflow", at="r", dx=14),
 ], ph="d")
 how_rows = [
@@ -872,9 +879,9 @@ X = f'''
   <p>{fr("Une question : <b>si la ligne surchargée était coupée, par où passerait son flux ?</b> Chaque ligne porte son <b>report</b>, la variation de son transit en MW.")}</p>
   {SCHEMA}
   <ul class="xl">
-    <li><i class="sw-b"></i><span>{fr("<b>Bleu</b> : le transit diminue. C’est le <b>chemin contraint</b>, qui alimente la surcharge en <b>amont</b> et l’évacue en <b>aval</b>.")}</span></li>
+    <li><i class="sw-b"></i><span>{fr("<b>Bleu</b> : le transit diminue. Avec la ligne surchargée, c’est le <b>chemin contraint</b> (noir et bleu dans la légende), qui alimente la surcharge en <b>amont</b> et l’évacue en <b>aval</b>.")}</span></li>
     <li><i class="sw-o"></i><span>{fr("<b>Orange</b> : le transit augmente. Ce sont les <b>boucles</b>, chemins parallèles qui reprendraient le flux.")}</span></li>
-    <li><i class="sw-k"></i><span>{fr("<b>Noir</b> : la ligne surchargée, coupée pour le calcul. ◇ <b>Nœud-pivot</b> : là où une boucle quitte ou rejoint le chemin contraint.")}</span></li>
+    <li><i class="sw-k"></i><span>{fr("<b>Noir</b>, sous un halo orange brique : la ligne surchargée, coupée pour le calcul. ◇ <b>Nœud-pivot</b> : là où une boucle quitte ou rejoint le chemin contraint.")}</span></li>
   </ul>
   <div class="xfig" style="height:{gh:.2f}cqw;margin-top:1.4cqw">{geo}</div>
 </div>
@@ -1114,7 +1121,7 @@ def acard(title, body, shot=None, crop=None, cap=None):
 A1 = [
     acard("Halos sur les schémas", f'''
       <div class="sw"><i class="line halo" style="--h:var(--sig-cont)"></i><span>{fr("<b>Jaune</b> : ouvrage perdu (contingence)")}</span></div>
-      <div class="sw"><i class="line halo" style="--h:var(--sig-over)"></i><span>{fr("<b>Orange</b> : ligne en surcharge")}</span></div>
+      <div class="sw"><i class="line halo" style="--h:var(--sig-over)"></i><span>{fr("<b>Orange brique</b> : ligne en surcharge")}</span></div>
       <div class="sw"><i class="line halo" style="--h:var(--sig-target)"></i><span>{fr("<b>Rose</b> : ouvrage manœuvré par l’action")}</span></div>
       <div class="sw"><i class="line halo" style="--h:var(--sig-breaker)"></i><span>{fr("<b>Violet clair</b> (poste) : organe changé par l’action")}</span></div>
       <div class="sw"><i class="line dash"></i><span>{fr("<b>Pointillés</b> : ouvrage ouvert ou déconnecté")}</span></div>''',
@@ -1142,8 +1149,9 @@ A1 = [
           "s10_geo_pins", (790, 500, 620, 150), "Épingles autour de Mandarins et Warande"),
     acard("Graphe de report", f'''
       <div class="sw"><i class="line" style="background:var(--rep-pos)"></i><span>{fr("<b>Orange</b> : report positif, le transit augmente (boucles)")}</span></div>
-      <div class="sw"><i class="line" style="background:var(--rep-neg)"></i><span>{fr("<b>Bleu</b> : report négatif, le transit diminue (chemin contraint)")}</span></div>
-      <div class="sw"><i class="line halo" style="--h:var(--sig-over);background:var(--ink)"></i><span>{fr("<b>Noir sous halo orange</b> : ligne surchargée, coupée pour le calcul")}</span></div>
+      <div class="sw"><i class="line" style="background:var(--rep-neg)"></i><span>{fr("<b>Bleu</b> : report négatif, le transit diminue")}</span></div>
+      <div class="sw"><i class="line" style="background:linear-gradient(90deg,var(--ink) 50%,var(--rep-neg) 50%)"></i><span>{fr("<b>Noir et bleu</b> : le chemin contraint")}</span></div>
+      <div class="sw"><i class="line halo" style="--h:var(--sig-over);background:var(--ink)"></i><span>{fr("<b>Noir sous halo orange brique</b> : ligne surchargée, coupée pour le calcul")}</span></div>
       <div class="sw"><i class="ring" style="--r:var(--rep-prod)"></i><span>{fr("Nœud producteur ; anneau bleu : consommateur ; ◇ : nœud-pivot")}</span></div>''',
           "s09_hier", (1100, 350, 480, 200), "Vue Hierarchical : la surcharge en noir, de Warande à Mandarins"),
     acard("Carte Context", f'''
@@ -1295,7 +1303,7 @@ GL = [
     ("First guess", "Votre propre parade, proposée avant de voir les recommandations."),
     ("Report de flux", "Variation du transit d’une ligne quand on coupe la ligne surchargée, en MW."),
     ("Graphe de report", "Représentation de ces reports : chemin contraint, boucles, nœuds-pivots."),
-    ("Chemin contraint", "Lignes dont le transit baisse (bleu) : elles alimentent la surcharge en amont et l’évacuent en aval."),
+    ("Chemin contraint", "La ligne surchargée et les lignes dont le transit baisse (bleu), qui l’alimentent en amont et l’évacuent en aval ; noir et bleu dans la légende."),
     ("Boucle", "Chemin parallèle dont le transit augmente (orange) : il reprendrait le flux."),
     ("Amont · aval", "D’où vient le flux de la ligne surchargée, et où il va."),
     ("Nœud-pivot (hub)", "Poste où une boucle quitte ou rejoint le chemin contraint."),

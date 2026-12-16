@@ -17,7 +17,7 @@
   --ph-d: #6a1b9a; --ph-d-soft: #f3e8fa;
   --ph-e: #ad1457; --ph-e-soft: #fbe7f0;
 
-  --sig-cont: #ffe033; --sig-over: #ff8c00; --sig-target: #ff4081; --sig-breaker: #ce93d8;
+  --sig-cont: #ffe033; --sig-over: #d65616; --sig-target: #ff4081; --sig-breaker: #ce93d8;
   --load-low: #9e9e9e; --load-1: #fff176; --load-2: #ffe066; --load-3: #ffc940; --load-4: #ffad33; --load-5: #ff9326; --load-over: #ff6000;
   --rep-pos: #ff9800; --rep-neg: #2196f3; --rep-prod: #ff7f50;
   --ok: #28a745; --warn: #f0ad4e; --ko: #dc3545; --na: #9ca3af;
@@ -346,7 +346,7 @@ table.cmp td { padding: .2cqw .4cqw .2cqw 0; border-top: .06cqw solid #ead9a3; v
 .schema .cp { stroke: var(--rep-neg); stroke-width: 6; fill: none; }
 .schema .lp { stroke: var(--rep-pos); stroke-width: 5; fill: none; }
 .schema .ov { stroke: var(--ink); stroke-width: 7; fill: none; }
-.schema .ov-halo { stroke: var(--sig-over); stroke-width: 19; stroke-linecap: round; opacity: .55; fill: none; }
+.schema .ov-halo { stroke: var(--sig-over); stroke-width: 19; stroke-linecap: round; opacity: .85; fill: none; }
 .schema .hub { fill: #fff; stroke: var(--ink); stroke-width: 3; }
 .schema .nprod { fill: #fff; stroke: var(--rep-prod); stroke-width: 5; }
 .schema .ncons { fill: #fff; stroke: var(--rep-neg); stroke-width: 5; }
@@ -362,7 +362,7 @@ table.cmp td { padding: .2cqw .4cqw .2cqw 0; border-top: .06cqw solid #ead9a3; v
 ul.xl { list-style: none; margin: 0; padding: 0; display: grid; gap: .4cqw; font-size: .95cqw; line-height: 1.3; }
 ul.xl li { display: grid; grid-template-columns: 2.4cqw 1fr; gap: .6cqw; align-items: start; }
 ul.xl i { display: block; height: .5cqw; margin-top: .55cqw; border-radius: .25cqw; }
-.sw-b { background: var(--rep-neg); } .sw-o { background: var(--rep-pos); } .sw-k { background: var(--ink); box-shadow: 0 0 0 .3cqw rgba(255, 140, 0, .55); }
+.sw-b { background: var(--rep-neg); } .sw-o { background: var(--rep-pos); } .sw-k { background: var(--ink); box-shadow: 0 0 0 .3cqw rgba(214, 86, 22, .85); }
 .xfig { position: relative; container-type: normal; }
 .xfig .shot { width: 100% !important; }
 .xcol .callouts li { font-size: .93cqw; grid-template-columns: 2.4cqw 1fr; }
