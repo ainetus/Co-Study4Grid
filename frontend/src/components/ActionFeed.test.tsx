@@ -3785,5 +3785,32 @@ describe('ActionFeed', () => {
                 ['compare_modal_closed', {}],
             ]);
         });
+
+        it('selects and rejects through the cards\' own handlers, each row keeping its place with its new decision', () => {
+            const onActionFavorite = vi.fn();
+            const onActionReject = vi.fn();
+            const feed = (selected: string[], rejected: string[]) => (
+                <ActionFeed {...props} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
+                    selectedActionIds={new Set(selected)} rejectedActionIds={new Set(rejected)} />
+            );
+            const { rerender } = render(feed(['act_sel'], ['act_rej']));
+            fireEvent.click(screen.getByTestId('compare-actions-button'));
+            const order = () => screen.getAllByTestId(/^compare-row-act_[a-z]+$/).map(r => r.getAttribute('data-testid'));
+            const before = order();
+
+            fireEvent.click(screen.getByTestId('compare-row-act_sug-select'));
+            fireEvent.click(screen.getByTestId('compare-row-act_sel-reject'));
+            expect(onActionFavorite).toHaveBeenCalledWith('act_sug');
+            expect(onActionReject).toHaveBeenCalledWith('act_sel');
+
+            // App applies them: act_sug joins the selection, act_sel the rejected ones.
+            rerender(feed(['act_sug'], ['act_rej', 'act_sel']));
+            expect(screen.getByTestId('compare-modal')).toBeInTheDocument();
+            expect(order()).toEqual(before);
+            expect(screen.getByTestId('compare-row-act_sug')).toHaveAttribute('data-status', 'selected');
+            expect(screen.getByTestId('compare-row-act_sug-select')).toHaveAttribute('aria-pressed', 'true');
+            expect(screen.getByTestId('compare-row-act_sel')).toHaveAttribute('data-status', 'rejected');
+            expect(screen.getByTestId('compare-row-act_sel-reject')).toHaveAttribute('aria-pressed', 'true');
+        });
     });
 });

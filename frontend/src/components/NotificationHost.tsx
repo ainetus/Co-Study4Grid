@@ -96,7 +96,11 @@ export default function NotificationHost() {
                 position: 'fixed',
                 bottom: 20,
                 right: 20,
-                zIndex: 1000,
+                // Above the modals (Combine / Compare Actions / Manual
+                // Selection sit at 10000): a refusal raised from one — Game
+                // Mode's action cap on a Select in the Compare table — must
+                // not hide behind its backdrop.
+                zIndex: 10100,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: space[2],

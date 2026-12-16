@@ -33,6 +33,10 @@ interface ActionComparisonModalProps {
     /** The analysis' score table: names an action by its score type. */
     actionScores?: Record<string, object> | null;
     displayName?: (id: string) => string;
+    /** The card's star and cross: select an action, or reject it (a
+     *  selected one then leaves the selection). */
+    onActionFavorite: (actionId: string) => void;
+    onActionReject: (actionId: string) => void;
 }
 
 /** What the two column groups give — their header's tooltip. */
@@ -40,12 +44,31 @@ const TIPS = {
     overload: 'Of the lines the contingency overloads, the one still the most loaded after the action: its loading and its name',
     max: 'The highest line loading in the network after the action: its loading and its line',
     halfOpen: 'Line open at one end — this loading is its capacitive charging current (reactive power), not active power flow',
+    decision: 'Select or reject each action here, as with the star and the cross of its card',
 };
 
-const STATUS: Record<ComparisonStatus, { label: string; glyph?: GlyphKind; bg: string; fg: string }> = {
-    selected: { label: 'Selected', glyph: 'star', bg: colors.warningSoft, fg: colors.warningText },
-    suggested: { label: 'Suggested', bg: colors.surfaceMuted, fg: colors.textSecondary },
-    rejected: { label: 'Rejected', glyph: 'cross', bg: colors.dangerSoft, fg: colors.dangerText },
+type Decision = 'select' | 'reject';
+
+/** A row's two decisions — the card rail's star and cross. The decision
+ *  taken shows pressed; the other one changes it. A suggestion has none. */
+const DECISION: Record<Decision, {
+    glyph: GlyphKind; label: string; done: string; status: ComparisonStatus;
+    bg: string; fg: string; border: string; tint: string;
+}> = {
+    select: {
+        glyph: 'star', label: 'Select', done: 'Selected', status: 'selected',
+        bg: colors.warningSoft, fg: colors.warningText, border: colors.warningBorder, tint: colors.warningStrong,
+    },
+    reject: {
+        glyph: 'cross', label: 'Reject', done: 'Rejected', status: 'rejected',
+        bg: colors.dangerSoft, fg: colors.dangerText, border: colors.danger, tint: colors.danger,
+    },
+};
+
+const decisionTip = (decision: Decision, status: ComparisonStatus): string => {
+    if (decision === 'select') return status === 'selected' ? 'Selected — Reject takes it out of the selection' : 'Select this action';
+    if (status === 'rejected') return 'Rejected — Select brings it back';
+    return status === 'selected' ? 'Remove from selected — it moves to the rejected actions' : 'Reject this action';
 };
 
 const pct = (rho: number) => `${(rho * 100).toFixed(1)}%`;
@@ -67,7 +90,8 @@ const pillStyle = (bg: string, fg: string): React.CSSProperties => ({
 /**
  * The actions of the feed side by side: for each, the contingency's
  * overloaded line still the most loaded after it, and the most loaded line
- * of the network after it — sortable by either loading.
+ * of the network after it — sortable by either loading — and the place to
+ * select or reject them with that overview in sight.
  */
 const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     isOpen,
@@ -77,6 +101,8 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     viewingActionId = null,
     actionScores,
     displayName = (id: string) => id,
+    onActionFavorite,
+    onActionReject,
 }) => {
     const [sort, setSort] = useState<ComparisonSort>(DEFAULT_COMPARISON_SORT);
     const sortedRows = useMemo(() => sortComparisonRows(rows, sort), [rows, sort]);
@@ -162,6 +188,34 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
         </td>
     );
 
+    const decisionButton = (decision: Decision, id: string, status: ComparisonStatus) => {
+        const d = DECISION[decision];
+        const done = status === d.status;
+        return (
+            <button
+                type="button"
+                data-testid={`compare-row-${id}-${decision}`}
+                aria-pressed={done}
+                disabled={done}
+                title={decisionTip(decision, status)}
+                onClick={() => (decision === 'select' ? onActionFavorite : onActionReject)(id)}
+                style={{
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', whiteSpace: 'nowrap',
+                    fontSize: text.xs, fontWeight: 600, padding: '2px 8px', borderRadius: radius.sm,
+                    border: `1px solid ${done ? d.border : colors.border}`,
+                    background: done ? d.bg : colors.surface,
+                    color: done ? d.fg : colors.textPrimary,
+                    cursor: done ? 'default' : 'pointer',
+                }}
+            >
+                <span style={{ display: 'inline-flex', color: done ? d.fg : d.tint }}>
+                    <Glyph kind={d.glyph} size={11} filled={done && decision === 'select'} />
+                </span>
+                {done ? d.done : d.label}
+            </button>
+        );
+    };
+
     return (
         <div
             data-testid="compare-modal"
@@ -199,6 +253,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                                 <th rowSpan={2}>Action</th>
                                 {groupHeader('after', 'Contingency overload', TIPS.overload)}
                                 {groupHeader('gauge', 'Max loading', TIPS.max)}
+                                <th rowSpan={2} title={TIPS.decision} style={WHOLE}>Decision</th>
                             </tr>
                             <tr>
                                 {sortHeader('overload')}
@@ -210,46 +265,47 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                         <tbody>
                             {sortedRows.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} style={{ padding: '40px', textAlign: 'center', color: colors.textTertiary, fontStyle: 'italic' }}>
+                                    <td colSpan={6} style={{ padding: '40px', textAlign: 'center', color: colors.textTertiary, fontStyle: 'italic' }}>
                                         No action to compare yet — simulate an action or show the suggestions first.
                                     </td>
                                 </tr>
-                            ) : sortedRows.map(({ id, details, status, overload, max, isFault }) => {
-                                const st = STATUS[status];
-                                return (
-                                    <tr key={id} data-testid={`compare-row-${id}`} data-status={status}
-                                        className={id === viewingActionId ? 'selected' : undefined}>
-                                        <td style={{ fontSize: '12px', fontWeight: 600 }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px' }}>
-                                                <ActionName id={id} displayName={displayName} details={details}
-                                                    actionScores={actionScores} testId={`compare-row-${id}-name`} />
-                                                <span data-testid={`compare-row-${id}-status`} style={pillStyle(st.bg, st.fg)}>
-                                                    {st.glyph && <Glyph kind={st.glyph} size={10} filled={st.glyph === 'star'} />}
-                                                    {st.label}
+                            ) : sortedRows.map(({ id, details, status, overload, max, isFault }) => (
+                                <tr key={id} data-testid={`compare-row-${id}`} data-status={status}
+                                    className={id === viewingActionId ? 'selected' : undefined}>
+                                    <td style={{ fontSize: '12px', fontWeight: 600 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 8px' }}>
+                                            <ActionName id={id} displayName={displayName} details={details}
+                                                actionScores={actionScores} testId={`compare-row-${id}-name`} />
+                                            {isFault && (
+                                                <span
+                                                    title={details.non_convergence ?? `${details.disconnected_mw?.toFixed(1) ?? '?'} MW disconnected`}
+                                                    style={{ ...pillStyle(colors.danger, colors.textOnBrand), cursor: 'help' }}
+                                                >
+                                                    {details.non_convergence ? 'divergent' : 'islanded'}
                                                 </span>
-                                                {isFault && (
-                                                    <span
-                                                        title={details.non_convergence ?? `${details.disconnected_mw?.toFixed(1) ?? '?'} MW disconnected`}
-                                                        style={{ ...pillStyle(colors.danger, colors.textOnBrand), cursor: 'help' }}
-                                                    >
-                                                        {details.non_convergence ? 'divergent' : 'islanded'}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            {overload
-                                                ? loadingBadge(overload.rho, `compare-row-${id}-overload-rho`,
-                                                    overload.rhoBefore != null ? `${pct(overload.rhoBefore)} in N-1 → ${pct(overload.rho)} after the action` : undefined)
-                                                : '—'}
-                                        </td>
-                                        {lineCell(overload?.line ?? null, `compare-row-${id}-overload-line`,
-                                            overload ? details.half_open_overloads?.[overload.line] : undefined)}
-                                        <td>{max ? loadingBadge(max.rho, `compare-row-${id}-max-rho`) : '—'}</td>
-                                        {lineCell(max?.line ?? null, `compare-row-${id}-max-line`)}
-                                    </tr>
-                                );
-                            })}
+                                            )}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {overload
+                                            ? loadingBadge(overload.rho, `compare-row-${id}-overload-rho`,
+                                                overload.rhoBefore != null ? `${pct(overload.rhoBefore)} in N-1 → ${pct(overload.rho)} after the action` : undefined)
+                                            : '—'}
+                                    </td>
+                                    {lineCell(overload?.line ?? null, `compare-row-${id}-overload-line`,
+                                        overload ? details.half_open_overloads?.[overload.line] : undefined)}
+                                    <td>{max ? loadingBadge(max.rho, `compare-row-${id}-max-rho`) : '—'}</td>
+                                    {lineCell(max?.line ?? null, `compare-row-${id}-max-line`)}
+                                    <td>
+                                        {/* Two equal columns: the buttons line up from row to row
+                                            whatever their label (Select / Selected). */}
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                                            {decisionButton('select', id, status)}
+                                            {decisionButton('reject', id, status)}
+                                        </div>
+                                    </td>
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 </div>
