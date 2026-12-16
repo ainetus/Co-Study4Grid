@@ -109,8 +109,9 @@ const SPEC: Record<string, SpecRow> = {
   tab_reattached:                 { required: new Set(['tab']) },
   tab_tied:                       { required: new Set(['tab']) },
   tab_untied:                     { required: new Set(['tab']) },
-  view_mode_changed:              { required: new Set(['mode', 'tab', 'scope']) },
-  flow_metric_changed:            { required: new Set(['metric', 'tab', 'scope']) },
+  // `window` (scope 'sld'): the detached tab whose window shows the SLD — null: the main one.
+  view_mode_changed:              { required: new Set(['mode', 'tab', 'scope']), optional: new Set(['window']) },
+  flow_metric_changed:            { required: new Set(['metric', 'tab', 'scope']), optional: new Set(['window']) },
   // Overflow Analysis tab layout toggle. `to` = target mode ('hierarchical' | 'geo');
   // start event only. Completion event carries `cached` or `error`.
   overflow_layout_mode_toggled:   { required: new Set(['to']) },
@@ -141,7 +142,7 @@ const SPEC: Record<string, SpecRow> = {
   // A wheel / drag view once it settles (rounded user-space viewBox).
   diagram_view_settled:           { required: new Set(['tab', 'x', 'y', 'w', 'h']) },
   // The view a study starts from (resetViewDefaults): defaults + kept preferences.
-  view_state:                     { required: new Set(['view_mode', 'overflow_sld_view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']) },
+  view_state:                     { required: new Set(['view_mode', 'overflow_sld_view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']), optional: new Set(['sld_in_detached_window']) },
   inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab', 'source']) },
   overflow_popover_closed:        { required: new Set(['reason']) },
   vl_names_toggled:               { required: new Set(['show']) },
@@ -161,7 +162,7 @@ const SPEC: Record<string, SpecRow> = {
   overview_unsimulated_toggled:   { required: new Set(['enabled']) },
   overview_unsimulated_pin_simulated: { required: new Set(['action_id']) },
   // --- SLD Overlay ---
-  sld_overlay_opened:             { required: new Set(['vl_name', 'action_id']), optional: new Set(['forced_tab']) },
+  sld_overlay_opened:             { required: new Set(['vl_name', 'action_id']), optional: new Set(['forced_tab', 'from_tab', 'window']) },
   sld_feeder_navigated:           { required: new Set(['from_vl', 'to_vl']) },
   sld_overlay_tab_changed:        { required: new Set(['tab', 'vl_name']) },
   sld_overlay_closed:             { required: new Set() },

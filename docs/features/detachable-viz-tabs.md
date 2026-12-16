@@ -64,6 +64,10 @@ which design decisions were made along the way.
   different action card in the popup keeps the user's current
   pan/zoom on the new action diagram instead of snapping to the N-1
   viewBox. See ["Preserving action-tab zoom across action switches"](#preserving-action-tab-zoom-across-action-switches).
+- **An SLD opened from a detached window shows in that window**, on its
+  tab's sub-tab and in its view, unless the operator keeps every SLD in
+  the main window (a setting). See ["SLD in the detached window it is
+  opened from"](#sld-in-the-detached-window-it-is-opened-from).
 
 ## Architecture
 
@@ -741,6 +745,82 @@ operator switched the overlay's sub-tab to "action".
    `vlOverlay.actionId` so subsequent re-renders and highlight
    passes can find it.
 
+## SLD in the detached window it is opened from
+
+An operator working in a detached window opens a voltage level's SLD there,
+not in the main window on another screen: a gesture in a detached tab's
+window shows the SLD in that window, by default.
+
+**The gestures.** Each SLD opener says which tab it came from (`fromTab`):
+
+| Gesture | `fromTab` |
+|---|---|
+| Double-click on a VL disk of an NAD tab (`attachVlInteractions`, App) | that tab |
+| The `📄 SLD` button next to Inspect (`renderTabOverlay`) | that tab |
+| Double-click on an action pin of the Contingency tab | `contingency` |
+| Double-click on a node or an action pin of Overflow Analysis & Actions (Geo view or the hierarchical iframe) | `overflow` |
+| A feeder name in the SLD, a simulated SLD edit (the re-opens) | the SLD's own window (`vlOverlay.hostTab`) |
+| An action card, a Game Mode lever (the sidebar) | none: the main window |
+
+`App.handleVlOpen(vlName, fromTab)` / `handleOverflowPinDoubleClick(…, fromTab)`
+forward it to `useSldOverlay.handleVlDoubleClick(actionId, vlName, forceTab?,
+fromTab?)` (`VisualizationPanel` wraps the Overflow and Contingency tabs'
+openers — stable, for the memoised `OverflowGeoView`).
+
+**The decision** (`useSldOverlay`, given the detached map and the setting
+through `useDiagrams`): `hostTab = fromTab` when that tab is detached and the
+setting is on, else `null` — stored on `VlOverlay.hostTab`. The sub-tab follows
+`fromTab` rather than the main window's active tab (a double-click in a
+detached N-1 window opens the N-1 sub-tab whatever the main window shows); a
+forced sub-tab (a pin: Action) still opens in the window of the gesture.
+
+**The rendering.** `VisualizationPanel.renderSldOverlay(hostTab)` is called in
+the main content area (`null`) and inside each detachable tab's container: the
+SLD renders where its `hostTab` is, so it moves with the tab's DOM into the
+popup like the zoom / inspect controls. There (`SldOverlay.inDetachedWindow`):
+
+- it opens under the popup's floating header (`top: 48px`, the header sits at
+  8 px, ~28 px tall) and stacks at `z-index: 350` — over the tab's controls
+  (100), the Inspect list (200) and pin cards (300), under the header (400) —
+  since it shares their stacking context there (in the main window they sit in
+  their tab's, under the overlay's 45);
+- its auto-size measures the popup's viewport (`ownerDocument.defaultView`),
+  keeping it whole under its opening position;
+- it reads that window's Flows / Impacts (`useDiagramHighlights.sldViewModeFor`)
+  and MW / Loading % (`flowMetricForTab`), and its header's switches set them
+  (`handleSldViewModeChange` / `handleSldFlowMetricChange` take the
+  `hostTab`): the twin of the window's toggles, as in the main window. A
+  Network (N) window has no Impacts of its own: its SLD's N-1 / Action
+  sub-tabs keep a mode only it reads (`detachedViewModes.n`). The Overflow
+  sub-tab keeps its own mode, as everywhere;
+- its drag / pan handlers already bind to the owner window, and
+  `CopyIdButton` copies with the window's own clipboard (the main window's
+  rejects a write while the popup has the focus).
+
+**Back to the main window.** When its tab is reattached or its popup closed,
+the SLD comes back to the main window (remounted: position and zoom reset) —
+for good: detaching the tab again does not take it back (`useSldOverlay` drops
+`hostTab` during the render that sees the tab gone).
+
+**The setting.** Settings → Configurations → *Single-line diagrams in the
+detached window they are opened from* (`sld_in_detached_window` in the user
+config, display-only, **on by default**): untick it to see every SLD in the
+main window — on the sub-tab of the gesture all the same.
+
+**Logging.** `sld_overlay_opened` carries `from_tab` and `window` (the hosting
+tab, `null` = the main window); the SLD's `view_mode_changed` /
+`flow_metric_changed` (`scope: 'sld'`) carry `window`; `view_state` records
+`sld_in_detached_window`. See `interaction-logging.md`.
+
+**Tests.** `useSldOverlay.test.ts` § "the window it shows in" (the decision,
+the sub-tab, the setting, back to the main window for good),
+`useDiagrams.test.ts` (the setting threaded, `view_state`),
+`useDiagramHighlights.test.ts` (an SLD in a detached window reads and switches
+that window's view), `VisualizationPanel.test.tsx` § "SLD in a detached
+window" (rendered in the popup, its stacking, each gesture's `fromTab`),
+`SldOverlay.test.tsx` (opening position, sizing in its own window),
+`CopyIdButton.test.tsx`, `useSettings.test.ts`, `SettingsModal.test.tsx`.
+
 ## Regression tests
 
 The four bug fixes and the new features are covered by dedicated
@@ -890,6 +970,10 @@ Done during development against `npm run dev`:
   independent.
 - Block popups in the browser and click detach — error banner appears,
   state unchanged.
+- Detach `N-1`, double-click a substation in the popup — its SLD opens in
+  the popup, on the N-1 sub-tab, under the Reattach header; reattach — it
+  comes back to the main window. Untick the setting — the next SLD opens in
+  the main window.
 - Open the Space page (`huggingface.co/spaces/…`) and click detach — the
   toast explains the frame and links to the `hf.space` URL; no window opens.
   From that URL, detaching works.

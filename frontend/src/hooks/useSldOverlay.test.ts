@@ -13,6 +13,7 @@ vi.mock('../api', () => ({
     api: {
         getNSld: vi.fn(),
         getN1Sld: vi.fn(),
+        getContingencySld: vi.fn(),
         getActionVariantSld: vi.fn(),
     }
 }));
@@ -66,6 +67,8 @@ describe('useSldOverlay', () => {
             vl_name: 'VL_400',
             action_id: 'action_1',
             forced_tab: null,
+            from_tab: null,
+            window: null,
         });
     });
 
@@ -501,6 +504,71 @@ describe('useSldOverlay', () => {
             vi.mocked(api.getActionVariantSld).mockClear();
             act(() => { result.current.refreshCurrentIfAction('disco_L1'); });
             expect(api.getActionVariantSld).toHaveBeenCalledWith('disco_L1', 'VL_400');
+        });
+    });
+
+    // A gesture in a detached tab's window opens the SLD there (`hostTab`),
+    // on that tab's sub-tab — unless the operator keeps SLDs in the main one.
+    describe('the window it shows in', () => {
+        const pending = () => new Promise<never>(() => { /* never resolves */ });
+        const detached = { contingency: {}, action: {} };
+        beforeEach(() => {
+            vi.mocked(api.getNSld).mockImplementation(pending);
+            vi.mocked(api.getContingencySld).mockImplementation(pending);
+            vi.mocked(api.getActionVariantSld).mockImplementation(pending);
+        });
+
+        it('opens in the detached window of the gesture, on its tab\'s sub-tab rather than the main window\'s', () => {
+            const { result } = renderHook(() => useSldOverlay('n', null, { detachedTabs: detached }));
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400', undefined, 'contingency'); });
+            expect(result.current.vlOverlay!.hostTab).toBe('contingency');
+            expect(result.current.vlOverlay!.tab).toBe('contingency');
+            expect(api.getContingencySld).toHaveBeenCalled();
+            expect(interactionLogger.record).toHaveBeenCalledWith('sld_overlay_opened', {
+                vl_name: 'VL_400', action_id: '', forced_tab: null, from_tab: 'contingency', window: 'contingency',
+            });
+        });
+
+        it('opens in the main window from an attached tab, or from no tab at all (an action card, a lever)', () => {
+            const { result } = renderHook(() => useSldOverlay('contingency', null, { detachedTabs: detached }));
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400', undefined, 'n'); });
+            expect(result.current.vlOverlay!.hostTab).toBeNull();
+            expect(result.current.vlOverlay!.tab).toBe('n');
+            act(() => { result.current.handleVlDoubleClick('act1', 'VL_400'); });
+            expect(result.current.vlOverlay!.hostTab).toBeNull();
+            expect(result.current.vlOverlay!.tab).toBe('contingency');
+        });
+
+        it('keeps every SLD in the main window when the setting says so — on the sub-tab of the gesture', () => {
+            const { result } = renderHook(() => useSldOverlay('n', null, { detachedTabs: detached, inDetachedWindow: false }));
+            act(() => { result.current.handleVlDoubleClick('act1', 'VL_400', undefined, 'action'); });
+            expect(result.current.vlOverlay!.hostTab).toBeNull();
+            expect(result.current.vlOverlay!.tab).toBe('action');
+            expect(interactionLogger.record).toHaveBeenCalledWith('sld_overlay_opened', expect.objectContaining({
+                from_tab: 'action', window: null,
+            }));
+        });
+
+        it('a forced sub-tab (a pin) still opens in the window of the gesture', () => {
+            const { result } = renderHook(() => useSldOverlay('n', null, { detachedTabs: detached }));
+            act(() => { result.current.handleVlDoubleClick('act1', 'VL_63', 'action', 'contingency'); });
+            expect(result.current.vlOverlay!.tab).toBe('action');
+            expect(result.current.vlOverlay!.hostTab).toBe('contingency');
+        });
+
+        it('comes back to the main window with its window, for good — a new detach does not take it back', () => {
+            const { result, rerender } = renderHook(
+                ({ tabs }: { tabs: Record<string, unknown> }) => useSldOverlay('n', null, { detachedTabs: tabs }),
+                { initialProps: { tabs: detached as Record<string, unknown> } },
+            );
+            act(() => { result.current.handleVlDoubleClick('', 'VL_400', undefined, 'contingency'); });
+            expect(result.current.vlOverlay!.hostTab).toBe('contingency');
+
+            rerender({ tabs: { action: {} } });
+            expect(result.current.vlOverlay!.hostTab).toBeNull();
+            expect(result.current.vlOverlay!.vlName).toBe('VL_400');
+            rerender({ tabs: detached });
+            expect(result.current.vlOverlay!.hostTab).toBeNull();
         });
     });
 });

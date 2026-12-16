@@ -7,6 +7,30 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — an SLD opens in the detached window it is opened from
+
+- **A single-line diagram opened from a detached tab's window shows in that
+  window** — a double-click on a voltage level or an action pin, the 📄 SLD
+  button, an overflow-graph node: it opens there, under the window's
+  *Reattach* header, on that tab's sub-tab (a double-click in a detached N-1
+  window used to open the sub-tab of the main window's tab), in that
+  window's Flows / Impacts and MW / Loading % — its switches are that
+  window's toggles. A feeder-name jump and a simulated SLD edit keep it
+  there; it comes back to the main window with the tab (reattached or
+  closed). An action card or a Game Mode lever still opens it in the main
+  window.
+- **The setting** *Single-line diagrams in the detached window they are
+  opened from* (Settings → Configurations, `sld_in_detached_window` in the
+  user config, **on** by default): untick it to see every SLD in the main
+  window.
+- Copying an id (the SLD title's, a card's) works in a detached window: it
+  uses that window's clipboard.
+- Interaction log: `sld_overlay_opened` gains `from_tab` and `window`; the
+  SLD's `view_mode_changed` / `flow_metric_changed` carry `window`;
+  `view_state` records `sld_in_detached_window`. Details:
+  [`docs/features/detachable-viz-tabs.md`](docs/features/detachable-viz-tabs.md)
+  § "SLD in the detached window it is opened from".
+
 ### Changes — the Context tab's zoom and legend where the diagrams keep theirs
 
 - **The zoom row moves bottom-left, the legend bottom-right**, as on the

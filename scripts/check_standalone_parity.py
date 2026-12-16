@@ -201,8 +201,9 @@ SPEC_DETAILS: dict[str, dict] = {
     "tab_reattached":           _spec_row({"tab"}),
     "tab_tied":                 _spec_row({"tab"}),
     "tab_untied":               _spec_row({"tab"}),
-    "view_mode_changed":        _spec_row({"mode", "tab", "scope"}),
-    "flow_metric_changed":      _spec_row({"metric", "tab", "scope"}),
+    # `window` (scope "sld"): the detached tab whose window shows the SLD.
+    "view_mode_changed":        _spec_row({"mode", "tab", "scope"}, optional={"window"}),
+    "flow_metric_changed":      _spec_row({"metric", "tab", "scope"}, optional={"window"}),
     # Overflow Analysis tab layout toggle ("Hierarchical" / "Geo").
     # Start event carries the target mode; completion event adds
     # `cached` (boolean) or `error` (string).
@@ -228,7 +229,7 @@ SPEC_DETAILS: dict[str, dict] = {
         "view_mode", "overflow_sld_view_mode", "flow_metric", "show_values", "show_vl_names",
         "theme", "pan_zoom_mode", "sidebar_collapsed", "detached_tabs",
         "contingency_pins",
-    }),
+    }, optional={"sld_in_detached_window"}),
     "inspect_query_changed":    _spec_row({"query"}, optional={"target_tab", "source"}),
     "overflow_popover_closed":  _spec_row({"reason"}),
     "vl_names_toggled":         _spec_row({"show"}),
@@ -248,7 +249,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "overview_unsimulated_toggled":     _spec_row({"enabled"}),
     "overview_unsimulated_pin_simulated": _spec_row({"action_id"}),
     # --- SLD Overlay ---
-    "sld_overlay_opened":       _spec_row({"vl_name", "action_id"}, optional={"forced_tab"}),
+    "sld_overlay_opened":       _spec_row({"vl_name", "action_id"}, optional={"forced_tab", "from_tab", "window"}),
     "sld_feeder_navigated":     _spec_row({"from_vl", "to_vl"}),
     "sld_overlay_tab_changed":  _spec_row({"tab", "vl_name"}),
     "sld_overlay_closed":       _spec_row(set()),

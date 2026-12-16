@@ -71,6 +71,10 @@ export interface UserConfig {
     // /api/config. Replaces `show_pins_on_contingency` (off by default),
     // which every save wrote whether or not the operator had chosen it.
     contingency_pins_on_arrival?: boolean;
+    // A single-line diagram opened from a detached tab's window shows in
+    // that window (on by default) — off, every SLD shows in the main window.
+    // Display-only: persisted here, never sent to /api/config.
+    sld_in_detached_window?: boolean;
     // From which installed capacity (MW) the Context map draws the
     // production sites of every type but nuclear. Display-only: persisted
     // here, never sent to /api/config.

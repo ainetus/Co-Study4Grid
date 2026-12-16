@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
@@ -888,7 +888,7 @@ describe('VisualizationPanel', () => {
                 vlOverlay, activeTab: 'overflow', actionViewMode: 'network', onSldViewModeChange,
             })} />);
             fireEvent.click(screen.getByTestId('sld-view-mode-delta'));
-            expect(onSldViewModeChange).toHaveBeenCalledWith('action', 'delta');
+            expect(onSldViewModeChange).toHaveBeenCalledWith('action', 'delta', null);
         });
 
         it('switches MW / Loading % from the SLD', () => {
@@ -902,7 +902,7 @@ describe('VisualizationPanel', () => {
                 vlOverlay, activeTab: 'overflow', flowMetric: 'p', onSldFlowMetricChange,
             })} />);
             fireEvent.click(screen.getByTestId('sld-flow-metric-loading'));
-            expect(onSldFlowMetricChange).toHaveBeenCalledWith('n', 'loading');
+            expect(onSldFlowMetricChange).toHaveBeenCalledWith('n', 'loading', null);
         });
 
         it('hands the overlay the main window\'s MW / Loading % metric', () => {
@@ -917,6 +917,86 @@ describe('VisualizationPanel', () => {
             expect(screen.getByTestId('sld-overlay-metric')).toHaveTextContent('Loading %');
             rerender(<VisualizationPanel {...createDefaultProps({ vlOverlay, activeTab: 'contingency', flowMetric: 'p' })} />);
             expect(screen.queryByTestId('sld-overlay-metric')).toBeNull();
+        });
+    });
+
+    // An SLD opened from a detached tab's window shows in it (useSldOverlay
+    // sets `vlOverlay.hostTab`): rendered in that tab's content, which lives
+    // in the popup, over the tab's controls, in that window's view.
+    describe('SLD in a detached window', () => {
+        const nDiagram: DiagramData = { svg: '<svg>n</svg>', metadata: null };
+        const overlay = (hostTab: TabId | null, tab: TabId = 'contingency') => ({
+            vlName: 'VL_A', actionId: null, svg: '<svg><g/></svg>', sldMetadata: null,
+            loading: false, error: null, tab, hostTab, branch_loading: { L1: [40, 41] },
+        });
+        let mountNode: HTMLDivElement;
+        beforeEach(() => {
+            mountNode = document.createElement('div');
+            document.body.appendChild(mountNode);
+        });
+        afterEach(() => { mountNode.remove(); });
+
+        it('renders in the popup of its tab, under its header and over its controls, in that window\'s view', () => {
+            const onSldViewModeChange = vi.fn();
+            const onSldFlowMetricChange = vi.fn();
+            const { container } = render(<VisualizationPanel {...createDefaultProps({
+                activeTab: 'n', nDiagram, vlOverlay: overlay('contingency'),
+                detachedTabs: { contingency: { window: {} as Window, mountNode } },
+                actionViewMode: 'network', flowMetric: 'p',
+                sldViewModeFor: (host: TabId | null) => (host === 'contingency' ? 'delta' : 'network'),
+                flowMetricForTab: (tab: TabId) => (tab === 'contingency' ? 'loading' : 'p'),
+                onSldViewModeChange, onSldFlowMetricChange,
+            })} />);
+            const sld = within(mountNode).getByTestId('sld-overlay');
+            expect(container.querySelector('[data-testid="sld-overlay"]')).toBeNull();
+            expect(sld.style.zIndex).toBe('350');
+            expect(sld.style.top).toBe('48px');
+            expect(within(mountNode).getByTestId('sld-overlay-metric')).toHaveTextContent('Loading %');
+            fireEvent.click(within(mountNode).getByTestId('sld-view-mode-network'));
+            expect(onSldViewModeChange).toHaveBeenCalledWith('contingency', 'network', 'contingency');
+            fireEvent.click(within(mountNode).getByTestId('sld-flow-metric-p'));
+            expect(onSldFlowMetricChange).toHaveBeenCalledWith('contingency', 'p', 'contingency');
+        });
+
+        it('stays in the main window when its tab is not detached (any more)', () => {
+            const { container } = render(<VisualizationPanel {...createDefaultProps({
+                activeTab: 'n', nDiagram, vlOverlay: overlay('contingency'),
+                detachedTabs: { action: { window: {} as Window, mountNode } },
+            })} />);
+            const sld = container.querySelector('[data-testid="sld-overlay"]') as HTMLElement;
+            expect(sld).not.toBeNull();
+            expect(sld.style.zIndex).toBe('45');
+            expect(sld.style.top).toBe('16px');
+            expect(within(mountNode).queryByTestId('sld-overlay')).toBeNull();
+        });
+
+        it('offers the Overflow sub-tab in a detached Overflow Analysis & Actions window', () => {
+            const result = { overflow_cut_action_id: 'cut_1', actions: {} } as unknown as AnalysisResult;
+            render(<VisualizationPanel {...createDefaultProps({
+                activeTab: 'n', nDiagram, result, n1Diagram: nDiagram, vlOverlay: overlay('overflow'),
+                // The overflow iframe's messages are heard in its popup too.
+                detachedTabs: { overflow: { window: { addEventListener: vi.fn(), removeEventListener: vi.fn(), closed: false } as unknown as Window, mountNode } },
+            })} />);
+            expect(within(mountNode).getByTestId('sld-tab-overflow')).toBeInTheDocument();
+        });
+
+        it('opens the SLD with the tab of the gesture: the 📄 SLD button, an overflow node or pin', () => {
+            const onVlOpen = vi.fn();
+            const onOverflowPinDoubleClick = vi.fn();
+            render(<VisualizationPanel {...createDefaultProps({
+                activeTab: 'n', nDiagram, hasBranches: true, inspectQuery: 'VL_A', voltageLevels: ['VL_A'],
+                detachedTabs: { n: { window: {} as Window, mountNode } },
+                onVlOpen, onOverflowPinDoubleClick,
+            })} />);
+            fireEvent.click(within(mountNode).getByTitle('Open Single Line Diagram'));
+            expect(onVlOpen).toHaveBeenLastCalledWith('VL_A', 'n');
+
+            act(() => {
+                window.dispatchEvent(new MessageEvent('message', { data: { type: 'cs4g:overflow-node-double-clicked', name: 'VL_B' } }));
+                window.dispatchEvent(new MessageEvent('message', { data: { type: 'cs4g:pin-double-clicked', actionId: 'act_1', substation: 'SUB_1' } }));
+            });
+            expect(onVlOpen).toHaveBeenLastCalledWith('VL_B', 'overflow');
+            expect(onOverflowPinDoubleClick).toHaveBeenCalledWith('act_1', 'SUB_1', 'overflow');
         });
     });
 

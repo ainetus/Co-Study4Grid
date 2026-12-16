@@ -49,6 +49,9 @@ export interface SettingsState {
   /** The action pins on the Contingency (N-1) tab as they appear — its Pins switch overrides it until they appear again. On by default. */
   showPinsOnContingency: boolean;
   setShowPinsOnContingency: (v: boolean) => void;
+  /** A single-line diagram opened from a detached tab's window shows in that window — else in the main one. On by default. */
+  sldInDetachedWindow: boolean;
+  setSldInDetachedWindow: (v: boolean) => void;
   /** From which installed capacity (MW) the Context map draws the production sites of every type but nuclear. */
   contextSiteMinMw: number;
   setContextSiteMinMw: (v: number) => void;
@@ -145,6 +148,7 @@ export function useSettings(): SettingsState {
   const [nInitialSuggestions, setNInitialSuggestions] = useState(DEFAULT_REVEAL_STEP);
   const [requireFirstGuess, setRequireFirstGuess] = useState(false);
   const [showPinsOnContingency, setShowPinsOnContingency] = useState(true);
+  const [sldInDetachedWindow, setSldInDetachedWindow] = useState(true);
   const [contextSiteMinMw, setContextSiteMinMw] = useState(DEFAULT_SITE_MIN_MW);
   const [minPst, setMinPst] = useState(1.0);
   const [minLoadShedding, setMinLoadShedding] = useState(0.0);
@@ -204,6 +208,7 @@ export function useSettings(): SettingsState {
     if (cfg.n_initial_suggestions !== undefined) setNInitialSuggestions(cfg.n_initial_suggestions);
     if (cfg.require_first_guess !== undefined) setRequireFirstGuess(cfg.require_first_guess);
     if (cfg.contingency_pins_on_arrival !== undefined) setShowPinsOnContingency(cfg.contingency_pins_on_arrival);
+    if (cfg.sld_in_detached_window !== undefined) setSldInDetachedWindow(cfg.sld_in_detached_window);
     if (typeof cfg.context_site_min_mw === 'number' && Number.isFinite(cfg.context_site_min_mw)) setContextSiteMinMw(cfg.context_site_min_mw);
     if (cfg.monitoring_factor !== undefined) setMonitoringFactor(cfg.monitoring_factor);
     if (cfg.pre_existing_overload_threshold !== undefined) setPreExistingOverloadThreshold(cfg.pre_existing_overload_threshold);
@@ -336,6 +341,7 @@ export function useSettings(): SettingsState {
       n_initial_suggestions: nInitialSuggestions,
       require_first_guess: requireFirstGuess,
       contingency_pins_on_arrival: showPinsOnContingency,
+      sld_in_detached_window: sldInDetachedWindow,
       // The field is empty / not a number while the operator retypes it.
       context_site_min_mw: siteMinMw(contextSiteMinMw),
       monitoring_factor: monitoringFactor,
@@ -358,7 +364,7 @@ export function useSettings(): SettingsState {
     });
   }, [networkPath, actionPath, layoutPath, outputFolderPath, linesMonitoringPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, contextSiteMinMw, monitoringFactor, preExistingOverloadThreshold,
+    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, monitoringFactor, preExistingOverloadThreshold,
     ignoreReconnections, pypowsyblFastMode, recommenderModel, computeOverflowGraph]);
 
   const pickSettingsPath = useCallback(async (type: 'file' | 'dir', setter: (path: string) => void) => {
@@ -403,13 +409,14 @@ export function useSettings(): SettingsState {
     nInitialSuggestions,
     requireFirstGuess,
     showPinsOnContingency,
+    sldInDetachedWindow,
     contextSiteMinMw,
     linesMonitoringPath,
     monitoringFactor,
     preExistingOverloadThreshold,
     ignoreReconnections,
     pypowsyblFastMode,
-  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, contextSiteMinMw, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
+  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
 
   const handleOpenSettings = useCallback((tab: 'recommender' | 'configurations' | 'paths' = 'paths') => {
     interactionLogger.record('settings_opened', { tab });
@@ -437,6 +444,7 @@ export function useSettings(): SettingsState {
       setNInitialSuggestions(settingsBackup.nInitialSuggestions ?? DEFAULT_REVEAL_STEP);
       setRequireFirstGuess(settingsBackup.requireFirstGuess ?? false);
       setShowPinsOnContingency(settingsBackup.showPinsOnContingency ?? true);
+      setSldInDetachedWindow(settingsBackup.sldInDetachedWindow ?? true);
       setContextSiteMinMw(settingsBackup.contextSiteMinMw ?? DEFAULT_SITE_MIN_MW);
       setLinesMonitoringPath(settingsBackup.linesMonitoringPath);
       setMonitoringFactor(settingsBackup.monitoringFactor);
@@ -501,6 +509,7 @@ export function useSettings(): SettingsState {
     nInitialSuggestions, setNInitialSuggestions,
     requireFirstGuess, setRequireFirstGuess,
     showPinsOnContingency, setShowPinsOnContingency,
+    sldInDetachedWindow, setSldInDetachedWindow,
     contextSiteMinMw, setContextSiteMinMw,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
@@ -534,7 +543,7 @@ export function useSettings(): SettingsState {
   }), [
     networkPath, actionPath, layoutPath, outputFolderPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, contextSiteMinMw, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
+    nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
     recommenderModel, computeOverflowGraph, availableModels,
     linesMonitoringPath, monitoredLinesCount, totalLinesCount, showMonitoringWarning, monitoringFactor, preExistingOverloadThreshold, pypowsyblFastMode,
     actionDictFileName, actionDictStats,

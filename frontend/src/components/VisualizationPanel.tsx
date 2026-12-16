@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
-import React, { useState, useMemo, type RefObject } from 'react';
+import React, { useState, useMemo, useCallback, type RefObject } from 'react';
 import { interactionLogger } from '../utils/interactionLogger';
 import type { DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataIndex, ActionOverviewFilters, UnsimulatedActionScoreInfo, FeedRevealState, FlowMetric, BranchLabelControls } from '../types';
 import MemoizedSvgContainer from './MemoizedSvgContainer';
@@ -101,8 +101,8 @@ export interface OverflowControls {
     onOverflowLayoutChange?: (mode: 'hierarchical' | 'geo') => void;
     /** Single click on an overflow-graph action pin — focus the feed card. */
     onOverflowPinPreview?: (actionId: string) => void;
-    /** Double-click on an action pin (either view) — route to the post-action SLD. */
-    onOverflowPinDoubleClick?: (actionId: string, substation: string) => void;
+    /** Double-click on an action pin (either view, or the Contingency tab's) — route to the post-action SLD; `fromTab`: the pin's tab. */
+    onOverflowPinDoubleClick?: (actionId: string, substation: string, fromTab?: TabId) => void;
     /** Pre-computed pin descriptors posted to the overflow-graph iframe (their substation serves Geo too). */
     overflowPins?: ReadonlyArray<import('../utils/svg/overflowPinPayload').OverflowPin>;
     /** The pins, on both views — on by default. */
@@ -184,10 +184,12 @@ interface VisualizationPanelProps {
      * is currently detached.
      */
     onViewModeChangeForTab?: (tab: TabId, mode: 'network' | 'delta') => void;
-    /** Flows / Impacts switched from the SLD overlay — the main window's mode. Without it the overlay only shows it. */
-    onSldViewModeChange?: (tab: SldTab, mode: 'network' | 'delta') => void;
-    /** MW / Loading % switched from the SLD overlay — the main window's metric. Without it the overlay only shows it. */
-    onSldFlowMetricChange?: (tab: SldTab, metric: FlowMetric) => void;
+    /** Flows / Impacts of the SLD shown in a detached tab's window (`hostTab`) — null: the main window's (`actionViewMode`, the default). */
+    sldViewModeFor?: (hostTab: TabId | null) => 'network' | 'delta';
+    /** Flows / Impacts switched from the SLD overlay — the mode of the window it shows in (`hostTab`; null: the main one). Without it the overlay only shows it. */
+    onSldViewModeChange?: (tab: SldTab, mode: 'network' | 'delta', hostTab?: TabId | null) => void;
+    /** MW / Loading % switched from the SLD overlay — the metric of the window it shows in. Without it the overlay only shows it. */
+    onSldFlowMetricChange?: (tab: SldTab, metric: FlowMetric, hostTab?: TabId | null) => void;
     /** Active power vs loading rate of a tab, and its toggle handler —
      *  window-scoped like the view mode. Without them: MW, no toggle effect. */
     flowMetricForTab?: (tab: TabId) => FlowMetric;
@@ -220,7 +222,8 @@ interface VisualizationPanelProps {
     /** Interactive SLD topology-edit wiring, grouped (D4). See SldEditControls. */
     sldEdit?: SldEditControls;
     voltageLevels: string[];
-    onVlOpen: (vlName: string) => void;
+    /** Open a VL's SLD — `fromTab`: the tab of the gesture; a detached one's window shows it. */
+    onVlOpen: (vlName: string, fromTab?: TabId) => void;
     networkPath: string;
     layoutPath: string;
     onOpenSettings: (tab?: 'recommender' | 'configurations' | 'paths') => void;
@@ -288,6 +291,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     onInspectQueryChangeFor,
     viewModeForTab,
     onViewModeChangeForTab,
+    sldViewModeFor,
     onSldViewModeChange,
     onSldFlowMetricChange,
     flowMetricForTab,
@@ -403,6 +407,16 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     const hasAnyDiagram = !!(nDiagram?.svg || n1Diagram?.svg || actionDiagram?.svg);
     const showPathWarning = !warningDismissed && !hasAnyDiagram;
 
+    // The SLD openers of the Overflow Analysis & Actions and Contingency
+    // tabs say which tab the gesture came from: a detached one's window
+    // shows the SLD. Stable, for the memoised OverflowGeoView.
+    const overflowVlOpen = useCallback((vlId: string) => onVlOpen(vlId, 'overflow'), [onVlOpen]);
+    const pinDoubleClickFrom = useMemo(() => {
+        const from = (fromTab: TabId) => onOverflowPinDoubleClick
+            && ((actionId: string, substation: string) => onOverflowPinDoubleClick(actionId, substation, fromTab));
+        return { overflow: from('overflow'), contingency: from('contingency') };
+    }, [onOverflowPinDoubleClick]);
+
     // Overflow-graph iframe ↔ parent-window plumbing (handshake,
     // pin / filter / node messages, popover state with outside-click
     // dismissal, pin & filter broadcasts). See useOverflowIframe.
@@ -420,11 +434,11 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         overviewFilters,
         overflowGraphTime: result?.overflow_graph_time ?? null,
         onOverflowPinPreview,
-        onOverflowPinDoubleClick,
+        onOverflowPinDoubleClick: pinDoubleClickFrom.overflow,
         onSimulateUnsimulatedAction,
         onOverviewFiltersChange,
         onOverflowPinsToggle,
-        onVlOpen,
+        onVlOpen: overflowVlOpen,
         detachedWindow: detachedTabs['overflow']?.window ?? null,
     });
 
@@ -620,7 +634,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 />
                                 {inspectQuery && voltageLevels.includes(inspectQuery) && (
                                     <button
-                                        onClick={() => onVlOpen(inspectQuery)}
+                                        onClick={() => onVlOpen(inspectQuery, tabId)}
                                         style={{
                                             background: colors.successSoft, color: colors.successText, border: 'none',
                                             borderRadius: '4px', padding: '4px 8px', cursor: 'pointer',
@@ -663,6 +677,60 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
             accentColor={accentColor}
             onFocusDetachedTab={focusDetachedTabCb}
             onReattachTab={reattachTabCb}
+        />
+    );
+
+    // SLD Overlay — floating panel for a voltage level's Single Line
+    // Diagram, in the main window or in the detached window it was opened
+    // from (`vlOverlay.hostTab`, see useSldOverlay): rendered inside that
+    // tab's container, it moves with the tab into its popup, and reads and
+    // switches that window's Flows / Impacts and MW / Loading %. Each call
+    // site renders it only when it is its window.
+    // key={vlOverlay.vlName} ensures position/zoom resets automatically
+    // when a different VL is selected.
+    const sldHostTab: TabId | null = vlOverlay?.hostTab && detachedTabs[vlOverlay.hostTab] ? vlOverlay.hostTab : null;
+    const renderSldOverlay = (hostTab: TabId | null) => vlOverlay && hostTab === sldHostTab && (
+        <SldOverlay
+            key={vlOverlay.vlName}
+            vlOverlay={vlOverlay}
+            inDetachedWindow={!!hostTab}
+            actionViewMode={sldViewModeFor ? sldViewModeFor(hostTab) : actionViewMode}
+            overflowViewMode={overflowSldViewMode}
+            overflowTabOffered={(hostTab ?? activeTab) === 'overflow'}
+            onViewModeChange={onSldViewModeChange && ((tab, mode) => onSldViewModeChange(tab, mode, hostTab))}
+            onFlowMetricChange={onSldFlowMetricChange && ((tab, metric) => onSldFlowMetricChange(tab, metric, hostTab))}
+            flowMetric={hostTab ? flowMetricForTabFn(hostTab) : flowMetric}
+            onOverlayClose={onOverlayClose}
+            onOverlaySldTabChange={onOverlaySldTabChange}
+            n1Diagram={n1Diagram}
+            actionDiagram={actionDiagram}
+            selectedContingency={selectedContingency}
+            result={result}
+            selectedOverloads={selectedOverloads}
+            monitoringFactor={monitoringFactor}
+            editMode={sldEditMode}
+            onEditModeChange={onSldEditModeChange}
+            pendingSwitches={sldEditPendingSwitches}
+            pendingChanges={sldEditPendingChanges}
+            onSwitchClick={onSldSwitchClick}
+            pendingInjections={sldEditPendingInjections}
+            injectionChanges={sldEditInjectionChanges}
+            onInjectionStage={onSldInjectionStage}
+            onInjectionRemove={onSldInjectionRemove}
+            onSimulateEdit={onSldEditSimulate}
+            onResetEdit={onSldEditReset}
+            editSimulationBusy={sldEditBusy}
+            editCombinedWithActionId={sldEditCombinedWithActionId}
+            previewSvg={sldPreviewSvg}
+            previewMetadata={sldPreviewMetadata}
+            previewStale={sldPreviewStale}
+            previewLoading={sldPreviewLoading}
+            focusedSwitchId={sldFocusedSwitchId}
+            onSwitchFocus={onSldSwitchFocus}
+            onSwitchRemove={onSldSwitchRemove}
+            onSwitchRemoveMany={onSldSwitchRemoveMany}
+            onNavigateToVl={onSldNavigateToVl}
+            displayName={displayName}
         />
     );
 
@@ -831,7 +899,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             pdfUrl={result?.pdf_url ?? null} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
                             values={branchLabels?.showValues ?? true}
                             visible={overflowGeo && (activeTab === 'overflow' || !!detachedTabs['overflow'])}
-                            actions={result?.actions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={onVlOpen}
+                            actions={result?.actions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={overflowVlOpen}
                             onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
                             selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds} onPinPreview={onPinPreview}
                             contingency={selectedContingency.length > 0 ? selectedContingency.join('+') : null}
@@ -842,7 +910,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             unsimulatedActionIds={unsimulatedActionIds} unsimulatedActionInfo={unsimulatedActionInfo}
                             onSimulateUnsimulatedAction={onSimulateUnsimulatedAction} feedReveal={feedReveal}
                             pinsEnabled={overflowPinsEnabled} onPinsToggle={onOverflowPinsToggle}
-                            onPinDoubleClick={onOverflowPinDoubleClick} overflowPins={overflowPins}
+                            onPinDoubleClick={pinDoubleClickFrom.overflow} overflowPins={overflowPins}
                             analysisLoading={analysisLoading}
                         />
                         {overflowGeo && n1Diagram?.svg && (
@@ -886,6 +954,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 displayName={displayName}
                             />
                         )}
+                        {renderSldOverlay('overflow')}
                     </div>
                 </DetachableTabHost>
                 {activeTab === 'overflow' && detachedTabs['overflow'] && renderDetachedPlaceholder('overflow', OVERFLOW_TAB_LABEL, colors.success)}
@@ -946,6 +1015,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         {nDiagram?.svg && (
                             <DiagramLegend tabId="n" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} flowMetric={flowMetricForTabFn('n')} />
                         )}
+                        {renderSldOverlay('n')}
                     </div>
                 </DetachableTabHost>
                 {activeTab === 'n' && detachedTabs['n'] && renderDetachedPlaceholder('n', 'Network (N)', colors.brand)}
@@ -1003,13 +1073,14 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             feedReveal={feedReveal} selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
                             overloadedLines={overloadedLinesMemo} displayName={displayName}
                             onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
-                            onPinPreview={onPinPreview} onPinDoubleClick={onOverflowPinDoubleClick} overflowPins={overflowPins}
+                            onPinPreview={onPinPreview} onPinDoubleClick={pinDoubleClickFrom.contingency} overflowPins={overflowPins}
                             onSimulateUnsimulatedAction={onSimulateUnsimulatedAction}
                         />
                         {renderTabOverlay('contingency', true)}
                         {n1Diagram?.svg && (
                             <DiagramLegend tabId="contingency" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} flowMetric={flowMetricForTabFn('contingency')} />
                         )}
+                        {renderSldOverlay('contingency')}
                     </div>
                 </DetachableTabHost>
                 {activeTab === 'contingency' && detachedTabs['contingency'] && renderDetachedPlaceholder('contingency', contingencyTabLabel, colors.danger)}
@@ -1083,6 +1154,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         {actionDiagram?.svg && (
                             <DiagramLegend tabId="action" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} flowMetric={flowMetricForTabFn('action')} />
                         )}
+                        {renderSldOverlay('action')}
                     </div>
                 </DetachableTabHost>
                 {activeTab === 'action' && detachedTabs['action'] && renderDetachedPlaceholder('action', actionTabTitle, 'var(--signal-action-target)')}
@@ -1174,52 +1246,9 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                     );
                 })()}
 
-                {/* SLD Overlay — floating panel for voltage-level Single Line Diagram.
-                    key={vlOverlay.vlName} ensures position/zoom resets automatically
-                    when a different VL is selected. */}
-                {vlOverlay && (
-                    <SldOverlay
-                        key={vlOverlay.vlName}
-                        vlOverlay={vlOverlay}
-                        actionViewMode={actionViewMode}
-                        overflowViewMode={overflowSldViewMode}
-                        overflowTabOffered={activeTab === 'overflow'}
-                        onViewModeChange={onSldViewModeChange}
-                        onFlowMetricChange={onSldFlowMetricChange}
-                        flowMetric={flowMetric}
-                        onOverlayClose={onOverlayClose}
-                        onOverlaySldTabChange={onOverlaySldTabChange}
-                        n1Diagram={n1Diagram}
-                        actionDiagram={actionDiagram}
-                        selectedContingency={selectedContingency}
-                        result={result}
-                        selectedOverloads={selectedOverloads}
-                        monitoringFactor={monitoringFactor}
-                        editMode={sldEditMode}
-                        onEditModeChange={onSldEditModeChange}
-                        pendingSwitches={sldEditPendingSwitches}
-                        pendingChanges={sldEditPendingChanges}
-                        onSwitchClick={onSldSwitchClick}
-                        pendingInjections={sldEditPendingInjections}
-                        injectionChanges={sldEditInjectionChanges}
-                        onInjectionStage={onSldInjectionStage}
-                        onInjectionRemove={onSldInjectionRemove}
-                        onSimulateEdit={onSldEditSimulate}
-                        onResetEdit={onSldEditReset}
-                        editSimulationBusy={sldEditBusy}
-                        editCombinedWithActionId={sldEditCombinedWithActionId}
-                        previewSvg={sldPreviewSvg}
-                        previewMetadata={sldPreviewMetadata}
-                        previewStale={sldPreviewStale}
-                        previewLoading={sldPreviewLoading}
-                        focusedSwitchId={sldFocusedSwitchId}
-                        onSwitchFocus={onSldSwitchFocus}
-                        onSwitchRemove={onSldSwitchRemove}
-                        onSwitchRemoveMany={onSldSwitchRemoveMany}
-                        onNavigateToVl={onSldNavigateToVl}
-                        displayName={displayName}
-                    />
-                )}
+                {/* SLD Overlay in the main window — unless a detached tab's
+                    window shows it (see renderSldOverlay). */}
+                {renderSldOverlay(null)}
 
                 {/* (Zoom, inspect, Flow/Impacts and Tie controls are
                     rendered INSIDE each tab container via

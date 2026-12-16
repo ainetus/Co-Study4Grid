@@ -25,7 +25,15 @@ export interface SldOverlayState {
      * kept current by the host: the Overflow sub-tab draws its state.
      */
     overflowCutActionIdForSld: MutableRefObject<string | null>;
-    handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab) => void;
+    /**
+     * Open a voltage level's SLD. `forceTab` imposes its sub-tab. `fromTab`
+     * is the diagram tab the gesture came from: the sub-tab follows it
+     * rather than the main window's tab and, when that tab is detached, the
+     * SLD shows in its window (`VlOverlay.hostTab`) — unless the operator
+     * keeps every SLD in the main window. Absent (an action card, a lever…):
+     * the main window.
+     */
+    handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => void;
     handleOverlaySldTabChange: (sldTab: SldTab) => void;
     handleOverlayClose: () => void;
     /**
@@ -49,6 +57,14 @@ export function sldStateActionId(overlay: VlOverlay): string | null {
     return null;
 }
 
+/** The windows an SLD can show in besides the main one. */
+export interface SldWindows {
+    /** Tabs living in their own window (only the keys are read). */
+    detachedTabs?: Partial<Record<TabId, unknown>>;
+    /** The setting: an SLD opened from a detached window shows there (default) — else in the main one. */
+    inDetachedWindow?: boolean;
+}
+
 /**
  * @param activeTab              currently-visible main-window tab
  * @param liveSelectedActionId   optional live selectedActionId used as a
@@ -59,9 +75,16 @@ export function sldStateActionId(overlay: VlOverlay): string | null {
  *                                this fallback the backend rejected the
  *                                switch with "Action '' not found in
  *                                last analysis result."
+ * @param windows                the detached windows an SLD may open in
  */
-export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | null): SldOverlayState {
+export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | null, windows: SldWindows = {}): SldOverlayState {
+    const { detachedTabs, inDetachedWindow = true } = windows;
     const [vlOverlay, setVlOverlay] = useState<VlOverlay | null>(null);
+    // Its window went back to the main one (reattached, closed): the SLD
+    // follows it — for good, detaching that tab again does not take it back.
+    if (vlOverlay?.hostTab && !detachedTabs?.[vlOverlay.hostTab]) {
+        setVlOverlay({ ...vlOverlay, hostTab: null });
+    }
     const selectedContingencyForSld = useRef<string[]>([]);
     const overflowCutActionIdForSld = useRef<string | null>(null);
     // Mirror the selectedActionId into a ref so the fetch closure
@@ -178,14 +201,19 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
         }
     }, []);
 
-    const handleVlDoubleClick = useCallback((actionId: string, vlName: string, forceTab?: SldTab) => {
+    const handleVlDoubleClick = useCallback((actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => {
+        // A gesture in a detached tab's window opens the SLD there, unless
+        // the operator keeps every SLD in the main window.
+        const hostTab = fromTab && inDetachedWindow && detachedTabs?.[fromTab] ? fromTab : null;
         interactionLogger.record('sld_overlay_opened', {
             vl_name: vlName, action_id: actionId, forced_tab: forceTab ?? null,
+            from_tab: fromTab ?? null, window: hostTab,
         });
         // ``forceTab`` lets a caller (e.g. the overflow-graph pin
         // double-click) jump straight to a specific sub-tab regardless
-        // of the current main-window tab. Without it we infer from
-        // ``activeTab`` so the SLD opens on the matching variant.
+        // of the current main-window tab. Without it we infer from the
+        // tab the gesture came from — a detached window's own, else
+        // ``activeTab`` — so the SLD opens on the matching variant.
         // When the parent tab is neither 'n' nor 'contingency' (e.g. 'overflow'
         // or 'overview') we'd previously default to 'action' — but
         // that strands the user on a "No action selected" placeholder
@@ -195,23 +223,24 @@ export function useSldOverlay(activeTab: TabId, liveSelectedActionId?: string | 
         // overflow graph was built from. Once the analysis has its card,
         // Overflow Analysis & Actions opens on the state its graph
         // sketches: the Overflow sub-tab.
+        const viewTab = fromTab ?? activeTab;
         let initialTab: SldTab;
         if (forceTab) {
             initialTab = forceTab;
-        } else if (activeTab === 'n') {
+        } else if (viewTab === 'n') {
             initialTab = 'n';
-        } else if (activeTab === 'contingency') {
+        } else if (viewTab === 'contingency') {
             initialTab = 'contingency';
-        } else if (activeTab === 'overflow' && overflowCutActionIdForSld.current) {
+        } else if (viewTab === 'overflow' && overflowCutActionIdForSld.current) {
             initialTab = 'overflow';
         } else if (actionId) {
             initialTab = 'action';
         } else {
             initialTab = 'contingency';
         }
-        setVlOverlay({ vlName, actionId, svg: null, sldMetadata: null, loading: true, error: null, tab: initialTab });
+        setVlOverlay({ vlName, actionId, svg: null, sldMetadata: null, loading: true, error: null, tab: initialTab, hostTab });
         fetchSldVariant(vlName, actionId, initialTab, selectedContingencyForSld.current);
-    }, [activeTab, fetchSldVariant]);
+    }, [activeTab, detachedTabs, inDetachedWindow, fetchSldVariant]);
 
     const handleOverlaySldTabChange = useCallback((sldTab: SldTab) => {
         if (!vlOverlay) return;

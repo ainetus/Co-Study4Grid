@@ -138,7 +138,19 @@ export interface SldOverlayProps {
     onNavigateToVl?: (vlId: string) => void;
     /** Resolve an element / VL id to its display name — the overlay title. */
     displayName?: (id: string) => string;
+    /**
+     * Shown in a detached tab's window rather than the main one. It opens
+     * under the window's floating header (its Reattach button) and stacks
+     * over the tab's own controls and pin cards, which share its stacking
+     * context there — in the main window they stay in their tab's, under it.
+     */
+    inDetachedWindow?: boolean;
 }
+
+// Where the overlay opens: the diagram's top-left corner — in a detached
+// window, under its floating header (8 px from the top, ~28 px tall).
+const OPEN_POS = { x: 16, y: 16 };
+const OPEN_POS_DETACHED = { x: 16, y: 48 };
 
 const SldOverlay: React.FC<SldOverlayProps> = ({
     vlOverlay, actionViewMode, overflowViewMode = 'delta', overflowTabOffered = false,
@@ -170,6 +182,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     onSwitchRemoveMany,
     onNavigateToVl,
     displayName,
+    inDetachedWindow = false,
 }) => {
     const overlayBodyRef = useRef<HTMLDivElement>(null);
     // True once a press-drag has moved the pointer beyond a small slop
@@ -184,7 +197,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     const previewActive = !!previewSvg;
     const activeSvg = previewSvg ?? vlOverlay.svg;
     const activeMetadata = previewMetadata ?? vlOverlay.sldMetadata;
-    const [overlayPos, setOverlayPos] = useState({ x: 16, y: 16 });
+    const [overlayPos, setOverlayPos] = useState(inDetachedWindow ? OPEN_POS_DETACHED : OPEN_POS);
     const [overlayTransform, setOverlayTransform] = useState({ scale: 1, tx: 0, ty: 0 });
     // Keep the latest transform readable inside layout effects that depend
     // only on the SVG identity (so they don't re-run on every pan frame).
@@ -235,11 +248,15 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         if (!(natW > 1 && natH > 1)) return;
         autoSizedKeyRef.current = key;
 
-        const vw = window.innerWidth || 1200;
-        const vh = window.innerHeight || 900;
+        // The viewport of the window the overlay is in (a detached tab's
+        // popup fits it whole under its opening position).
+        const view = body.ownerDocument.defaultView ?? window;
+        const vw = view.innerWidth || 1200;
+        const vh = view.innerHeight || 900;
+        const openY = (inDetachedWindow ? OPEN_POS_DETACHED : OPEN_POS).y;
         const HEADER = 46, PANEL = 86, PAD = 14;
         const targetW = Math.round(Math.min(Math.max(natW + PAD, 320), vw * 0.95));
-        const targetH = Math.round(Math.min(Math.max(natH + HEADER + PANEL + PAD, 300), vh * 0.92));
+        const targetH = Math.round(Math.min(Math.max(natH + HEADER + PANEL + PAD, 300), vh * 0.92, vh - openY - PAD));
         setOverlaySize({ w: targetW, h: targetH });
 
         const bodyW = targetW - PAD;
@@ -251,7 +268,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         // so staging a change doesn't clip the top of the diagram.
         const tx = Math.max(4, (bodyW - natW * fitScale) / 2);
         setOverlayTransform({ scale: fitScale, tx, ty: 4 });
-    }, [activeSvg, vlOverlay.vlName, vlOverlay.tab, vlOverlay.actionId, vlOverlay.loading, previewActive]);
+    }, [activeSvg, vlOverlay.vlName, vlOverlay.tab, vlOverlay.actionId, vlOverlay.loading, previewActive, inDetachedWindow]);
 
     // Flow values in the diagram tabs' view: MW or Loading %, Flows or
     // Impacts. The N state is the Impacts' reference: Flows there, as on its
@@ -947,7 +964,9 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                 height: overlaySize ? overlaySize.h + 'px' : '420px',
                 minWidth: '220px', minHeight: '150px', maxWidth: '95vw', maxHeight: '92vh',
                 background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '8px',
-                boxShadow: '0 4px 24px rgba(0,0,0,0.22)', zIndex: 45,
+                // Detached: over the tab's controls (100), Inspect list (200) and
+                // pin cards (300), under the window's floating header (400).
+                boxShadow: '0 4px 24px rgba(0,0,0,0.22)', zIndex: inDetachedWindow ? 350 : 45,
                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
                 resize: 'both', boxSizing: 'border-box',
             }}

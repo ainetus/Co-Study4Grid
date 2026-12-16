@@ -708,6 +708,7 @@ export interface SettingsBackup {
     nInitialSuggestions?: number;
     requireFirstGuess?: boolean;
     showPinsOnContingency?: boolean;
+    sldInDetachedWindow?: boolean;
     contextSiteMinMw?: number;
     linesMonitoringPath: string;
     monitoringFactor: number;
@@ -804,6 +805,11 @@ export interface VlOverlay {
     loading: boolean;
     error: string | null;
     tab: SldTab;
+    /**
+     * The detached tab whose window shows the SLD — the one it was opened
+     * from (see `useSldOverlay`). Absent / null: the main window.
+     */
+    hostTab?: TabId | null;
     flow_deltas?: Record<string, FlowDelta>;
     reactive_flow_deltas?: Record<string, FlowDelta>;
     asset_deltas?: Record<string, AssetDelta>;

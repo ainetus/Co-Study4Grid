@@ -232,7 +232,8 @@ export interface DiagramsState {
   handleManualZoomIn: (targetTab?: TabId) => void;
   handleManualZoomOut: (targetTab?: TabId) => void;
   handleManualReset: (targetTab?: TabId) => void;
-  handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab) => void;
+  /** Open a VL's SLD — `fromTab`: the tab the gesture came from (its window), see useSldOverlay. */
+  handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => void;
   handleOverlaySldTabChange: (sldTab: SldTab) => void;
   handleOverlayClose: () => void;
   handleAssetClick: (
@@ -294,6 +295,8 @@ export function useDiagrams(
   detachedTabs?: Partial<Record<TabId, unknown>>,
   // The setting: whether the action pins show on the Contingency tab as they appear.
   contingencyPinsDefault = false,
+  // The setting: whether an SLD opened from a detached window shows there.
+  sldInDetachedWindow = true,
 ): DiagramsState {
   // Tab
   const [activeTab, setActiveTab] = useState<TabId>('n');
@@ -312,6 +315,9 @@ export function useDiagrams(
   useLayoutEffect(() => {
     contingencyPinsRef.current = { shown: contingencyPinsShown, byDefault: contingencyPinsDefault };
   }, [contingencyPinsShown, contingencyPinsDefault]);
+  // The SLD-window setting, for the `view_state` a study's log opens with.
+  const sldInDetachedWindowRef = useRef(sldInDetachedWindow);
+  useLayoutEffect(() => { sldInDetachedWindowRef.current = sldInDetachedWindow; }, [sldInDetachedWindow]);
   const handleContingencyPinsToggle = useCallback((enabled: boolean) => {
     interactionLogger.record('contingency_pins_toggled', { enabled });
     setContingencyPinsOverride(enabled);
@@ -370,6 +376,7 @@ export function useDiagrams(
       sidebar_collapsed: prefs.sidebarCollapsed,
       detached_tabs: prefs.detachedTabs,
       contingency_pins: contingencyPinsRef.current.byDefault,
+      sld_in_detached_window: sldInDetachedWindowRef.current,
     });
   }, []);
 
@@ -461,8 +468,9 @@ export function useDiagrams(
   // `selectedActionId` lets the overlay fall back to the live
   // value when the user switches to the 'action' sub-tab of an
   // SLD that was opened from the N or N-1 tab (the stored
-  // vlOverlay.actionId is '' in that case).
-  const sldOverlay = useSldOverlay(activeTab, selectedActionId);
+  // vlOverlay.actionId is '' in that case). The detached windows are where
+  // an SLD opened from one of them shows (the setting permitting).
+  const sldOverlay = useSldOverlay(activeTab, selectedActionId, { detachedTabs, inDetachedWindow: sldInDetachedWindow });
   const {
     vlOverlay,
     setVlOverlay,

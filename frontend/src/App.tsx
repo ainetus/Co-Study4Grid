@@ -126,7 +126,7 @@ function App() {
   });
   const { detachedTabs, detach: detachTab, reattach: reattachTab, focus: focusDetachedTab } = detachedTabsHook;
 
-  const diagrams = useDiagrams(branches, voltageLevels, selectedContingency, detachedTabs, settings.showPinsOnContingency);
+  const diagrams = useDiagrams(branches, voltageLevels, selectedContingency, detachedTabs, settings.showPinsOnContingency, settings.sldInDetachedWindow);
 
   // ===== Overflow Geo view PZ (for tied-tab sync) =====
   // The Overflow Analysis & Actions tab's Geo view (the N-1 NAD with the
@@ -1206,7 +1206,7 @@ function App() {
 
 
 
-  const { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
+  const { viewModeForTab, handleViewModeChangeForTab, sldViewModeFor, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels } = useDiagramHighlights({
     diagrams,
     result,
     selectedContingency,
@@ -1292,14 +1292,15 @@ function App() {
     diagrams.setInspectQueryForTab(targetTab, q);
   }, [diagrams]);
 
-  const handleVlOpen = useCallback((vlName: string) => {
+  const handleVlOpen = useCallback((vlName: string, fromTab?: TabId) => {
     // Always carry the currently-selected action id into the SLD
     // overlay — NOT just when activeTab === 'action'. The SLD's
     // internal sub-tab buttons let the user switch to the "action"
     // sub-tab from any tab, and if we open the overlay with an
     // empty actionId the backend rejects the switch with
     // "Action '' not found in last analysis result".
-    handleVlDoubleClick(selectedActionId || '', vlName);
+    // `fromTab`: the diagram tab of the gesture — a detached one's window shows the SLD.
+    handleVlDoubleClick(selectedActionId || '', vlName, undefined, fromTab);
   }, [handleVlDoubleClick, selectedActionId]);
 
   // Game Mode beginner assistance: single-click a lever hint to locate +
@@ -1310,11 +1311,11 @@ function App() {
 
   // Clicking a (relabelled) feeder name on the SLD jumps to the far-end VL's
   // SLD, keeping the current sub-tab so the same contingency / overload stays
-  // in view from the other extremity.
+  // in view from the other extremity — and its window.
   const handleSldNavigateToVl = useCallback((vlId: string) => {
     if (!vlOverlay) return;
     interactionLogger.record('sld_feeder_navigated', { from_vl: vlOverlay.vlName, to_vl: vlId });
-    handleVlDoubleClick(vlOverlay.actionId || selectedActionId || '', vlId, vlOverlay.tab);
+    handleVlDoubleClick(vlOverlay.actionId || selectedActionId || '', vlId, vlOverlay.tab, vlOverlay.hostTab ?? undefined);
   }, [vlOverlay, handleVlDoubleClick, selectedActionId]);
 
   // Keep the VL-disk interaction callbacks in refs so the delegated
@@ -1353,7 +1354,7 @@ function App() {
       attachVlInteractions(container, metaIndex, {
         displayName: (id) => vlDisplayNameRef.current(id),
         onSelect: (vlId) => vlSelectRef.current(tab, vlId),
-        onOpenSld: (vlId) => vlOpenSldRef.current(vlId),
+        onOpenSld: (vlId) => vlOpenSldRef.current(vlId, tab),
       }),
     );
     return () => teardowns.forEach((teardown) => teardown());
@@ -1367,14 +1368,14 @@ function App() {
   // that substation's SLD on the post-action ('action') sub-tab.
   // Guarded on the action being known to the analysis result —
   // double-clicks on stale or unknown pins are silently ignored.
-  const handleOverflowPinDoubleClick = useCallback((actionId: string, substation: string) => {
+  const handleOverflowPinDoubleClick = useCallback((actionId: string, substation: string, fromTab?: TabId) => {
     if (!actionId || !substation) return;
     const knownAction = !!result?.actions?.[actionId];
     if (!knownAction) return;
     interactionLogger.record('overflow_pin_double_clicked', {
       actionId, substation,
     });
-    handleVlDoubleClick(actionId, substation, 'action');
+    handleVlDoubleClick(actionId, substation, 'action', fromTab);
   }, [handleVlDoubleClick, result?.actions]);
 
   const handleCancelDialog = useCallback(() => {
@@ -1721,6 +1722,7 @@ function App() {
             onViewModeChange={handleViewModeChange}
             viewModeForTab={viewModeForTab}
             onViewModeChangeForTab={handleViewModeChangeForTab}
+            sldViewModeFor={sldViewModeFor}
             onSldViewModeChange={handleSldViewModeChange}
             onSldFlowMetricChange={handleSldFlowMetricChange}
             flowMetricForTab={flowMetricForTab}

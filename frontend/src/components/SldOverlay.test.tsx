@@ -1801,6 +1801,37 @@ describe('SldOverlay', () => {
                 spy.mockRestore();
             }
         });
+
+        it('opens under a detached window\'s header and over its tab\'s controls — at the corner in the main window', () => {
+            const { rerender } = render(<SldOverlay {...props()} />);
+            const win = () => screen.getByTestId('sld-overlay') as HTMLElement;
+            expect([win().style.top, win().style.zIndex]).toEqual(['16px', '45']);
+            rerender(<SldOverlay key="detached" {...props({ inDetachedWindow: true })} />);
+            expect([win().style.top, win().style.zIndex]).toEqual(['48px', '350']);
+        });
+
+        it('sizes itself against the viewport of its own window — a detached tab\'s popup', () => {
+            // The popup: a document of its own, smaller than the main window (1024×768).
+            const frame = document.createElement('iframe');
+            document.body.appendChild(frame);
+            const popup = frame.contentWindow as Window & typeof globalThis;
+            Object.defineProperty(popup, 'innerWidth', { value: 600, configurable: true });
+            Object.defineProperty(popup, 'innerHeight', { value: 500, configurable: true });
+            const spy = vi.spyOn(popup.Element.prototype, 'getBoundingClientRect').mockReturnValue(
+                { width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect,
+            );
+            try {
+                const container = popup.document.body.appendChild(popup.document.createElement('div'));
+                render(<SldOverlay {...props({ inDetachedWindow: true })} />, { container });
+                const win = container.querySelector('[data-testid="sld-overlay"]') as HTMLElement;
+                // 95 % of the popup's width; its height less the opening position.
+                expect(win.style.width).toBe('570px');
+                expect(win.style.height).toBe(`${500 - 48 - 14}px`);
+            } finally {
+                spy.mockRestore();
+                frame.remove();
+            }
+        });
     });
 
     describe('feeder relabelling — other-end VL name (Issue 1)', () => {
