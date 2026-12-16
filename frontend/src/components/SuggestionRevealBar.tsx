@@ -8,7 +8,7 @@
 import React from 'react';
 import { colors } from '../styles/tokens';
 
-interface SuggestionRevealBarProps {
+export interface SuggestionRevealBarProps {
     /** Suggested cards currently listed. */
     shown: number;
     /** Every suggestion in the Suggested list (shown + hidden). */
@@ -17,6 +17,11 @@ interface SuggestionRevealBarProps {
     step: number;
     onShowMore: () => void;
     onShowAll: () => void;
+    /** Prefixes the test ids: the Compare Actions table shows its own bar
+     *  while the feed's stays mounted behind it. */
+    testIdPrefix?: string;
+    /** Merged over the bar's style — its margins suit the feed. */
+    style?: React.CSSProperties;
 }
 
 const buttonStyle: React.CSSProperties = {
@@ -37,15 +42,17 @@ const buttonStyle: React.CSSProperties = {
  * N more" (the next batch) and "Show all". When the next batch would
  * take in every remaining card, the single "Show N more" button does.
  */
-const SuggestionRevealBar: React.FC<SuggestionRevealBarProps> = ({ shown, total, step, onShowMore, onShowAll }) => {
+const SuggestionRevealBar: React.FC<SuggestionRevealBarProps> = ({
+    shown, total, step, onShowMore, onShowAll, testIdPrefix = '', style,
+}) => {
     const hidden = total - shown;
     const nextBatch = Math.min(step, hidden);
     return (
         <div
-            data-testid="suggestion-reveal-bar"
+            data-testid={`${testIdPrefix}suggestion-reveal-bar`}
             style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                flexWrap: 'wrap', gap: '6px', margin: '4px 0 10px 0',
+                flexWrap: 'wrap', gap: '6px', margin: '4px 0 10px 0', ...style,
             }}
         >
             <span
@@ -57,7 +64,7 @@ const SuggestionRevealBar: React.FC<SuggestionRevealBarProps> = ({ shown, total,
             <span style={{ display: 'flex', gap: '6px', marginLeft: 'auto' }}>
                 <button
                     type="button"
-                    data-testid="show-more-suggestions"
+                    data-testid={`${testIdPrefix}show-more-suggestions`}
                     onClick={onShowMore}
                     style={buttonStyle}
                 >
@@ -66,7 +73,7 @@ const SuggestionRevealBar: React.FC<SuggestionRevealBarProps> = ({ shown, total,
                 {hidden > step && (
                     <button
                         type="button"
-                        data-testid="show-all-suggestions"
+                        data-testid={`${testIdPrefix}show-all-suggestions`}
                         onClick={onShowAll}
                         title={`Reveal the ${hidden} remaining suggestions`}
                         style={buttonStyle}

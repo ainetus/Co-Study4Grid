@@ -21,6 +21,7 @@ import {
 } from '../utils/actionComparison';
 import ActionName from './ActionName';
 import { Glyph, type GlyphKind } from './Glyph';
+import SuggestionRevealBar, { type SuggestionRevealBarProps } from './SuggestionRevealBar';
 
 interface ActionComparisonModalProps {
     isOpen: boolean;
@@ -37,6 +38,9 @@ interface ActionComparisonModalProps {
      *  selected one then leaves the selection). */
     onActionFavorite: (actionId: string) => void;
     onActionReject: (actionId: string) => void;
+    /** The feed's "Show N more / Show all" while its progressive reveal still
+     *  hides suggestions: the ones revealed join the table. */
+    reveal?: SuggestionRevealBarProps | null;
 }
 
 /** What the two column groups give — their header's tooltip. */
@@ -49,25 +53,20 @@ const TIPS = {
 
 type Decision = 'select' | 'reject';
 
-/** A row's two decisions — the card rail's star and cross. The decision
- *  taken shows pressed; the other one changes it. A suggestion has none. */
+/** A row's two decisions — the card rail's star and cross, pictograms only.
+ *  The decision taken shows pressed (tinted, the star filled); the other one
+ *  changes it. A suggestion has none. */
 const DECISION: Record<Decision, {
-    glyph: GlyphKind; label: string; done: string; status: ComparisonStatus;
-    bg: string; fg: string; border: string; tint: string;
+    glyph: GlyphKind; status: ComparisonStatus; tint: string; bg: string; border: string;
 }> = {
-    select: {
-        glyph: 'star', label: 'Select', done: 'Selected', status: 'selected',
-        bg: colors.warningSoft, fg: colors.warningText, border: colors.warningBorder, tint: colors.warningStrong,
-    },
-    reject: {
-        glyph: 'cross', label: 'Reject', done: 'Rejected', status: 'rejected',
-        bg: colors.dangerSoft, fg: colors.dangerText, border: colors.danger, tint: colors.danger,
-    },
+    select: { glyph: 'star', status: 'selected', tint: colors.warningStrong, bg: colors.warningSoft, border: colors.warningBorder },
+    reject: { glyph: 'cross', status: 'rejected', tint: colors.danger, bg: colors.dangerSoft, border: colors.danger },
 };
 
+/** The button's tooltip and accessible name — it carries no text. */
 const decisionTip = (decision: Decision, status: ComparisonStatus): string => {
-    if (decision === 'select') return status === 'selected' ? 'Selected — Reject takes it out of the selection' : 'Select this action';
-    if (status === 'rejected') return 'Rejected — Select brings it back';
+    if (decision === 'select') return status === 'selected' ? 'Selected — the cross takes it out of the selection' : 'Select this action';
+    if (status === 'rejected') return 'Rejected — the star brings it back';
     return status === 'selected' ? 'Remove from selected — it moves to the rejected actions' : 'Reject this action';
 };
 
@@ -91,7 +90,8 @@ const pillStyle = (bg: string, fg: string): React.CSSProperties => ({
  * The actions of the feed side by side: for each, the contingency's
  * overloaded line still the most loaded after it, and the most loaded line
  * of the network after it — sortable by either loading — and the place to
- * select or reject them with that overview in sight.
+ * select or reject them with that overview in sight, and to reveal more of
+ * the suggestions without going back to the feed.
  */
 const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     isOpen,
@@ -103,8 +103,12 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     displayName = (id: string) => id,
     onActionFavorite,
     onActionReject,
+    reveal = null,
 }) => {
     const [sort, setSort] = useState<ComparisonSort>(DEFAULT_COMPARISON_SORT);
+    // A closed table forgets its sort: each opening starts on the max
+    // loading, lowest first, whatever the last look sorted by.
+    if (!isOpen && sort !== DEFAULT_COMPARISON_SORT) setSort(DEFAULT_COMPARISON_SORT);
     const sortedRows = useMemo(() => sortComparisonRows(rows, sort), [rows, sort]);
 
     // Logged on a real transition only — the modal mounts closed, and
@@ -191,27 +195,24 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     const decisionButton = (decision: Decision, id: string, status: ComparisonStatus) => {
         const d = DECISION[decision];
         const done = status === d.status;
+        const tip = decisionTip(decision, status);
         return (
             <button
                 type="button"
                 data-testid={`compare-row-${id}-${decision}`}
                 aria-pressed={done}
+                aria-label={tip}
                 disabled={done}
-                title={decisionTip(decision, status)}
+                title={tip}
                 onClick={() => (decision === 'select' ? onActionFavorite : onActionReject)(id)}
                 style={{
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', whiteSpace: 'nowrap',
-                    fontSize: text.xs, fontWeight: 600, padding: '2px 8px', borderRadius: radius.sm,
-                    border: `1px solid ${done ? d.border : colors.border}`,
-                    background: done ? d.bg : colors.surface,
-                    color: done ? d.fg : colors.textPrimary,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '3px', lineHeight: 0,
+                    borderRadius: radius.sm, border: `1px solid ${done ? d.border : colors.border}`,
+                    background: done ? d.bg : colors.surface, color: d.tint,
                     cursor: done ? 'default' : 'pointer',
                 }}
             >
-                <span style={{ display: 'inline-flex', color: done ? d.fg : d.tint }}>
-                    <Glyph kind={d.glyph} size={11} filled={done && decision === 'select'} />
-                </span>
-                {done ? d.done : d.label}
+                <Glyph kind={d.glyph} size={14} filled={done && decision === 'select'} />
             </button>
         );
     };
@@ -253,7 +254,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                                 <th rowSpan={2}>Action</th>
                                 {groupHeader('after', 'Contingency overload', TIPS.overload)}
                                 {groupHeader('gauge', 'Max loading', TIPS.max)}
-                                <th rowSpan={2} title={TIPS.decision} style={WHOLE}>Decision</th>
+                                <th rowSpan={2} title={TIPS.decision} style={{ ...WHOLE, textAlign: 'center', cursor: 'help' }}>Decision</th>
                             </tr>
                             <tr>
                                 {sortHeader('overload')}
@@ -297,9 +298,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                                     <td>{max ? loadingBadge(max.rho, `compare-row-${id}-max-rho`) : '—'}</td>
                                     {lineCell(max?.line ?? null, `compare-row-${id}-max-line`)}
                                     <td>
-                                        {/* Two equal columns: the buttons line up from row to row
-                                            whatever their label (Select / Selected). */}
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'center', gap: '6px' }}>
                                             {decisionButton('select', id, status)}
                                             {decisionButton('reject', id, status)}
                                         </div>
@@ -310,8 +309,11 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                     </table>
                 </div>
 
-                <div style={{ padding: '12px 24px', borderTop: `1px solid ${colors.borderSubtle}`, display: 'flex', justifyContent: 'flex-end', background: colors.surfaceRaised }}>
-                    <button onClick={onClose} style={{ padding: '8px 20px', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer', fontWeight: 500, color: colors.textTertiary }}>Close</button>
+                <div style={{ padding: '12px 24px', borderTop: `1px solid ${colors.borderSubtle}`, display: 'flex', alignItems: 'center', gap: '16px', background: colors.surfaceRaised }}>
+                    {/* The feed's own bar: the suggestions it reveals join the
+                        table, sorted in, without going back to the feed. */}
+                    {reveal && <SuggestionRevealBar {...reveal} testIdPrefix="compare-" style={{ margin: 0, gap: '6px 12px' }} />}
+                    <button onClick={onClose} style={{ marginLeft: 'auto', padding: '8px 20px', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer', fontWeight: 500, color: colors.textTertiary }}>Close</button>
                 </div>
             </div>
         </div>
