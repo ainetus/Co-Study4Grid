@@ -96,9 +96,7 @@ expert_backend/
 │   │   │                          #   (incl. the `redispatch` classify tag, 0.8.0)
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
 │   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
-│   │   │                          #   card (`disco_` ids, origin overflow_analysis,
-│   │   │                          #   `overflow_cut_action_id`) — the SLD's
-│   │   │                          #   Overflow sub-tab
+│   │   │                          #   card (`disco_` ids, origin overflow_analysis)
 │   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
@@ -645,11 +643,6 @@ with `application/x-ndjson`. Events are JSON lines:
   the referenced file is now an interactive `.html` viewer by default
   (`config.VISUALIZATION_FORMAT="html"` set in
   `recommender_service.update_config`) and `.pdf` on legacy installs.
-- `{"type":"overflow_cut", "overflow_cut_action_id":..., "action":...}`
-  (step 2, right after `pdf`, before the discovery) — the overflow
-  analysis's card: the lines the graph cut, disconnected
-  (`AnalysisMixin._simulate_overflow_cut`). The SLD's Overflow sub-tab
-  reads it before the suggestions arrive.
 - `{"type":"result", ...}` or `{"type":"metrics", ...}` /
   `{"type":"diagram", ...}` — final payloads.
 - `{"type":"error", "message":...}` — failure event; stream closes.

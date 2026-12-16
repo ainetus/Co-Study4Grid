@@ -118,6 +118,7 @@ const SPEC: Record<string, SpecRow> = {
   // Overflow Analysis tab — Co-Study4Grid pin overlay toggle.
   overflow_pins_toggled:          { required: new Set(['enabled']) },
   contingency_pins_toggled:       { required: new Set(['enabled']) },
+  sld_overflow_graph_toggled:     { required: new Set(['enabled']) },
   // Click on a pin overlaid on the overflow graph (forwarded from
   // the iframe via postMessage).
   overflow_pin_clicked:           { required: new Set(['actionId']) },
@@ -142,7 +143,7 @@ const SPEC: Record<string, SpecRow> = {
   // A wheel / drag view once it settles (rounded user-space viewBox).
   diagram_view_settled:           { required: new Set(['tab', 'x', 'y', 'w', 'h']) },
   // The view a study starts from (resetViewDefaults): defaults + kept preferences.
-  view_state:                     { required: new Set(['view_mode', 'overflow_sld_view_mode', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']), optional: new Set(['sld_in_detached_window']) },
+  view_state:                     { required: new Set(['view_mode', 'sld_overflow_graph', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']), optional: new Set(['sld_in_detached_window']) },
   inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab', 'source']) },
   overflow_popover_closed:        { required: new Set(['reason']) },
   vl_names_toggled:               { required: new Set(['show']) },

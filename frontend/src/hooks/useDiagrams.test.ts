@@ -174,6 +174,28 @@ describe('useDiagrams — interaction logging', () => {
         expect(interactionLogger.getLog().map(e => e.details.window)).toEqual(['contingency', null]);
     });
 
+    it('opens the SLD in the Overflow graph mode from the overflow graph, else in its tab\'s values', () => {
+        const { result } = renderHook(() => useDiagrams([], [], []));
+        act(() => { result.current.handleVlDoubleClick('', 'VL_225', undefined, 'overflow'); });
+        expect(result.current.vlOverlay!.tab).toBe('contingency');
+        expect(result.current.sldOverflowGraph).toBe(true);
+
+        // Following a feeder (or simulating from the SLD) keeps the mode the operator set.
+        act(() => result.current.handleSldOverflowGraphToggle(false));
+        act(() => { result.current.reopenSld('', 'VL_400', 'contingency'); });
+        expect(result.current.vlOverlay!.vlName).toBe('VL_400');
+        expect(result.current.sldOverflowGraph).toBe(false);
+
+        act(() => result.current.handleSldOverflowGraphToggle(true));
+        act(() => { result.current.handleVlDoubleClick('', 'VL_225', undefined, 'contingency'); });
+        expect(result.current.sldOverflowGraph).toBe(false);
+
+        // From the main window on the overflow tab.
+        act(() => { result.current.setActiveTab('overflow'); });
+        act(() => { result.current.handleVlDoubleClick('', 'VL_225'); });
+        expect(result.current.sldOverflowGraph).toBe(true);
+    });
+
     it('logs sld_overlay_closed when handleOverlayClose is called', () => {
         const { result } = renderHook(() => useDiagrams([], [], []));
 
@@ -1197,12 +1219,16 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
 
     it('brings the view back to its defaults and logs the view the study starts from', () => {
         const { result } = renderHook(() => useDiagrams([], [], [], undefined, false, false));
-        // The SLD's Overflow sub-tab opens in Impacts, as the overflow graph.
-        expect(result.current.overflowSldViewMode).toBe('delta');
+        // The SLD's N-1 sub-tab out of its Overflow graph mode.
+        expect(result.current.sldOverflowGraph).toBe(false);
+        act(() => result.current.handleSldOverflowGraphToggle(true));
+        expect(result.current.sldOverflowGraph).toBe(true);
+        expect(interactionLogger.getLog().map(e => [e.type, e.details]))
+            .toEqual([['sld_overflow_graph_toggled', { enabled: true }]]);
+        interactionLogger.clear();
         act(() => {
             result.current.setFlowMetric('loading');
             result.current.setActionViewMode('delta');
-            result.current.setOverflowSldViewMode('network');
             result.current.setShowValues(false);
             result.current.setShowVoltageLevelNames(false);
         });
@@ -1212,7 +1238,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
 
         expect(result.current.flowMetric).toBe('p');
         expect(result.current.actionViewMode).toBe('network');
-        expect(result.current.overflowSldViewMode).toBe('delta');
+        expect(result.current.sldOverflowGraph).toBe(false);
         expect(result.current.showValues).toBe(true);
         expect(result.current.showVoltageLevelNames).toBe(true);
         expect(result.current.viewResetGeneration).toBe(generation + 1);
@@ -1221,7 +1247,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('view_state');
         expect(log[0].details).toMatchObject({
-            view_mode: 'network', overflow_sld_view_mode: 'delta', flow_metric: 'p', show_values: true, show_vl_names: true,
+            view_mode: 'network', sld_overflow_graph: false, flow_metric: 'p', show_values: true, show_vl_names: true,
             sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false, sld_in_detached_window: false,
         });
         expect(typeof log[0].details.theme).toBe('string');

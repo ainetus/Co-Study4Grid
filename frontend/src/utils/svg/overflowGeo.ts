@@ -74,6 +74,21 @@ export const edgeRole = (edge: OverflowGraphEdge): OverflowEdgeRole => {
     return 'null';
 };
 
+/** A line's report in the overflow graph, and how the graph draws it. */
+export interface OverflowReport {
+    report: number | null;
+    role: OverflowEdgeRole;
+}
+
+/** The graph's reports by the branch id each line is (the SLD's Overflow graph mode). */
+export const overflowReportsOf = (graph: OverflowGraph): Record<string, OverflowReport> => {
+    const reports: Record<string, OverflowReport> = {};
+    for (const edge of graph.edges) {
+        if (edge.line && !(edge.line in reports)) reports[edge.line] = { report: edge.report, role: edgeRole(edge) };
+    }
+    return reports;
+};
+
 export const edgeWidthPx = (report: number | null, maxReport: number): number => {
     if (report === null || !(maxReport > 0)) return EDGE_MIN_PX;
     const ratio = Math.min(1, Math.abs(report) / maxReport);

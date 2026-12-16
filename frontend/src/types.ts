@@ -237,19 +237,6 @@ export interface AnalysisResult {
     // disconnected zone and recommendations are injection-only (load
     // shedding / curtailment / redispatch). Null/absent otherwise.
     antenna_meta?: AntennaMeta | null;
-    /**
-     * The card of the lines the overflow graph cut — the overloads kept for
-     * it and the extra lines to cut — disconnected: a suggestion like the
-     * others (`origin` `overflow_analysis`), whose state the SLD's Overflow
-     * sub-tab draws. Null / absent without an overflow graph.
-     */
-    overflow_cut_action_id?: string | null;
-    /**
-     * That card's details, from the moment the graph is computed (the
-     * step-2 `overflow_cut` event) — before it joins `actions` with the
-     * other suggestions, so the SLD's Overflow sub-tab reads it meanwhile.
-     */
-    overflow_cut_action?: ActionDetail | null;
 }
 
 // Describes the disconnected radial pocket of an islanded-contingency
@@ -737,12 +724,7 @@ export interface AvailableAction {
     type?: string;
 }
 
-/**
- * The SLD overlay's sub-tabs: N, N-1, the selected action — and, on Overflow
- * Analysis & Actions, the overflow analysis's state (the N-1 with the lines
- * its graph cut disconnected: `AnalysisResult.overflow_cut_action_id`).
- */
-export type SldTab = 'n' | 'contingency' | 'action' | 'overflow';
+export type SldTab = 'n' | 'contingency' | 'action';
 
 export interface SldFeederNode {
     id: string;
@@ -798,8 +780,6 @@ export interface FeederLabel {
 export interface VlOverlay {
     vlName: string;
     actionId: string | null;
-    /** On the Overflow sub-tab: the overflow analysis's card it draws. */
-    overflowActionId?: string | null;
     svg: string | null;
     sldMetadata: string | null;
     loading: boolean;
@@ -1010,8 +990,6 @@ export interface SessionResult {
         // this run. Useful when reloading a session to know whether
         // the Overflow Analysis tab will have content.
         compute_overflow_graph?: boolean | null;
-        // The overflow analysis's card (`AnalysisResult.overflow_cut_action_id`).
-        overflow_cut_action_id?: string | null;
         // Per-stage execution times (seconds), captured at run time.
         // Optional for backward compatibility with sessions saved before
         // the breakdown was added.
@@ -1077,6 +1055,7 @@ export type InteractionType =
     | 'overflow_layout_mode_toggled'
     | 'overflow_pins_toggled'
     | 'contingency_pins_toggled'
+    | 'sld_overflow_graph_toggled'
     | 'overflow_pin_clicked'
     | 'overflow_pin_double_clicked'
     | 'overflow_layer_toggled'

@@ -315,8 +315,8 @@ def _run_step2_with_cut(svc, recommender):
     def simulate(action_id, contingency, **kwargs):
         order.append("cut")
         # As the real one: registered in _last_result, on this contingency.
-        svc._last_result = {"prioritized_actions": {
-            action_id: {"observation": "cut obs", "contingency": list(contingency)}}}
+        svc._last_result["prioritized_actions"][action_id] = {
+            "observation": "cut obs", "contingency": list(contingency)}
         return {"action_id": action_id, "content": {}, "max_rho": 1.3,
                 "description_unitaire": "Ouverture de la ligne 'L1'"}
 
@@ -343,22 +343,18 @@ _CUT_CARD = {"description_unitaire": "Overflow analysis: Ouverture de la ligne '
              "max_rho": 1.3, "origin": "overflow_analysis"}
 
 
-def test_the_overflow_analysis_card_comes_with_the_graph(tmp_path):
+def test_the_overflow_analysis_card_joins_the_suggestions(tmp_path):
     """With the overflow graph, step 2 simulates the disconnection of the
-    lines it cut right after it — an `overflow_cut` event, before the
-    discovery — then adds it to the suggestions of the result event."""
+    lines it cut after the discovery and adds it to the suggestions."""
     svc = RecommenderService()
     _seed_step2_state(svc, tmp_path)
     events, order = _run_step2_with_cut(svc, _graph_required_recommender())
 
-    assert [e["type"] for e in events] == ["pdf", "overflow_cut", "result"]
-    assert order == ["cut", "discovery"]
-    assert events[1] == {"type": "overflow_cut", "overflow_cut_action_id": "disco_L1", "action": _CUT_CARD}
+    assert [e["type"] for e in events] == ["pdf", "result"]
+    assert order == ["discovery", "cut"]
     svc.simulate_manual_action.assert_called_once_with("disco_L1", ["LINE_C"], lines_overloaded=["L1"])
-    result = events[2]
-    assert result["overflow_cut_action_id"] == "disco_L1"
-    assert result["actions"]["disco_L1"] == _CUT_CARD
-    # The discovery's result keeps it: the SLD reads its state there.
+    assert events[1]["actions"]["disco_L1"] == _CUT_CARD
+    # Registered for the variant diagrams.
     assert svc._last_result["prioritized_actions"]["disco_L1"]["observation"] == "cut obs"
 
 
@@ -373,7 +369,6 @@ def test_no_overflow_analysis_card_without_the_graph(tmp_path):
 
     assert [e["type"] for e in events] == ["pdf", "result"]
     assert order == ["discovery"]
-    assert events[-1]["overflow_cut_action_id"] is None
     assert events[-1]["actions"] == {}
 
 

@@ -35,8 +35,8 @@ const viewSettledLogging = (tab: TabId) => ({
 /** The view every study opens in: a new study resets to it (`resetViewDefaults`). */
 export const VIEW_DEFAULTS = {
   viewMode: 'network' as 'network' | 'delta',
-  /** The SLD's Overflow sub-tab: the change vs N-1, as the overflow graph shows it. */
-  overflowSldViewMode: 'delta' as 'network' | 'delta',
+  /** The SLD's N-1 sub-tab in its Overflow graph mode (the graph's reports): off. */
+  sldOverflowGraph: false,
   flowMetric: 'p' as FlowMetric,
   showValues: true,
   showVoltageLevelNames: true,
@@ -124,9 +124,10 @@ export interface DiagramsState {
   actionViewMode: 'network' | 'delta';
   setActionViewMode: (v: 'network' | 'delta') => void;
   handleViewModeChange: (mode: 'network' | 'delta') => void;
-  /** Flows / Impacts on the SLD's Overflow sub-tab — its own, Impacts by default. */
-  overflowSldViewMode: 'network' | 'delta';
-  setOverflowSldViewMode: (v: 'network' | 'delta') => void;
+  /** The SLD's N-1 sub-tab reads the overflow graph's reports (its own mode, over MW / Loading % and Flows / Impacts). */
+  sldOverflowGraph: boolean;
+  /** Its switch: logged as `sld_overflow_graph_toggled`. */
+  handleSldOverflowGraphToggle: (enabled: boolean) => void;
   // Active power vs loading rate — orthogonal to the view mode, and
   // window-scoped the same way (see useDiagramHighlights).
   flowMetric: FlowMetric;
@@ -232,8 +233,13 @@ export interface DiagramsState {
   handleManualZoomIn: (targetTab?: TabId) => void;
   handleManualZoomOut: (targetTab?: TabId) => void;
   handleManualReset: (targetTab?: TabId) => void;
-  /** Open a VL's SLD — `fromTab`: the tab the gesture came from (its window), see useSldOverlay. */
+  /**
+   * Open a VL's SLD — `fromTab`: the tab the gesture came from (its window), see
+   * useSldOverlay. From the overflow graph, it opens in the Overflow graph mode.
+   */
   handleVlDoubleClick: (actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => void;
+  /** Move the open SLD (a feeder followed, an action simulated from it): its mode stays. */
+  reopenSld: (actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => void;
   handleOverlaySldTabChange: (sldTab: SldTab) => void;
   handleOverlayClose: () => void;
   handleAssetClick: (
@@ -252,8 +258,6 @@ export interface DiagramsState {
   // overlay re-fetches. Holds the element-ID list directly so the
   // SLD endpoint can drive both the legacy N-1 and N-K cases.
   selectedContingencyForSld: MutableRefObject<string[]>;
-  /** The overflow analysis's card, for the SLD's Overflow sub-tab (set by App). */
-  overflowCutActionIdForSld: MutableRefObject<string | null>;
 
   // Cache primer — ActionFeed calls this with the diagram event from the
   // streamed simulate-and-variant-diagram endpoint. A subsequent click
@@ -348,7 +352,11 @@ export function useDiagrams(
   const handleViewModeChange = useCallback((mode: 'network' | 'delta') => {
     setActionViewMode(mode);
   }, []);
-  const [overflowSldViewMode, setOverflowSldViewMode] = useState<'network' | 'delta'>(VIEW_DEFAULTS.overflowSldViewMode);
+  const [sldOverflowGraph, setSldOverflowGraph] = useState<boolean>(VIEW_DEFAULTS.sldOverflowGraph);
+  const handleSldOverflowGraphToggle = useCallback((enabled: boolean) => {
+    interactionLogger.record('sld_overflow_graph_toggled', { enabled });
+    setSldOverflowGraph(enabled);
+  }, []);
   const [flowMetric, setFlowMetric] = useState<FlowMetric>(VIEW_DEFAULTS.flowMetric);
 
   const [showVoltageLevelNames, setShowVoltageLevelNames] = useState<boolean>(VIEW_DEFAULTS.showVoltageLevelNames);
@@ -356,7 +364,7 @@ export function useDiagrams(
   const [viewResetGeneration, setViewResetGeneration] = useState(0);
   const resetViewDefaults = useCallback((prefs: StudyViewPrefs) => {
     setActionViewMode(VIEW_DEFAULTS.viewMode);
-    setOverflowSldViewMode(VIEW_DEFAULTS.overflowSldViewMode);
+    setSldOverflowGraph(VIEW_DEFAULTS.sldOverflowGraph);
     setFlowMetric(VIEW_DEFAULTS.flowMetric);
     setShowValues(VIEW_DEFAULTS.showValues);
     setShowVoltageLevelNames(VIEW_DEFAULTS.showVoltageLevelNames);
@@ -367,7 +375,7 @@ export function useDiagrams(
     // sidebar, detached windows).
     interactionLogger.record('view_state', {
       view_mode: VIEW_DEFAULTS.viewMode,
-      overflow_sld_view_mode: VIEW_DEFAULTS.overflowSldViewMode,
+      sld_overflow_graph: VIEW_DEFAULTS.sldOverflowGraph,
       flow_metric: VIEW_DEFAULTS.flowMetric,
       show_values: VIEW_DEFAULTS.showValues,
       show_vl_names: VIEW_DEFAULTS.showVoltageLevelNames,
@@ -475,12 +483,17 @@ export function useDiagrams(
     vlOverlay,
     setVlOverlay,
     selectedContingencyForSld,
-    overflowCutActionIdForSld,
-    handleVlDoubleClick,
+    handleVlDoubleClick: reopenSld,
     handleOverlaySldTabChange,
     handleOverlayClose,
     refreshCurrentIfAction: refreshSldIfAction,
   } = sldOverlay;
+  // An SLD opened from the overflow graph reads its reports on N-1, as the
+  // graph does; one opened from another tab, that tab's values.
+  const handleVlDoubleClick = useCallback((actionId: string, vlName: string, forceTab?: SldTab, fromTab?: TabId) => {
+    setSldOverflowGraph((fromTab ?? activeTab) === 'overflow');
+    reopenSld(actionId, vlName, forceTab, fromTab);
+  }, [activeTab, reopenSld]);
 
   // Metadata
   const nMetaIndex = useMemo(() => buildMetadataIndex(nDiagram?.metadata), [nDiagram?.metadata]);
@@ -1227,7 +1240,7 @@ export function useDiagrams(
     actionDiagramLoading, setActionDiagramLoading,
     actionViewMode, setActionViewMode,
     handleViewModeChange,
-    overflowSldViewMode, setOverflowSldViewMode,
+    sldOverflowGraph, handleSldOverflowGraphToggle,
     flowMetric, setFlowMetric,
     showVoltageLevelNames, setShowVoltageLevelNames,
     showValues, setShowValues,
@@ -1254,19 +1267,19 @@ export function useDiagrams(
     handleManualZoomOut,
     handleManualReset,
     handleVlDoubleClick,
+    reopenSld,
     handleOverlaySldTabChange,
     handleOverlayClose,
     handleAssetClick,
     zoomToElement,
     inspectableItems,
     selectedContingencyForSld,
-    overflowCutActionIdForSld,
     primeActionDiagram,
     refreshSldIfAction,
   }), [
     activeTab, nDiagram, n1Diagram, n1Loading, n1Pending, actionPending,
     selectedActionId, actionDiagram, actionDiagramLoading, actionViewMode, handleViewModeChange,
-    overflowSldViewMode, flowMetric,
+    sldOverflowGraph, handleSldOverflowGraphToggle, flowMetric,
     showVoltageLevelNames,
     showValues, resetViewDefaults, viewResetGeneration,
     contingencyPinsShown, handleContingencyPinsToggle, handleContingencyPinsArrived,
@@ -1277,9 +1290,9 @@ export function useDiagrams(
     nominalVoltageMap, uniqueVoltages, voltageRange,
     vlOverlay, fetchBaseDiagram, ingestBaseDiagram, handleActionSelect,
     handleManualZoomIn, handleManualZoomOut, handleManualReset,
-    handleVlDoubleClick, handleOverlaySldTabChange, handleOverlayClose,
+    handleVlDoubleClick, reopenSld, handleOverlaySldTabChange, handleOverlayClose,
     handleAssetClick, zoomToElement, inspectableItems,
-    selectedContingencyForSld, overflowCutActionIdForSld, setVlOverlay,
+    selectedContingencyForSld, setVlOverlay,
     setInspectQueryForTab,
     primeActionDiagram,
     refreshSldIfAction,

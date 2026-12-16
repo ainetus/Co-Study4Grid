@@ -228,4 +228,45 @@ describe('sldFlowVisuals', () => {
         expect(container.querySelector('#L1_P').classList.contains('sld-in')).toBe(true);
         expect(p(container, 'L1').textContent).toBe('-19');
     });
+
+    // The N-1 sub-tab's Overflow graph mode: the graph's reports by line.
+    describe('Overflow graph', () => {
+        const REPORTS = {
+            L1: { report: 16.4, role: 'positive' as const },
+            T1: { report: -533, role: 'overload' as const },
+        };
+        beforeEach(() => applySldFlowVisuals(container, DATA, 'delta', 'loading', 0.95, REPORTS));
+
+        it('reads each branch of the graph as its report, whole MW signed, whatever the view and metric', () => {
+            expect(p(container, 'L1').textContent).toBe('+16');
+            expect(p(container, 'T1').textContent).toBe('-533');
+        });
+
+        it('in the graph\'s colours, its lines\' roles', () => {
+            expect(cellOf(container, 'L1').classList.contains('sld-overflow-positive')).toBe(true);
+            expect(p(container, 'L1').classList.contains('sld-overflow-text-positive')).toBe(true);
+            expect(cellOf(container, 'T1').classList.contains('sld-overflow-overload')).toBe(true);
+            // None of the other views' painting.
+            expect(container.querySelector('[class*="sld-loading-warn"], [class*="sld-delta-"], .sld-loading-pill')).toBeNull();
+        });
+
+        it('a feeder the graph leaves out — a branch, a load — reads a grey dash', () => {
+            for (const id of ['L9', 'LOAD1']) {
+                expect(p(container, id).textContent).toBe('—');
+                expect(cellOf(container, id).classList.contains('sld-overflow-none')).toBe(true);
+            }
+        });
+
+        it('one figure per feeder: the Q arrows hidden', () => {
+            expect(q(container, 'L1').classList.contains('sld-loading-hidden')).toBe(true);
+        });
+
+        it('is cleared back to pypowsybl\'s values', () => {
+            expect(hasSldFlowVisuals(container)).toBe(true);
+            clearSldFlowVisuals(container);
+            expect(hasSldFlowVisuals(container)).toBe(false);
+            expect(p(container, 'L1').textContent).toBe('-19');
+            expect(cellOf(container, 'T1').getAttribute('class')).toBe('sld-extern-cell');
+        });
+    });
 });

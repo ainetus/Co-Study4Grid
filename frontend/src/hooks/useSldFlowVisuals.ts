@@ -8,6 +8,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { FlowMetric, ViewMode, VlOverlay } from '../types';
 import { applySldFlowVisuals, clearSldFlowVisuals, hasSldFlowVisuals } from '../utils/svg/sldFlowVisuals';
+import type { OverflowReport } from '../utils/svg/overflowGeo';
 
 /**
  * Paint the SLD's flow values in the view of the diagram tabs — MW or
@@ -22,7 +23,8 @@ import { applySldFlowVisuals, clearSldFlowVisuals, hasSldFlowVisuals } from '../
  * `overlay` carries the SVG on screen and its metadata: the target-topology
  * preview's while maneuvers are staged, painted with the SLD's own flows —
  * the state before the maneuvers (no load flow runs until Simulate), which
- * guides the next ones.
+ * guides the next ones. With the overflow graph's `reports` (the N-1
+ * sub-tab's Overflow graph mode), those are painted whatever the view.
  */
 export function useSldFlowVisuals(
     bodyRef: RefObject<HTMLDivElement | null>,
@@ -30,6 +32,7 @@ export function useSldFlowVisuals(
     view: ViewMode,
     metric: FlowMetric,
     monitoringFactor: number,
+    reports: Record<string, OverflowReport> | null = null,
 ): void {
     const applied = useRef<{ inputs: readonly unknown[]; painted: boolean } | null>(null);
     useLayoutEffect(() => {
@@ -38,7 +41,7 @@ export function useSldFlowVisuals(
         const inputs = [
             overlay.svg, overlay.sldMetadata, overlay.tab, view, metric, monitoringFactor,
             overlay.flow_deltas, overlay.reactive_flow_deltas, overlay.asset_deltas,
-            overlay.branch_loading, overlay.loading_deltas,
+            overlay.branch_loading, overlay.loading_deltas, reports,
         ];
         const last = applied.current;
         if (last && last.inputs.every((v, i) => Object.is(v, inputs[i]))
@@ -46,7 +49,7 @@ export function useSldFlowVisuals(
             return;
         }
         clearSldFlowVisuals(container);
-        if (overlay.svg) applySldFlowVisuals(container, overlay, view, metric, monitoringFactor);
+        if (overlay.svg) applySldFlowVisuals(container, overlay, view, metric, monitoringFactor, reports);
         applied.current = { inputs, painted: hasSldFlowVisuals(container) };
     });
 }
