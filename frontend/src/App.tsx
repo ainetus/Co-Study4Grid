@@ -194,7 +194,7 @@ function App() {
     selectedActionId, actionDiagram, actionDiagramLoading, actionViewMode,
     inspectQuery, uniqueVoltages, voltageRange,
     vlOverlay, handleViewModeChange, handleManualZoomIn, handleManualZoomOut,
-    handleManualReset, handleVlDoubleClick, handleOverlaySldTabChange, handleOverlayClose,
+    handleManualReset, handleVlDoubleClick, reopenSld, handleOverlaySldTabChange, handleOverlayClose,
     inspectableItems,
     nSvgContainerRef, n1SvgContainerRef, actionSvgContainerRef,
     showVoltageLevelNames, setShowVoltageLevelNames,
@@ -1039,9 +1039,6 @@ function App() {
   useEffect(() => {
     diagrams.selectedContingencyForSld.current = selectedContingency;
   }, [selectedContingency, diagrams.selectedContingencyForSld]);
-  useEffect(() => {
-    diagrams.overflowCutActionIdForSld.current = result?.overflow_cut_action_id ?? null;
-  }, [result?.overflow_cut_action_id, diagrams.overflowCutActionIdForSld]);
 
 
   // Context tab: the situation map, fetched on every study load.
@@ -1315,8 +1312,8 @@ function App() {
   const handleSldNavigateToVl = useCallback((vlId: string) => {
     if (!vlOverlay) return;
     interactionLogger.record('sld_feeder_navigated', { from_vl: vlOverlay.vlName, to_vl: vlId });
-    handleVlDoubleClick(vlOverlay.actionId || selectedActionId || '', vlId, vlOverlay.tab, vlOverlay.hostTab ?? undefined);
-  }, [vlOverlay, handleVlDoubleClick, selectedActionId]);
+    reopenSld(vlOverlay.actionId || selectedActionId || '', vlId, vlOverlay.tab, vlOverlay.hostTab ?? undefined);
+  }, [vlOverlay, reopenSld, selectedActionId]);
 
   // Keep the VL-disk interaction callbacks in refs so the delegated
   // listeners below re-bind ONLY when a diagram / its metadata actually
@@ -1717,7 +1714,6 @@ function App() {
             voltageRange={voltageRange}
             onVoltageRangeChange={handleVoltageRangeChange}
             actionViewMode={actionViewMode}
-            overflowSldViewMode={diagrams.overflowSldViewMode}
             sldOverflowGraph={diagrams.sldOverflowGraph}
             onSldOverflowGraphChange={diagrams.handleSldOverflowGraphToggle}
             flowMetric={diagrams.flowMetric}

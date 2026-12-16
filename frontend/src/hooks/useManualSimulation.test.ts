@@ -39,7 +39,7 @@ function makeDiagrams(overrides: Partial<DiagramsState> = {}): DiagramsState {
     return {
         vlOverlay: null,
         primeActionDiagram: vi.fn(),
-        handleVlDoubleClick: vi.fn(),
+        reopenSld: vi.fn(),
         ...overrides,
     } as unknown as DiagramsState;
 }
@@ -225,9 +225,6 @@ describe('useManualSimulation', () => {
             rerender({ ov: overlay({ tab: 'action', actionId: 'ACT_1' }) });
             expect(result.current.sldEditBaseActionId).toBe('ACT_1');
 
-            // On the overflow analysis's state, the manoeuvre combines with its card.
-            rerender({ ov: overlay({ tab: 'overflow', actionId: 'ACT_1', overflowActionId: 'disco_L1' }) });
-            expect(result.current.sldEditBaseActionId).toBe('disco_L1');
         });
     });
 });

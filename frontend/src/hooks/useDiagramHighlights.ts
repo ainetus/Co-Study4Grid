@@ -131,9 +131,7 @@ export function useDiagramHighlights({
   // one, or the detached window it was opened from (`hostTab`): its switch
   // is the twin of that window's toggle — and the only one on Overflow
   // Analysis & Actions, which has none, and on a Network (N) window, whose
-  // diagram has no Impacts but whose SLD has N-1 / Action sub-tabs. The
-  // Overflow sub-tab has a mode of its own (Impacts by default, as the
-  // overflow graph): no network view shows its state.
+  // diagram has no Impacts but whose SLD has N-1 / Action sub-tabs.
   const sldViewModeFor = useCallback((hostTab: TabId | null): 'network' | 'delta' =>
     hostTab && detachedTabs[hostTab] ? detachedViewModes[hostTab] ?? 'network' : actionViewMode,
   [detachedTabs, detachedViewModes, actionViewMode]);
@@ -142,8 +140,7 @@ export function useDiagramHighlights({
     if (tab === 'n') return;
     const inWindow = hostTab && detachedTabs[hostTab] ? hostTab : null;
     interactionLogger.record('view_mode_changed', { mode, tab, scope: 'sld', window: inWindow });
-    if (tab === 'overflow') diagrams.setOverflowSldViewMode(mode);
-    else if (inWindow) setDetachedViewModes(prev => ({ ...prev, [inWindow]: mode }));
+    if (inWindow) setDetachedViewModes(prev => ({ ...prev, [inWindow]: mode }));
     else diagrams.setActionViewMode(mode);
   }, [detachedTabs, diagrams]);
 

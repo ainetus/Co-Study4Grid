@@ -16,7 +16,12 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   cut, in the graph's colours (orange, blue, the cut overloads dark, the
   antennas gold); a feeder the graph leaves out reads a grey dash. A mode of
   its own: *MW | Loading %* and *Flows | Impacts* are greyed while it is on.
-  Off at each study, logged as `sld_overflow_graph_toggled`.
+  An SLD opened from the overflow graph opens on N-1 in this mode, as the
+  graph reads; one opened from another tab, in that tab's values. Off at each
+  study, logged as `sld_overflow_graph_toggled`. It replaces the
+  SLD's *OVERFLOW* sub-tab (the state once the cut lines are cut), tried
+  first: the N-1 state is the one the operator edits and acts from.
+
 ### Features — select or reject from the Compare Actions table
 
 - **A Decision column** ends each row of the Compare Actions table: **Select**
@@ -116,18 +121,6 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   headers, loadings and line ids whole; the action names wrap at their
   spaces.
 
-### Fixes — the SLD's Overflow sub-tab as soon as the overflow graph is computed
-
-- **OVERFLOW waited for *Show prioritized actions*.** The overflow analysis's
-  card (the lines the graph cut, disconnected) came with the suggestions, so
-  an SLD opened while working on the graph had no Overflow sub-tab. Step 2
-  now simulates it right after the graph — a new `overflow_cut` stream event,
-  before the discovery — and the SLD offers OVERFLOW from then on, the card
-  staying out of the feed until the suggestions are shown. It is the same
-  simulation the suggestions then carry, and its combined id leaves the
-  action dictionary again so the discovery does not take the cut for a
-  candidate.
-
 ### Fixes — readable voltage-level names on a large grid, and a click on the overflow graph's names
 
 - **The voltage-level names read at any zoom.** On a grid of 500 voltage
@@ -221,7 +214,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   (`Poste près de …`) were not written. Both shapes are found now. Clicking a
   name box opened the SLD with both and still does.
 
-### Features — the overflow analysis's state, as a card and in the SLD
+### Features — the overflow analysis's state, as a card
 
 - **A card for the overflow analysis.** The overflow graph is the change of
   the flows when the lines it cuts — the overloads kept for it, then the
@@ -231,17 +224,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   description starting with *Overflow analysis:*, its source *Overflow
   analysis*. It sorts with the others by max loading — usually low, since
   cutting the overloads moves their flow onto other lines — and can be
-  starred, combined or edited like any card. The step-2 result names it
-  (`overflow_cut_action_id`) and the session saves it. None without an
-  overflow graph or in antenna mode; a failed simulation leaves the
-  suggestions as they were.
-- **An Overflow sub-tab in the SLD.** On Overflow Analysis & Actions the SLD
-  overlay offers *OVERFLOW*, between N-1 and ACTION, and opens a voltage
-  level on it: that card's state, the cut lines outlined and the overloads
-  left haloed. It reads in **Impacts** by default — the change vs N-1, as
-  the graph shows it — with its own *Flows | Impacts* switch (the network
-  views keep theirs), and *Loading %* like every sub-tab. A manoeuvre edited
-  there combines with the card.
+  starred, combined or edited like any card, and the session saves it with
+  them. None without an overflow graph or in antenna mode; a failed
+  simulation leaves the suggestions as they were.
 - The Combine Actions modal keeps that card out of its computed pairs, and
   the action-type filter now reads every part of a combined action (by its
   id when it has no card), not just the first two.

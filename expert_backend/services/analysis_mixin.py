@@ -704,18 +704,6 @@ class AnalysisMixin(_Base):
                     self._last_step2_signature = None
                     yield {"type": "pdf", "pdf_path": None}
 
-            # The state the graph sketches, as a card, as soon as the graph
-            # is there: the SLD's Overflow sub-tab needs no suggestion yet.
-            # One more load flow, counted with the enrichment.
-            _t_cut = time.time()
-            cut_action_id, cut_card = (
-                self._simulate_overflow_cut(context) if needs_graph else (None, None)
-            )
-            cut_time = time.time() - _t_cut
-            if cut_action_id:
-                yield sanitize_for_json({"type": "overflow_cut", "overflow_cut_action_id": cut_action_id,
-                                         "action": cut_card})
-
             # Part 2: action discovery, dispatched through the active
             # recommender at the library boundary, then the
             # Co-Study4Grid enrichment post-process (see the
@@ -729,8 +717,12 @@ class AnalysisMixin(_Base):
                 self._enrich_step2_results(results, context)
             )
             # ... and among the suggestions.
-            add_to_suggestions(enriched_actions, cut_action_id, cut_card)
-            enrichment_time += cut_time
+            # The state the graph sketches, as a card among the suggestions:
+            # one more load flow, counted with the enrichment.
+            if needs_graph:
+                _t_cut = time.time()
+                add_to_suggestions(enriched_actions, *self._simulate_overflow_cut(context, enriched_actions))
+                enrichment_time += time.time() - _t_cut
 
             logger.info(
                 "[Step 2] model=%s yielding result event with %d enriched actions "
@@ -760,9 +752,6 @@ class AnalysisMixin(_Base):
                 "lines_we_care_about": list(lines_we_care_about) if lines_we_care_about is not None else None,
                 "active_model": recommender.name,
                 "compute_overflow_graph": needs_graph,
-                # The card of the lines the overflow graph cut, disconnected
-                # (in `actions`) — the SLD's Overflow sub-tab. None without it.
-                "overflow_cut_action_id": cut_action_id,
                 "message": "Analysis completed",
                 "dc_fallback": False,
                 "step1_time": step1_time,
@@ -780,22 +769,23 @@ class AnalysisMixin(_Base):
             logger.exception("Backend Error in Analysis Resolution")
             yield {"type": "error", "message": f"Backend Error in Analysis Resolution: {str(e)}"}
 
-    def _simulate_overflow_cut(self, context: dict) -> tuple:
+    def _simulate_overflow_cut(self, context: dict, suggested: dict | None = None) -> tuple:
         """Simulate the disconnection of the lines the overflow graph cut
         (``analysis/overflow_cut.py``); ``(id, card)``, or ``(None, None)``.
 
-        Run between the graph and the discovery, as a manual action — the
-        step-1 observations, the operator's overloads. It is registered in
-        ``_last_result`` on this contingency, which the discovery's result
-        keeps (``_with_earlier_simulations``), so the variant diagrams serve
-        it all along. Its combined id leaves the action dictionary again:
-        the discovery reads that dictionary, and must not take the cut for a
+        A manual action — the step-1 observations, the operator's overloads
+        — registered in ``_last_result`` for the variant diagrams. Already
+        ``suggested`` by the recommender, it is not simulated again: ``(id,
+        None)``. Its combined id leaves the action dictionary again: the next
+        discovery reads that dictionary, and must not take the cut for a
         candidate. A failure leaves the analysis without the card.
         """
         lines = overflow_cut_lines(context)
         action_id = overflow_cut_action_id(lines)
         if action_id is None:
             return None, None
+        if suggested and action_id in suggested:
+            return action_id, None
         already_known = self._dict_action is not None and action_id in self._dict_action
         try:
             ensure_disconnections(self._dict_action, lines, self._build_action_entry_from_topology)

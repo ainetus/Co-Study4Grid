@@ -173,14 +173,6 @@ the recommender's).
 - **`Flows | Impacts`** on the N-1 and action sub-tabs; N keeps a `Flows`
   label (the Impacts' reference). Logged as
   `view_mode_changed { scope: 'sld', tab: <its sub-tab>, window }`.
-- **The Overflow sub-tab** (Overflow Analysis & Actions: the N-1 with the
-  lines the overflow graph cut disconnected — the overflow analysis's card,
-  [`interactive-overflow-analysis.md`](interactive-overflow-analysis.md)
-  § 6.8b) has a `Flows | Impacts` of its own, **Impacts by default** — the
-  change vs N-1, as the graph shows it — since no network view draws that
-  state (`useDiagrams.overflowSldViewMode`, reset with each study and
-  logged in `view_state.overflow_sld_view_mode`). Its `MW | Loading %` is
-  the network views' metric, as everywhere.
 - **`Overflow graph`** on the N-1 sub-tab, once the analysis has an overflow
   graph: a mode of its own, over the two others (greyed while it is on). Each
   branch feeder reads its line's report in the graph — the flow it takes
@@ -195,7 +187,9 @@ the recommender's).
   The graph comes from `GET /api/overflow-graph` (`hooks/useOverflowGraph`,
   read while the SLD is on N-1); the switch is
   `useDiagrams.sldOverflowGraph` (off at each study, `view_state.sld_overflow_graph`),
-  logged as `sld_overflow_graph_toggled { enabled }`. See
+  logged as `sld_overflow_graph_toggled { enabled }`. An SLD opened from the
+  Overflow Analysis & Actions tab opens in this mode, as the graph it comes
+  from; one opened from another tab, in that tab's values. See
   [`interactive-overflow-analysis.md`](interactive-overflow-analysis.md) § 6.8c.
 
 The header wraps: under a long voltage-level name, the switches go to the

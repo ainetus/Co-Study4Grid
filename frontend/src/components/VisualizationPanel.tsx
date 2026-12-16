@@ -165,8 +165,6 @@ interface VisualizationPanelProps {
     voltageRange: [number, number];
     onVoltageRangeChange: (range: [number, number]) => void;
     actionViewMode: 'network' | 'delta';
-    /** Flows / Impacts on the SLD's Overflow sub-tab (its own; Impacts by default). */
-    overflowSldViewMode?: 'network' | 'delta';
     /** The SLD's N-1 sub-tab in its Overflow graph mode (the graph's reports), and its switch. */
     sldOverflowGraph?: boolean;
     onSldOverflowGraphChange?: (on: boolean) => void;
@@ -266,7 +264,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     voltageRange,
     onVoltageRangeChange,
     actionViewMode,
-    overflowSldViewMode,
     sldOverflowGraph,
     onSldOverflowGraphChange,
     flowMetric,
@@ -698,10 +695,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
             vlOverlay={vlOverlay}
             inDetachedWindow={!!hostTab}
             actionViewMode={sldViewModeFor ? sldViewModeFor(hostTab) : actionViewMode}
-            overflowViewMode={overflowSldViewMode}
             overflowGraphMode={sldOverflowGraph}
             onOverflowGraphModeChange={onSldOverflowGraphChange}
-            overflowTabOffered={(hostTab ?? activeTab) === 'overflow'}
             onViewModeChange={onSldViewModeChange && ((tab, mode) => onSldViewModeChange(tab, mode, hostTab))}
             onFlowMetricChange={onSldFlowMetricChange && ((tab, metric) => onSldFlowMetricChange(tab, metric, hostTab))}
             flowMetric={hostTab ? flowMetricForTabFn(hostTab) : flowMetric}

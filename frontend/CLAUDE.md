@@ -99,10 +99,7 @@ frontend/
     │   │                           # coupling maneuver)
     │   ├── usePanZoom.ts           # ViewBox state, zoom-to-element
     │   ├── useSldOverlay.ts        # Single-Line-Diagram overlay: N / N-1 /
-    │   │                           # action sub-tabs + Overflow (the lines the
-    │   │                           # overflow graph cut, disconnected — its
-    │   │                           # card, result.overflow_cut_action_id;
-    │   │                           # sldStateActionId) + the window it shows
+    │   │                           # action sub-tabs + the window it shows
     │   │                           # in (hostTab: the detached tab it was
     │   │                           # opened from, the setting permitting)
     │   ├── useSldFlowVisuals.ts    # The SLD's values in the diagrams' view
@@ -320,9 +317,7 @@ frontend/
     │   │                           # injection on the SLD in edit mode.
     │   ├── SldViewSwitches.tsx     # The SLD header's MW | Loading % and
     │   │                           # Flows | Impacts switches — the main
-    │   │                           # window's toggles, in the overlay
-    │   │                           # (the Overflow sub-tab's Flows |
-    │   │                           # Impacts is its own, Impacts first);
+    │   │                           # window's toggles, in the overlay;
     │   │                           # on N-1, `Overflow graph`: the graph's
     │   │                           # reports, the two others greyed
     │   ├── AppSidebar.tsx          # Sidebar layout shell (summary +

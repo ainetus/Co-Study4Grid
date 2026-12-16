@@ -227,7 +227,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "diagram_view_settled":     _spec_row({"tab", "x", "y", "w", "h"}),
     # The view a study starts from (resetViewDefaults): defaults + kept preferences.
     "view_state":               _spec_row({
-        "view_mode", "overflow_sld_view_mode", "sld_overflow_graph", "flow_metric", "show_values", "show_vl_names",
+        "view_mode", "sld_overflow_graph", "flow_metric", "show_values", "show_vl_names",
         "theme", "pan_zoom_mode", "sidebar_collapsed", "detached_tabs",
         "contingency_pins",
     }, optional={"sld_in_detached_window"}),
