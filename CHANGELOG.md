@@ -7,6 +7,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changes — the Context tab's zoom and legend where the diagrams keep theirs
+
+- **The zoom row moves bottom-left, the legend bottom-right**, as on the
+  network diagrams and the Overflow Geo view. The legend keeps clear of the
+  kV filter strip, which used to cover the Context tab's reset button.
+- **One zoom row for every map**: `+` / `🔍 Unzoom` / `-`, a new
+  `ZoomControls` component the network tabs, the Overflow Geo view and the
+  Context tab share. The Context tab's small `+ − ⟲` squares go; its zoom
+  steps and its `context_view_changed` gestures (`zoom_in`, `zoom_out`,
+  `reset`) stay the same. Details:
+  [`docs/features/context-tab.md`](docs/features/context-tab.md).
+
 ### Features — Compare Actions: the action results in one table
 
 - **Compare**, on the right of the *Remedial Actions* title, opens a table of

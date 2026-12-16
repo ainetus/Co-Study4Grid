@@ -877,6 +877,41 @@ describe('ContextMapView', () => {
         expect(box()[2]).toBeLessThan(base[2]);
     });
 
+    it('puts the zoom row bottom-left and the legend bottom-right, as on the network diagrams', () => {
+        render(<ContextMapView state={state()} />);
+        const zoom = screen.getByTestId('zoom-controls');
+        expect(zoom).toHaveTextContent('+🔍 Unzoom-');
+        const zoomCorner = zoom.parentElement!;
+        expect(zoomCorner.style.left).toBe('var(--space-3)');
+        expect(zoomCorner.style.bottom).toBe('var(--space-3)');
+        // The legend faces it, clear of the kV filter strip on the right edge.
+        const legendCorner = screen.getByTestId('context-map-legend').parentElement!;
+        expect(legendCorner.style.right).toBe('calc(var(--space-3) + var(--kv-filter-w, 0px))');
+        expect(legendCorner.style.bottom).toBe('var(--space-3)');
+        expect(legendCorner.style.left).toBe('');
+    });
+
+    it('zooms in, out and back to the whole map from the zoom row, logging each view', () => {
+        vi.useFakeTimers();
+        const record = vi.spyOn(interactionLogger, 'record');
+        render(<ContextMapView state={state()} />);
+        const svg = screen.getByRole('img', { name: /Situation map/ });
+        const box = () => svg.getAttribute('viewBox')!.split(' ').map(Number);
+        const base = box();
+        fireEvent.click(screen.getByTitle('Zoom In'));
+        expect(box()[2]).toBeCloseTo(base[2] / 1.4);
+        fireEvent.click(screen.getByTitle('Zoom Out'));
+        fireEvent.click(screen.getByTitle('Zoom Out'));
+        expect(box()[2]).toBeCloseTo(base[2] * 1.4);
+        fireEvent.click(screen.getByText('🔍 Unzoom'));
+        expect(box()).toEqual(base);
+        act(() => { vi.runAllTimers(); });
+        expect(record.mock.calls.filter(([type]) => type === 'context_view_changed').map(([, d]) => d?.gesture))
+            .toEqual(['zoom_in', 'zoom_out', 'zoom_out', 'reset']);
+        record.mockRestore();
+        vi.useRealTimers();
+    });
+
     it('describes a zone on hover', () => {
         render(<ContextMapView state={state()} />);
         fireEvent.mouseEnter(screen.getByTestId('context-map-zone-LYON'), { clientX: 10, clientY: 10 });

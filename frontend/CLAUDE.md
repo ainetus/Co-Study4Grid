@@ -231,6 +231,11 @@ frontend/
     │   │                           # are pins, the `Pins` switch
     │   ├── DiagramLabelToggles.tsx # `🏷 VL` names toggle beside the
     │   │                           # Inspect field
+    │   ├── ZoomControls.tsx        # The zoom row every map shares —
+    │   │                           # `+` / `🔍 Unzoom` / `-`, bottom-left:
+    │   │                           # the NAD tabs, the Overflow Geo view,
+    │   │                           # the Context tab (its legend then
+    │   │                           # bottom-right, as DiagramLegend)
     │   ├── VlLabelLayer.tsx        # Readable voltage-level names over each
     │   │                           # NAD tab of a large grid (≥ 500 VLs), in
     │   │                           # CSS px (pypowsybl's own, ~4 px specks,

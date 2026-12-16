@@ -103,15 +103,20 @@ under a pie), and a dense map (> 12 pies) writes it smaller.
 
 Symbols are sized in Carte-Front **points** on its 649-pt map axes
 (`utils/contextMapGeometry.ts`) and keep that size on screen as the operator
-zooms (wheel / drag / double-click to reset), like Carte-Front's zoomed views.
+zooms (wheel / drag / double-click to reset, or the zoom row), like
+Carte-Front's zoomed views.
 
 The **situation card** sits top-left: case date, production with the national
 **mix bar** (one segment per generation type, its share written on it from 7 %
 up, MW on hover), consumption and net exports; the contingency card stacks
-under it. The **legend** sits bottom-left (Carte-Front's production legend):
+under it. The **legend** sits bottom-right (Carte-Front's production legend),
+clear of the kV filter strip, where the network diagrams keep theirs:
 generation-type colours — the rows that show the units, see *Showing the
 units: by type, by load* — the scale of the dots' fill with its load slider,
-consumption ring, arrows, and the network layers' toggles.
+consumption ring, arrows, and the network layers' toggles. The **zoom row**
+faces it bottom-left — `+` / `🔍 Unzoom` / `-`, the diagrams' own
+(`components/ZoomControls.tsx`, shared with the network tabs and the
+Overflow Geo view).
 
 ## Mesh: regions, else countries
 
