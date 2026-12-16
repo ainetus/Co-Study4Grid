@@ -28,6 +28,16 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   Details: [`docs/features/action-card.md`](docs/features/action-card.md)
   § "Compare Actions".
 
+### Fixes — the Compare table keeps its loadings and line names whole
+
+- **At 1600 px the *Loading* headers read "Loadin / g" and the line names
+  broke mid-word** ("MANDAL71WAR / AN"). The shared `.action-table` rule lets
+  a cell break anywhere — for the long ids of the Combine tables — so those
+  columns were one character wide at their narrowest, and the table squeezed
+  them while the action names took the room. The Compare table now keeps its
+  headers, loadings and line ids whole; the action names wrap at their
+  spaces.
+
 ### Fixes — the SLD's Overflow sub-tab as soon as the overflow graph is computed
 
 - **OVERFLOW waited for *Show prioritized actions*.** The overflow analysis's

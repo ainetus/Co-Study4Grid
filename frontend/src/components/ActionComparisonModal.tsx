@@ -50,6 +50,15 @@ const STATUS: Record<ComparisonStatus, { label: string; glyph?: GlyphKind; bg: s
 
 const pct = (rho: number) => `${(rho * 100).toFixed(1)}%`;
 
+/**
+ * The shared `.action-table` rule lets any cell break anywhere — for the long
+ * ids of the Combine tables. Here the headers, loadings and line ids stay
+ * whole: breaking anywhere makes a column's narrowest width one character, so
+ * the table squeezed the short columns ("Loadin / g", "MANDAL71WAR / AN")
+ * while the action names took the room. Names still wrap at their spaces.
+ */
+const WHOLE: React.CSSProperties = { overflowWrap: 'normal', wordBreak: 'normal' };
+
 const pillStyle = (bg: string, fg: string): React.CSSProperties => ({
     display: 'inline-flex', alignItems: 'center', gap: '3px', whiteSpace: 'nowrap',
     fontSize: text.xs, fontWeight: 600, padding: '0 6px', borderRadius: radius.lg, background: bg, color: fg,
@@ -104,7 +113,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
             : severity === 'orange' ? [colors.warningSoft, colors.warningText] : [colors.successSoft, colors.successStrong];
         return (
             <span data-testid={testId} className="metric-badge" title={title}
-                style={{ background: bg, color: fg, fontVariantNumeric: 'tabular-nums' }}>
+                style={{ background: bg, color: fg, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                 {pct(rho)}
             </span>
         );
@@ -113,14 +122,14 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     const sortHeader = (key: ComparisonSortKey) => {
         const active = sort.key === key;
         return (
-            <th aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+            <th aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} style={WHOLE}>
                 <button
                     type="button"
                     data-testid={`compare-sort-${key}`}
                     onClick={() => sortBy(key)}
                     title={`Sort by this loading${active ? ` (${sort.dir === 'asc' ? 'lowest' : 'highest'} first)` : ''}`}
                     style={{
-                        display: 'inline-flex', alignItems: 'center', gap: '4px', padding: 0,
+                        display: 'inline-flex', alignItems: 'center', gap: '4px', padding: 0, whiteSpace: 'nowrap',
                         background: 'none', border: 'none', font: 'inherit', color: 'inherit', cursor: 'pointer',
                     }}
                 >
@@ -134,7 +143,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     };
 
     const groupHeader = (glyph: GlyphKind, label: string, tip: string) => (
-        <th colSpan={2} title={tip} style={{ textAlign: 'center', cursor: 'help' }}>
+        <th colSpan={2} title={tip} style={{ ...WHOLE, textAlign: 'center', cursor: 'help' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <Glyph kind={glyph} />{label}
             </span>
@@ -142,7 +151,7 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
     );
 
     const lineCell = (line: string | null, testId: string, halfOpenMvar?: number) => (
-        <td data-testid={testId} title={line ? idTooltip(line, displayName) : undefined} style={{ fontSize: '12px' }}>
+        <td data-testid={testId} title={line ? idTooltip(line, displayName) : undefined} style={{ ...WHOLE, fontSize: '12px' }}>
             {line ? displayName(line) : '—'}
             {halfOpenMvar != null && (
                 <span title={TIPS.halfOpen} style={{ ...pillStyle(colors.surfaceMuted, colors.textSecondary), marginLeft: '6px', cursor: 'help' }}>
@@ -193,9 +202,9 @@ const ActionComparisonModal: React.FC<ActionComparisonModalProps> = ({
                             </tr>
                             <tr>
                                 {sortHeader('overload')}
-                                <th>Line</th>
+                                <th style={WHOLE}>Line</th>
                                 {sortHeader('max')}
-                                <th>Line</th>
+                                <th style={WHOLE}>Line</th>
                             </tr>
                         </thead>
                         <tbody>

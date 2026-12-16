@@ -174,6 +174,12 @@ The table opens sorted by max loading, lowest first — the feed's own order. A
 click on a *Loading* header sorts by that column, lowest first; a second one
 flips it. Faults, then rows without a figure, stay last either way, and the
 other loading breaks a tie. The row of the action on view is highlighted.
+Headers, loadings and line ids never break inside a word: the shared
+`.action-table` rule lets a cell break anywhere (for the long ids of the
+Combine tables), which made those columns one character wide at their
+narrowest, so the table squeezed them ("Loadin / g", "MANDAL71WAR / AN").
+The action names wrap at their spaces and take the room left; a very long id
+widens the table, whose body then scrolls.
 ✕, *Close*, Escape or a click on the backdrop closes it (focus returns to
 *Compare*). It records `compare_modal_opened` (`n_actions`),
 `compare_modal_sorted` (`column`, `direction`) and `compare_modal_closed`
@@ -248,6 +254,6 @@ rows, search by name), `ComputedPairsTable.test.tsx`,
 `ExplorePairsTab.test.tsx` and `CombinedActionsModal.test.tsx`. Compare
 Actions: `utils/actionComparison.test.ts` (the overload still the most
 loaded, the order), `ActionComparisonModal.test.tsx` (columns, chips, the
-open-one-end note, sorting, closing, logging) and the *header layout and the
+open-one-end note, cells kept whole, sorting, closing, logging) and the *header layout and the
 Compare Actions table* block of `ActionFeed.test.tsx` (the buttons' places,
 the rows listed — revealed suggestions only).
