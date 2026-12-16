@@ -197,7 +197,9 @@ Co-Study4Grid/
 │       │                          # on a large grid, by rank, click → SLD),
 │       │                          # FlowViewToggles (MW / Loading % ×
 │       │                          # Flows / Impacts + the Values switch),
-│       │                          # DiagramLabelToggles (🏷 VL)
+│       │                          # DiagramLabelToggles (🏷 VL),
+│       │                          # ZoomControls (the + / 🔍 Unzoom / -
+│       │                          # row every map shares, bottom-left)
 │       │                          # + modals/ (SettingsModal, ReloadSessionModal,
 │       │                          #            ConfirmationDialog)
 │       ├── game/                  # Timed, scored Game Mode (0.8.0; active only
