@@ -107,9 +107,11 @@ layer answers them as it answers the NAD's own:
   - `onSelect(vlId)` → `handleInspectQueryChangeFor(tab, vlId)` (drives
     the per-tab Inspect query + auto-zoom in `useDiagrams`). Fired by a
     single-click on the **disk**.
-  - `onOpenSld(vlId)` → `handleVlOpen(vlId)` → `useSldOverlay.handleVlDoubleClick`.
+  - `onOpenSld(vlId)` → `handleVlOpen(vlId, tab)` → `useSldOverlay.handleVlDoubleClick`.
     Fired by a **double-click** on the disk / name box **and** by a
-    single-click on the **name box**.
+    single-click on the **name box**. The tab opens the SLD on its sub-tab
+    and, detached, in its window (see `detachable-viz-tabs.md` § "SLD in the
+    detached window it is opened from").
   The callbacks are held in refs (`vlSelectRef` / `vlOpenSldRef` /
   `vlDisplayNameRef`) so the listeners re-bind **only** when a diagram
   or its metadata index changes — never on an unrelated render, which

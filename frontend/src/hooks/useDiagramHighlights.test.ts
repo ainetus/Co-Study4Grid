@@ -290,15 +290,15 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
         expect(diagrams.setActionViewMode).not.toHaveBeenCalled();
     });
 
-    it('the SLD\'s switch sets the main window\'s mode, the tab of the SLD detached or not', async () => {
+    it('the SLD\'s switch in the main window sets its mode, the tab of the SLD detached or not', async () => {
         const { interactionLogger } = await import('../utils/interactionLogger');
         const record = vi.spyOn(interactionLogger, 'record');
         const diagrams = makeDiagramsState({ activeTab: 'overflow' });
-        // The overlay lives in the main window: a detached N-1 tab keeps its own mode.
+        // The overlay is in the main window: a detached N-1 tab keeps its own mode.
         const { result } = render(diagrams, { contingency: {} });
         act(() => result.current.handleSldViewModeChange('contingency', 'delta'));
         expect(diagrams.setActionViewMode).toHaveBeenCalledWith('delta');
-        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'delta', tab: 'contingency', scope: 'sld' });
+        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'delta', tab: 'contingency', scope: 'sld', window: null });
         expect(result.current.viewModeForTab('contingency')).toBe('network');
 
         act(() => result.current.handleSldViewModeChange('n', 'delta'));
@@ -313,19 +313,44 @@ describe('useDiagramHighlights — active power vs loading rate', () => {
         act(() => result.current.handleSldViewModeChange('overflow', 'network'));
         expect(diagrams.setOverflowSldViewMode).toHaveBeenCalledWith('network');
         expect(diagrams.setActionViewMode).not.toHaveBeenCalled();
-        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'network', tab: 'overflow', scope: 'sld' });
+        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'network', tab: 'overflow', scope: 'sld', window: null });
     });
 
-    it('the SLD\'s MW / Loading % switch sets the main window\'s metric, on N too', async () => {
+    it('the SLD\'s MW / Loading % switch in the main window sets its metric, on N too', async () => {
         const { interactionLogger } = await import('../utils/interactionLogger');
         const record = vi.spyOn(interactionLogger, 'record');
         const diagrams = makeDiagramsState({ activeTab: 'overflow' });
         const { result } = render(diagrams, { contingency: {} });
         act(() => result.current.handleSldFlowMetricChange('n', 'loading'));
         expect(diagrams.setFlowMetric).toHaveBeenCalledWith('loading');
-        expect(record).toHaveBeenCalledWith('flow_metric_changed', { metric: 'loading', tab: 'n', scope: 'sld' });
+        expect(record).toHaveBeenCalledWith('flow_metric_changed', { metric: 'loading', tab: 'n', scope: 'sld', window: null });
         // A detached N-1 tab keeps its own metric.
         expect(result.current.flowMetricForTab('contingency')).toBe('p');
+    });
+
+    it('an SLD in a detached window reads and switches that window\'s view — an N window\'s too, which only its SLD reads', async () => {
+        const { interactionLogger } = await import('../utils/interactionLogger');
+        const record = vi.spyOn(interactionLogger, 'record');
+        const diagrams = makeDiagramsState({ activeTab: 'overflow', actionViewMode: 'delta' });
+        const { result } = render(diagrams, { contingency: {}, n: {} });
+        expect(result.current.sldViewModeFor(null)).toBe('delta');
+        expect(result.current.sldViewModeFor('contingency')).toBe('network');
+
+        act(() => result.current.handleSldViewModeChange('contingency', 'delta', 'contingency'));
+        act(() => result.current.handleSldFlowMetricChange('contingency', 'loading', 'contingency'));
+        expect(diagrams.setActionViewMode).not.toHaveBeenCalled();
+        expect(diagrams.setFlowMetric).not.toHaveBeenCalled();
+        expect(result.current.viewModeForTab('contingency')).toBe('delta');
+        expect(result.current.flowMetricForTab('contingency')).toBe('loading');
+        expect(record).toHaveBeenCalledWith('view_mode_changed', { mode: 'delta', tab: 'contingency', scope: 'sld', window: 'contingency' });
+        expect(record).toHaveBeenCalledWith('flow_metric_changed', { metric: 'loading', tab: 'contingency', scope: 'sld', window: 'contingency' });
+
+        // In the N window, its N-1 sub-tab: the network diagram stays in Flows.
+        act(() => result.current.handleSldViewModeChange('contingency', 'delta', 'n'));
+        expect(result.current.sldViewModeFor('n')).toBe('delta');
+        expect(result.current.viewModeForTab('n')).toBe('network');
+        // A window gone: the main one's.
+        expect(result.current.sldViewModeFor('action')).toBe('delta');
     });
 
     it('routes the toggle to the main window, or to the detached tab only', () => {

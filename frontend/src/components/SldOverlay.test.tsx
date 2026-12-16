@@ -216,6 +216,21 @@ describe('SldOverlay', () => {
             expect(screen.queryByTestId('sld-overlay-metric')).toBeNull();
         });
 
+        it('keeps the view on the maneuver preview until Simulate: the values before the maneuvers, not greyed', () => {
+            const overlay = loadingOverlay();
+            // The preview: the same feeders redrawn by the backend (no load flow).
+            const previewSvg = overlay.svg!.replace('id="cell_L1"', 'id="cell_L1" data-preview="1"');
+            const props = { ...defaultProps, vlOverlay: overlay, previewSvg, previewMetadata: overlay.sldMetadata };
+            const { container, rerender } = render(<SldOverlay {...props} flowMetric="loading" actionViewMode="network" />);
+            expect(container.querySelector('[data-preview]')).not.toBeNull();
+            expect(pLabel(container).textContent).toBe('81%');
+            rerender(<SldOverlay {...props} flowMetric="loading" actionViewMode="delta" />);
+            expect(pLabel(container).textContent).toBe('-10%');
+            rerender(<SldOverlay {...props} flowMetric="p" actionViewMode="delta" />);
+            expect(pLabel(container).textContent).toBe('Δ +5.5');
+            expect(container.querySelector('.sld-preview-stale')).toBeNull();
+        });
+
         it('stays in MW when the SLD carries no loading', () => {
             const { container } = render(
                 <SldOverlay {...defaultProps} vlOverlay={{ ...loadingOverlay(), branch_loading: undefined }} flowMetric="loading" />);
@@ -284,11 +299,11 @@ describe('SldOverlay', () => {
             expect(tip).toHaveTextContent('Loading · VL_40081.6 %');
         });
 
-        it('is off over the topology preview, whose flows are stale', () => {
-            const { container } = render(
-                <SldOverlay {...defaultProps} vlOverlay={hoverOverlay()} previewSvg={hoverOverlay().svg} />);
+        it('reads the maneuver preview too — the flows before the maneuvers, until Simulate', () => {
+            const { container } = render(<SldOverlay {...defaultProps} vlOverlay={hoverOverlay()}
+                previewSvg={hoverOverlay().svg} previewMetadata={hoverOverlay().sldMetadata} />);
             fireEvent.mouseMove(container.querySelector('#L1_P')!, { clientX: 30, clientY: 20 });
-            expect(screen.queryByTestId('sld-feeder-tooltip')).toBeNull();
+            expect(screen.getByTestId('sld-feeder-tooltip')).toHaveTextContent('P-19 MW');
         });
     });
 
@@ -1799,6 +1814,37 @@ describe('SldOverlay', () => {
                 expect(parseInt(win.style.height, 10)).toBeGreaterThan(440);
             } finally {
                 spy.mockRestore();
+            }
+        });
+
+        it('opens under a detached window\'s header and over its tab\'s controls — at the corner in the main window', () => {
+            const { rerender } = render(<SldOverlay {...props()} />);
+            const win = () => screen.getByTestId('sld-overlay') as HTMLElement;
+            expect([win().style.top, win().style.zIndex]).toEqual(['16px', '45']);
+            rerender(<SldOverlay key="detached" {...props({ inDetachedWindow: true })} />);
+            expect([win().style.top, win().style.zIndex]).toEqual(['48px', '350']);
+        });
+
+        it('sizes itself against the viewport of its own window — a detached tab\'s popup', () => {
+            // The popup: a document of its own, smaller than the main window (1024×768).
+            const frame = document.createElement('iframe');
+            document.body.appendChild(frame);
+            const popup = frame.contentWindow as Window & typeof globalThis;
+            Object.defineProperty(popup, 'innerWidth', { value: 600, configurable: true });
+            Object.defineProperty(popup, 'innerHeight', { value: 500, configurable: true });
+            const spy = vi.spyOn(popup.Element.prototype, 'getBoundingClientRect').mockReturnValue(
+                { width: 800, height: 600, left: 0, top: 0, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect,
+            );
+            try {
+                const container = popup.document.body.appendChild(popup.document.createElement('div'));
+                render(<SldOverlay {...props({ inDetachedWindow: true })} />, { container });
+                const win = container.querySelector('[data-testid="sld-overlay"]') as HTMLElement;
+                // 95 % of the popup's width; its height less the opening position.
+                expect(win.style.width).toBe('570px');
+                expect(win.style.height).toBe(`${500 - 48 - 14}px`);
+            } finally {
+                spy.mockRestore();
+                frame.remove();
             }
         });
     });

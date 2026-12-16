@@ -344,6 +344,40 @@ describe('useSettings — action pins on the Contingency tab as they appear', ()
     });
 });
 
+describe('useSettings — SLDs in the detached window they are opened from', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('is on by default', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.sldInDetachedWindow).toBe(true);
+    });
+
+    it('loads the persisted value and saves changes to the user config', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ sld_in_detached_window: false } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.sldInDetachedWindow).toBe(false));
+        act(() => { result.current.setSldInDetachedWindow(true); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ sld_in_detached_window: true }),
+        ));
+    });
+
+    it('is display-only: never sent to /api/config', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.buildConfigRequest()).not.toHaveProperty('sld_in_detached_window');
+    });
+
+    it('Cancel restores the value the Settings modal opened with', () => {
+        const { result } = renderHook(() => useSettings());
+        act(() => { result.current.handleOpenSettings('configurations'); });
+        act(() => { result.current.setSldInDetachedWindow(false); });
+        act(() => { result.current.handleCloseSettings(); });
+        expect(result.current.sldInDetachedWindow).toBe(true);
+    });
+});
+
 describe('useSettings — production sites on the Context map', () => {
     beforeEach(() => {
         vi.clearAllMocks();

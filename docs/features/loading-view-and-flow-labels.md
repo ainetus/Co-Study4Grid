@@ -150,14 +150,18 @@ there (`docs/features/vl-disk-interactions.md`).
 
 ### The SLD overlay (`utils/svg/sldFlowVisuals.ts`, `hooks/useSldFlowVisuals.ts`)
 
-The voltage level's single line diagram follows the main window's toggles,
-on whichever of its N / N-1 / action sub-tabs. The header says which:
+The voltage level's single line diagram follows the toggles of the window it
+shows in — the main one, or the detached window it was opened from
+([`detachable-viz-tabs.md`](detachable-viz-tabs.md) § "SLD in the detached
+window it is opened from") — on whichever of its N / N-1 / action sub-tabs. The header says which:
 `Loading %` (when on) beside `Flows` / `Impacts`. Its N sub-tab reads Flows,
 like the N tab.
 
-**Both are switches** (`components/SldViewSwitches.tsx`): the main window's
-toggles, in the overlay. Switching one switches the network views too, and
-the network views' toggles switch it — one view. That is the way to change
+**Both are switches** (`components/SldViewSwitches.tsx`): its window's
+toggles, in the overlay. Switching one switches that window's network views
+too, and their toggles switch it — one view. (A detached Network (N) window
+has no Impacts: there the SLD's `Flows | Impacts` is the window's own, read by
+the SLD alone.) That is the way to change
 the view of an SLD opened from **Overflow Analysis & Actions**, which has
 neither toggle (its Geo view draws the overflow graph, its hierarchical view
 the recommender's).
@@ -165,10 +169,10 @@ the recommender's).
 - **`MW | Loading %`** on every sub-tab, N included: on N, Loading % reads
   each branch feeder's end loading. Not offered when the voltage level
   carries no `branch_loading` (the SLD stays in MW). Logged as
-  `flow_metric_changed { scope: 'sld', tab: <its sub-tab> }`.
+  `flow_metric_changed { scope: 'sld', tab: <its sub-tab>, window }`.
 - **`Flows | Impacts`** on the N-1 and action sub-tabs; N keeps a `Flows`
   label (the Impacts' reference). Logged as
-  `view_mode_changed { scope: 'sld', tab: <its sub-tab> }`.
+  `view_mode_changed { scope: 'sld', tab: <its sub-tab>, window }`.
 - **The Overflow sub-tab** (Overflow Analysis & Actions: the N-1 with the
   lines the overflow graph cut disconnected — the overflow analysis's card,
   [`interactive-overflow-analysis.md`](interactive-overflow-analysis.md)
@@ -235,8 +239,8 @@ has both), only its loading.
 
 It follows the pointer, flips to stay inside the overlay, never takes the
 pointer (`pointer-events: none`), stays quiet while a button is down (a pan or
-a switch click) and over the topology preview (stale flows), and is hidden by a
-new diagram. The listeners are delegated on the overlay body and the state is
+a switch click), and is hidden by a new diagram. Over the topology preview it
+reads the SLD's own flows, as the painting does (below). The listeners are delegated on the overlay body and the state is
 local to the component, so `SldOverlay` does not re-render with the pointer.
 The metadata parsing and the dot ↔ underscore equipment lookup are shared with
 the painter (`utils/svg/sldMetadata.ts`).
@@ -245,7 +249,10 @@ The painting runs in a layout effect, every render, self-gated: nothing is
 redone while its inputs are the same objects and the DOM still shows it — a
 reconciliation that wipes it (pan / zoom re-renders) is caught by a DOM
 probe and repainted, before the browser paints. The target-topology preview
-is never painted: its flows are stale and greyed.
+(maneuvers staged in the SLD, [`sld-topology-edit.md`](sld-topology-edit.md))
+is painted too, with the SLD's own flows: no load flow runs before Simulate,
+so it reads the state before the maneuvers, in the active view — the guide to
+the next maneuvers (until 2026-12 it was greyed instead).
 
 ## Data contract (backend)
 
@@ -305,7 +312,7 @@ paths. A field the patch gains cannot reach one path and miss the other.
 | `hooks/useDiagramHighlights.ts` | View mode / metric state per tab and window, the branch colours pass (`applyFlowVisuals`), `branchLabels` (metadata indexes + the Values switch) |
 | `utils/svgPatch.ts` | `patchDiagramFields`; `cloneBaseSvg` resets the N tab's decoration before patching a clone |
 | `utils/svg/sldFlowVisuals.ts` | The SLD's values in the view: MW Impacts, Loading % Flows / Impacts (`applySldFlowVisuals`, `clearSldFlowVisuals`, `hasSldFlowVisuals`) |
-| `hooks/useSldFlowVisuals.ts` | Its self-gated layout effect in `SldOverlay`; `VisualizationPanel` hands the overlay the main window's metric |
+| `hooks/useSldFlowVisuals.ts` | Its self-gated layout effect in `SldOverlay`; `VisualizationPanel` hands the overlay the metric of its window |
 
 Interaction events: `flow_metric_changed { metric, tab, scope }`,
 `value_labels_toggled { show }`, and `view_mode_changed`, which is never
@@ -343,13 +350,15 @@ follows), not the label layer.
     clearing); `sldFeederReading.test.ts` (which feeder is hovered, what it
     tells: ends, side, injections, deltas, values under every view) and
     `SldFeederHover.test.tsx` (the tooltip: follow, leave, pan, preview, new
-    diagram) + `SldOverlay.test.tsx` (it is mounted, off over the preview); `useSldFlowVisuals.test.ts` (painted once per input,
-    repainted after a wipe, never over the topology preview);
+    diagram) + `SldOverlay.test.tsx` (it is mounted, it reads the preview); `useSldFlowVisuals.test.ts` (painted once per input,
+    repainted after a wipe, the topology preview painted with the SLD's flows);
     `SldOverlay.test.tsx` (it follows the toggles, the header) and
     `useSldOverlay.test.ts` (the data of each SLD).
   - The main window's metric reaches the SLD: `App.stateManagement.test.tsx`
     (App → VisualizationPanel) and `VisualizationPanel.test.tsx`
-    (→ SldOverlay).
+    (→ SldOverlay); a detached window's view, the SLD shown there:
+    `VisualizationPanel.test.tsx` § "SLD in a detached window" and
+    `useDiagramHighlights.test.ts`.
   - `uxConsistency.test.tsx`: the CSS the SLD's Loading view relies on — the
     scale's cell and pill rules (keyed on `LOADING_CLASSES`), the values kept
     dark in the dark theme, the hidden Q arrow and clone pills.
@@ -371,8 +380,6 @@ follows), not the label layer.
   gesture would mean transforming the overlay from usePanZoom's frames.
 - **Voltage colours are read once per diagram.** A theme switch shows in the
   labels from the next diagram.
-- **The SLD overlay follows the main window's toggles**, not a detached
-  window's: it lives in the main window.
 - **The MW ↔ Loading % switch** could skip rewriting the hidden pypowsybl
   texts (`applyLoadingVisuals` / `applyDeltaVisuals` still keep them in
   step, for clones and the bitmap mode).

@@ -46,12 +46,12 @@ const overlay = (over: Partial<VlOverlay> = {}): VlOverlay => ({
 
 const names: Record<string, string> = { VL_A: 'Poste A', VL_B: 'Poste B', L1: 'Ligne un' };
 
-function Harness({ vlOverlay, disabled }: { vlOverlay: VlOverlay; disabled?: boolean }) {
+function Harness({ vlOverlay }: { vlOverlay: VlOverlay }) {
     const bodyRef = useRef<HTMLDivElement>(null);
     return (
         <div ref={bodyRef} data-testid="body" style={{ position: 'relative' }}>
             <div dangerouslySetInnerHTML={{ __html: vlOverlay.svg ?? '' }} />
-            <SldFeederHover bodyRef={bodyRef} overlay={vlOverlay} displayName={id => names[id] ?? id} disabled={disabled} />
+            <SldFeederHover bodyRef={bodyRef} overlay={vlOverlay} displayName={id => names[id] ?? id} />
         </div>
     );
 }
@@ -106,16 +106,6 @@ describe('SldFeederHover', () => {
         hover('#L1_P');
         expect(tooltip()).not.toBeNull();
         hover('#L1_P', { buttons: 1 });
-        expect(tooltip()).toBeNull();
-    });
-
-    it('tells nothing over the topology preview, whose flows are stale', () => {
-        const { rerender } = render(<Harness vlOverlay={overlay()} />);
-        hover('#L1_P');
-        expect(tooltip()).not.toBeNull();
-        rerender(<Harness vlOverlay={overlay()} disabled />);
-        expect(tooltip()).toBeNull();
-        hover('#L1_P');
         expect(tooltip()).toBeNull();
     });
 

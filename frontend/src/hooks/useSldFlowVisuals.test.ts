@@ -32,9 +32,9 @@ const overlay: VlOverlay = {
 describe('useSldFlowVisuals', () => {
     let body: HTMLDivElement;
     const label = () => body.querySelector('#L1_P .sld-label')!;
-    const run = (view: ViewMode, metric: FlowMetric, preview = false, o: VlOverlay = overlay) =>
-        renderHook(p => useSldFlowVisuals({ current: body }, p.o, p.view, p.metric, 0.95, p.preview),
-            { initialProps: { o, view, metric, preview } });
+    const run = (view: ViewMode, metric: FlowMetric, o: VlOverlay = overlay) =>
+        renderHook(p => useSldFlowVisuals({ current: body }, p.o, p.view, p.metric, 0.95),
+            { initialProps: { o, view, metric } });
 
     beforeEach(() => {
         body = document.createElement('div');
@@ -47,8 +47,8 @@ describe('useSldFlowVisuals', () => {
     it('paints the view, and repaints nothing while its inputs stay the same objects', () => {
         const { rerender } = run('network', 'loading');
         expect(label().textContent).toBe('73%');
-        rerender({ o: overlay, view: 'network', metric: 'loading', preview: false });
-        rerender({ o: { ...overlay }, view: 'network', metric: 'loading', preview: false });
+        rerender({ o: overlay, view: 'network', metric: 'loading' });
+        rerender({ o: { ...overlay }, view: 'network', metric: 'loading' });
         // A new overlay object with the same fields is the same input.
         expect(visuals.applySldFlowVisuals).toHaveBeenCalledTimes(1);
     });
@@ -57,20 +57,25 @@ describe('useSldFlowVisuals', () => {
         const { rerender } = run('network', 'loading');
         body.innerHTML = SVG;
         expect(label().textContent).toBe('-19');
-        rerender({ o: overlay, view: 'network', metric: 'loading', preview: false });
+        rerender({ o: overlay, view: 'network', metric: 'loading' });
         expect(label().textContent).toBe('73%');
     });
 
     it('follows the toggles, back to pypowsybl\'s own values in MW Flows', () => {
         const { rerender } = run('network', 'loading');
-        rerender({ o: overlay, view: 'network', metric: 'p', preview: false });
+        rerender({ o: overlay, view: 'network', metric: 'p' });
         expect(label().textContent).toBe('-19');
         expect(visuals.hasSldFlowVisuals(body)).toBe(false);
     });
 
-    it('never paints over the target-topology preview: its flows are stale', () => {
-        run('network', 'loading', true);
-        expect(visuals.applySldFlowVisuals).not.toHaveBeenCalled();
-        expect(label().textContent).toBe('-19');
+    it('paints the maneuver preview with the SLD\'s flows — the state before the maneuvers — and repaints its new diagrams', () => {
+        // The preview's SVG and metadata, the SLD's own flows (no load flow ran).
+        const preview = { ...overlay, svg: `${SVG} `, sldMetadata: `${overlay.sldMetadata} ` };
+        const { rerender } = run('network', 'loading', preview);
+        expect(label().textContent).toBe('73%');
+        body.innerHTML = SVG;
+        rerender({ o: { ...preview, svg: `${SVG}  ` }, view: 'network', metric: 'loading' });
+        expect(label().textContent).toBe('73%');
+        expect(visuals.applySldFlowVisuals).toHaveBeenCalledTimes(2);
     });
 });

@@ -99,11 +99,14 @@ frontend/
     │   │                           # action sub-tabs + Overflow (the lines the
     │   │                           # overflow graph cut, disconnected — its
     │   │                           # card, result.overflow_cut_action_id;
-    │   │                           # sldStateActionId)
+    │   │                           # sldStateActionId) + the window it shows
+    │   │                           # in (hostTab: the detached tab it was
+    │   │                           # opened from, the setting permitting)
     │   ├── useSldFlowVisuals.ts    # The SLD's values in the diagrams' view
     │   │                           # (MW / Loading % × Flows / Impacts):
     │   │                           # a self-gated layout effect over
-    │   │                           # utils/svg/sldFlowVisuals
+    │   │                           # utils/svg/sldFlowVisuals — over the
+    │   │                           # maneuver preview too, until Simulate
     │   ├── useSldTopologyEdit.ts    # Interactive SLD edit (switches +
     │   │                            # load/gen active power): editMode
     │   │                            # (implicit while open, read-only on
@@ -895,11 +898,11 @@ when zoomed in, coloured branches first, no overlap, outlined in the voltage
 colour — and hovering a branch tells both its ends. The `Values` switch,
 under the view toggles (and under `Geo | Hierarchical` on the overflow
 graph's Geo view), hides the labels. The backend sends `branch_loading` (per end, against each end's own
-limit) and `loading_deltas` with every NAD. The SLD overlay follows the main
-window's toggles (`useSldFlowVisuals`) — and its header's `MW | Loading %` /
-`Flows | Impacts` switches (`SldViewSwitches`) are the main window's toggles
-(`useDiagramHighlights.handleSldFlowMetricChange` / `handleSldViewModeChange`,
-the ones on Overflow Analysis & Actions): in Loading %, each branch feeder reads
+limit) and `loading_deltas` with every NAD. The SLD overlay follows the toggles
+of the window it shows in (`useSldFlowVisuals`) — and its header's `MW | Loading %` /
+`Flows | Impacts` switches (`SldViewSwitches`) are that window's toggles
+(`useDiagramHighlights.sldViewModeFor` / `handleSldFlowMetricChange` /
+`handleSldViewModeChange`, the ones on Overflow Analysis & Actions): in Loading %, each branch feeder reads
 its end's loading (Flows) or the branch's change (Impacts); loads and
 generators, with no limit, read `—` (their MW are in the MW view). Hovering a
 feeder (`SldFeederHover`, `utils/svg/sldFeederReading.ts`) tells its P / Q and,
@@ -916,7 +919,15 @@ page, COOP same-origin) no window the app opens can be reached, so detach
 does not try: it raises a toast linking to the app in its own tab
 (`utils/embedding.ts`). The detached tab gets its own
 `usePanZoom` viewBox state; `useTiedTabsSync` keeps the
-viewBoxes in sync. See `docs/features/detachable-viz-tabs.md`.
+viewBoxes in sync. An SLD opened from a detached window (a VL disk or a pin
+double-click, `📄 SLD`, an overflow-graph node) shows in it: each opener passes
+its tab (`fromTab`), `useSldOverlay` sets `VlOverlay.hostTab` when that tab is
+detached, and `VisualizationPanel.renderSldOverlay` renders the overlay inside
+that tab's container — in the popup, on that tab's sub-tab, in that window's
+view — until the tab is reattached. The setting *Single-line diagrams in the
+detached window they are opened from* (`sld_in_detached_window`, on by
+default) keeps every SLD in the main window. See
+`docs/features/detachable-viz-tabs.md`.
 
 ## Interaction logging
 

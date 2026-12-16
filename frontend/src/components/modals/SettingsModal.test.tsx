@@ -48,6 +48,8 @@ describe('SettingsModal', () => {
         setRequireFirstGuess: vi.fn(),
         showPinsOnContingency: true,
         setShowPinsOnContingency: vi.fn(),
+        sldInDetachedWindow: true,
+        setSldInDetachedWindow: vi.fn(),
         contextSiteMinMw: 200,
         setContextSiteMinMw: vi.fn(),
         minPst: 1.0,
@@ -140,6 +142,14 @@ describe('SettingsModal', () => {
         expect(box).toBeChecked();
         fireEvent.click(box);
         expect(mockSettings.setShowPinsOnContingency).toHaveBeenCalledWith(false);
+    });
+
+    it('unticks "Single-line diagrams in the detached window they are opened from" on the configurations tab', () => {
+        render(<SettingsModal {...defaultProps} settings={{ ...mockSettings, settingsTab: 'configurations' } as unknown as SettingsState} />);
+        const box = screen.getByLabelText('Single-line diagrams in the detached window they are opened from');
+        expect(box).toBeChecked();
+        fireEvent.click(box);
+        expect(mockSettings.setSldInDetachedWindow).toHaveBeenCalledWith(false);
     });
 
     it('sets the capacity from which the Context map draws production sites (200 MW by default)', () => {

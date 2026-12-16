@@ -240,6 +240,12 @@ const SldEditPanel: React.FC<SldEditPanelProps> = ({
             )}
 
             <div style={{ display: 'flex', gap: space[1], justifyContent: 'flex-end', marginTop: space[1], flexWrap: 'wrap' }}>
+                {/* No load flow runs before Simulate: the diagram keeps the values it had. */}
+                {hasChanges && (
+                    <span data-testid="sld-edit-values-hint" style={{ marginRight: 'auto', alignSelf: 'center', fontSize: text.xs, color: colors.textTertiary }}>
+                        Values as before these maneuvers — simulate to update them
+                    </span>
+                )}
                 {validSelected.length > 0 && (
                     <button
                         data-testid="sld-edit-remove-selected"

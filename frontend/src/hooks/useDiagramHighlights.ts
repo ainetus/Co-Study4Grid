@@ -31,10 +31,12 @@ interface UseDiagramHighlightsArgs {
 interface UseDiagramHighlightsReturn {
   viewModeForTab: (tab: TabId) => 'network' | 'delta';
   handleViewModeChangeForTab: (tab: TabId, mode: 'network' | 'delta') => void;
-  /** Flows / Impacts switched from the SLD overlay (`tab` = its sub-tab): the main window's mode. */
-  handleSldViewModeChange: (tab: SldTab, mode: 'network' | 'delta') => void;
-  /** MW / Loading % switched from the SLD overlay (`tab` = its sub-tab, N included): the main window's metric. */
-  handleSldFlowMetricChange: (tab: SldTab, metric: FlowMetric) => void;
+  /** Flows / Impacts of the SLD shown in `hostTab`'s detached window — null: the main window's mode. */
+  sldViewModeFor: (hostTab: TabId | null) => 'network' | 'delta';
+  /** Flows / Impacts switched from the SLD overlay (`tab` = its sub-tab): the mode of the window it shows in (`hostTab`; none: the main one). */
+  handleSldViewModeChange: (tab: SldTab, mode: 'network' | 'delta', hostTab?: TabId | null) => void;
+  /** MW / Loading % switched from the SLD overlay (`tab` = its sub-tab, N included): the metric of the window it shows in. */
+  handleSldFlowMetricChange: (tab: SldTab, metric: FlowMetric, hostTab?: TabId | null) => void;
   flowMetricForTab: (tab: TabId) => FlowMetric;
   handleFlowMetricChangeForTab: (tab: TabId, metric: FlowMetric) => void;
   /** The readable flow labels: each NAD tab's metadata index and the value labels toggle. */
@@ -125,17 +127,25 @@ export function useDiagramHighlights({
     }
   }, [detachedTabs, diagrams]);
 
-  // The SLD overlay lives in the main window and reads its mode: its
-  // switch is the twin of the main window's toggle — and the only one on
-  // Overflow Analysis & Actions, which has none. The Overflow sub-tab has a
-  // mode of its own (Impacts by default, as the overflow graph): no network
-  // view shows its state.
-  const handleSldViewModeChange = useCallback((tab: SldTab, mode: 'network' | 'delta') => {
+  // The SLD overlay reads the mode of the window it shows in — the main
+  // one, or the detached window it was opened from (`hostTab`): its switch
+  // is the twin of that window's toggle — and the only one on Overflow
+  // Analysis & Actions, which has none, and on a Network (N) window, whose
+  // diagram has no Impacts but whose SLD has N-1 / Action sub-tabs. The
+  // Overflow sub-tab has a mode of its own (Impacts by default, as the
+  // overflow graph): no network view shows its state.
+  const sldViewModeFor = useCallback((hostTab: TabId | null): 'network' | 'delta' =>
+    hostTab && detachedTabs[hostTab] ? detachedViewModes[hostTab] ?? 'network' : actionViewMode,
+  [detachedTabs, detachedViewModes, actionViewMode]);
+
+  const handleSldViewModeChange = useCallback((tab: SldTab, mode: 'network' | 'delta', hostTab: TabId | null = null) => {
     if (tab === 'n') return;
-    interactionLogger.record('view_mode_changed', { mode, tab, scope: 'sld' });
+    const inWindow = hostTab && detachedTabs[hostTab] ? hostTab : null;
+    interactionLogger.record('view_mode_changed', { mode, tab, scope: 'sld', window: inWindow });
     if (tab === 'overflow') diagrams.setOverflowSldViewMode(mode);
+    else if (inWindow) setDetachedViewModes(prev => ({ ...prev, [inWindow]: mode }));
     else diagrams.setActionViewMode(mode);
-  }, [diagrams]);
+  }, [detachedTabs, diagrams]);
 
   // Active power vs loading rate: same window scoping as the view mode.
   const [detachedFlowMetrics, setDetachedFlowMetrics] = useState<Partial<Record<TabId, FlowMetric>>>({});
@@ -154,12 +164,15 @@ export function useDiagramHighlights({
     }
   }, [detachedTabs, diagrams]);
 
-  // The SLD's MW / Loading % switch, as its Flows / Impacts one: the main
-  // window's metric. Loading % reads on N too (each feeder's end loading).
-  const handleSldFlowMetricChange = useCallback((tab: SldTab, metric: FlowMetric) => {
-    interactionLogger.record('flow_metric_changed', { metric, tab, scope: 'sld' });
-    diagrams.setFlowMetric(metric);
-  }, [diagrams]);
+  // The SLD's MW / Loading % switch, as its Flows / Impacts one: the metric
+  // of the window it shows in (`flowMetricForTab(hostTab)` reads it).
+  // Loading % reads on N too (each feeder's end loading).
+  const handleSldFlowMetricChange = useCallback((tab: SldTab, metric: FlowMetric, hostTab: TabId | null = null) => {
+    const inWindow = hostTab && detachedTabs[hostTab] ? hostTab : null;
+    interactionLogger.record('flow_metric_changed', { metric, tab, scope: 'sld', window: inWindow });
+    if (inWindow) setDetachedFlowMetrics(prev => ({ ...prev, [inWindow]: metric }));
+    else diagrams.setFlowMetric(metric);
+  }, [detachedTabs, diagrams]);
 
   // On reattach, drop the tab's detached view-mode and flow-metric
   // entries so the main window's state takes over for that tab from
@@ -353,5 +366,5 @@ export function useDiagramHighlights({
     showValues, onToggleValues, voltageFilter, nominalVoltages: nominalVoltageMap,
   }), [diagrams.nMetaIndex, diagrams.n1MetaIndex, diagrams.actionMetaIndex, showValues, onToggleValues, voltageFilter, nominalVoltageMap]);
 
-  return { viewModeForTab, handleViewModeChangeForTab, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
+  return { viewModeForTab, handleViewModeChangeForTab, sldViewModeFor, handleSldViewModeChange, handleSldFlowMetricChange, flowMetricForTab, handleFlowMetricChangeForTab, branchLabels };
 }

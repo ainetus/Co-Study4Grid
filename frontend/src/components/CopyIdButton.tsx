@@ -23,7 +23,10 @@ const CopyIdButton: React.FC<{ value: string; label?: string; testId?: string }>
     }, [copied]);
     const copy = (e: React.MouseEvent) => {
         e.stopPropagation();
-        navigator.clipboard?.writeText(value).then(() => setCopied(true), () => setCopied(false));
+        // The clipboard of the window the button is in: a detached tab's
+        // popup has the focus, which the main window's clipboard requires.
+        const { navigator: nav } = e.currentTarget.ownerDocument.defaultView ?? window;
+        nav.clipboard?.writeText(value).then(() => setCopied(true), () => setCopied(false));
     };
     return (
         <button

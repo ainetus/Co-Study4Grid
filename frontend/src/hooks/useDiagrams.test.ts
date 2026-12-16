@@ -157,7 +157,21 @@ describe('useDiagrams — interaction logging', () => {
         const log = interactionLogger.getLog();
         expect(log).toHaveLength(1);
         expect(log[0].type).toBe('sld_overlay_opened');
-        expect(log[0].details).toEqual({ vl_name: 'VL_225', action_id: 'act_1', forced_tab: null });
+        expect(log[0].details).toEqual({ vl_name: 'VL_225', action_id: 'act_1', forced_tab: null, from_tab: null, window: null });
+    });
+
+    it('opens an SLD in the detached window of the gesture — the setting permitting', () => {
+        const { result, rerender } = renderHook(
+            ({ inWindow }) => useDiagrams([], [], [], { contingency: {} }, false, inWindow),
+            { initialProps: { inWindow: true } },
+        );
+        act(() => { result.current.handleVlDoubleClick('', 'VL_225', undefined, 'contingency'); });
+        expect(result.current.vlOverlay!.hostTab).toBe('contingency');
+
+        rerender({ inWindow: false });
+        act(() => { result.current.handleVlDoubleClick('', 'VL_225', undefined, 'contingency'); });
+        expect(result.current.vlOverlay!.hostTab).toBeNull();
+        expect(interactionLogger.getLog().map(e => e.details.window)).toEqual(['contingency', null]);
     });
 
     it('logs sld_overlay_closed when handleOverlayClose is called', () => {
@@ -1182,7 +1196,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
     });
 
     it('brings the view back to its defaults and logs the view the study starts from', () => {
-        const { result } = renderHook(() => useDiagrams([], [], []));
+        const { result } = renderHook(() => useDiagrams([], [], [], undefined, false, false));
         // The SLD's Overflow sub-tab opens in Impacts, as the overflow graph.
         expect(result.current.overflowSldViewMode).toBe('delta');
         act(() => {
@@ -1208,7 +1222,7 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         expect(log[0].type).toBe('view_state');
         expect(log[0].details).toMatchObject({
             view_mode: 'network', overflow_sld_view_mode: 'delta', flow_metric: 'p', show_values: true, show_vl_names: true,
-            sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false,
+            sidebar_collapsed: true, detached_tabs: ['action'], contingency_pins: false, sld_in_detached_window: false,
         });
         expect(typeof log[0].details.theme).toBe('string');
         expect(typeof log[0].details.pan_zoom_mode).toBe('string');
