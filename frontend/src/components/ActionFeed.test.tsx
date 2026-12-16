@@ -3812,5 +3812,25 @@ describe('ActionFeed', () => {
             expect(screen.getByTestId('compare-row-act_sel')).toHaveAttribute('data-status', 'rejected');
             expect(screen.getByTestId('compare-row-act_sel-reject')).toHaveAttribute('aria-pressed', 'true');
         });
+
+        it('reveals more suggestions from the table: the feed\'s Show N more, and the revealed one joins the rows', () => {
+            const controls = {
+                displayedIds: new Set(['act_sug']), hiddenIds: new Set(['act_hidden']),
+                step: 1, onShowMore: vi.fn(), onShowAll: vi.fn(),
+            };
+            const { rerender } = render(<ActionFeed {...props} reveal={controls} />);
+            fireEvent.click(screen.getByTestId('compare-actions-button'));
+            const bar = within(screen.getByTestId('compare-modal')).getByTestId('compare-suggestion-reveal-bar');
+            expect(bar).toHaveTextContent('1 of 2 suggestions shown');
+            // The feed's own bar stays behind, under its own test ids.
+            expect(screen.getByTestId('suggestion-reveal-bar')).not.toBe(bar);
+            fireEvent.click(within(bar).getByTestId('compare-show-more-suggestions'));
+            expect(controls.onShowMore).toHaveBeenCalledTimes(1);
+
+            // App reveals it: its row joins the table, and nothing is left to reveal.
+            rerender(<ActionFeed {...props} reveal={{ ...controls, displayedIds: new Set(['act_sug', 'act_hidden']), hiddenIds: new Set<string>() }} />);
+            expect(within(screen.getByTestId('compare-modal')).getByTestId('compare-row-act_hidden')).toHaveAttribute('data-status', 'suggested');
+            expect(screen.queryByTestId('compare-suggestion-reveal-bar')).not.toBeInTheDocument();
+        });
     });
 });

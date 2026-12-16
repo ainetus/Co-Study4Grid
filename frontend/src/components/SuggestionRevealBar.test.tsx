@@ -7,6 +7,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
 import SuggestionRevealBar from './SuggestionRevealBar';
 
 describe('SuggestionRevealBar', () => {
@@ -27,5 +28,14 @@ describe('SuggestionRevealBar', () => {
         render(<SuggestionRevealBar shown={12} total={14} step={3} onShowMore={vi.fn()} onShowAll={vi.fn()} />);
         expect(screen.getByTestId('show-more-suggestions')).toHaveTextContent('Show 2 more');
         expect(screen.queryByTestId('show-all-suggestions')).not.toBeInTheDocument();
+    });
+
+    it('prefixes its test ids and takes a style over its own — the Compare Actions table\'s copy', () => {
+        render(<SuggestionRevealBar shown={3} total={15} step={3} onShowMore={vi.fn()} onShowAll={vi.fn()}
+            testIdPrefix="compare-" style={{ margin: 0 }} />);
+        expect(screen.getByTestId('compare-suggestion-reveal-bar')).toHaveStyle({ margin: '0px' });
+        expect(screen.getByTestId('compare-show-more-suggestions')).toBeInTheDocument();
+        expect(screen.getByTestId('compare-show-all-suggestions')).toBeInTheDocument();
+        expect(screen.queryByTestId('show-more-suggestions')).not.toBeInTheDocument();
     });
 });

@@ -426,6 +426,8 @@ After **📊 Show prioritized actions** — the button's subtitle tells how many
 - **Show N more** — reveals the next `n` hidden cards (fewer when fewer remain);
 - **Show all** — reveals every remaining card (offered while more than `n` are hidden).
 
+The Compare Actions table's footer carries the same bar while suggestions stay hidden ([`action-card.md`](action-card.md) § "Compare Actions"): the table lists the revealed suggestions, so the operator reveals more of them from the table without going back to the feed.
+
 The pin layers ignore the reveal: the overview and the overflow-graph overlay keep one pin per suggestion. Pins whose card the list shows carry the [feed badge](#selection--rejection-status-symbols), the hidden suggestions' pins are translucent (colour kept, near-opaque on hover), and the overview header counts the listed ones ("▣ 3 in feed", with a tooltip explaining the badge — shown while at least one pin carries it). A click on the pin of a hidden suggestion reveals that one card (not the ones ranked above it); a selection reveals it too (pin double-click, the popover's card body), since the action under review always has its card in the feed. Revealed cards keep their rank in the full list, so a card revealed from a pin reads e.g. "#12".
 
 The window is count-based: starring or rejecting a listed card moves it to Selected Actions / the Rejected tab and the next suggestion takes its place, so the list keeps showing `n` cards. It restarts at the first `n` cards on every new batch of suggestions — a new analysis run, a session reload, a cleared study (a batch is one `result.action_scores` object) — and not on star / reject / re-simulation edits. Until the operator reveals more, the window follows the setting live.
@@ -434,10 +436,10 @@ The window is count-based: starring or rejecting a listed card moves it to Selec
 |---|---|
 | `hooks/useSuggestionReveal.ts` | Reveal state (window size + cards revealed one by one), the feed `scrollTarget` and the pin-preview handler; returns the `SuggestionRevealControls` the feed reads and both pin layers read as a `FeedRevealState` (`displayedIds` / `hiddenIds`, `types.ts`). Owned by `App.tsx`. |
 | `utils/feedEntries.ts` | Pure feed ordering (`sortFeedEntries`, `passesFeedFilters`) shared by `ActionFeed` and the hook, so the pins and the list agree on which cards are shown; reveal-window maths (`revealWindow`, `nextRevealCount`). |
-| `components/SuggestionRevealBar.tsx` | The "N of M shown · Show N more · Show all" bar. |
+| `components/SuggestionRevealBar.tsx` | The "N of M shown · Show N more · Show all" bar — under the Suggested list, and in the Compare Actions table's footer (test ids prefixed `compare-`). |
 | `utils/svg/pinGlyph.js` | `appendFeedBadge`, `FEED_HIDDEN_OPACITY` and the `feed: 'shown' \| 'hidden'` option of `createPinGlyph` (overview pins and overflow overlay alike; the overlay payload carries `feed` per pin); `spreadPins` / `setPinOffset` keep crowded pins visible ([Overlapping pins](#overlapping-pins)). |
 
-The two buttons log `suggestions_show_more` `{ step, n_shown }` and `suggestions_show_all` `{ n_shown }` (see `docs/features/interaction-logging.md`). The setting is persisted with the other recommender settings (user config, session `configuration.n_initial_suggestions`, `config_loaded` / `settings_applied` payloads); the reveal state itself is not saved — a reloaded session lists the first `n` cards again.
+The two buttons (in the feed or the Compare table) log `suggestions_show_more` `{ step, n_shown }` and `suggestions_show_all` `{ n_shown }` (see `docs/features/interaction-logging.md`). The setting is persisted with the other recommender settings (user config, session `configuration.n_initial_suggestions`, `config_loaded` / `settings_applied` payloads); the reveal state itself is not saved — a reloaded session lists the first `n` cards again.
 
 ---
 
@@ -493,7 +495,7 @@ All text in the `ActionCard` uses a uniform **12px** font size for the title, de
 | `components/ActionFeed.test.tsx` | `scrollIntoView` on selection change; **shared-filter predicate pass-through**: cards hidden when category disabled / threshold exceeded / action-type chip mismatches, in lock-step with the overview; **progressive reveal**: only revealed cards listed (rank kept), reveal-bar wiring, no bar once all are listed or without reveal controls |
 | `hooks/useSuggestionReveal.test.ts` | Initial window, Show N more / Show all (+ log events), star / reject refill, pin-preview reveal + scroll target (stable handler), selection reveal, reset per batch (incl. models without scores), live setting until the first reveal, invalid setting fallback, shared filter |
 | `utils/feedEntries.test.ts` | Score-type map, feed-card rule, filter predicate (combined either-side type match), ordering (faults last), reveal window + next-batch maths |
-| `components/SuggestionRevealBar.test.tsx` | Count caption, Show N more / Show all wiring, single button for the last batch |
+| `components/SuggestionRevealBar.test.tsx` | Count caption, Show N more / Show all wiring, single button for the last batch, the Compare table's prefixed copy |
 | `utils/svg/pinGlyph.test.ts` + `utils/svg/actionPinRender.test.ts` + `utils/svg/overflowPinPayload.test.ts` | Feed badge drawn inside the scaled body (unitary + combined), badge geometry clear of the "+" slot, hidden suggestions translucent with their severity fill (pair curve included), `PIN_CHROME` ↔ `pinChrome` token parity, `feed` on the overflow payload |
 
 ---

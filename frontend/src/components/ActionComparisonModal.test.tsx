@@ -82,15 +82,30 @@ describe('ActionComparisonModal', () => {
     it('shows each decision taken as a pressed button — none on a suggestion — and marks the action on view', () => {
         renderModal({ viewingActionId: 'disco_L_Y' });
         expect(within(screen.getByTestId('compare-table')).getByText('Decision', { selector: 'th' })).toBeInTheDocument();
-        const state = (id: string) => ['select', 'reject'].map(d => {
-            const b = screen.getByTestId(`compare-row-${id}-${d}`);
-            return `${b.textContent}:${b.getAttribute('aria-pressed')}`;
-        });
-        expect(state('disco_L_X')).toEqual(['Selected:true', 'Reject:false']);
-        expect(state('disco_L_Y')).toEqual(['Select:false', 'Reject:false']);
-        expect(state('disco_L_A')).toEqual(['Select:false', 'Rejected:true']);
+        const pressed = (id: string) => ['select', 'reject'].map(d => screen.getByTestId(`compare-row-${id}-${d}`).getAttribute('aria-pressed'));
+        expect(pressed('disco_L_X')).toEqual(['true', 'false']);
+        expect(pressed('disco_L_Y')).toEqual(['false', 'false']);
+        expect(pressed('disco_L_A')).toEqual(['false', 'true']);
         expect(screen.getByTestId('compare-row-disco_L_Y')).toHaveClass('selected');
         expect(screen.getByTestId('compare-row-disco_L_X')).not.toHaveClass('selected');
+    });
+
+    it('draws each decision as the star or the cross alone, named by its tooltip — the star filled once selected', () => {
+        renderModal();
+        for (const id of ['disco_L_X', 'disco_L_Y', 'disco_L_A']) {
+            for (const d of ['select', 'reject']) {
+                const button = screen.getByTestId(`compare-row-${id}-${d}`);
+                expect(button.textContent).toBe('');
+                expect(button.querySelector('svg')).not.toBeNull();
+                expect(button).toHaveAccessibleName(button.getAttribute('title')!);
+            }
+        }
+        expect(screen.getByRole('button', { name: 'Selected — the cross takes it out of the selection' }))
+            .toBe(screen.getByTestId('compare-row-disco_L_X-select'));
+        expect(screen.getByRole('button', { name: 'Rejected — the star brings it back' }))
+            .toBe(screen.getByTestId('compare-row-disco_L_A-reject'));
+        expect(screen.getByTestId('compare-row-disco_L_X-select').querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+        expect(screen.getByTestId('compare-row-disco_L_Y-select').querySelector('svg')).toHaveAttribute('fill', 'none');
     });
 
     it('selects or rejects an action from its row, as the card\'s star and cross do', () => {
@@ -152,6 +167,42 @@ describe('ActionComparisonModal', () => {
             { column: 'overload', direction: 'desc' },
             { column: 'max', direction: 'asc' },
         ]);
+    });
+
+    it('starts each opening sorted by max loading, whatever the last look sorted by', () => {
+        const props = { onClose: vi.fn(), rows, monitoringFactor: 0.95, displayName, onActionFavorite: vi.fn(), onActionReject: vi.fn() };
+        const { rerender } = render(<ActionComparisonModal isOpen {...props} />);
+        fireEvent.click(screen.getByTestId('compare-sort-overload'));
+        fireEvent.click(screen.getByTestId('compare-sort-overload'));
+        expect(rowIds()).toEqual(['disco_L_X', 'disco_L_Y', 'disco_L_A']);
+
+        rerender(<ActionComparisonModal isOpen={false} {...props} />);
+        rerender(<ActionComparisonModal isOpen {...props} />);
+        expect(rowIds()).toEqual(['disco_L_Y', 'disco_L_A', 'disco_L_X']);
+        expect(screen.getByTestId('compare-sort-max').closest('th')).toHaveAttribute('aria-sort', 'ascending');
+        expect(screen.getByTestId('compare-sort-overload').closest('th')).toHaveAttribute('aria-sort', 'none');
+    });
+
+    it('offers the feed\'s Show N more / Show all in its footer while suggestions stay hidden', () => {
+        const onShowMore = vi.fn();
+        const onShowAll = vi.fn();
+        renderModal({ reveal: { shown: 1, total: 8, step: 3, onShowMore, onShowAll } });
+        const bar = screen.getByTestId('compare-suggestion-reveal-bar');
+        expect(bar).toHaveTextContent('1 of 8 suggestions shown');
+        // In the footer, beside Close — not scrolled away with the rows.
+        expect(within(screen.getByTestId('compare-modal-body')).queryByTestId('compare-suggestion-reveal-bar')).not.toBeInTheDocument();
+        expect(bar.parentElement).toContainElement(screen.getByText('Close'));
+        fireEvent.click(screen.getByTestId('compare-show-more-suggestions'));
+        expect(screen.getByTestId('compare-show-more-suggestions')).toHaveTextContent('Show 3 more');
+        fireEvent.click(screen.getByTestId('compare-show-all-suggestions'));
+        expect(onShowMore).toHaveBeenCalledTimes(1);
+        expect(onShowAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no reveal once every suggestion is listed', () => {
+        renderModal();
+        expect(screen.queryByTestId('compare-suggestion-reveal-bar')).not.toBeInTheDocument();
+        expect(screen.getByText('Close')).toBeInTheDocument();
     });
 
     it('keeps the headers, loadings and line ids whole — no break inside a word', () => {

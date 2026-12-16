@@ -19,7 +19,7 @@ import ActionComparisonModal from './ActionComparisonModal';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
-import SuggestionRevealBar from './SuggestionRevealBar';
+import SuggestionRevealBar, { type SuggestionRevealBarProps } from './SuggestionRevealBar';
 import { Glyph } from './Glyph';
 import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
@@ -747,6 +747,11 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         const ranked = prioritizedEntries.map((entry, rank) => ({ entry, rank }));
         return reveal ? ranked.filter(({ entry: [id] }) => reveal.displayedIds.has(id)) : ranked;
     }, [prioritizedEntries, reveal]);
+    // "Show N more / Show all" while suggestions stay hidden — under the
+    // Suggested list, and in the Compare Actions table.
+    const revealBar: SuggestionRevealBarProps | null = reveal && revealedEntries.length < prioritizedEntries.length
+        ? { shown: revealedEntries.length, total: prioritizedEntries.length, step: reveal.step, onShowMore: reveal.onShowMore, onShowAll: reveal.onShowAll }
+        : null;
 
     // When an action becomes the currently-viewed one (typically
     // after the user double-clicks a pin in the action overview
@@ -1299,15 +1304,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     prioritizedEntries.length > 0 ? (
                         <>
                             {renderActionList(revealedEntries.map(r => r.entry), revealedEntries.map(r => r.rank))}
-                            {reveal && revealedEntries.length < prioritizedEntries.length && (
-                                <SuggestionRevealBar
-                                    shown={revealedEntries.length}
-                                    total={prioritizedEntries.length}
-                                    step={reveal.step}
-                                    onShowMore={reveal.onShowMore}
-                                    onShowAll={reveal.onShowAll}
-                                />
-                            )}
+                            {revealBar && <SuggestionRevealBar {...revealBar} />}
                         </>
                     ) : (
                         // While a result awaits display, the "N prioritized
@@ -1404,6 +1401,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 displayName={displayName}
                 onActionFavorite={onActionFavorite}
                 onActionReject={onActionReject}
+                reveal={revealBar}
             />
         </div>
     );

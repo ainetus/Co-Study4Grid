@@ -7,6 +7,23 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — more suggestions from the Compare Actions table
+
+- **Show N more / Show all in the table.** While the feed's progressive
+  reveal still hides suggestions, the Compare Actions table's footer carries
+  the feed's own bar (*N of M suggestions shown*) beside *Close*: the
+  suggestions it reveals join the table, sorted in, without going back to the
+  feed. Same controls and log events (`suggestions_show_more` /
+  `suggestions_show_all`) as under the Suggested list.
+- **The star and the cross alone.** The Decision column draws the card's
+  pictograms without their *Select* / *Reject* text; each keeps its tooltip
+  as its accessible name, and the decision taken shows tinted, the star
+  filled.
+- **Each opening starts sorted by max loading**, lowest first: a sort picked
+  during one look no longer carries over to the next.
+- Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "Compare Actions".
+
 ### Features — the constraint in brick orange, apart from the flows that grow
 
 - **Overloads are haloed in a brick orange** (`--signal-overload`,
