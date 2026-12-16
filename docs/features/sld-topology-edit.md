@@ -37,10 +37,13 @@ combined manual action.
    as a **target-topology preview** (see below): the breaker is drawn
    in its target open/closed state, the busbar / branch connectivity is
    re-coloured by pypowsybl's topological colouring (so a node split /
-   merge is immediately visible), and flow values are greyed because no
-   load flow has been run yet. The changed switch keeps its dashed
-   highlight (magenta = will open, blue = will close) **on top of** the
-   preview, so the operator always sees WHERE the topology changed.
+   merge is immediately visible). No load flow has been run yet: the flow
+   values stay those of the state before the maneuvers, **in the active
+   view** (Flows / Impacts, MW / Loading %, the feeder hover too) — the
+   guide to the next maneuvers — until **Simulate**; the panel says so.
+   The changed switch keeps its dashed highlight (magenta = will open,
+   blue = will close) **on top of** the preview and of the view's colours,
+   so the operator always sees WHERE the topology changed.
 4. **Injection:** click any load / generator. A floating bubble
    (`SldInjectionPopover`) opens, anchored at the glyph, showing the
    element name + kind, its **current active power**, and — for a
@@ -102,9 +105,17 @@ The backend (`get_topology_preview_sld` in
    variant in a `finally`, so the shared Network is never left
    mutated even if rendering raises.
 
-The frontend renders the preview SVG in place of the baseline with
-the `sld-preview-stale` CSS class greying every flow `<text>` and
-arrow glyph until the operator commits the simulation.
+The frontend renders the preview SVG in place of the baseline and
+paints it like the baseline (`useSldFlowVisuals` with the preview's SVG
+and metadata, the SLD's own flow data; `SldFeederHover` the same):
+the values of the state before the maneuvers, in the active view, until
+the operator commits the simulation. The edit panel's footer says so
+(*Values as before these maneuvers — simulate to update them*). (Until
+2026-12 the `sld-preview-stale` class greyed every flow `<text>` and
+arrow glyph instead, and the hover tooltip was off — the values the
+operator was steering by vanished at the first maneuver.) The staged
+outlines come after the view's colours in `App.css`, so a staged switch
+keeps its dashed colour on a cell Impacts / Loading % paints.
 
 ## Injection (active-power) edit
 
@@ -226,7 +237,7 @@ key.
 | `App.tsx::handleSimulateSldEdit` | Builds `action_content` from `changedSwitches` + `changedInjections` (the latter split into `gens_p` / `loads_p` by kind), streams `/api/simulate-and-variant-diagram` with `voltage_level_id`, primes the action-variant diagram under the **backend-canonical** id (`metrics.action_id`), pushes the card via `wrappedManualActionAdded(_, _, _, 'user')`, then `handleVlDoubleClick(id, vl, 'action')` to auto-focus the new action's tab. |
 | `App.tsx::sldPreview` | Debounced fetch of `/api/sld-topology-preview` with sequence guard. |
 | `styles/tokens.css` | `--signal-edit-open` / `--signal-edit-closed` (toggle outline) + `--signal-edit-injection` (staged-injection outline). The injection **name button** reuses the brand tokens (`--color-brand` / `--color-brand-strong` / `--color-text-on-brand`). |
-| `App.css` | `.sld-user-toggle-{open,closed}` + `.sld-user-injection` (dashed staged outlines), `.sld-{switch,injection}-editable` (pointer cursor), `.sld-injection-name-{btn,label}` (dark-blue name button), `.sld-preview-stale` (grey flow values). |
+| `App.css` | `.sld-user-toggle-{open,closed}` + `.sld-user-injection` (dashed staged outlines), `.sld-{switch,injection}-editable` (pointer cursor), `.sld-injection-name-{btn,label}` (dark-blue name button); the staged outlines are declared after the view's colours (Impacts, Loading %) so they stay on top. |
 
 ### Edit-mode invariants
 

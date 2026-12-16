@@ -1766,7 +1766,6 @@ function App() {
               sldEditCombinedWithActionId: sldEditBaseActionId,
               sldPreviewSvg: sldPreview?.svg ?? null,
               sldPreviewMetadata: sldPreview?.metadata ?? null,
-              sldPreviewStale: !!sldPreview,
               sldPreviewLoading: sldPreviewLoading,
               sldFocusedSwitchId: sldTopologyEdit.focusedSwitchId,
               onSldSwitchFocus: sldTopologyEdit.setFocusedSwitch,

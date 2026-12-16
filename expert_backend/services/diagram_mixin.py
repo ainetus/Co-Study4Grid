@@ -802,9 +802,10 @@ class DiagramMixin(_Base):
         post-action variant when ``base_action_id`` is given), applies
         the user's pending switch overrides, and re-renders the VL SLD
         with topological colouring. NO load flow is run — the flow
-        values shown are stale, so the response carries
-        ``stale_flows: True`` and the frontend greys them out until the
-        operator commits the simulation.
+        values shown are those of the state before the maneuvers, so the
+        response carries ``stale_flows: True``; the frontend shows them in
+        the active view, as a guide, until the operator commits the
+        simulation.
 
         The throwaway variant is always removed and the working variant
         restored in a ``finally`` so the shared Network is never left

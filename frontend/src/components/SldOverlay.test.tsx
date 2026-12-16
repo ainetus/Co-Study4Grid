@@ -216,6 +216,21 @@ describe('SldOverlay', () => {
             expect(screen.queryByTestId('sld-overlay-metric')).toBeNull();
         });
 
+        it('keeps the view on the maneuver preview until Simulate: the values before the maneuvers, not greyed', () => {
+            const overlay = loadingOverlay();
+            // The preview: the same feeders redrawn by the backend (no load flow).
+            const previewSvg = overlay.svg!.replace('id="cell_L1"', 'id="cell_L1" data-preview="1"');
+            const props = { ...defaultProps, vlOverlay: overlay, previewSvg, previewMetadata: overlay.sldMetadata };
+            const { container, rerender } = render(<SldOverlay {...props} flowMetric="loading" actionViewMode="network" />);
+            expect(container.querySelector('[data-preview]')).not.toBeNull();
+            expect(pLabel(container).textContent).toBe('81%');
+            rerender(<SldOverlay {...props} flowMetric="loading" actionViewMode="delta" />);
+            expect(pLabel(container).textContent).toBe('-10%');
+            rerender(<SldOverlay {...props} flowMetric="p" actionViewMode="delta" />);
+            expect(pLabel(container).textContent).toBe('Δ +5.5');
+            expect(container.querySelector('.sld-preview-stale')).toBeNull();
+        });
+
         it('stays in MW when the SLD carries no loading', () => {
             const { container } = render(
                 <SldOverlay {...defaultProps} vlOverlay={{ ...loadingOverlay(), branch_loading: undefined }} flowMetric="loading" />);
@@ -284,11 +299,11 @@ describe('SldOverlay', () => {
             expect(tip).toHaveTextContent('Loading · VL_40081.6 %');
         });
 
-        it('is off over the topology preview, whose flows are stale', () => {
-            const { container } = render(
-                <SldOverlay {...defaultProps} vlOverlay={hoverOverlay()} previewSvg={hoverOverlay().svg} />);
+        it('reads the maneuver preview too — the flows before the maneuvers, until Simulate', () => {
+            const { container } = render(<SldOverlay {...defaultProps} vlOverlay={hoverOverlay()}
+                previewSvg={hoverOverlay().svg} previewMetadata={hoverOverlay().sldMetadata} />);
             fireEvent.mouseMove(container.querySelector('#L1_P')!, { clientX: 30, clientY: 20 });
-            expect(screen.queryByTestId('sld-feeder-tooltip')).toBeNull();
+            expect(screen.getByTestId('sld-feeder-tooltip')).toHaveTextContent('P-19 MW');
         });
     });
 

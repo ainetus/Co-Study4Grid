@@ -105,7 +105,8 @@ frontend/
     │   ├── useSldFlowVisuals.ts    # The SLD's values in the diagrams' view
     │   │                           # (MW / Loading % × Flows / Impacts):
     │   │                           # a self-gated layout effect over
-    │   │                           # utils/svg/sldFlowVisuals
+    │   │                           # utils/svg/sldFlowVisuals — over the
+    │   │                           # maneuver preview too, until Simulate
     │   ├── useSldTopologyEdit.ts    # Interactive SLD edit (switches +
     │   │                            # load/gen active power): editMode
     │   │                            # (implicit while open, read-only on

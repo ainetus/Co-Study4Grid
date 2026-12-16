@@ -17,9 +17,12 @@ import { applySldFlowVisuals, clearSldFlowVisuals, hasSldFlowVisuals } from '../
  * own values in between (the impact ↔ flow blink operators saw with a plain
  * effect). It runs every render and self-gates: nothing is redone while the
  * inputs are the same objects and the DOM still shows what was painted — a
- * reconciliation that wipes the painting is caught by that probe. The
- * target-topology preview owns the canvas: its stale flows are greyed, not
- * painted.
+ * reconciliation that wipes the painting is caught by that probe.
+ *
+ * `overlay` carries the SVG on screen and its metadata: the target-topology
+ * preview's while maneuvers are staged, painted with the SLD's own flows —
+ * the state before the maneuvers (no load flow runs until Simulate), which
+ * guides the next ones.
  */
 export function useSldFlowVisuals(
     bodyRef: RefObject<HTMLDivElement | null>,
@@ -27,12 +30,11 @@ export function useSldFlowVisuals(
     view: ViewMode,
     metric: FlowMetric,
     monitoringFactor: number,
-    preview: boolean,
 ): void {
     const applied = useRef<{ inputs: readonly unknown[]; painted: boolean } | null>(null);
     useLayoutEffect(() => {
         const container = bodyRef.current;
-        if (!container || preview) return;
+        if (!container) return;
         const inputs = [
             overlay.svg, overlay.sldMetadata, overlay.tab, view, metric, monitoringFactor,
             overlay.flow_deltas, overlay.reactive_flow_deltas, overlay.asset_deltas,

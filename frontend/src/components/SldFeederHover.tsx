@@ -17,10 +17,9 @@ const TOOLTIP_OFFSET_PX = 14;
 interface SldFeederHoverProps {
     /** The SLD overlay's body: the SVG's container, and the box the tooltip stays in. */
     bodyRef: RefObject<HTMLDivElement | null>;
+    /** The SLD on screen with its flows — the maneuver preview's before Simulate, the state before the maneuvers. */
     overlay: VlOverlay;
     displayName?: (id: string) => string;
-    /** The topology preview greys stale flows: nothing to tell then. */
-    disabled?: boolean;
 }
 
 const fmtPower = (v: number | null, unit: string) => (v === null ? '—' : `${Math.round(v)} ${unit}`);
@@ -33,7 +32,7 @@ const signed = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`;
  * listeners are delegated on the overlay body and the state is local, so the
  * overlay itself does not re-render while the pointer moves.
  */
-export default function SldFeederHover({ bodyRef, overlay, displayName, disabled }: SldFeederHoverProps) {
+export default function SldFeederHover({ bodyRef, overlay, displayName }: SldFeederHoverProps) {
     const index = useMemo(() => buildSldFeederIndex(overlay.sldMetadata), [overlay.sldMetadata]);
     // The reading is taken in the event handler (it reads the diagram's DOM), and
     // tied to the SVG it was read from: a new diagram hides it.
@@ -61,7 +60,7 @@ export default function SldFeederHover({ bodyRef, overlay, displayName, disabled
 
     useEffect(() => {
         const container = bodyRef.current;
-        if (!container || disabled) return;
+        if (!container) return;
         const show = (equipmentId: string | null) => {
             const { overlay: current, displayName: name, index: idx } = latest.current;
             const shown = shownRef.current;
@@ -86,12 +85,12 @@ export default function SldFeederHover({ bodyRef, overlay, displayName, disabled
             container.removeEventListener('mouseleave', onLeave);
             shownRef.current = null;
         };
-    }, [bodyRef, disabled, place]);
+    }, [bodyRef, place]);
 
     // A newly shown tooltip goes where the pointer is (it then follows it in onMove).
     useLayoutEffect(place, [hovered, place]);
 
-    if (disabled || !hovered || hovered.svg !== overlay.svg) return null;
+    if (!hovered || hovered.svg !== overlay.svg) return null;
     return <FeederTooltip ref={tooltipRef} reading={hovered.reading} />;
 }
 

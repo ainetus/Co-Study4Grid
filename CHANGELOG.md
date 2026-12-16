@@ -7,6 +7,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the SLD keeps its values while maneuvers are staged
+
+- **The flow values stay, in the active view, until *Simulate action*.**
+  Staging a breaker in the SLD re-draws it as the target-topology preview,
+  which greyed every value — the operator lost the flows, impacts and
+  loadings steering the next maneuvers at the first one. The preview now
+  reads like the SLD it replaces: Flows or Impacts, MW or Loading %, the
+  feeder hover too — the values of the state before the maneuvers (no load
+  flow runs before the simulation), which the edit panel recalls (*Values as
+  before these maneuvers — simulate to update them*). A staged switch keeps
+  its dashed outline over the view's colours.
+
 ### Features — an SLD opens in the detached window it is opened from
 
 - **A single-line diagram opened from a detached tab's window shows in that

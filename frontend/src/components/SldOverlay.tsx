@@ -110,14 +110,14 @@ export interface SldOverlayProps {
     /**
      * Target-topology preview. When set, the overlay renders this SVG
      * (switches drawn in their target state + topological-colouring
-     * connectivity, computed by the backend) instead of the baseline,
-     * and greys the flow values via ``sld-preview-stale`` because no
-     * load flow was run. Cleared when the operator resets / exits edit
-     * mode or commits the simulation.
+     * connectivity, computed by the backend) instead of the baseline. No
+     * load flow was run: its values stay those of the state before the
+     * maneuvers, shown in the active view (Flows / Impacts, MW / Loading %)
+     * as a guide until the simulation. Cleared when the operator resets /
+     * exits edit mode or commits the simulation.
      */
     previewSvg?: string | null;
     previewMetadata?: string | null;
-    previewStale?: boolean;
     previewLoading?: boolean;
     /**
      * Maneuver-list focus: when set, only this switch's cell is
@@ -174,7 +174,6 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     editCombinedWithActionId = null,
     previewSvg = null,
     previewMetadata = null,
-    previewStale = false,
     previewLoading = false,
     focusedSwitchId = null,
     onSwitchFocus,
@@ -284,7 +283,10 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         : result?.actions?.[stateActionId]
             ?? (stateActionId === overflowCutId ? result?.overflow_cut_action ?? undefined : undefined);
     const sldMetric: FlowMetric = flowMetric === 'loading' && vlOverlay.branch_loading ? 'loading' : 'p';
-    useSldFlowVisuals(overlayBodyRef, vlOverlay, sldView, sldMetric, monitoringFactor, previewActive);
+    // The diagram on screen with the SLD's flows: the maneuver preview reads
+    // the state before the maneuvers until Simulate — the operator's guide.
+    const shownOverlay = previewActive ? { ...vlOverlay, svg: previewSvg, sldMetadata: previewMetadata } : vlOverlay;
+    useSldFlowVisuals(overlayBodyRef, shownOverlay, sldView, sldMetric, monitoringFactor);
 
     // ===== Highlight impacted assets on the SLD =====
     // Uses a clone-behind technique: clones target elements and inserts them as
@@ -1057,7 +1059,6 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                 {activeSvg && (
                     <div
                         key={previewActive ? 'preview' : 'baseline'}
-                        className={previewStale ? 'sld-preview-stale' : undefined}
                         style={{
                             transformOrigin: '0 0',
                             transform: `translate(${overlayTransform.tx}px,${overlayTransform.ty}px) scale(${overlayTransform.scale})`,
@@ -1071,7 +1072,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                         fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px',
                     }}>Preview…</div>
                 )}
-                <SldFeederHover bodyRef={overlayBodyRef} overlay={vlOverlay} displayName={displayName} disabled={previewActive} />
+                <SldFeederHover bodyRef={overlayBodyRef} overlay={shownOverlay} displayName={displayName} />
                 {injectionPopover && onInjectionStage && vlOverlay.injections?.[injectionPopover.equipmentId] && (
                     <SldInjectionPopover
                         equipmentId={injectionPopover.equipmentId}

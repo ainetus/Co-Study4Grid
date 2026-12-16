@@ -604,18 +604,6 @@ circle.nad-highlight {
     stroke-width: 2px !important;
 }
 
-/* Target-topology preview: flow values + arrows are stale (no load
-   flow was run) so they're greyed until the operator re-simulates.
-   pypowsybl renders feeder flow info as <text> and ARROW_* glyphs. */
-.sld-preview-stale text {
-    fill: var(--signal-delta-neutral) !important;
-    opacity: 0.55 !important;
-}
-.sld-preview-stale .sld-feeder-info,
-.sld-preview-stale [class*="ARROW"] {
-    opacity: 0.4 !important;
-}
-
 /* Editable-element affordance while editing the SLD: a plain pointer
    cursor on the cells (no recolouring of branches / busbars). Loads and
    generators ALSO get their NAME rendered as a dark-blue button (see
@@ -651,38 +639,6 @@ circle.nad-highlight {
     fill: var(--color-text-on-brand) !important;
     font-weight: 600;
     cursor: pointer;
-}
-
-/* Pending switch toggles (interactive SLD topology edit). */
-.sld-user-toggle-open path,
-.sld-user-toggle-open line,
-.sld-user-toggle-open polyline,
-.sld-user-toggle-open rect,
-.sld-user-toggle-open circle {
-    stroke: var(--signal-edit-open) !important;
-    stroke-width: 2.5px !important;
-    stroke-dasharray: 4 2 !important;
-}
-
-.sld-user-toggle-closed path,
-.sld-user-toggle-closed line,
-.sld-user-toggle-closed polyline,
-.sld-user-toggle-closed rect,
-.sld-user-toggle-closed circle {
-    stroke: var(--signal-edit-closed) !important;
-    stroke-width: 2.5px !important;
-    stroke-dasharray: 4 2 !important;
-}
-
-/* Pending injection (load / generator active-power) retune. */
-.sld-user-injection path,
-.sld-user-injection line,
-.sld-user-injection polyline,
-.sld-user-injection rect,
-.sld-user-injection circle {
-    stroke: var(--signal-edit-injection) !important;
-    stroke-width: 2.5px !important;
-    stroke-dasharray: 4 2 !important;
 }
 
 .sld-delta-negative path,
@@ -751,6 +707,45 @@ circle.nad-highlight {
 
 .sld-loading-hidden {
     display: none;
+}
+
+/* ===== SLD overlay — staged maneuvers (interactive SLD topology edit) =====
+   After the view's colours (Impacts, Loading %), which paint the same cells:
+   the maneuver preview keeps them until Simulate, and the outline of what
+   the operator staged stays on top, whole (the view may halve the opacity). */
+/* Pending switch toggles. */
+.sld-user-toggle-open path,
+.sld-user-toggle-open line,
+.sld-user-toggle-open polyline,
+.sld-user-toggle-open rect,
+.sld-user-toggle-open circle {
+    stroke: var(--signal-edit-open) !important;
+    stroke-opacity: 1 !important;
+    stroke-width: 2.5px !important;
+    stroke-dasharray: 4 2 !important;
+}
+
+.sld-user-toggle-closed path,
+.sld-user-toggle-closed line,
+.sld-user-toggle-closed polyline,
+.sld-user-toggle-closed rect,
+.sld-user-toggle-closed circle {
+    stroke: var(--signal-edit-closed) !important;
+    stroke-opacity: 1 !important;
+    stroke-width: 2.5px !important;
+    stroke-dasharray: 4 2 !important;
+}
+
+/* Pending injection (load / generator active-power) retune. */
+.sld-user-injection path,
+.sld-user-injection line,
+.sld-user-injection polyline,
+.sld-user-injection rect,
+.sld-user-injection circle {
+    stroke: var(--signal-edit-injection) !important;
+    stroke-opacity: 1 !important;
+    stroke-width: 2.5px !important;
+    stroke-dasharray: 4 2 !important;
 }
 
 /* ===== SLD overlay — feeder hover (components/SldFeederHover.tsx) =====

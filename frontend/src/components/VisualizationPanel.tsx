@@ -66,7 +66,6 @@ export interface SldEditControls {
     sldEditCombinedWithActionId?: string | null;
     sldPreviewSvg?: string | null;
     sldPreviewMetadata?: string | null;
-    sldPreviewStale?: boolean;
     sldPreviewLoading?: boolean;
     sldFocusedSwitchId?: string | null;
     onSldSwitchFocus?: (equipmentId: string | null) => void;
@@ -318,7 +317,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
         sldEditCombinedWithActionId,
         sldPreviewSvg,
         sldPreviewMetadata,
-        sldPreviewStale,
         sldPreviewLoading,
         sldFocusedSwitchId,
         onSldSwitchFocus,
@@ -723,7 +721,6 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
             editCombinedWithActionId={sldEditCombinedWithActionId}
             previewSvg={sldPreviewSvg}
             previewMetadata={sldPreviewMetadata}
-            previewStale={sldPreviewStale}
             previewLoading={sldPreviewLoading}
             focusedSwitchId={sldFocusedSwitchId}
             onSwitchFocus={onSldSwitchFocus}

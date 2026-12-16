@@ -239,8 +239,8 @@ has both), only its loading.
 
 It follows the pointer, flips to stay inside the overlay, never takes the
 pointer (`pointer-events: none`), stays quiet while a button is down (a pan or
-a switch click) and over the topology preview (stale flows), and is hidden by a
-new diagram. The listeners are delegated on the overlay body and the state is
+a switch click), and is hidden by a new diagram. Over the topology preview it
+reads the SLD's own flows, as the painting does (below). The listeners are delegated on the overlay body and the state is
 local to the component, so `SldOverlay` does not re-render with the pointer.
 The metadata parsing and the dot ↔ underscore equipment lookup are shared with
 the painter (`utils/svg/sldMetadata.ts`).
@@ -249,7 +249,10 @@ The painting runs in a layout effect, every render, self-gated: nothing is
 redone while its inputs are the same objects and the DOM still shows it — a
 reconciliation that wipes it (pan / zoom re-renders) is caught by a DOM
 probe and repainted, before the browser paints. The target-topology preview
-is never painted: its flows are stale and greyed.
+(maneuvers staged in the SLD, [`sld-topology-edit.md`](sld-topology-edit.md))
+is painted too, with the SLD's own flows: no load flow runs before Simulate,
+so it reads the state before the maneuvers, in the active view — the guide to
+the next maneuvers (until 2026-12 it was greyed instead).
 
 ## Data contract (backend)
 
@@ -347,8 +350,8 @@ follows), not the label layer.
     clearing); `sldFeederReading.test.ts` (which feeder is hovered, what it
     tells: ends, side, injections, deltas, values under every view) and
     `SldFeederHover.test.tsx` (the tooltip: follow, leave, pan, preview, new
-    diagram) + `SldOverlay.test.tsx` (it is mounted, off over the preview); `useSldFlowVisuals.test.ts` (painted once per input,
-    repainted after a wipe, never over the topology preview);
+    diagram) + `SldOverlay.test.tsx` (it is mounted, it reads the preview); `useSldFlowVisuals.test.ts` (painted once per input,
+    repainted after a wipe, the topology preview painted with the SLD's flows);
     `SldOverlay.test.tsx` (it follows the toggles, the header) and
     `useSldOverlay.test.ts` (the data of each SLD).
   - The main window's metric reaches the SLD: `App.stateManagement.test.tsx`

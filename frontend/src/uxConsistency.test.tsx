@@ -431,6 +431,23 @@ describe('UX consistency — the SLD Loading % view', () => {
         expect(css).toMatch(/\.sld-highlight-clone \.sld-loading-pill[^{]*{[^}]*display:\s*none/s);
     });
 
+    it('keeps a staged maneuver\'s outline over the view\'s colours, which paint the same cells', () => {
+        // Same specificity, !important both: the later rule wins.
+        const css = readCss();
+        const lastViewColour = Math.max(
+            css.indexOf('.sld-delta-positive path'), css.indexOf('.sld-delta-negative path'),
+            css.indexOf('.sld-delta-grey path'), css.indexOf('.sld-loading-low path'),
+            ...LOADING_CLASSES.map(c => css.indexOf(`.${c.replace(/^nad-/, 'sld-')} :is(`)),
+        );
+        for (const staged of ['.sld-user-toggle-open path', '.sld-user-toggle-closed path', '.sld-user-injection path']) {
+            expect(css.indexOf(staged), staged).toBeGreaterThan(lastViewColour);
+            // Whole over a view that halves the opacity (Loading % low, Impacts grey).
+            expect(css.slice(css.indexOf(staged)).split('}')[0]).toMatch(/stroke-opacity:\s*1 !important/);
+        }
+        // The maneuver preview no longer greys the values.
+        expect(css).not.toContain('sld-preview-stale');
+    });
+
     it('makes the hollow feeder symbols hoverable over their whole shape (the feeder tooltip)', () => {
         expect(readCss()).toMatch(
             /\[data-testid="sld-overlay-body"\]\s+:is\(\.sld-top-feeder,\s*\.sld-bottom-feeder\)\s+:is\([^)]*circle[^)]*rect[^)]*\)\s*{[^}]*pointer-events:\s*all/s,

@@ -78,6 +78,14 @@ describe('SldEditPanel', () => {
         expect(onSimulate).toHaveBeenCalledTimes(1);
     });
 
+    it('says the values stay those before the staged maneuvers until simulated', () => {
+        const { rerender } = render(<SldEditPanel {...defaultProps} />);
+        expect(screen.queryByTestId('sld-edit-values-hint')).toBeNull();
+        rerender(<SldEditPanel {...defaultProps}
+            injectionChanges={[{ equipmentId: 'GEN_S', kind: 'generator', baselineP: 14, targetP: 10 }]} />);
+        expect(screen.getByTestId('sld-edit-values-hint')).toHaveTextContent('Values as before these maneuvers — simulate to update them');
+    });
+
     it('shows a combined-with badge when combinedWithActionId is provided', () => {
         render(<SldEditPanel
             {...defaultProps}
