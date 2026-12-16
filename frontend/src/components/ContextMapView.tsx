@@ -17,6 +17,7 @@ import {
 import ContextMapLayers, { type ContextHover } from './ContextMapLayers';
 import { interactionLogger } from '../utils/interactionLogger';
 import { useClickOrDoubleClick } from '../hooks/useClickOrDoubleClick';
+import ZoomControls from './ZoomControls';
 
 const FILIERE_LABELS: Record<ContextFiliere, string> = {
     nuclear: 'Nuclear', gas: 'Gas', coal: 'Coal', oil: 'Oil', hydro: 'Hydro', wind: 'Wind',
@@ -45,6 +46,8 @@ const meshLabel = (data: ContextMapData): string =>
     || MESH_LABELS[data.mesh];
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 3;
+/** One click of the zoom buttons. */
+const ZOOM_STEP = 1.4;
 const WHEEL_SENSITIVITY = 0.0015;
 /** A wheel burst is logged once, this long after its last notch. */
 const WHEEL_LOG_SETTLE_MS = 400;
@@ -766,6 +769,13 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         });
     }, [base]);
 
+    /** A zoom button: a step about the centre, or back to the whole map (`factor` null). */
+    const zoomFromButton = (gesture: 'zoom_in' | 'zoom_out' | 'reset', factor: number | null) => {
+        movedRef.current = true;
+        if (factor === null) setViewBox(base); else zoomBy(factor);
+        logViewSoon(gesture);
+    };
+
     // Wheel zoom around the cursor; a native listener so it can preventDefault.
     useEffect(() => {
         const svg = svgRef.current;
@@ -883,7 +893,21 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                     logViewSoon('focus_highlights');
                 }} />
             </div>
-            <div style={{ position: 'absolute', left: space[2], bottom: space[2], zIndex: 20 }}>
+            {/* Bottom-left: the zoom row, as on the network diagrams. */}
+            <div style={{ position: 'absolute', left: space[3], bottom: space[3], zIndex: 20 }}>
+                <ZoomControls
+                    onZoomIn={() => zoomFromButton('zoom_in', 1 / ZOOM_STEP)}
+                    onReset={() => zoomFromButton('reset', null)}
+                    onZoomOut={() => zoomFromButton('zoom_out', ZOOM_STEP)}
+                    resetTitle="Reset view to the whole map (or double-click it)"
+                />
+            </div>
+            {/* Bottom-right, facing it as the diagrams' legend does: clear of the kV filter strip
+                (`--kv-filter-w`). Its own scroll when the tab is short. */}
+            <div style={{
+                position: 'absolute', right: `calc(${space[3]} + var(--kv-filter-w, 0px))`, bottom: space[3], zIndex: 20,
+                maxHeight: `calc(100% - 2 * ${space[3]})`, overflowY: 'auto',
+            }}>
                 <Legend data={data} sites={sites} filter={{
                     filterable, shown, onClick: onFiliereClick, onAll: onAllFilieres,
                     load: { minLoad, onMinLoad, drawn: drawn?.drawn ?? 0, of: drawn?.of ?? 0 },
@@ -893,19 +917,6 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                     // Without a georeference no line has a place on the map.
                     networkDisabled: !data.georef,
                 }} />
-            </div>
-            <div style={{ position: 'absolute', right: space[2], bottom: space[2], zIndex: 20, display: 'flex', gap: 4 }}>
-                {([['+', 'Zoom in', 1 / 1.4, 'zoom_in'], ['−', 'Zoom out', 1.4, 'zoom_out'], ['⟲', 'Reset view', null, 'reset']] as const)
-                    .map(([label, title, factor, gesture]) => (
-                        <button key={title} type="button" title={title} aria-label={title} onClick={() => {
-                            movedRef.current = true;
-                            if (factor === null) setViewBox(base); else zoomBy(factor);
-                            logViewSoon(gesture);
-                        }} style={{
-                            width: 28, height: 28, borderRadius: radius.md, border: `1px solid ${colors.border}`,
-                            background: colors.surface, color: colors.textPrimary, cursor: 'pointer', fontWeight: 700,
-                        }}>{label}</button>
-                    ))}
             </div>
             {hover && (
                 <div data-testid="context-map-tooltip" style={{

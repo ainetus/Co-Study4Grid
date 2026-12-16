@@ -19,6 +19,7 @@ import ContingencyActionPins from './ContingencyActionPins';
 import BranchLabelLayer from './BranchLabelLayer';
 import VlLabelLayer from './VlLabelLayer';
 import DiagramLabelToggles from './DiagramLabelToggles';
+import ZoomControls from './ZoomControls';
 import InspectSearchField from './InspectSearchField';
 import { filterInspectables } from '../utils/inspectables';
 import DetachedPlaceholder from './DetachedPlaceholder';
@@ -599,46 +600,12 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                 {tied ? '\u{1F517} Tied' : '\u{26D3} Tie'}
                             </button>
                         )}
-                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-                            <button
-                                onClick={() => onZoomIn(tabId)}
-                                style={{
-                                    background: colors.surface, color: colors.textPrimary,
-                                    border: `1px solid ${colors.border}`, borderRadius: '4px',
-                                    padding: '5px 12px', cursor: 'pointer',
-                                    fontSize: '14px', fontWeight: 600,
-                                    boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
-                                }}
-                                title="Zoom In"
-                            >
-                                +
-                            </button>
-                            <button
-                                onClick={() => onResetView(tabId)}
-                                style={{
-                                    background: colors.surface, color: colors.textPrimary,
-                                    border: `1px solid ${colors.border}`, borderRadius: '4px',
-                                    padding: '5px 14px', cursor: 'pointer',
-                                    fontSize: '12px', fontWeight: 600,
-                                    boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
-                                }}
-                            >
-                                🔍 Unzoom
-                            </button>
-                            <button
-                                onClick={() => onZoomOut(tabId)}
-                                style={{
-                                    background: colors.surface, color: colors.textPrimary,
-                                    border: `1px solid ${colors.border}`, borderRadius: '4px',
-                                    padding: '5px 12px', cursor: 'pointer',
-                                    fontSize: '14px', fontWeight: 600,
-                                    boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
-                                }}
-                                title="Zoom Out"
-                            >
-                                -
-                            </button>
-                        </div>
+                        <ZoomControls
+                            onZoomIn={() => onZoomIn(tabId)}
+                            onReset={() => onResetView(tabId)}
+                            onZoomOut={() => onZoomOut(tabId)}
+                            resetTitle="Reset view to the whole diagram"
+                        />
                         {hasBranches && (
                             <div style={{ display: 'flex', gap: '4px', alignItems: 'center', position: 'relative' }}>
                                 <InspectSearchField

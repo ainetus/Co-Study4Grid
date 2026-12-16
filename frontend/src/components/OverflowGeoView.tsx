@@ -26,6 +26,7 @@ import BranchLabelLayer from './BranchLabelLayer';
 import InspectSearchField from './InspectSearchField';
 import OverflowGeoLayersPanel from './OverflowGeoLayersPanel';
 import PinCardPopover from './PinCardPopover';
+import ZoomControls, { MapControlButton } from './ZoomControls';
 
 interface OverflowGeoViewProps {
     /** The overflow HTML the hierarchical view shows (`/results/pdf/<file>`) — none before an analysis. */
@@ -97,11 +98,6 @@ const GEO_PZ_OPTIONS = {
     onGestureSettled: (vb: ViewBox) => interactionLogger.record('overview_view_settled', {
         x: roundUnit(vb.x), y: roundUnit(vb.y), w: roundUnit(vb.w), h: roundUnit(vb.h),
     }),
-};
-
-const controlButtonStyle: React.CSSProperties = {
-    background: colors.surface, color: colors.textPrimary, border: `1px solid ${colors.border}`, borderRadius: 4,
-    padding: '5px 12px', cursor: 'pointer', fontSize: 14, fontWeight: 600, boxShadow: '0 2px 5px rgba(0,0,0,0.15)',
 };
 
 /**
@@ -342,34 +338,29 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
                 }}>
                     {isDetached && onToggleTie && (
                         <div style={{ pointerEvents: 'auto' }}>
-                            <button
+                            <MapControlButton
                                 data-testid="overview-tie-button"
                                 onClick={onToggleTie}
                                 title={isTied
                                     ? 'Untie: pan/zoom and asset focus no longer mirror between this window and the main window'
                                     : 'Tie: pan/zoom and asset focus will be mirrored between this window and the main window\'s active tab'}
                                 style={{
-                                    ...controlButtonStyle, padding: '4px 10px', fontSize: 12,
+                                    padding: '4px 10px', fontSize: 12,
                                     border: `1px solid ${isTied ? colors.brand : colors.border}`,
                                     backgroundColor: isTied ? colors.brandSoft : colors.surface,
                                     color: isTied ? colors.brand : colors.textSecondary,
                                 }}
                             >
                                 {isTied ? '\u{1F517} Tied' : '\u{26D3} Tie'}
-                            </button>
+                            </MapControlButton>
                         </div>
                     )}
-                    <div style={{ display: 'flex', gap: 4, alignItems: 'center', pointerEvents: 'auto' }}>
-                        <button onClick={handleZoomIn} title="Zoom In" style={controlButtonStyle}>+</button>
-                        <button
-                            onClick={handleReset}
-                            title="Reset view to auto-fit (contingency + overloads + pins + overflow graph)"
-                            style={{ ...controlButtonStyle, padding: '5px 14px', fontSize: 12 }}
-                        >
-                            {'🔍 Unzoom'}
-                        </button>
-                        <button onClick={handleZoomOut} title="Zoom Out" style={controlButtonStyle}>-</button>
-                    </div>
+                    <ZoomControls
+                        onZoomIn={handleZoomIn}
+                        onReset={handleReset}
+                        onZoomOut={handleZoomOut}
+                        resetTitle="Reset view to auto-fit (contingency + overloads + pins + overflow graph)"
+                    />
                     <div style={{ display: 'flex', gap: 4, alignItems: 'center', position: 'relative', pointerEvents: 'auto' }}>
                         <InspectSearchField
                             tabId="overflow"
