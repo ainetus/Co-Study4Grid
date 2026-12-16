@@ -970,14 +970,14 @@ describe('VisualizationPanel', () => {
             expect(within(mountNode).queryByTestId('sld-overlay')).toBeNull();
         });
 
-        it('offers the Overflow sub-tab in a detached Overflow Analysis & Actions window', () => {
-            const result = { overflow_cut_action_id: 'cut_1', actions: {} } as unknown as AnalysisResult;
+        it('shows in a detached Overflow Analysis & Actions window', () => {
+            const result = { actions: {} } as unknown as AnalysisResult;
             render(<VisualizationPanel {...createDefaultProps({
                 activeTab: 'n', nDiagram, result, n1Diagram: nDiagram, vlOverlay: overlay('overflow'),
                 // The overflow iframe's messages are heard in its popup too.
                 detachedTabs: { overflow: { window: { addEventListener: vi.fn(), removeEventListener: vi.fn(), closed: false } as unknown as Window, mountNode } },
             })} />);
-            expect(within(mountNode).getByTestId('sld-tab-overflow')).toBeInTheDocument();
+            expect(within(mountNode).getByTestId('sld-overlay')).toBeInTheDocument();
         });
 
         it('opens the SLD with the tab of the gesture: the 📄 SLD button, an overflow node or pin', () => {

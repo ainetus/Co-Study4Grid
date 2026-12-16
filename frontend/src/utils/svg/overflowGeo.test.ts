@@ -9,7 +9,7 @@ import type { MetadataIndex, OverflowGraph, OverflowGraphEdge, OverflowGraphNode
 import type { BranchGeometry } from './branchLabels';
 import {
     EDGE_MAX_PX, EDGE_MIN_PX, belowThreshold, dimmedByLayers, edgeRole, edgeWidthPx, halfWay,
-    overflowFileOf, overflowGeoFitRect, routeOverflowGraph, unplacedEdges,
+    overflowFileOf, overflowGeoFitRect, overflowReportsOf, routeOverflowGraph, unplacedEdges,
 } from './overflowGeo';
 
 const node = (id: string, extra: Partial<OverflowGraphNode> = {}): OverflowGraphNode => ({
@@ -50,6 +50,24 @@ const GEOMS = [
     geom('L_AB', ['n1', 'n2'], [[0, 0], [50, 10], [100, 0]]),
     geom('L_BC', ['n3', 'n2'], [[100, 100], [100, 0]]),
 ];
+
+describe('overflowReportsOf', () => {
+    it('gives each line of the graph its report and role, by the branch id', () => {
+        const graph: OverflowGraph = {
+            nodes: [], layers: [],
+            edges: [
+                edge('e1', 'VL_A', 'VL_B', { line: 'L_AB', report: 16, color: 'coral' }),
+                edge('e2', 'VL_B', 'VL_C', { line: 'L_BC', report: -533, color: 'black', is_overload: true }),
+                edge('e3', 'VL_C', 'VL_A', { line: null, report: 4, color: 'blue' }),
+                edge('e4', 'VL_A', 'VL_B', { line: 'L_AB', report: 99, color: 'blue' }),
+            ],
+        };
+        expect(overflowReportsOf(graph)).toEqual({
+            L_AB: { report: 16, role: 'positive' },
+            L_BC: { report: -533, role: 'overload' },
+        });
+    });
+});
 
 describe('overflowFileOf', () => {
     it('reads the file name /api/overflow-graph takes', () => {

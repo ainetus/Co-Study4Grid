@@ -102,7 +102,7 @@ def _service(**overrides):
 _CARD = {"description_unitaire": "Overflow analysis: a + b", "max_rho": 0.9, "origin": OVERFLOW_CUT_ORIGIN}
 
 
-class TestSimulatedAfterTheGraph:
+class TestSimulated:
     def test_simulated_as_a_manual_action(self):
         svc = _service()
         assert AnalysisMixin._simulate_overflow_cut(svc, _context([2, 0])) == ("disco_L0+disco_L2", _CARD)
@@ -113,6 +113,11 @@ class TestSimulatedAfterTheGraph:
         # kept; the combined id is not: the discovery reads that dictionary.
         assert set(svc._dict_action) == {"disco_L0", "disco_L2"}
         assert svc._dict_action["disco_L2"] == {"description_unitaire": "own"}
+
+    def test_not_again_when_the_recommender_suggested_it(self):
+        svc = _service()
+        assert AnalysisMixin._simulate_overflow_cut(svc, _context([1]), {"disco_L1": {}}) == ("disco_L1", None)
+        svc.simulate_manual_action.assert_not_called()
 
     def test_a_single_disconnection_stays_in_the_dictionary(self):
         svc = _service()

@@ -11,6 +11,12 @@ import '@testing-library/jest-dom/vitest';
 import SldOverlay from './SldOverlay';
 import type { VlOverlay, SldTab, DiagramData, AnalysisResult } from '../types';
 
+const getOverflowGraph = vi.fn();
+vi.mock('../api', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../api')>();
+    return { ...actual, api: { ...actual.api, getOverflowGraph: (file: string) => getOverflowGraph(file) } };
+});
+
 vi.mock('../utils/svgUtils', () => ({
     isCouplingAction: vi.fn(() => false),
 }));
@@ -307,113 +313,79 @@ describe('SldOverlay', () => {
         });
     });
 
-    describe('Overflow sub-tab (the overflow analysis\'s state)', () => {
-        // The lines the overflow graph cut, disconnected: a card of the
-        // suggestions whose state the sub-tab draws.
-        const cutResult = {
-            actions: {
-                disco_LINE_CUT: {
-                    description_unitaire: 'Overflow analysis: Ouverture de la ligne \'LINE_CUT\'',
-                    rho_before: null, rho_after: null, max_rho: 1.2, max_rho_line: 'LINE_NEW',
-                    is_rho_reduction: false, origin: 'overflow_analysis',
-                    action_topology: { lines_or_bus: { LINE_CUT: -1 }, lines_ex_bus: { LINE_CUT: -1 }, gens_bus: {}, loads_bus: {} },
-                    lines_overloaded_after: ['LINE_NEW'],
-                },
-                act_1: { description_unitaire: 'the selected action', rho_before: null, rho_after: null,
-                    max_rho: 0.5, max_rho_line: '', is_rho_reduction: true },
-            },
-            lines_overloaded: ['LINE_CUT'],
-            overflow_cut_action_id: 'disco_LINE_CUT',
-            pdf_path: null, pdf_url: null, message: '', dc_fallback: false,
-        } as unknown as AnalysisResult;
-        const overflowOverlay: VlOverlay = {
-            ...baseVlOverlay, tab: 'overflow', actionId: 'act_1', overflowActionId: 'disco_LINE_CUT',
+    describe('N-1 in the Overflow graph mode (the graph\'s reports)', () => {
+        const feeder = (id: string, p: string) =>
+            `<g class="sld-extern-cell" id="cell_${id}"><polyline points="0,0 0,10"/>`
+            + `<g class="sld-feeder-info sld-in sld-active-power" id="${id}_P"><text class="sld-label">${p}</text></g>`
+            + `<g class="sld-feeder-info sld-out sld-reactive-power" id="${id}_Q"><text class="sld-label">3</text></g></g>`;
+        const n1Overlay: VlOverlay = {
+            ...baseVlOverlay, tab: 'contingency',
+            svg: `<svg xmlns="http://www.w3.org/2000/svg">${feeder('LINE_A', '-19')}${feeder('LINE_B', '50')}</svg>`,
+            sldMetadata: JSON.stringify({ nodes: [], feederInfos: [
+                { id: 'LINE_A_P', equipmentId: 'LINE_A', componentType: 'ARROW_ACTIVE', side: 'ONE' },
+                { id: 'LINE_A_Q', equipmentId: 'LINE_A', componentType: 'ARROW_REACTIVE', side: 'ONE' },
+                { id: 'LINE_B_P', equipmentId: 'LINE_B', componentType: 'ARROW_ACTIVE', side: 'ONE' },
+                { id: 'LINE_B_Q', equipmentId: 'LINE_B', componentType: 'ARROW_REACTIVE', side: 'ONE' },
+            ] }),
+            branch_loading: { LINE_A: [40, 41], LINE_B: [20, 20] },
         };
+        const graphResult = {
+            actions: {}, lines_overloaded: [], pdf_path: null, pdf_url: '/results/pdf/g.html',
+            message: '', dc_fallback: false,
+        } as unknown as AnalysisResult;
+        const edge = (id: string, line: string, report: number, color: string) => ({
+            id, source: 'A', target: 'B', line, report, color, style: null, loading_before: null, loading_after: null,
+            on_constrained_path: false, in_red_loop: false, in_evacuation_antenna: false,
+            is_overload: false, is_monitored: false, is_extra_cut: false,
+        });
+        const props = {
+            ...defaultProps, vlOverlay: n1Overlay, result: graphResult,
+            onViewModeChange: vi.fn(), onFlowMetricChange: vi.fn(),
+        };
+        beforeEach(() => {
+            getOverflowGraph.mockReset();
+            getOverflowGraph.mockResolvedValue({ nodes: [], layers: [], edges: [edge('e1', 'LINE_A', 16.4, 'coral')] });
+        });
+        const label = (id: string) => screen.getByTestId('sld-overlay').querySelector(`#${id}_P .sld-label`)!;
 
-        it('is offered on Overflow Analysis & Actions once the analysis has its card', () => {
-            const onOverlaySldTabChange = vi.fn();
-            const { rerender } = render(<SldOverlay {...defaultProps} result={cutResult} overflowTabOffered
-                onOverlaySldTabChange={onOverlaySldTabChange} />);
-            const tab = screen.getByTestId('sld-tab-overflow');
-            expect(tab).toHaveTextContent('OVERFLOW');
-            expect(tab.getAttribute('title')).toContain('lines its graph cut disconnected');
-            fireEvent.click(tab);
-            expect(onOverlaySldTabChange).toHaveBeenCalledWith('overflow');
-            // Another main tab, or no analysis card: no Overflow sub-tab.
-            rerender(<SldOverlay {...defaultProps} result={cutResult} />);
-            expect(screen.queryByTestId('sld-tab-overflow')).toBeNull();
-            rerender(<SldOverlay {...defaultProps} result={{ ...cutResult, overflow_cut_action_id: null }} overflowTabOffered />);
-            expect(screen.queryByTestId('sld-tab-overflow')).toBeNull();
-            // Kept while the overlay is on it, whatever the main tab.
-            rerender(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay} />);
-            expect(screen.getByTestId('sld-tab-overflow')).toBeInTheDocument();
+        it('is offered on N-1 once the graph is read, and switched from the header', async () => {
+            const onChange = vi.fn();
+            render(<SldOverlay {...props} onOverflowGraphModeChange={onChange} />);
+            const toggle = await screen.findByTestId('sld-overflow-graph-toggle');
+            expect(getOverflowGraph).toHaveBeenCalledWith('g.html');
+            expect(toggle).toHaveAttribute('aria-pressed', 'false');
+            expect(label('LINE_A').textContent).toBe('-19');
+            fireEvent.click(toggle);
+            expect(onChange).toHaveBeenCalledWith(true);
         });
 
-        it('sits between N-1 and ACTION', () => {
-            render(<SldOverlay {...defaultProps} result={cutResult} overflowTabOffered
-                n1Diagram={{ svg: '<svg/>', metadata: null }} actionDiagram={{ svg: '<svg/>', metadata: null }} />);
-            const labels = ['N', 'N-1', 'OVERFLOW', 'ACTION'].map(label => screen.getByText(label));
-            for (let i = 1; i < labels.length; i++) {
-                expect(labels[i - 1].compareDocumentPosition(labels[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        it('reads the graph\'s reports in its colours, the other switches greyed', async () => {
+            const onChange = vi.fn();
+            render(<SldOverlay {...props} overflowGraphMode onOverflowGraphModeChange={onChange} />);
+            const toggle = await screen.findByTestId('sld-overflow-graph-toggle');
+            expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            expect(label('LINE_A').textContent).toBe('+16');
+            expect(label('LINE_A').classList.contains('sld-overflow-text-positive')).toBe(true);
+            expect(label('LINE_B').textContent).toBe('—');
+            for (const id of ['sld-view-mode-delta', 'sld-flow-metric-loading']) {
+                expect(screen.getByTestId(id)).toBeDisabled();
             }
+            fireEvent.click(toggle);
+            expect(onChange).toHaveBeenCalledWith(false);
         });
 
-        it('reads in Impacts by default, in a mode of its own', () => {
-            const onViewModeChange = vi.fn();
-            const { rerender } = render(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay}
-                actionViewMode="network" onViewModeChange={onViewModeChange} />);
-            // The network views read Flows; the overflow state its change vs N-1.
-            expect(screen.getByTestId('sld-view-mode-delta')).toHaveAttribute('aria-pressed', 'true');
-            expect(screen.getByTestId('sld-view-mode-delta').getAttribute('title')).toBe('Impacts: the change vs N-1, as the overflow graph shows it');
-            fireEvent.click(screen.getByTestId('sld-view-mode-network'));
-            expect(onViewModeChange).toHaveBeenCalledWith('overflow', 'network');
-            rerender(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={overflowOverlay}
-                actionViewMode="delta" overflowViewMode="network" onViewModeChange={onViewModeChange} />);
-            expect(screen.getByTestId('sld-view-mode-network')).toHaveAttribute('aria-pressed', 'true');
-        });
-
-        it('highlights the cut lines and the overloads left — the card\'s, not the selected action\'s', () => {
-            const vlOverlay: VlOverlay = {
-                ...overflowOverlay,
-                svg: '<svg xmlns="http://www.w3.org/2000/svg">'
-                    + '<g><rect id="cell_cut" width="10" height="10"/></g>'
-                    + '<g><rect id="cell_new" width="10" height="10"/></g>'
-                    + '</svg>',
-                sldMetadata: JSON.stringify({ nodes: [
-                    { id: 'cell_cut', equipmentId: 'LINE_CUT' },
-                    { id: 'cell_new', equipmentId: 'LINE_NEW' },
-                ] }),
-            };
-            const { container } = render(<SldOverlay {...defaultProps} result={cutResult} vlOverlay={vlOverlay} />);
-            expect(container.querySelector('#cell_cut.sld-highlight-action-original')).toBeTruthy();
-            expect(container.querySelector('#cell_new.sld-highlight-overloaded-original')).toBeTruthy();
-        });
-
-        it('is there from the graph on, before the suggestions are shown — with the card the graph came with', () => {
-            // The `overflow_cut` event: the card on the result, not in the feed.
-            const earlyResult = {
-                ...cutResult,
-                actions: {},
-                overflow_cut_action: cutResult.actions.disco_LINE_CUT,
-            } as AnalysisResult;
-            const { rerender } = render(<SldOverlay {...defaultProps} result={earlyResult} overflowTabOffered />);
-            expect(screen.getByTestId('sld-tab-overflow')).toBeInTheDocument();
-
-            const vlOverlay: VlOverlay = {
-                ...overflowOverlay,
-                svg: '<svg xmlns="http://www.w3.org/2000/svg">'
-                    + '<g><rect id="cell_cut" width="10" height="10"/></g>'
-                    + '<g><rect id="cell_new" width="10" height="10"/></g>'
-                    + '</svg>',
-                sldMetadata: JSON.stringify({ nodes: [
-                    { id: 'cell_cut', equipmentId: 'LINE_CUT' },
-                    { id: 'cell_new', equipmentId: 'LINE_NEW' },
-                ] }),
-            };
-            rerender(<SldOverlay {...defaultProps} result={earlyResult} vlOverlay={vlOverlay} />);
-            const container = screen.getByTestId('sld-overlay');
-            expect(container.querySelector('#cell_cut.sld-highlight-action-original')).toBeTruthy();
-            expect(container.querySelector('#cell_new.sld-highlight-overloaded-original')).toBeTruthy();
+        it('only on N-1, and only with a graph', async () => {
+            const { rerender } = render(<SldOverlay {...props} vlOverlay={{ ...n1Overlay, tab: 'n' }}
+                overflowGraphMode onOverflowGraphModeChange={vi.fn()} />);
+            await Promise.resolve();
+            expect(getOverflowGraph).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('sld-overflow-graph-toggle')).toBeNull();
+            expect(label('LINE_A').textContent).toBe('-19');
+            rerender(<SldOverlay {...props} result={{ ...graphResult, pdf_url: null }}
+                overflowGraphMode onOverflowGraphModeChange={vi.fn()} />);
+            await Promise.resolve();
+            expect(getOverflowGraph).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('sld-overflow-graph-toggle')).toBeNull();
         });
     });
 

@@ -44,10 +44,7 @@ export const DEFAULT_ACTION_OVERVIEW_FILTERS: ActionOverviewFilters = {
     showCombinedOnly: false,
 };
 
-/**
- * `ActionDetail.origin` of the overflow analysis's card: the lines its graph
- * cut, disconnected (`AnalysisResult.overflow_cut_action_id`).
- */
+/** `ActionDetail.origin` of the overflow analysis's card: the lines its graph cut, disconnected. */
 export const OVERFLOW_ANALYSIS_ORIGIN = 'overflow_analysis';
 
 export type { ActionTypeFilterToken };

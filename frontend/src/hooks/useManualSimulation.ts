@@ -386,7 +386,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
             // Switch the SLD overlay straight to the ACTION tab for the
             // freshly-computed action so the operator sees the post-action
             // state instead of staying on N-1 — in the same window.
-            diagrams.handleVlDoubleClick(registeredId, vlName, 'action', overlay.hostTab ?? undefined);
+            diagrams.reopenSld(registeredId, vlName, 'action', overlay.hostTab ?? undefined);
         } catch (e: unknown) {
             console.error('SLD topology edit simulation failed:', e);
             setError(apiErrorMessage(e, 'Simulation failed'));

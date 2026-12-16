@@ -675,6 +675,39 @@ circle.nad-highlight {
     fill-opacity: 0.5 !important;
 }
 
+/* ===== SLD overlay — N-1 in its Overflow graph mode (utils/svg/sldFlowVisuals.ts) =====
+   Each branch feeder in its line's colour in the overflow graph — the Geo
+   view's (.nad-overflow-edge--<role>): the flow a line takes over, the flow
+   it sheds, the overloads the graph cut; a feeder the graph leaves out grey. */
+.sld-overflow-positive { --sld-overflow-ink: var(--signal-delta-positive); }
+.sld-overflow-negative { --sld-overflow-ink: var(--signal-delta-negative); }
+.sld-overflow-antenna { --sld-overflow-ink: var(--signal-overflow-antenna); }
+.sld-overflow-overload { --sld-overflow-ink: var(--signal-overflow-overload-line); }
+.sld-overflow-positive :is(path, line, polyline, rect, circle),
+.sld-overflow-negative :is(path, line, polyline, rect, circle),
+.sld-overflow-antenna :is(path, line, polyline, rect, circle) {
+    stroke: var(--sld-overflow-ink) !important;
+    stroke-width: 2px !important;
+}
+.sld-overflow-overload :is(path, line, polyline, rect, circle) {
+    stroke: var(--sld-overflow-ink) !important;
+    stroke-width: 3px !important;
+}
+.sld-overflow-null :is(path, line, polyline, rect, circle),
+.sld-overflow-none :is(path, line, polyline, rect, circle) {
+    stroke: var(--signal-delta-neutral) !important;
+    stroke-opacity: 0.45 !important;
+}
+.sld-overflow-text-positive { fill: var(--signal-delta-positive) !important; font-weight: 700; }
+.sld-overflow-text-negative { fill: var(--signal-delta-negative) !important; font-weight: 700; }
+.sld-overflow-text-antenna { fill: var(--signal-overflow-antenna) !important; font-weight: 700; }
+.sld-overflow-text-overload { fill: var(--signal-overflow-overload-line) !important; font-weight: 700; }
+.sld-overflow-text-null,
+.sld-overflow-text-none {
+    fill: var(--signal-delta-neutral) !important;
+    fill-opacity: 0.6 !important;
+}
+
 /* ===== SLD overlay — Loading % view (utils/svg/sldFlowVisuals.ts) =====
    A branch feeder's cell in the NAD's loading colours, its value on a pill
    of the same colour from 50 % (dark text, both themes). Its Q arrow is

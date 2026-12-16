@@ -8,6 +8,7 @@
 import type { AssetDelta, BranchLoading, FlowDelta, FlowMetric, SldFeederNode, ViewMode, VlOverlay } from '../../types';
 import { lookupEquipment, parseSldMetadata } from './sldMetadata';
 import { LOADING_CLASSES, NO_LOADING, formatChange, formatLoading, isPrintedNumber, loadingClass, maxLoading } from './loadingVisuals';
+import type { OverflowReport } from './overflowGeo';
 
 /**
  * The flow values of an SLD in the view its diagram tab shows — MW or
@@ -26,6 +27,12 @@ import { LOADING_CLASSES, NO_LOADING, formatChange, formatLoading, isPrintedNumb
  * Loads, generators and the other injections have no limit: the Loading view
  * reads them like a branch without one — a grey dash — so no feeder of the
  * diagram keeps a MW figure beside the percentages (the MW view has them).
+ *
+ * - **Overflow graph** (the N-1 sub-tab's own mode, {@link applySldFlowVisuals}'s
+ *   `reports`): each branch feeder reads its line's report in the overflow
+ *   graph — the flow it takes over (`+16`) or sheds (`-25`) when the lines the
+ *   graph cut are cut — in the graph's colours (`sld-overflow-<role>`, as the
+ *   Geo view draws its lines); a feeder the graph leaves out reads a grey dash.
  */
 export type SldFlowData = Pick<VlOverlay,
     'sldMetadata' | 'flow_deltas' | 'reactive_flow_deltas' | 'asset_deltas' | 'branch_loading' | 'loading_deltas'>;
@@ -38,7 +45,11 @@ const DELTA_CLASSES = [
 ];
 /** The NAD's loading scale, on SLD cells (`sld-loading-low`, `-warn-1..5`, `-over`). */
 const LOADING_CELL_CLASSES = LOADING_CLASSES.map(c => c.replace(/^nad-/, 'sld-'));
-const PAINTED_CLASSES = [...DELTA_CLASSES, ...LOADING_CELL_CLASSES, 'sld-loading-text', 'sld-loading-hidden'];
+const OVERFLOW_ROLES = ['overload', 'positive', 'negative', 'null', 'antenna', 'none'];
+const OVERFLOW_CLASSES = OVERFLOW_ROLES.flatMap(r => [`sld-overflow-${r}`, `sld-overflow-text-${r}`]);
+const PAINTED_CLASSES = [
+    ...DELTA_CLASSES, ...LOADING_CELL_CLASSES, ...OVERFLOW_CLASSES, 'sld-loading-text', 'sld-loading-hidden',
+];
 const PILL = 'sld-loading-pill';
 const PAINT_SELECTOR = [
     ...PAINTED_CLASSES.map(c => `.${c}`), `.${PILL}`, '[data-original-text]', '[data-arrow-flipped]',
@@ -46,6 +57,11 @@ const PAINT_SELECTOR = [
 
 const formatLoadingChange = formatChange('%');
 const formatDelta = (v: number): string => (v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1));
+/** As the overflow graph writes its reports: whole MW, signed. */
+const formatReport = (v: number): string => {
+    const mw = Math.round(v);
+    return mw > 0 ? `+${mw}` : String(mw);
+};
 
 /** Whether anything of this module is painted in `container` — a reconciliation may wipe it. */
 export const hasSldFlowVisuals = (container: Element): boolean => container.querySelector(PAINT_SELECTOR) !== null;
@@ -366,10 +382,50 @@ const paintLoading = (idx: SldIndex, data: SldFlowData, view: ViewMode, monitori
 };
 
 /**
+ * The overflow graph's reports on every feeder: a branch of the graph reads
+ * its report in the graph's colour, any other feeder (a branch the graph
+ * leaves out, a load, a generator) a grey dash. One figure per feeder, as in
+ * the graph: the Q arrows are hidden.
+ */
+const paintOverflowReports = (idx: SldIndex, reports: Record<string, OverflowReport>) => {
+    const cells = new Map<Element, OverflowReport | undefined>();
+    const arrows = new Map<Element, OverflowReport | undefined>();
+    for (const e of idx.entries) {
+        const el = idx.lookupById(e.id);
+        if (!el || !isFeederArrow(e, el)) continue;
+        const report = lookupEquipment(reports, e.equipmentId);
+        arrows.set(el, report);
+        const cell = idx.walkUpToCell(el);
+        if (!cells.get(cell)) cells.set(cell, report);
+    }
+    const paintLabel = (label: Element, report: OverflowReport | undefined) => {
+        const role = report?.report != null ? report.role : 'none';
+        setText(label, report?.report != null ? formatReport(report.report) : NO_LOADING);
+        label.classList.add(`sld-overflow-text-${role}`);
+    };
+    for (const [cell, report] of cells) {
+        cell.querySelectorAll('.sld-reactive-power').forEach(g => g.classList.add('sld-loading-hidden'));
+        cell.classList.add(`sld-overflow-${report?.report != null ? report.role : 'none'}`);
+        const groups = cell.querySelectorAll('.sld-active-power');
+        if (!groups.length) {
+            const label = activePowerLabel(cell);
+            if (label) paintLabel(label, report);
+            continue;
+        }
+        groups.forEach(g => {
+            const label = g.querySelector('.sld-label');
+            if (label) paintLabel(label, arrows.has(g) ? arrows.get(g) : report);
+        });
+    }
+};
+
+/**
  * Paint the SLD's flow values for `view` × `metric` over a cleared
  * container ({@link clearSldFlowVisuals}). MW Flows is pypowsybl's own
  * rendering: nothing to paint. The Loading view needs `branch_loading`;
- * without it the SLD keeps its MW.
+ * without it the SLD keeps its MW. With the overflow graph's `reports` (the
+ * N-1 sub-tab's Overflow graph mode), those are painted instead, whatever
+ * the view and the metric.
  */
 export const applySldFlowVisuals = (
     container: Element,
@@ -377,7 +433,12 @@ export const applySldFlowVisuals = (
     view: ViewMode,
     metric: FlowMetric,
     monitoringFactor: number,
+    reports?: Record<string, OverflowReport> | null,
 ): void => {
+    if (reports) {
+        paintOverflowReports(buildIndex(container, data.sldMetadata), reports);
+        return;
+    }
     const loadingView = metric === 'loading' && !!data.branch_loading;
     const powerDeltas = !loadingView && view === 'delta' && (!!data.flow_deltas || !!data.asset_deltas);
     if (!loadingView && !powerDeltas) return;

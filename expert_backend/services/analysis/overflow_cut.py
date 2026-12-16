@@ -11,8 +11,7 @@ The overflow graph is the change of the flows when the lines it cuts — the
 overloads kept for it, then the operator's extra lines to cut — are
 disconnected from the N-1 state. Simulated, that disconnection is the state
 the graph sketches: step 2 adds it to the suggestions, a card like the others
-(``origin`` ``overflow_analysis``) whose SLD is the Overflow sub-tab of the
-SLD overlay. Its id is the standard one, ``disco_<line>`` joined by ``+``
+(``origin`` ``overflow_analysis``). Its id is the standard one, ``disco_<line>`` joined by ``+``
 (sorted, as every combined id), so a session reload or a game lever reads it
 part by part like any combined action.
 """
