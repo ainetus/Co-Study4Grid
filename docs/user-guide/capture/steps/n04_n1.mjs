@@ -62,17 +62,23 @@ export default async function (p, { sleep }) {
   await p.mouse('mouseMoved', 1300, 950, { button: 'none' });
   await sleep(600);
   if (await p.box(tid('overload-info-popover'))) { await p.click(tid('sidebar-summary-overloads-bubble')); await sleep(600); }
-  // hover the overloaded line's label
+  // hover the overloaded line itself — a point along its halo — until the tooltip names it
   const lbl = await p.box(marks.lbl1874);
-  let tip = null;
-  if (lbl) {
-    await p.mouse('mouseMoved', lbl.x + lbl.width / 2 + 30, lbl.y + lbl.height / 2 + 4, { button: 'none' });
+  const along = await p.evalJs(`(() => { const ls = [...document.querySelectorAll('#contingency-svg-container .nad-overloaded polyline, #contingency-svg-container .nad-overloaded path')]
+      .filter(e => e.getTotalLength && e.getTotalLength() > 0).sort((a, b) => b.getTotalLength() - a.getTotalLength());
+    const el = ls[0]; if (!el) return [];
+    const mt = el.getScreenCTM(), len = el.getTotalLength();
+    return [0.5, 0.35, 0.65, 0.25, 0.75].map(f => { const q = el.getPointAtLength(len * f); return { x: mt.a * q.x + mt.c * q.y + mt.e, y: mt.b * q.x + mt.d * q.y + mt.f }; }); })()`);
+  let tip = null, at = null;
+  for (const pt of along) {
+    await p.mouse('mouseMoved', pt.x - 4, pt.y - 1, { button: 'none' });
     await sleep(300);
-    await p.mouse('mouseMoved', lbl.x + lbl.width / 2 + 34, lbl.y + lbl.height / 2 + 5, { button: 'none' });
+    await p.mouse('mouseMoved', pt.x, pt.y, { button: 'none' });
     await sleep(1000);
-    tip = await p.box(tid('branch-tooltip'));
-    if (tip) await snap(p, m, 's05_branch_tip', { clip: union([tip, lbl], 24), marks: { tip: tid('branch-tooltip') } });
+    const t = await p.evalJs(`document.querySelector('${tid('branch-tooltip')}')?.innerText || ''`);
+    if (t.trim().startsWith('MANDAL71WARAN')) { tip = await p.box(tid('branch-tooltip')); at = pt; break; }
   }
+  if (tip) await snap(p, m, 's05_branch_tip', { clip: union([tip, { x: at.x - 12, y: at.y - 12, width: 24, height: 24 }], 24), marks: { tip: tid('branch-tooltip') } });
   await p.mouse('mouseMoved', 5, 995, { button: 'none' });
   return { vb, pop, lbl, tip };
 }

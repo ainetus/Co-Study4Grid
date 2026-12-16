@@ -18,14 +18,16 @@ export default async function (p, { sleep, args }) {
     layers: tid('overflow-geo-layers'), counter: tid('overview-pin-counter'), pinsToggle: tid('overflow-geo-pins-toggle'),
     summary: tid('sticky-feed-summary'), rings: tid('sidebar-action-filters'),
   }});
-  // double-click Mandarins: its SLD on the OVERFLOW sub-tab
-  await p.mouse('mouseMoved', nx, ny, { button: 'none' });
+  // double-click Mandarins (its ring in the Geo view, else the given point): its SLD on the OVERFLOW sub-tab
+  const ring = await p.box('[data-node-id="VL_way_1271288345-400"] .nad-overflow-node__ring');
+  const [x, y] = ring?.width ? [ring.x + ring.width / 2, ring.y + ring.height / 2] : [nx, ny];
+  await p.mouse('mouseMoved', x, y, { button: 'none' });
   await sleep(300);
-  await p.mouse('mousePressed', nx, ny, { clickCount: 1 });
-  await p.mouse('mouseReleased', nx, ny, { clickCount: 1 });
+  await p.mouse('mousePressed', x, y, { clickCount: 1 });
+  await p.mouse('mouseReleased', x, y, { clickCount: 1 });
   await sleep(60);
-  await p.mouse('mousePressed', nx, ny, { clickCount: 2 });
-  await p.mouse('mouseReleased', nx, ny, { clickCount: 2 });
+  await p.mouse('mousePressed', x, y, { clickCount: 2 });
+  await p.mouse('mouseReleased', x, y, { clickCount: 2 });
   await p.waitFor(`!!document.querySelector('${tid('sld-overlay')}')`, 30000, 400);
   await sleep(1500);
   const tabs = await p.evalJs(`[...document.querySelectorAll('[data-testid^="sld-tab-"]')].map(t => t.getAttribute('data-testid'))`);
