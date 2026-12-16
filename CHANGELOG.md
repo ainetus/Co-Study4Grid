@@ -17,6 +17,25 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   antennas gold); a feeder the graph leaves out reads a grey dash. A mode of
   its own: *MW | Loading %* and *Flows | Impacts* are greyed while it is on.
   Off at each study, logged as `sld_overflow_graph_toggled`.
+### Features — select or reject from the Compare Actions table
+
+- **A Decision column** ends each row of the Compare Actions table: **Select**
+  and **Reject**, the card's star and cross through the same handlers — the
+  operator decides with every result in sight. The decision taken shows
+  pressed (*★ Selected*, *✕ Rejected*) and inert, the other button changes it
+  (a selected action rejected leaves the selection, a rejected one selected
+  joins it); a suggestion has neither pressed. The card moves in the feed
+  behind, the row keeps its place with its new decision, and a suggestion
+  decided makes room for the next one, as in the feed. It replaces the
+  *Selected* / *Suggested* / *Rejected* chip, which said the same.
+- **Toasts above the modals.** `NotificationHost` sat at z-index 1000, under
+  every modal's backdrop (3000–10000): a refusal raised from one — Game Mode's
+  action cap on a *Select* in the table — could not be read. It now sits at
+  10100.
+- Logged as the card's own `action_favorited` / `action_rejected` /
+  `action_favorite_blocked`. Details:
+  [`docs/features/action-card.md`](docs/features/action-card.md) § "Compare
+  Actions".
 
 ### Features — the SLD keeps its values while maneuvers are staged
 

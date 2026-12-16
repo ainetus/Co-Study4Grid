@@ -270,8 +270,8 @@ Each event's `details` field contains **all parameters needed to replay** the us
 | `action_feed_tab_changed` | `{ tab: 'prioritized' \| 'rejected' }` | Click Suggested Actions / Rejected Actions under the feed |
 | `action_selected` | `{ action_id: string }` | Click action card |
 | `action_deselected` | `{ previous_action_id: string }` | Click elsewhere / select null |
-| `action_favorited` | `{ action_id: string }` | Click star icon |
-| `action_rejected` | `{ action_id: string }` — the ✕ of a card: rejects a suggestion, or removes a starred action from the selection (it then sits with the rejected ones). | Click reject icon |
+| `action_favorited` | `{ action_id: string }` | Click star icon (or **Select** on the action's row of the Compare Actions table — same handler) |
+| `action_rejected` | `{ action_id: string }` — the ✕ of a card: rejects a suggestion, or removes a starred action from the selection (it then sits with the rejected ones). | Click reject icon (or **Reject** on the action's row of the Compare Actions table — same handler) |
 | `action_favorite_blocked` | `{ action_id: string, max_actions: number }` — Game Mode refused the star: the study's action cap is reached (the player is told to un-star one first). | Click star icon past the cap |
 | `action_unfavorited` / `action_unrejected` | *Legacy, no longer emitted* — the card hides the star once starred and the ✕ once rejected; starring a rejected card logs `action_favorited`, removing a starred one logs `action_rejected`. Kept in the union to read older logs. | — |
 | `manual_search_toggled` | `{ open: boolean }` — the **+ Manual Selection** dropdown / score table opened or closed (button, ✕, outside click). | Click + Manual Selection |

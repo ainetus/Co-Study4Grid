@@ -6,9 +6,11 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import ActionComparisonModal from './ActionComparisonModal';
+import NotificationHost from './NotificationHost';
+import { notifications, notifyError } from '../utils/notifications';
 import { buildComparisonRows, type ComparisonStatus } from '../utils/actionComparison';
 import { interactionLogger } from '../utils/interactionLogger';
 import type { ActionDetail } from '../types';
@@ -35,11 +37,13 @@ const rows = buildComparisonRows([
 
 const renderModal = (over: Partial<React.ComponentProps<typeof ActionComparisonModal>> = {}) => {
     const onClose = vi.fn();
+    const onActionFavorite = vi.fn();
+    const onActionReject = vi.fn();
     const utils = render(
         <ActionComparisonModal isOpen onClose={onClose} rows={rows} monitoringFactor={0.95}
-            displayName={displayName} {...over} />,
+            displayName={displayName} onActionFavorite={onActionFavorite} onActionReject={onActionReject} {...over} />,
     );
-    return { ...utils, onClose };
+    return { ...utils, onClose, onActionFavorite, onActionReject };
 };
 
 const rowIds = () => screen.getAllByTestId(/^compare-row-[^-]+$/).map(r => r.getAttribute('data-testid')!.replace('compare-row-', ''));
@@ -75,13 +79,51 @@ describe('ActionComparisonModal', () => {
             .toHaveAttribute('title', '110.0% in N-1 → 97.0% after the action');
     });
 
-    it('tells where each action sits in the feed and marks the one on view', () => {
+    it('shows each decision taken as a pressed button — none on a suggestion — and marks the action on view', () => {
         renderModal({ viewingActionId: 'disco_L_Y' });
-        expect(screen.getByTestId('compare-row-disco_L_X-status')).toHaveTextContent('Selected');
-        expect(screen.getByTestId('compare-row-disco_L_Y-status')).toHaveTextContent('Suggested');
-        expect(screen.getByTestId('compare-row-disco_L_A-status')).toHaveTextContent('Rejected');
+        expect(within(screen.getByTestId('compare-table')).getByText('Decision', { selector: 'th' })).toBeInTheDocument();
+        const state = (id: string) => ['select', 'reject'].map(d => {
+            const b = screen.getByTestId(`compare-row-${id}-${d}`);
+            return `${b.textContent}:${b.getAttribute('aria-pressed')}`;
+        });
+        expect(state('disco_L_X')).toEqual(['Selected:true', 'Reject:false']);
+        expect(state('disco_L_Y')).toEqual(['Select:false', 'Reject:false']);
+        expect(state('disco_L_A')).toEqual(['Select:false', 'Rejected:true']);
         expect(screen.getByTestId('compare-row-disco_L_Y')).toHaveClass('selected');
         expect(screen.getByTestId('compare-row-disco_L_X')).not.toHaveClass('selected');
+    });
+
+    it('selects or rejects an action from its row, as the card\'s star and cross do', () => {
+        const { onActionFavorite, onActionReject } = renderModal();
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_Y-select'));
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_Y-reject'));
+        // A selected action rejected leaves the selection; a rejected one selected joins it.
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_X-reject'));
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_A-select'));
+        expect(onActionFavorite.mock.calls).toEqual([['disco_L_Y'], ['disco_L_A']]);
+        expect(onActionReject.mock.calls).toEqual([['disco_L_Y'], ['disco_L_X']]);
+        expect(screen.getByTestId('compare-row-disco_L_X-reject'))
+            .toHaveAttribute('title', 'Remove from selected — it moves to the rejected actions');
+    });
+
+    it('lets a refusal toast — Game Mode\'s action cap on a Select — show above its backdrop', () => {
+        notifications.clear();
+        render(<NotificationHost />);
+        renderModal();
+        act(() => { notifyError('Game Mode: at most 3 actions per study — un-star one to pick another.'); });
+        const host = screen.getByTestId('notification-error').parentElement!;
+        expect(Number(host.style.zIndex)).toBeGreaterThan(Number(screen.getByTestId('compare-modal').style.zIndex));
+        act(() => notifications.clear());
+    });
+
+    it('leaves the decision taken inert: no second select, no second reject', () => {
+        const { onActionFavorite, onActionReject } = renderModal();
+        expect(screen.getByTestId('compare-row-disco_L_X-select')).toBeDisabled();
+        expect(screen.getByTestId('compare-row-disco_L_A-reject')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_X-select'));
+        fireEvent.click(screen.getByTestId('compare-row-disco_L_A-reject'));
+        expect(onActionFavorite).not.toHaveBeenCalled();
+        expect(onActionReject).not.toHaveBeenCalled();
     });
 
     it('notes a line left open at one end: its loading is charging current', () => {
@@ -128,6 +170,7 @@ describe('ActionComparisonModal', () => {
         for (const th of within(screen.getByTestId('compare-table')).getAllByText('Line', { selector: 'th' })) {
             expect(th).toHaveStyle({ overflowWrap: 'normal' });
         }
+        expect(within(screen.getByTestId('compare-table')).getByText('Decision', { selector: 'th' })).toHaveStyle({ overflowWrap: 'normal' });
     });
 
     it('marks a fault and leaves its missing figures blank', () => {
@@ -160,7 +203,7 @@ describe('ActionComparisonModal', () => {
     it('logs its opening (with the number of actions) and its closing on a real transition only', () => {
         const { rerender } = renderModal({ isOpen: false });
         expect(interactionLogger.getLog()).toEqual([]);
-        const props = { onClose: vi.fn(), rows, monitoringFactor: 0.95, displayName };
+        const props = { onClose: vi.fn(), rows, monitoringFactor: 0.95, displayName, onActionFavorite: vi.fn(), onActionReject: vi.fn() };
         rerender(<ActionComparisonModal isOpen {...props} />);
         rerender(<ActionComparisonModal isOpen {...props} />);
         rerender(<ActionComparisonModal isOpen={false} {...props} />);
