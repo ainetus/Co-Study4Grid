@@ -41,6 +41,7 @@ import { buildChosenActionRecord } from './game/solutionLog';
 import type { GameStudy } from './game/types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from './utils/actionTypes';
 import { NO_TWINS, findActionTwins, withoutRepeats } from './utils/actionTwins';
+import { pinTitles } from './utils/actionLabels';
 import { apiErrorMessage } from './utils/apiError';
 import { notifyError, notifications } from './utils/notifications';
 import { attachVlInteractions } from './utils/svgUtils';
@@ -463,6 +464,8 @@ function App() {
     () => !analysisLoading && !!result?.actions && Object.keys(result.actions).length > 0,
     [analysisLoading, result?.actions],
   );
+  // The pins' hover text names the action as its card does.
+  const overflowPinTitles = useMemo(() => pinTitles(displayName), [displayName]);
   const overflowPins = useMemo(
     () => overflowPinsAvailable
       ? buildOverflowPinPayload(
@@ -475,10 +478,12 @@ function App() {
           undefined,
           overviewFilters,
           suggestionReveal.controls,
+          overflowPinTitles.simulated,
         )
       : [],
     [overflowPinsAvailable, feedActions, diagrams.n1MetaIndex, vlToSubstation,
-     monitoringFactor, selectedActionIds, rejectedActionIds, overviewFilters, suggestionReveal.controls],
+     monitoringFactor, selectedActionIds, rejectedActionIds, overviewFilters, suggestionReveal.controls,
+     overflowPinTitles],
   );
 
   // Un-simulated overflow pins. Built only when the operator has
@@ -499,11 +504,12 @@ function App() {
           unsimulatedActionInfo,
           undefined,
           overviewFilters,
+          overflowPinTitles.unsimulated,
         )
       : [],
     [overflowPinsAvailable, overviewFilters,
      unsimulatedActionIds, unsimulatedActionInfo,
-     result?.actions, diagrams.n1MetaIndex, vlToSubstation],
+     result?.actions, diagrams.n1MetaIndex, vlToSubstation, overflowPinTitles],
   );
 
   // Pin payload posted to the iframe is the union of simulated +

@@ -790,6 +790,19 @@ describe('buildOverflowPinPayload — progressive reveal of the feed', () => {
     it('leaves the wire format unchanged when no reveal state is passed', () => {
         expect(build().some(p => 'feed' in p)).toBe(false);
     });
+
+    it('carries each pin\'s hover text when given a title function, unitary and combined', () => {
+        const out = buildOverflowPinPayload(
+            actions, meta, { VLA: 'SUB_A', VLB: 'SUB_B' }, 0.95,
+            new Set(), new Set(), undefined, undefined, undefined,
+            (id, d) => `named ${id}: ${d.description_unitaire}`,
+        );
+        const byId = new Map(out.map(p => [p.actionId, p]));
+        expect(byId.get('ls_a')?.title).toBe('named ls_a: load shedding A');
+        expect(byId.get('ls_a+ls_b')?.title).toBe('named ls_a+ls_b: combined LS');
+        // Without one, the overlay falls back to the id.
+        expect(build().some(p => 'title' in p)).toBe(false);
+    });
 });
 
 describe('buildOverflowUnsimulatedPinPayload', () => {
@@ -814,6 +827,15 @@ describe('buildOverflowUnsimulatedPinPayload', () => {
             isSelected: false,
             isRejected: false,
         });
+    });
+
+    it('names an un-simulated pin through the given title function', () => {
+        const out = buildOverflowUnsimulatedPinPayload(
+            ['load_shedding_V1'], new Set(), meta, { V1: 'SUB_A' },
+            undefined, undefined, undefined,
+            (id, info) => `named ${id} ${info === undefined}`,
+        );
+        expect(out[0].title).toBe('named load_shedding_V1 true');
     });
 
     it('skips ids already present in simulatedIds (no double pinning)', () => {

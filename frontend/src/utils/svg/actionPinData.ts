@@ -67,6 +67,14 @@ export interface CombinedPinInfo {
     severity: ActionPinInfo['severity'];
 }
 
+/**
+ * A pin's hover text from its action. The builders default to the raw
+ * ids (``formatPinTitle`` / ``buildUnsimulatedPinTitle``); the views
+ * pass ``actionLabels.pinTitles`` to name the action as its card does.
+ */
+export type PinTitleOf = (id: string, details: ActionDetail) => string;
+export type UnsimulatedPinTitleOf = (id: string, info: UnsimulatedActionScoreInfo | undefined) => string;
+
 export const severityFill: Record<ActionPinInfo['severity'], string> = pinColors;
 
 /**
@@ -261,6 +269,7 @@ export const buildActionOverviewPins = (
         categories: Record<ActionSeverityCategory, boolean>;
         threshold: number;
     } | null,
+    titleOf: PinTitleOf = formatPinTitle,
 ): ActionPinInfo[] => {
     const allowed = filterIds ? new Set(filterIds) : null;
     const pins: ActionPinInfo[] = [];
@@ -277,7 +286,7 @@ export const buildActionOverviewPins = (
         if (!anchor) continue;
         const severity = computeActionSeverity(details, monitoringFactor);
         const label = formatPinLabel(details);
-        const title = formatPinTitle(actionId, details);
+        const title = titleOf(actionId, details);
         pins.push({ id: actionId, x: anchor.x, y: anchor.y, severity, label, title });
     }
     return pins;
@@ -350,6 +359,7 @@ export const buildUnsimulatedActionPins = (
     simulatedIds: ReadonlySet<string>,
     metaIndex: MetadataIndex,
     scoreInfo?: Readonly<Record<string, UnsimulatedActionScoreInfo>>,
+    titleOf: UnsimulatedPinTitleOf = buildUnsimulatedPinTitle,
 ): ActionPinInfo[] => {
     const pins: ActionPinInfo[] = [];
     const seen = new Set<string>();
@@ -374,7 +384,7 @@ export const buildUnsimulatedActionPins = (
             y: anchor.y,
             severity: 'grey',
             label: '?',
-            title: buildUnsimulatedPinTitle(id, scoreInfo?.[id]),
+            title: titleOf(id, scoreInfo?.[id]),
             unsimulated: true,
         });
     }
@@ -421,6 +431,7 @@ export const buildCombinedActionPins = (
     actions: Record<string, ActionDetail> | null | undefined,
     unitaryPins: readonly ActionPinInfo[],
     monitoringFactor: number,
+    titleOf?: PinTitleOf,
 ): CombinedPinInfo[] => {
     if (!actions) return [];
     const pinById = new Map(unitaryPins.map(p => [p.id, p]));
@@ -449,7 +460,7 @@ export const buildCombinedActionPins = (
         const { midX, midY } = curveMidpoint(pin1, pin2);
         const severity = computeActionSeverity(detail, monitoringFactor);
         const label = formatPinLabel(detail);
-        const title = formatPinTitle(`${id1} + ${id2}`, detail);
+        const title = titleOf ? titleOf(actionId, detail) : formatPinTitle(`${id1} + ${id2}`, detail);
 
         result.push({
             pairId: actionId,

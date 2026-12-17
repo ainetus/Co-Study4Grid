@@ -7,7 +7,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixes — one card for an action the operator and the model both chose
+### Fixes — one card for an action the operator and the model both chose; pins named as cards
 
 - **A suggestion that repeats the operator's action under another id is no
   longer listed again.** Opening MANDARINS 400kV's coupling breaker in the SLD
@@ -25,6 +25,13 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   fires for such a twin too, and names the actions instead of listing ids.
 - **+ Manual Selection keeps the action's topology** (and its half-open /
   switched-branch details) on the card, as the SLD path already did.
+- **The action pins read by the card's title**, on the N-1 network, the
+  Overflow Geo view and the hierarchical overflow graph: `Coupling - MANDARINS
+  400kV — … — max loading 70.0% on P.ORGL61RQROU` instead of
+  `user_topo_VL_way_1271288345-400_1797523196224` (the hierarchical overlay
+  showed the bare id). The description's ids and the max-loading line are
+  named too; a pin not simulated yet is named from its id
+  (`actionLabels.pinTitles`).
 - Details: [`docs/features/action-card.md`](docs/features/action-card.md)
   § "One card for an action the operator and the model both chose".
 

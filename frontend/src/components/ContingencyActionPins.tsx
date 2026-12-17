@@ -57,7 +57,7 @@ export default function ContingencyActionPins({
     onPinDoubleClick, overflowPins, onSimulateUnsimulatedAction,
 }: ContingencyActionPinsProps) {
     const { pins, combinedPins, unsimulatedPins } = useOverviewPins({
-        actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo,
+        actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo, displayName,
     });
     const shown = useMemo(
         () => (enabled ? { pins, combinedPins, unsimulatedPins } : NO_PINS),

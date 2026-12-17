@@ -172,6 +172,23 @@ simulated action's `action_topology` (and `half_open_overloads` /
 `switched_branches`), as the SLD path did, so a catalogue action picked by
 hand is matched too.
 
+## On the pins — the same title
+
+An action's pin (the N-1 network, the Overflow Geo view and the hierarchical
+overflow graph's overlay) reads by the card's title on hover, no longer by its
+raw id: `Coupling - MANDARINS 400kV — Manoeuvre manuelle sur MANDARINS 400kV:
+disjoncteur de couplage ouvert — max loading 70.0% on P.ORGL61RQROU` instead of
+`user_topo_VL_way_1271288345-400_1797523196224 — … on relation_6691717-225`.
+The description reads its ids by name (`humanizeIds`), the backend's *No
+description available* placeholder is left out as on the card, the max
+loading's line is named, and a combined pin chains its parts (`Branch - A +
+Coupling - B`). A pin not simulated yet keeps its score summary under the
+title it gets from its id. The pin builders stay id-based and pure
+(`formatPinTitle` / `buildUnsimulatedPinTitle` are their defaults); the views
+pass `actionLabels.pinTitles(displayName)` — `useOverviewPins` for the N-1 and
+Geo pins, App for the overflow overlay's payload (its `title`, which the
+overlay already showed for un-simulated pins and now gets for every pin).
+
 ## In the tables — Manual Selection, Combine Actions
 
 The modals that list actions name them by the same title, as text:
