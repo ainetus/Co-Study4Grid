@@ -473,16 +473,35 @@ describe('useGameSession', () => {
       interactionLogger.clear();
     });
 
+    // Recording is a Start-screen option, off by default (France 2025 imposes it).
+    const RECORDED: GameSessionConfig = { ...CONFIG, recordSession: true };
     const types = (record: SaveGameSessionRecordRequest) => record.interaction_log.map((e) => e.type);
 
-    it('saves nothing before the first study is committed', async () => {
+    it('saves nothing when the session is not recorded (the default)', async () => {
       const { result } = renderHook(() => useGameSession());
       await act(async () => { result.current.startSession(CONFIG); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.currentIndex).toBe(1));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+      // Study 1's retained action went to the solution base; nothing to the records.
+      await waitFor(() => expect(logGameSolution).toHaveBeenCalledTimes(1));
+      expect(saveGameSessionRecord).not.toHaveBeenCalled();
+      // The log still says the game was not recorded.
+      const started = interactionLogger.getLog().find((e) => e.type === 'game_session_started')!;
+      expect(started.details.record_session).toBe(false);
+    });
+
+    it('saves nothing before the first study is committed', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
       act(() => { result.current.quit(); });
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       vi.mocked(gameBridge.loadStudy).mockRejectedValueOnce(new Error('backend down'));
-      await act(async () => { result.current.quit(); result.current.startSession(CONFIG); });
+      await act(async () => { result.current.quit(); result.current.startSession(RECORDED); });
       await act(async () => { result.current.finishEarly(); });
       expect(result.current.phase).toBe('results');
       expect(saveGameSessionRecord).not.toHaveBeenCalled();
@@ -490,7 +509,7 @@ describe('useGameSession', () => {
 
     it('saves the game so far at each Next, then the final version on the results screen', async () => {
       const { result } = renderHook(() => useGameSession());
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
 
       await playAndAdvance(result, 0.9);
@@ -541,7 +560,7 @@ describe('useGameSession', () => {
       vi.useFakeTimers();
       const { result } = renderHook(() => useGameSession());
       await act(async () => {
-        result.current.startSession({ ...CONFIG, timerSeconds: 5 });
+        result.current.startSession({ ...RECORDED, timerSeconds: 5 });
         await vi.advanceTimersByTimeAsync(0);
       });
       await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
@@ -554,7 +573,7 @@ describe('useGameSession', () => {
 
     it('Terminate saves the final version at once', async () => {
       const { result } = renderHook(() => useGameSession());
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       await playAndAdvance(result, 0.9);
       await waitFor(() => expect(result.current.phase).toBe('playing'));
       await act(async () => { result.current.terminate(); });
@@ -569,7 +588,7 @@ describe('useGameSession', () => {
       let answer: (r: LogGameSolutionResponse) => void = () => {};
       logGameSolution.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
       const { result } = renderHook(() => useGameSession());
-      await act(async () => { result.current.startSession({ ...CONFIG, studies: [study('s1')] }); });
+      await act(async () => { result.current.startSession({ ...RECORDED, studies: [study('s1')] }); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
       await playAndAdvance(result, 0.9);
       await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(1));
@@ -586,12 +605,12 @@ describe('useGameSession', () => {
 
     it('gives each game its own record', async () => {
       const { result } = renderHook(() => useGameSession());
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
       await playAndAdvance(result, 0.9);
       await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(1));
       act(() => { result.current.quit(); }); // abandoning keeps the last version
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
       await playAndAdvance(result, 0.9);
       await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(2));
@@ -603,7 +622,7 @@ describe('useGameSession', () => {
     it('keeps the game running when a save fails', async () => {
       saveGameSessionRecord.mockRejectedValue(new Error('volume not mounted'));
       const { result } = renderHook(() => useGameSession());
-      await act(async () => { result.current.startSession(CONFIG); });
+      await act(async () => { result.current.startSession(RECORDED); });
       await waitFor(() => expect(result.current.phase).toBe('playing'));
       await playAndAdvance(result, 0.9);
       await waitFor(() => expect(result.current.currentIndex).toBe(1));
@@ -648,6 +667,7 @@ describe('useGameSession', () => {
       const started = log[0].details;
       expect(started).toMatchObject({
         session_name: 'Test session', player: 'tester', timer_seconds: 600, max_actions: 3,
+        record_session: false,
       });
       expect((started.studies as unknown[]).length).toBe(3);
 

@@ -9,7 +9,10 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ### Features — Game Mode: each game's interaction log stored on the server
 
-- **One record per game, the latest version kept.** At each **Next study →**
+- **📼 Record this session**, a Start-screen option, **off by default**;
+  the **France 2025** set imposes it (checked and locked, "set by this
+  mode"). `game_session_started` logs it (`record_session`).
+- **One record per recorded game, the latest version kept.** At each **Next study →**
   (or timer out) the game's interaction log — every study played so far — is
   stored with its Codabench session log; the results screen stores the final
   version (`status`: `completed`, `terminated` or `finished_early`). Nothing is

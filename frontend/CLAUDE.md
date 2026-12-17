@@ -1015,8 +1015,10 @@ exactly as before.
   `gameLog.buildSessionRecordRequest`): the game's interaction log + session
   log are stored server-side (`POST /api/game/session-record`) after every
   committed study that another follows (Next / timeout) and, final, from
-  `finishSession` (completed / terminated / finished_early) — never before the
-  first commit (`resultsRef` empty). One `session_id` (UUID) per Start,
+  `finishSession` (completed / terminated / finished_early) — only when
+  `config.recordSession` (the 📼 Start-screen option, off by default; France
+  2025 imposes it via `imposed.recordSession`), never before the first commit
+  (`resultsRef` empty). One `session_id` (UUID) per Start,
   `version` counting the saves; fire-and-forget, the backend keeps the highest
   version. A solution feedback landing after the end re-saves the final one
   (`endingRef`). See `docs/features/game-mode-codabench.md` § Session records.

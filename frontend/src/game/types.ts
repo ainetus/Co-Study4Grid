@@ -70,6 +70,13 @@ export interface GameSessionConfig {
    * of replacing it. The config screen seeds it from the set (France 2025: on).
    */
   requireFirstGuess?: boolean;
+  /**
+   * Record the session on the server: its interaction log, compiled study
+   * after study, is stored at each commit (latest version kept — see
+   * `useGameSession.saveRecord`). Off by default; the config screen seeds it
+   * from the set (France 2025: on, imposed).
+   */
+  recordSession?: boolean;
   /** Ordered situations to play. */
   studies: GameStudy[];
 }

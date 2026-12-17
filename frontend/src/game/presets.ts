@@ -195,9 +195,10 @@ export interface DifficultyTier extends GridPaths {
   /**
    * Rules the set imposes on the session: the config screen shows them locked
    * (the player's own choice comes back on leaving the set). France 2025 plays
-   * without beginner assistance, the recommendations behind a first guess.
+   * without beginner assistance, the recommendations behind a first guess, and
+   * is always recorded on the server.
    */
-  imposed?: { assistance: boolean; requireFirstGuess: boolean };
+  imposed?: { assistance: boolean; requireFirstGuess: boolean; recordSession: boolean };
   studies: GameStudy[];
 }
 
@@ -216,7 +217,7 @@ export const DIFFICULTY_TIERS: DifficultyTier[] = [
     blurb: 'PyPSA-EUR France 225 / 400 kV on real 2025 hours, PyPSA optimal dispatch — a 1 July 13:00 starter (105 %), then the 14 January 9:00 peak around Marseille, Paris and Lyon (98–130 %). 20 minutes per study. No beginner assistance, and the recommendations unlock once you have made a first guess of your own.',
     ...FR_JAN,
     timerSeconds: 20 * 60,
-    imposed: { assistance: false, requireFirstGuess: true },
+    imposed: { assistance: false, requireFirstGuess: true, recordSession: true },
     studies: FR_2025_STUDIES,
   },
   {

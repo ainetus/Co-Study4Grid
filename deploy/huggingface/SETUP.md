@@ -96,7 +96,9 @@ manoeuvre IHM scenario base of `expert_op4grid_recommender`:
 | `COSTUDY4GRID_GAME_SOLUTIONS_DIR` | `$COSTUDY4GRID_DATA_DIR/game_solutions`, else repo-local `game_solutions/` | Explicit override of the base directory. |
 | `COSTUDY4GRID_GAME_SESSIONS_DIR` | `$COSTUDY4GRID_DATA_DIR/game_sessions`, else repo-local `game_sessions/` | Explicit override of the session records' directory (below). |
 
-The same root also holds the **session records** — one JSON per game under
+The same root also holds the **session records** — one JSON per *recorded*
+game (the **📼 Record this session** option, off by default, imposed by
+France 2025) under
 `game_sessions/<player>/<session_name>__<session_id>.json`, holding the game's
 interaction log and Codabench session log, rewritten at each **Next study →**
 / timer out and final once the results screen opens (`POST

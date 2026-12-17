@@ -278,7 +278,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "context_filter_changed":   _spec_row({"kind", "shown", "min_load"}, optional={"filiere"}),
     "context_view_changed":     _spec_row({"gesture", "x", "y", "w", "h"}),
     # --- Game Mode (one log per game session) ---
-    "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "studies"}),
+    "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "record_session", "studies"}),
     "game_study_started":       _spec_row({"study_id", "study_index", "label", "contingency", "network_path"}, optional={"contingency_label", "reload_reason"}),
     "game_study_ready":         _spec_row({"study_id", "timer_seconds"}),
     "game_study_load_failed":   _spec_row({"study_id", "error"}),

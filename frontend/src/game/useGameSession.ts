@@ -156,16 +156,18 @@ export function useGameSession(): GameSessionState {
 
   /**
    * Store the game's session record as it stands (POST /api/game/session-
-   * record): the interaction log of every study played so far, with the
-   * session log of the committed ones. A new version at each commit (Next /
-   * timeout) and on the results screen — the final one; none before the
-   * first study is committed. Fire-and-forget: the store keeps the highest
-   * version whatever order the saves land in, and the game never waits on it.
+   * record) — only when the session is recorded (`config.recordSession`, a
+   * Start-screen option, imposed by France 2025): the interaction log of
+   * every study played so far, with the session log of the committed ones.
+   * A new version at each commit (Next / timeout) and on the results screen
+   * — the final one; none before the first study is committed. Fire-and-
+   * forget: the store keeps the highest version whatever order the saves
+   * land in, and the game never waits on it.
    */
   const saveRecord = useCallback((status: GameSessionStatus, endedAt: string) => {
     const cfg = configRef.current;
     const studies = resultsRef.current;
-    if (!cfg || !studies.length) return;
+    if (!cfg?.recordSession || !studies.length) return;
     recordVersionRef.current += 1;
     const payload = buildSessionRecordRequest(
       recordIdRef.current, recordVersionRef.current, status, cfg, studies,
@@ -403,6 +405,7 @@ export function useGameSession(): GameSessionState {
       timer_seconds: cfg.timerSeconds,
       max_actions: cfg.maxActions,
       assistance: !!cfg.assistance,
+      record_session: !!cfg.recordSession,
       studies,
     });
     gameBridge.setMaxActions(cfg.maxActions);

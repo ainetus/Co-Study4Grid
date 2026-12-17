@@ -31,8 +31,10 @@ describe('game difficulty presets', () => {
     expect(difficultyTier('high').timerSeconds).toBe(5 * 60);
   });
 
-  it('only France 2025 imposes its rules: no assistance, a first guess before the recommendations', () => {
-    expect(difficultyTier('france-2025').imposed).toEqual({ assistance: false, requireFirstGuess: true });
+  it('only France 2025 imposes its rules: no assistance, a first guess before the recommendations, recorded', () => {
+    expect(difficultyTier('france-2025').imposed).toEqual({
+      assistance: false, requireFirstGuess: true, recordSession: true,
+    });
     expect(difficultyTier('medium').imposed).toBeUndefined();
     expect(difficultyTier('high').imposed).toBeUndefined();
   });
