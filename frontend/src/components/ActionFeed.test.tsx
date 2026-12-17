@@ -46,6 +46,7 @@ import { api } from '../api';
 import { actionPassesOverviewFilter } from '../utils/svg/actionPinData';
 import { getActionTargetVoltageLevels, getActionTargetLines } from '../utils/svgUtils';
 import type { ActionDetail, AnalysisResult, CombinedAction } from '../types';
+import { findActionTwins, withoutRepeats } from '../utils/actionTwins';
 
 describe('ActionFeed', () => {
     const emptyTopo = { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {} };
@@ -268,49 +269,117 @@ describe('ActionFeed', () => {
         });
     });
 
-    it('keeps a manually added action in Selected and shows the overlap warning when it is ALSO suggested by the analysis', () => {
+    it('keeps a manually added action in Selected and tags it when the analysis ALSO suggests it', () => {
         // Regression: a user "first guess" that coincides with a
         // recommender suggestion used to silently vanish from the
-        // Selected bucket after analysis. It must stay selected and
-        // the yellow "also recommended" warning must fire.
+        // Selected bucket after analysis. It must stay selected, its
+        // card tagged "also suggested by <model>".
         const actionId = 'overlap_act';
-        const props = {
-            ...defaultProps,
-            actions: {
-                [actionId]: {
-                    description_unitaire: 'Shared action',
-                    rho_before: [1.1],
-                    rho_after: [0.8],
-                    max_rho: 0.8,
-                    max_rho_line: 'LINE_A',
-                    is_rho_reduction: true,
-                    is_manual: true,
-                    action_topology: emptyTopo,
-                },
-            },
-            // The same id is present in both the selected set (user
-            // added it manually) and the analysis scores (the
-            // recommender also recommends it).
-            selectedActionIds: new Set([actionId]),
-            manuallyAddedIds: new Set([actionId]),
-            actionScores: {
-                line_disconnection: {
-                    scores: { [actionId]: 42 },
-                    params: {},
-                },
+        const actions = {
+            [actionId]: {
+                description_unitaire: 'Shared action',
+                rho_before: [1.1],
+                rho_after: [0.8],
+                max_rho: 0.8,
+                max_rho_line: 'LINE_A',
+                is_rho_reduction: true,
+                is_manual: true,
+                origin: 'user',
+                action_topology: emptyTopo,
             },
         };
+        const props = {
+            ...defaultProps,
+            actions,
+            // The model re-emitted the operator's own id.
+            actionTwins: findActionTwins(actions, new Set([actionId]), 'expert'),
+            selectedActionId: actionId,
+            selectedActionIds: new Set([actionId]),
+            manuallyAddedIds: new Set([actionId]),
+            modelSelector: { availableModels: [
+                { name: 'expert', label: 'Expert system', requires_overflow_graph: true, is_default: true, params: [] },
+            ] },
+        };
         render(<ActionFeed {...props} />);
-        // Selected Actions section still shows the card. (The
-        // description is now progressive-disclosure, so we assert on
-        // the card root by testId rather than its description text.)
         expect(screen.getByTestId(`action-card-${actionId}`)).toBeInTheDocument();
-        // Overlap is now an inline contextual hint (tier-warning-system PR — see
-        // `docs/proposals/ui-design-critique.md` recommendation #4).
+        expect(screen.getByTestId(`action-card-${actionId}-also-suggested`))
+            .toHaveTextContent('also suggested by Expert system');
+        // An inline contextual hint over the Selected list (tier-warning-system
+        // PR — see `docs/proposals/ui-design-critique.md` recommendation #4).
         const hint = screen.getByTestId('selected-overlap-hint');
-        expect(hint).toBeInTheDocument();
         expect(hint.textContent).toMatch(/also recommended by the recent analysis/i);
         expect(hint.textContent).toContain(actionId);
+    });
+
+    describe('a suggestion repeating an action the operator simulated', () => {
+        // The SLD coupling opening and the catalogue's open_coupler_ are one
+        // manoeuvre under two ids (utils/actionTwins): App leaves the
+        // suggestion out of `actions`; the feed says so above the list.
+        const userId = 'user_topo_VL_M_1765900000000';
+        const suggestedId = 'open_coupler_VL_M';
+        const coupling = { switches: { VL_M_COUPL: true } };
+        const card = (origin: string, topo: object, maxRho = 0.7): ActionDetail => ({
+            description_unitaire: 'coupling',
+            rho_before: [1.05],
+            rho_after: [maxRho],
+            max_rho: maxRho,
+            max_rho_line: 'LINE_A',
+            is_rho_reduction: true,
+            origin,
+            action_topology: { ...emptyTopo, ...topo },
+        });
+        const all = {
+            [userId]: { ...card('user', coupling), is_manual: true },
+            [suggestedId]: card('expert', { ...coupling, lines_or_bus: { LINE_A: 2 }, voltage_level_id: 'VL_M' }),
+            rec_2: card('expert', { lines_or_bus: { LINE_B: -1 }, lines_ex_bus: { LINE_B: -1 } }, 0.8),
+        };
+        const twins = findActionTwins(all, new Set([suggestedId, 'rec_2']), 'expert');
+        const renderFeed = () => render(
+            <ActionFeed
+                {...defaultProps}
+                actions={withoutRepeats(all, twins)}
+                actionTwins={twins}
+                selectedActionIds={new Set([userId])}
+                manuallyAddedIds={new Set([userId])}
+                displayName={(id: string) => (id === 'VL_M' ? 'MANDARINS 400kV' : id)}
+                modelSelector={{ activeModelLabel: 'Expert system' }}
+            />,
+        );
+
+        it('lists the operator card once, and the other suggestions', () => {
+            renderFeed();
+            expect(screen.getByTestId(`action-card-${userId}`)).toBeInTheDocument();
+            expect(screen.queryByTestId(`action-card-${suggestedId}`)).not.toBeInTheDocument();
+            expect(screen.getByTestId('action-card-rec_2')).toBeInTheDocument();
+        });
+
+        it('flags the operator card over the Selected list, by its name', () => {
+            renderFeed();
+            const hint = screen.getByTestId('selected-overlap-hint');
+            expect(hint).toHaveTextContent(/Also recommended by the recent analysis: \w+ - MANDARINS 400kV/);
+            expect(within(hint).getByTitle(userId)).toBeInTheDocument();
+        });
+
+        it('says above the suggestions which one is not repeated', () => {
+            renderFeed();
+            const note = screen.getByTestId('repeated-suggestions-note');
+            expect(note).toHaveTextContent(/^1 suggestion already simulated by you, not repeated: /);
+            expect(note).toHaveTextContent('MANDARINS 400kV');
+            expect(note.getAttribute('title')).toContain(`${suggestedId} = ${userId}`);
+            expect(screen.getByTestId('active-model-reminder')).toContainElement(note);
+        });
+
+        it('has no note when nothing repeats', () => {
+            render(
+                <ActionFeed
+                    {...defaultProps}
+                    actions={{ rec_2: all.rec_2 }}
+                    modelSelector={{ activeModelLabel: 'Expert system' }}
+                />,
+            );
+            expect(screen.getByTestId('active-model-reminder')).toBeInTheDocument();
+            expect(screen.queryByTestId('repeated-suggestions-note')).not.toBeInTheDocument();
+        });
     });
 
     it('hides "Make a first guess" when there are already selected actions', () => {

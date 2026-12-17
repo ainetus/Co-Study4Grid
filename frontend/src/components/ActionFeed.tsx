@@ -20,12 +20,14 @@ import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
 import SuggestionRevealBar, { type SuggestionRevealBarProps } from './SuggestionRevealBar';
+import { RepeatedSuggestionsNote, SelectedOverlapHint } from './ActionTwinNotes';
 import { Glyph } from './Glyph';
 import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
 import { actionTitle, humanizeIds } from '../utils/actionLabels';
 import { buildComparisonRows } from '../utils/actionComparison';
+import type { ActionTwins } from '../utils/actionTwins';
 
 /**
  * Per-stage analysis execution-time breakdown (seconds), grouped (D4)
@@ -79,6 +81,13 @@ export interface AdditionalLinesControls {
 
 interface ActionFeedProps {
     actions: Record<string, ActionDetail>;
+    /**
+     * The operator's actions a model also suggested, and the suggestions
+     * that repeat them — already left out of ``actions``
+     * (``utils/actionTwins``). Tags those cards "also suggested by …" and
+     * says, above the suggestions, which ones are not repeated.
+     */
+    actionTwins?: ActionTwins;
     actionScores?: Record<string, Record<string, unknown>>;
     linesOverloaded: string[];
     selectedActionId: string | null;
@@ -194,6 +203,7 @@ const compactButton: React.CSSProperties = { fontSize: '12px', padding: '3px 8px
 
 const ActionFeed: React.FC<ActionFeedProps> = ({
     actions,
+    actionTwins,
     actionScores,
     linesOverloaded,
     selectedActionId,
@@ -520,11 +530,16 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 non_convergence: result.non_convergence,
                 lines_overloaded_after: result.lines_overloaded_after,
                 lines_overloaded_after_rho: result.lines_overloaded_after_rho,
+                half_open_overloads: result.half_open_overloads,
+                switched_branches: result.switched_branches,
+                // The topology, as the SLD-edit path keeps it: it highlights
+                // what the action acts on, and tells a later suggestion of the
+                // same manoeuvre under another id (utils/actionTwins).
+                action_topology: result.action_topology,
                 load_shedding_details: result.load_shedding_details,
                 curtailment_details: result.curtailment_details,
                 redispatch_details: result.redispatch_details,
                 pst_details: result.pst_details,
-
             };
             onManualActionAdded(trimmedId, detail, result.lines_overloaded || []);
             // Keep the wide score-table modal open after a successful
@@ -872,6 +887,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     onResimulateTap={handleResimulateTap}
                     displayName={displayName}
                     availableModels={availableModels}
+                    alsoSuggestedBy={actionTwins?.alsoSuggestedBy.get(id)}
                 />
             );
         });
@@ -962,22 +978,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 </div>
                 {selectedEntries.length > 0 ? (
                     <>
-                        {!dismissedSelectedWarning && selectedEntries.some(([id]) => manuallyAddedIds.has(id) && analysisActionIds.has(id)) && (() => {
-                            const overlapIds = selectedEntries.filter(([id]) => manuallyAddedIds.has(id) && analysisActionIds.has(id)).map(([id]) => id).join(', ');
-                            return (
-                                <div
-                                    data-testid="selected-overlap-hint"
-                                    style={{
-                                        display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-                                        gap: '6px', marginBottom: '8px',
-                                        fontSize: '11px', color: colors.textTertiary, fontStyle: 'italic',
-                                    }}
-                                >
-                                    <div>Also recommended by the recent analysis: {overlapIds}</div>
-                                    <button onClick={() => setDismissedSelectedWarning(true)} style={{ flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', padding: '0', fontSize: '14px', lineHeight: 1, color: colors.textTertiary }} title="Dismiss">&times;</button>
-                                </div>
-                            );
-                        })()}
+                        {!dismissedSelectedWarning && (
+                            <SelectedOverlapHint entries={selectedEntries} twins={actionTwins} displayName={displayName}
+                                onDismiss={() => setDismissedSelectedWarning(true)} />
+                        )}
                         {renderActionList(selectedEntries)}
                     </>
                 ) : (
@@ -1146,6 +1150,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                                     </button>
                                 )}
                             </div>
+                            <RepeatedSuggestionsNote twins={actionTwins} actions={actions} displayName={displayName} modelLabel={activeModelLabel} />
                         </div>
                     );
                 })()}

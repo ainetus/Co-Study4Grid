@@ -340,6 +340,11 @@ frontend/
     │   ├── SuggestionRevealBar.tsx # "N of M shown · Show N more · Show all"
     │   │                           # bar under the Suggested Actions list
     │   │                           # and in the Compare Actions footer
+    │   ├── ActionTwinNotes.tsx     # The feed's notices about an operator
+    │   │                           # action a model suggested too: the
+    │   │                           # hint over Selected Actions, the "N
+    │   │                           # suggestion(s) already simulated by you,
+    │   │                           # not repeated" note (utils/actionTwins)
     │   ├── NotificationHost.tsx    # Renders the typed notification store
     │   │                           # (D5) as dismissible bottom-right toasts
     │   │                           # in an aria-live region (severity =
@@ -428,6 +433,13 @@ frontend/
         │                              # shared by ActionFeed and
         │                              # useSuggestionReveal, + the reveal-window
         │                              # maths (revealWindow / nextRevealCount)
+        ├── actionTwins.ts             # A suggestion that repeats an operator
+        │                              # action under another id (SLD coupling
+        │                              # opening vs open_coupler_*), matched on
+        │                              # action_topology; App drops it from the
+        │                              # feed / reveal / pins (feedActions) and
+        │                              # tags the operator card — derived, never
+        │                              # stored — docs/features/action-card.md
         ├── interactionLogger.ts       # Singleton replay-ready event log
         ├── apiError.ts                # D2 (2026-07) — single reader for the
         │                              # backend's unified {detail, code} error

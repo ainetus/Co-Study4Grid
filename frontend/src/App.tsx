@@ -40,6 +40,7 @@ import { gameBridge } from './game/gameBridge';
 import { buildChosenActionRecord } from './game/solutionLog';
 import type { GameStudy } from './game/types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from './utils/actionTypes';
+import { NO_TWINS, findActionTwins, withoutRepeats } from './utils/actionTwins';
 import { apiErrorMessage } from './utils/apiError';
 import { notifyError, notifications } from './utils/notifications';
 import { attachVlInteractions } from './utils/svgUtils';
@@ -207,11 +208,25 @@ function App() {
   // lock-step regardless of which entry point the operator uses.
   const [overviewFilters, setOverviewFilters] = useState<ActionOverviewFilters>(DEFAULT_ACTION_OVERVIEW_FILTERS);
 
+  // A suggestion that repeats an action the operator simulated — the same
+  // manoeuvre under another id (an SLD coupling opening vs the catalogue's
+  // `open_coupler_*`) — gets no card nor pin of its own: the operator's
+  // card stands for both, tagged "also suggested". While the suggestions
+  // await display, the model's ids say nothing yet.
+  const actionTwins = useMemo(
+    () => (result?.actions
+      ? findActionTwins(result.actions, pendingAnalysisResult ? new Set() : suggestedByRecommenderIds, result.active_model)
+      : NO_TWINS),
+    [result?.actions, result?.active_model, pendingAnalysisResult, suggestedByRecommenderIds],
+  );
+  // `result.actions` as the feed and the pins list them.
+  const feedActions = useMemo(() => withoutRepeats(result?.actions, actionTwins), [result?.actions, actionTwins]);
+
   // Progressive reveal of the suggestions in the feed. A pin single-click
   // reveals its card when hidden, then scrolls the feed to it without
   // selecting it (which would drill into the action-variant view).
   const suggestionReveal = useSuggestionReveal({
-    actions: result?.actions, actionScores: result?.action_scores, overviewFilters, monitoringFactor,
+    actions: feedActions, actionScores: result?.action_scores, overviewFilters, monitoringFactor,
     selectedActionIds, rejectedActionIds, analysisLoading, step: settings.nInitialSuggestions, selectedActionId,
   });
   const { scrollTarget, previewAction: handlePinPreview } = suggestionReveal;
@@ -451,7 +466,7 @@ function App() {
   const overflowPins = useMemo(
     () => overflowPinsAvailable
       ? buildOverflowPinPayload(
-          result?.actions ?? null,
+          feedActions ?? null,
           diagrams.n1MetaIndex ?? null,
           vlToSubstation,
           monitoringFactor,
@@ -462,7 +477,7 @@ function App() {
           suggestionReveal.controls,
         )
       : [],
-    [overflowPinsAvailable, result?.actions, diagrams.n1MetaIndex, vlToSubstation,
+    [overflowPinsAvailable, feedActions, diagrams.n1MetaIndex, vlToSubstation,
      monitoringFactor, selectedActionIds, rejectedActionIds, overviewFilters, suggestionReveal.controls],
   );
 
@@ -1618,7 +1633,8 @@ function App() {
           )}
           {sidebarSwitchedToFeed && (
           <ActionFeed
-            actions={result?.actions || {}}
+            actions={feedActions || {}}
+            actionTwins={actionTwins}
             actionScores={result?.action_scores}
             // Prefer the analysis-result overload list when it carries
             // entries (step1 / session reload populate it with the
@@ -1706,6 +1722,7 @@ function App() {
             actionDiagramLoading={actionDiagramLoading}
             selectedActionId={selectedActionId}
             result={result}
+            pinActions={feedActions}
             analysisLoading={analysisLoading}
             nSvgContainerRef={nSvgContainerRef}
             n1SvgContainerRef={n1SvgContainerRef}
