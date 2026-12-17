@@ -193,6 +193,7 @@ describe('GameConfigScreen landing', () => {
     expect(cfg.assistance).toBe(true);
     // Off unless the set asks for it (France 2025 does).
     expect(cfg.requireFirstGuess).toBe(false);
+    expect(cfg.recordSession).toBe(false);
     expect(cfg.timerSeconds).toBe(300);
     expect(cfg.studies.length).toBeGreaterThan(0);
   });
@@ -261,27 +262,35 @@ describe('GameConfigScreen — study checklist (curated sets)', () => {
     expect(onStart.mock.calls[0][0].timerSeconds).toBe(20 * 60);
   });
 
-  it('the France 2025 mode imposes no assistance and a first guess, locked', async () => {
+  it('the France 2025 mode imposes no assistance, a first guess and the recording, locked', async () => {
     const onStart = vi.fn();
     render(<GameConfigScreen onStart={onStart} />);
     const assistance = () => within(screen.getByTestId('game-assistance')).getByRole('checkbox') as HTMLInputElement;
     const firstGuess = () => within(screen.getByTestId('game-require-first-guess')).getByRole('checkbox') as HTMLInputElement;
-    // The European set: the player's own choices (assistance on, first guess off), free.
+    const record = () => within(screen.getByTestId('game-record-session')).getByRole('checkbox') as HTMLInputElement;
+    // The European set: the player's own choices (assistance on, first guess
+    // and recording off), free.
     expect([assistance().checked, assistance().disabled]).toEqual([true, false]);
     expect([firstGuess().checked, firstGuess().disabled]).toEqual([false, false]);
+    expect([record().checked, record().disabled]).toEqual([false, false]);
 
     openModePicker();
     fireEvent.click(screen.getByTestId('game-mode-france2025'));
     expect([assistance().checked, assistance().disabled]).toEqual([false, true]);
     expect([firstGuess().checked, firstGuess().disabled]).toEqual([true, true]);
+    expect([record().checked, record().disabled]).toEqual([true, true]);
+    expect(screen.getByTestId('game-record-session').textContent).toContain('set by this mode');
     await enterPlayer();
     fireEvent.click(screen.getByTestId('game-start'));
-    expect(onStart.mock.calls[0][0]).toMatchObject({ assistance: false, requireFirstGuess: true });
+    expect(onStart.mock.calls[0][0]).toMatchObject({
+      assistance: false, requireFirstGuess: true, recordSession: true,
+    });
 
     // Back on the European set the player's own choices return, free again.
     fireEvent.click(screen.getByTestId('game-mode-demo'));
     expect([assistance().checked, assistance().disabled]).toEqual([true, false]);
     expect([firstGuess().checked, firstGuess().disabled]).toEqual([false, false]);
+    expect([record().checked, record().disabled]).toEqual([false, false]);
   });
 
   it('keeps the player\'s own choices on the sets that impose nothing', async () => {
@@ -289,9 +298,12 @@ describe('GameConfigScreen — study checklist (curated sets)', () => {
     render(<GameConfigScreen onStart={onStart} />);
     fireEvent.click(within(screen.getByTestId('game-assistance')).getByRole('checkbox'));
     fireEvent.click(within(screen.getByTestId('game-require-first-guess')).getByRole('checkbox'));
+    fireEvent.click(within(screen.getByTestId('game-record-session')).getByRole('checkbox'));
     await enterPlayer();
     fireEvent.click(screen.getByTestId('game-start'));
-    expect(onStart.mock.calls[0][0]).toMatchObject({ assistance: false, requireFirstGuess: true });
+    expect(onStart.mock.calls[0][0]).toMatchObject({
+      assistance: false, requireFirstGuess: true, recordSession: true,
+    });
   });
 
   it('back on PyPSA-EUR, the European set and its 5 minutes return', () => {

@@ -70,6 +70,13 @@ export interface GameSessionConfig {
    * of replacing it. The config screen seeds it from the set (France 2025: on).
    */
   requireFirstGuess?: boolean;
+  /**
+   * Record the session on the server: its interaction log, compiled study
+   * after study, is stored at each commit (latest version kept — see
+   * `useGameSession.saveRecord`). Off by default; the config screen seeds it
+   * from the set (France 2025: on, imposed).
+   */
+  recordSession?: boolean;
   /** Ordered situations to play. */
   studies: GameStudy[];
 }
@@ -193,6 +200,12 @@ export interface GameSessionLog {
   };
   studies: GameStudyResult[];
 }
+
+/**
+ * Where a game stands in its stored session record: `in_progress` after a
+ * Next / timeout, then how it ended once the results screen opens.
+ */
+export type GameSessionStatus = 'in_progress' | 'completed' | 'terminated' | 'finished_early';
 
 /** Phases of the game state machine. */
 export type GamePhase = 'config' | 'loading' | 'playing' | 'results';

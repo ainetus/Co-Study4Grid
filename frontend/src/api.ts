@@ -416,6 +416,12 @@ export const api = {
         });
         return response.data;
     },
+    saveGameSessionRecord: async (
+        payload: import('./types').SaveGameSessionRecordRequest,
+    ): Promise<import('./types').SaveGameSessionRecordResponse> => {
+        const response = await axios.post(`${API_BASE_URL}/api/game/session-record`, payload);
+        return response.data;
+    },
     getPlayerSessions: async (
         player: string,
     ): Promise<import('./types').PlayerSessionsResponse> => {

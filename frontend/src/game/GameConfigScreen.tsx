@@ -158,6 +158,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
   // The player's own choices; a set may impose its own (`imposed`, below).
   const [assistance, setAssistance] = useState(true);
   const [requireFirstGuess, setRequireFirstGuess] = useState(false);
+  const [recordSession, setRecordSession] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY);
   const tier = difficultyTier(difficulty);
   // Per-study time limit, seeded by the set (France 2025 gives 20 minutes).
@@ -195,6 +196,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
   const imposed = graded ? undefined : tier.imposed;
   const sessionAssistance = imposed?.assistance ?? assistance;
   const sessionFirstGuess = imposed?.requireFirstGuess ?? requireFirstGuess;
+  const sessionRecord = imposed?.recordSession ?? recordSession;
 
   const timerSeconds = minutes * 60 + seconds;
 
@@ -318,6 +320,7 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
       maxActions,
       assistance: sessionAssistance,
       requireFirstGuess: sessionFirstGuess,
+      recordSession: sessionRecord,
       studies: finalStudies,
     });
   };
@@ -431,6 +434,17 @@ export default function GameConfigScreen({ onStart }: GameConfigScreenProps) {
               onChange={(e) => setRequireFirstGuess(e.target.checked)} />
             🔒 Require a first guess — the recommendations unlock once you have
             added an action of your own
+            {imposed && <em style={{ color: colors.textTertiary }}> — set by this mode</em>}
+          </label>
+
+          <label data-testid="game-record-session" style={{
+            display: 'flex', alignItems: 'center', gap: space[1], marginTop: space[2],
+            fontSize: text.sm, color: colors.textSecondary, cursor: imposed ? 'default' : 'pointer',
+          }}>
+            <input type="checkbox" checked={sessionRecord} disabled={!!imposed}
+              onChange={(e) => setRecordSession(e.target.checked)} />
+            📼 Record this session — your interactions are stored on the server,
+            updated after each study
             {imposed && <em style={{ color: colors.textTertiary }}> — set by this mode</em>}
           </label>
 

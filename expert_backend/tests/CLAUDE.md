@@ -240,7 +240,8 @@ simulating→simulated feedback, the re-run block, cross-marking from the
 `simulatedActionIds` snapshot, and the injection-lever default-delta simulate).
 The backend twin is `expert_backend/tests/test_game_solutions.py` (store,
 novelty, dedup, frequencies, lever stats + categories, player session names,
-endpoints). The real-backend replay lives in
+endpoints), with `test_game_sessions.py` for the session records (versions,
+stale drops, path safety, fallback, endpoint). The real-backend replay lives in
 `scripts/game_mode/e2e_game_session.py` (not part of the Vitest suite; needs
 pypowsybl + `expert_op4grid_recommender`).
 

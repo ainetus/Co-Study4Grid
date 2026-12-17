@@ -1038,6 +1038,108 @@
         "title": "RestoreAnalysisContextResponse",
         "type": "object"
       },
+      "SaveGameSessionRecordRequest": {
+        "description": "One version of a game's session record — the interaction log of every\nstudy played up to the last commit, and the Codabench session log of the\nstudies committed. See services/game_sessions.py.",
+        "properties": {
+          "interaction_log": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Interaction Log",
+            "type": "array"
+          },
+          "n_studies_committed": {
+            "minimum": 1.0,
+            "title": "N Studies Committed",
+            "type": "integer"
+          },
+          "n_studies_total": {
+            "minimum": 0.0,
+            "title": "N Studies Total",
+            "type": "integer"
+          },
+          "player": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Player"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "session_log": {
+            "additionalProperties": true,
+            "title": "Session Log",
+            "type": "object"
+          },
+          "session_name": {
+            "title": "Session Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_progress",
+              "completed",
+              "terminated",
+              "finished_early"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "session_name",
+          "version",
+          "status",
+          "n_studies_committed",
+          "n_studies_total",
+          "session_log",
+          "interaction_log"
+        ],
+        "title": "SaveGameSessionRecordRequest",
+        "type": "object"
+      },
+      "SaveGameSessionRecordResponse": {
+        "properties": {
+          "final": {
+            "title": "Final",
+            "type": "boolean"
+          },
+          "record_key": {
+            "title": "Record Key",
+            "type": "string"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "record_key",
+          "version",
+          "final"
+        ],
+        "title": "SaveGameSessionRecordResponse",
+        "type": "object"
+      },
       "SaveSessionRequest": {
         "properties": {
           "interaction_log": {
@@ -2029,6 +2131,45 @@
           }
         },
         "summary": "Game Player Sessions"
+      }
+    },
+    "/api/game/session-record": {
+      "post": {
+        "description": "Store the latest version of a game's session record — its\ninteraction log compiled over every study committed so far (rewritten\nat each Next / timeout, final on the results screen). Pure file IO on\nthe persistent store, like the solution base; a version older than the\nstored one is dropped (``stored: false``).",
+        "operationId": "save_game_session_record_api_game_session_record_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveGameSessionRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveGameSessionRecordResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Game Session Record"
       }
     },
     "/api/list-sessions": {

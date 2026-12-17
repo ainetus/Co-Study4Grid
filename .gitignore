@@ -16,6 +16,7 @@ Overflow_Graph/
 
 # Game Mode shared solution base (dev fallback of COSTUDY4GRID_DATA_DIR)
 /game_solutions/
+/game_sessions/
 
 # Code-quality reports produced by scripts/code_quality_report.py
 reports/

@@ -5,7 +5,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import type { GameSessionConfig, GameSessionLog, GameStudyResult } from './types';
+import type { InteractionLogEntry, SaveGameSessionRecordRequest } from '../types';
+import type { GameSessionConfig, GameSessionLog, GameSessionStatus, GameStudyResult } from './types';
 
 export const GAME_LOG_SCHEMA_VERSION = '1.0';
 
@@ -28,6 +29,35 @@ export function buildSessionLog(
       nStudies: config.studies.length,
     },
     studies,
+  };
+}
+
+/**
+ * One version of the game's session record, stored server-side at every
+ * commit (POST /api/game/session-record): the interaction log as it stands
+ * — every study played so far — with the session log of the studies
+ * committed, which ends at `endedAt` (the last commit while in progress).
+ */
+export function buildSessionRecordRequest(
+  sessionId: string,
+  version: number,
+  status: GameSessionStatus,
+  config: GameSessionConfig,
+  studies: GameStudyResult[],
+  startedAt: string,
+  endedAt: string,
+  interactionLog: InteractionLogEntry[],
+): SaveGameSessionRecordRequest {
+  return {
+    session_id: sessionId,
+    player: config.player ?? null,
+    session_name: config.sessionName,
+    version,
+    status,
+    n_studies_committed: studies.length,
+    n_studies_total: config.studies.length,
+    session_log: buildSessionLog(config, studies, startedAt, endedAt),
+    interaction_log: interactionLog,
   };
 }
 

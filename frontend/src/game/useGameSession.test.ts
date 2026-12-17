@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { api } from '../api';
-import type { LogGameSolutionResponse } from '../types';
+import type { LogGameSolutionResponse, SaveGameSessionRecordRequest } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { noteSessionSeated, signalSessionExpired } from '../utils/playerSession';
 import { gameBridge } from './gameBridge';
@@ -16,10 +16,15 @@ import { notifications, notifyError } from '../utils/notifications';
 import type { ChosenActionRecord, GameSessionConfig, GameStudy } from './types';
 
 vi.mock('../api', () => ({
-  api: { logGameSolution: vi.fn() },
+  api: { logGameSolution: vi.fn(), saveGameSessionRecord: vi.fn() },
 }));
 
 const logGameSolution = vi.mocked(api.logGameSolution);
+const saveGameSessionRecord = vi.mocked(api.saveGameSessionRecord);
+
+/** The session-record versions sent so far, in order. */
+const savedRecords = (): SaveGameSessionRecordRequest[] =>
+  saveGameSessionRecord.mock.calls.map(([payload]) => payload);
 
 function study(id: string): GameStudy {
   return {
@@ -64,6 +69,10 @@ describe('useGameSession', () => {
     gameBridge.reset();
     logGameSolution.mockReset();
     logGameSolution.mockResolvedValue(logResponse());
+    saveGameSessionRecord.mockReset();
+    saveGameSessionRecord.mockResolvedValue({
+      stored: true, record_key: 'tester/test_session__id.json', version: 1, final: false,
+    });
   });
 
   afterEach(() => {
@@ -458,6 +467,170 @@ describe('useGameSession', () => {
     expect(log!.studies[0].studyId).toBe('s1');
   });
 
+  describe('session record', () => {
+    afterEach(() => {
+      interactionLogger.holdScope(false);
+      interactionLogger.clear();
+    });
+
+    // Recording is a Start-screen option, off by default (France 2025 imposes it).
+    const RECORDED: GameSessionConfig = { ...CONFIG, recordSession: true };
+    const types = (record: SaveGameSessionRecordRequest) => record.interaction_log.map((e) => e.type);
+
+    it('saves nothing when the session is not recorded (the default)', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(CONFIG); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.currentIndex).toBe(1));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+      // Study 1's retained action went to the solution base; nothing to the records.
+      await waitFor(() => expect(logGameSolution).toHaveBeenCalledTimes(1));
+      expect(saveGameSessionRecord).not.toHaveBeenCalled();
+      // The log still says the game was not recorded.
+      const started = interactionLogger.getLog().find((e) => e.type === 'game_session_started')!;
+      expect(started.details.record_session).toBe(false);
+    });
+
+    it('saves nothing before the first study is committed', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      act(() => { result.current.quit(); });
+      await act(async () => { result.current.startSession(RECORDED); });
+      vi.mocked(gameBridge.loadStudy).mockRejectedValueOnce(new Error('backend down'));
+      await act(async () => { result.current.quit(); result.current.startSession(RECORDED); });
+      await act(async () => { result.current.finishEarly(); });
+      expect(result.current.phase).toBe('results');
+      expect(saveGameSessionRecord).not.toHaveBeenCalled();
+    });
+
+    it('saves the game so far at each Next, then the final version on the results screen', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(1));
+      const [v1] = savedRecords();
+      expect(v1).toMatchObject({
+        player: 'tester', session_name: 'Test session', version: 1, status: 'in_progress',
+        n_studies_committed: 1, n_studies_total: 3,
+      });
+      expect(v1.session_id).toMatch(/^[0-9a-f-]{36}$/);
+      expect(v1.session_log.studies.map((s) => s.studyId)).toEqual(['s1']);
+      // Everything up to the Next — and nothing of the study after it.
+      expect(types(v1)[0]).toBe('game_session_started');
+      expect(types(v1).at(-1)).toBe('game_study_committed');
+      expect(types(v1).filter((t) => t === 'game_study_started')).toHaveLength(1);
+
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 1.1);
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(2));
+      const v2 = savedRecords()[1];
+      expect(v2).toMatchObject({ session_id: v1.session_id, version: 2, status: 'in_progress', n_studies_committed: 2 });
+      expect(v2.session_log.studies.map((s) => s.studyId)).toEqual(['s1', 's2']);
+      // The whole game so far, study 1 included — with its solution feedback,
+      // which landed while study 2 was played.
+      expect(v2.interaction_log.slice(0, v1.interaction_log.length)).toEqual(v1.interaction_log);
+      expect(types(v2).filter((t) => t === 'game_study_committed')).toHaveLength(2);
+      expect(types(v2)).toContain('game_solution_logged');
+      expect(v2.session_log.studies[0].solutionFeedback).toBeDefined();
+
+      // The last study's commit goes straight to the results screen: the final version…
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.7);
+      await waitFor(() => expect(result.current.phase).toBe('results'));
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(4));
+      const v3 = savedRecords()[2];
+      expect(v3).toMatchObject({ session_id: v1.session_id, version: 3, status: 'completed', n_studies_committed: 3 });
+      expect(types(v3).at(-1)).toBe('game_session_finished');
+      // …saved again once the last study's solution feedback is in.
+      const v4 = savedRecords()[3];
+      expect(v4).toMatchObject({ session_id: v1.session_id, version: 4, status: 'completed', n_studies_committed: 3 });
+      expect(v4.session_log).toEqual(expect.objectContaining({
+        endedAt: result.current.sessionLog!.endedAt, studies: result.current.sessionLog!.studies,
+      }));
+      expect(v4.session_log.studies[2].solutionFeedback).toBeDefined();
+    });
+
+    it('saves a version when the timer runs out', async () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => {
+        result.current.startSession({ ...RECORDED, timerSeconds: 5 });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(savedRecords()).toHaveLength(1);
+      const [v1] = savedRecords();
+      expect(v1).toMatchObject({ version: 1, status: 'in_progress', n_studies_committed: 1 });
+      expect(v1.session_log.studies[0].timedOut).toBe(true);
+      expect(v1.interaction_log.find((e) => e.type === 'game_study_committed')!.details.trigger).toBe('timeout');
+    });
+
+    it('Terminate saves the final version at once', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await act(async () => { result.current.terminate(); });
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(2));
+      const final = savedRecords()[1];
+      expect(final).toMatchObject({ version: 2, status: 'terminated', n_studies_committed: 2, n_studies_total: 3 });
+      expect(types(final).filter((t) => t === 'game_study_committed')).toHaveLength(2);
+      expect(types(final).at(-1)).toBe('game_session_finished');
+    });
+
+    it('re-saves the final version when the last solution feedback lands after the end', async () => {
+      let answer: (r: LogGameSolutionResponse) => void = () => {};
+      logGameSolution.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession({ ...RECORDED, studies: [study('s1')] }); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(1));
+      expect(savedRecords()[0]).toMatchObject({ version: 1, status: 'completed' });
+      expect(savedRecords()[0].session_log.studies[0].solutionFeedback).toBeUndefined();
+
+      await act(async () => { answer(logResponse()); });
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(2));
+      const final = savedRecords()[1];
+      expect(final).toMatchObject({ version: 2, status: 'completed' });
+      expect(final.session_log.studies[0].solutionFeedback).toBeDefined();
+      expect(types(final)).toContain('game_solution_logged');
+    });
+
+    it('gives each game its own record', async () => {
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(1));
+      act(() => { result.current.quit(); }); // abandoning keeps the last version
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(saveGameSessionRecord).toHaveBeenCalledTimes(2));
+      const [first, second] = savedRecords();
+      expect(second.session_id).not.toBe(first.session_id);
+      expect(second.version).toBe(1);
+    });
+
+    it('keeps the game running when a save fails', async () => {
+      saveGameSessionRecord.mockRejectedValue(new Error('volume not mounted'));
+      const { result } = renderHook(() => useGameSession());
+      await act(async () => { result.current.startSession(RECORDED); });
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      await playAndAdvance(result, 0.9);
+      await waitFor(() => expect(result.current.currentIndex).toBe(1));
+      await waitFor(() => expect(result.current.phase).toBe('playing'));
+      expect(saveGameSessionRecord).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('interaction log', () => {
     afterEach(() => {
       interactionLogger.holdScope(false);
@@ -494,6 +667,7 @@ describe('useGameSession', () => {
       const started = log[0].details;
       expect(started).toMatchObject({
         session_name: 'Test session', player: 'tester', timer_seconds: 600, max_actions: 3,
+        record_session: false,
       });
       expect((started.studies as unknown[]).length).toBe(3);
 

@@ -3,18 +3,22 @@
 # If a copy of the Mozilla Public License, version 2.0 was not distributed with this file,
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
-"""Wire models of the Game Mode solution-capitalisation endpoints.
+"""Wire models of the Game Mode endpoints (``expert_backend/game_api.py``).
 
 Pydantic request/response models normally live at the top of ``main.py``;
 the game group sits here to keep ``main.py`` under the module-size ceiling
 (scripts/check_code_quality.py). The store logic itself is in
-``services/game_solutions.py``; the frontend mirror is
+``services/game_solutions.py`` (solution base) and
+``services/game_sessions.py`` (session records); the frontend mirror is
 ``frontend/src/types.ts`` (LogGameSolutionRequest / LogGameSolutionResponse
-/ GameLeverStatsResponse), machine-checked via ``openapi.snapshot.json``.
+/ GameLeverStatsResponse / SaveGameSessionRecordRequest), machine-checked
+via ``openapi.snapshot.json``.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 
 class GameSolutionAction(BaseModel):
@@ -107,3 +111,35 @@ class PlayerSessionsResponse(BaseModel):
     # and blocks a name that already exists — a count-plus-one heuristic
     # re-suggests a taken name when the recorded indices have gaps.
     session_names: list[str] = []
+
+
+class SaveGameSessionRecordRequest(BaseModel):
+    """One version of a game's session record — the interaction log of every
+    study played up to the last commit, and the Codabench session log of the
+    studies committed. See services/game_sessions.py."""
+    # crypto.randomUUID() of the game, drawn at "Start session".
+    session_id: str
+    player: str | None = None
+    session_name: str
+    # Numbers the game's saves from 1; an older version never overwrites a newer.
+    version: int = Field(ge=1)
+    # 'in_progress' after a Next / timeout; how the game ended once on the
+    # results screen (the final version).
+    status: Literal["in_progress", "completed", "terminated", "finished_early"]
+    # A record exists only once the first study is committed.
+    n_studies_committed: int = Field(ge=1)
+    n_studies_total: int = Field(ge=0)
+    # The GameSessionLog (frontend/src/game/types.ts), opaque here.
+    session_log: dict[str, Any]
+    # The game's InteractionLogEntry array (docs/features/interaction-logging.md).
+    interaction_log: list[dict[str, Any]]
+
+
+class SaveGameSessionRecordResponse(BaseModel):
+    # False when a newer version of the record was already stored.
+    stored: bool
+    # Record path relative to the store root: <player>/<session>__<id>.json.
+    record_key: str
+    # Version the store now holds.
+    version: int
+    final: bool

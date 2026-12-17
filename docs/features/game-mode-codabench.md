@@ -24,9 +24,10 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    name that collides with one already recorded **blocks ▶ Start** with an
    inline warning — the shared base keys retentions by session name, so a
    duplicate would merge two runs), the **beginner assistance** toggle, the
-   **🔒 Require a first guess** toggle (see *Require a first guess* below) —
-   both **locked, "set by this mode"**, on France 2025 — and
-   **▶ Start session**. Embedded in another site's page — the Hugging Face
+   **🔒 Require a first guess** toggle (see *Require a first guess* below), the
+   **📼 Record this session** toggle (off by default — see
+   [Session records](#session-records)) — all three **locked, "set by this
+   mode"**, on France 2025, which plays recorded — and **▶ Start session**. Embedded in another site's page — the Hugging Face
    Space page — the landing also links to the game **in its own tab**
    (`game-own-tab-hint`): in that frame the browser cuts off every window the
    app opens, so the diagram tabs cannot be detached
@@ -71,7 +72,10 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    stored solutions, with **⬇ JSON (Codabench)**, **⬇ CSV** and **⬇ Interaction
    log** exports. The interaction log is the game's replay-ready event log —
    every gesture of every study, timestamped, from ▶ Start to the export (see
-   [Interaction log](#interaction-log) below).
+   [Interaction log](#interaction-log) below). A **recorded** session (📼, always
+   on France 2025) is kept on the server too: each **Next study →** (or timer
+   out) stores the game so far, the results screen its final version — see
+   [Session records](#session-records).
 
 ## Architecture
 
@@ -89,7 +93,7 @@ The whole feature is additive and inert unless `?game=1` is set.
 | `frontend/src/game/GameNoveltyToast.tsx` | Transient 🌟 banner when a retained proposition is new in the shared base |
 | `frontend/src/game/GameHintsPanel.tsx` | Beginner assistance: collapsible 💡 panel with the community's 5 most-used levers per contingency |
 | `frontend/src/game/scoring.ts` | Shared scoring model (twin of the Python scorer) |
-| `frontend/src/game/gameLog.ts` | `GameSessionLog` assembly + CSV + download helpers |
+| `frontend/src/game/gameLog.ts` | `GameSessionLog` assembly + the session-record payload (`buildSessionRecordRequest`) + CSV + download helpers |
 | `frontend/src/game/solutionLog.ts` | Solution capitalisation client: lever/signature computation + log payload + feedback mapping |
 | `frontend/src/game/presets.ts` | Curated **solvable** sets, each with its per-study timer: Medium (default — the European grid's three README reference studies, 5 min), High (French worst case, 5 min), and France 2025 — a mode of its own: the French grid on its real 2025 hours, a July starter then the January peak around Marseille, Paris and Lyon, 20 min |
 | `frontend/src/game/types.ts` | Type contract for the whole module |
@@ -332,6 +336,10 @@ runs through the whole game, and Game Mode gives it the game's frame:
   `game_hint_lever_activated` (inspect / simulate). A star refused by the action
   cap logs `action_favorite_blocked`; a study's contingency `contingency_applied
   { source: 'game' }`; its `config_loaded` the config actually sent.
+- **Stored at every commit** when the session is recorded (📼): the game's
+  session record keeps the log on the server, rewritten at each Next /
+  timeout, final on the results screen — see [Session records](#session-records)
+  below.
 - **Export**: **⬇ Interaction log** on the results screen downloads
   `costudy4grid_game_<session>_interaction_log.json`, client-side (works on the
   locked-down HuggingFace Space). Same array format as a saved session's
@@ -342,12 +350,64 @@ runs through the whole game, and Game Mode gives it the game's frame:
 
 Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging.md#game-mode).
 
+## Session records
+
+The server keeps **one record per recorded game**, the latest version of its
+compiled logs: `POST /api/game/session-record` → `expert_backend/services/game_sessions.py`,
+beside the shared solution base on the same persistent root (the
+HuggingFace bucket / volume at `/data`, `COSTUDY4GRID_DATA_DIR=/data`).
+
+- **Whether.** Recording is a Start-screen option, **📼 Record this session**
+  (`GameSessionConfig.recordSession`), **off by default**. The **France 2025**
+  set imposes it (`imposed.recordSession` in `presets.ts`: checked and locked,
+  "set by this mode"); the other sets and the graded databases leave it to the
+  player. An unrecorded game sends nothing to the records — its retained
+  solutions still feed the shared solution base, as before. The log's
+  `game_session_started` says which it was (`record_session`).
+
+- **When.** `useGameSession` saves a version each time a study is committed and
+  another study follows — **Next study →** or the timer running out — and the
+  **final** version when the results screen opens (last study committed,
+  **Terminate** confirmed, or **Finish with N results**). **Nothing before the
+  first study is committed**: a game quit or lost during its first study leaves
+  no record. A game abandoned later keeps the version of its last commit. If the
+  last study's solution-base answer lands after the results screen opened, the
+  final version is saved once more with it.
+- **What.** The interaction log as it stands at the save — every study played
+  so far, from `game_session_started` to that study's `game_study_committed`
+  (the final one ends with `game_session_finished`) — and the Codabench
+  `GameSessionLog` of the committed studies (with the solution feedback
+  received so far), plus `status` (`in_progress`, then `completed` /
+  `terminated` / `finished_early`), `final`, `n_studies_committed` /
+  `n_studies_total`, `version`, `created_at` / `updated_at`.
+- **Where.** `<root>/game_sessions/<player>/<session_name>__<session_id>.json`
+  (`_anonymous/` without a player), `session_id` a UUID drawn at ▶ Start. Root:
+  `COSTUDY4GRID_GAME_SESSIONS_DIR` → `COSTUDY4GRID_DATA_DIR/game_sessions` →
+  repo-local `game_sessions/` (gitignored); an unwritable mount falls back to
+  the local folder like the solution base.
+- **Only the latest version.** Each save rewrites the record (atomic replace).
+  Saves are numbered (`version`, from 1) and fire-and-forget; the store drops a
+  version older than the one it holds (`stored: false`), so saves landing out
+  of order never take the record back. A failed save never stops the game —
+  the next one carries the whole game again.
+- **Limits.** The session id must be a UUID and a record stays under 16 MB
+  (a game's log weighs tens of kB per study); like the other `/api/game/*`
+  routes it is not lockdown-gated and, behind the multi-player gateway, served
+  by the gateway process itself.
+
 ## Tests
 
 - Frontend: `frontend/src/game/scoring.test.ts` (Vitest) — scoring + log/CSV
   + the shared golden-fixture parity block. `useGameSession.test.ts`,
   `GameHintsPanel.test.tsx` and `GameResults.test.tsx` pin the interaction log
-  (one log per game, the `game_*` events, the ⬇ Interaction log download).
+  (one log per game, the `game_*` events, the ⬇ Interaction log download);
+  `useGameSession.test.ts` § session record the versions stored (none when the
+  session is not recorded, none before the first commit, one per Next /
+  timeout, the final one on Terminate / the last study, the late-feedback
+  re-save, a new record per game); `GameConfigScreen.test.tsx` and
+  `presets.test.ts` the 📼 option (off by default, imposed by France 2025). Backend:
+  `expert_backend/tests/test_game_sessions.py` (store + endpoint) and
+  `test_gateway.py` (served by the gateway).
 - Several players on one server: `GameSeatsLine.test.tsx` and the seats cases
   of `GameConfigScreen.test.tsx`. `useGameSession.test.ts` covers the reload
   of a study whose seat ended (timer resumed, Retry, `reload_reason`, banner
