@@ -1360,6 +1360,35 @@ export interface PlayerSessionsResponse {
     session_names: string[];
 }
 
+/**
+ * One version of a game's session record (POST /api/game/session-record):
+ * the interaction log compiled over every study played up to the last
+ * commit, with the session log of the studies committed. Rewritten at each
+ * Next / timeout, final once the results screen opens.
+ */
+export interface SaveGameSessionRecordRequest {
+    /** crypto.randomUUID() drawn at "Start session". */
+    session_id: string;
+    player?: string | null;
+    session_name: string;
+    /** Numbers the game's saves from 1: the store keeps the highest. */
+    version: number;
+    status: import('./game/types').GameSessionStatus;
+    n_studies_committed: number;
+    n_studies_total: number;
+    session_log: import('./game/types').GameSessionLog;
+    interaction_log: InteractionLogEntry[];
+}
+
+export interface SaveGameSessionRecordResponse {
+    /** False when the store already held a newer version. */
+    stored: boolean;
+    /** `<player>/<session>__<session_id>.json` under the store root. */
+    record_key: string;
+    version: number;
+    final: boolean;
+}
+
 export interface LogGameSolutionResponse {
     stored: boolean;
     duplicate: boolean;

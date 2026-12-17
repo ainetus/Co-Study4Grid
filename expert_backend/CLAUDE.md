@@ -25,7 +25,8 @@ expert_backend/
 │                              # install_context_map_routes(app). No network lock:
 │                              # served from the snapshot taken at /api/config.
 │                              # See docs/features/context-tab.md
-├── game_api.py                # Game Mode routes (log-solution / lever-stats),
+├── game_api.py                # Game Mode routes (log-solution / lever-stats /
+│                              # player-sessions / session-record),
 │                              # registered via install_game_routes(app[, prefix]) —
 │                              # split out of main.py for the size ceiling
 ├── gateway/                   # Multi-player gateway (the Space's CMD) — see
@@ -224,6 +225,14 @@ expert_backend/
 │   │                              # falls back to repo-local when the configured
 │   │                              # mount (e.g. an HF bucket) isn't writable, so
 │   │                              # a bad mount never 500s a retention.
+│   ├── game_sessions.py           # Game Mode session records — one JSON per game
+│   │                              # (its interaction log + Codabench session log)
+│   │                              # under <root>/game_sessions/<player>/, rewritten
+│   │                              # at each commit (POST /api/game/session-record),
+│   │                              # an older version never overwriting a newer.
+│   │                              # Root: COSTUDY4GRID_GAME_SESSIONS_DIR →
+│   │                              # COSTUDY4GRID_DATA_DIR/game_sessions → repo-local
+│   │                              # (gitignored); same writable_dir fallback.
 │   │                              # See docs/features/game-mode-codabench.md.
 │   ├── game_solution_models.py    # Pydantic wire models of the two game
 │   │                              # endpoints — kept out of main.py so it
@@ -614,6 +623,13 @@ Game Mode:
   session name (first FREE `<player> — session <n>` index) AND lets the config
   screen block a colliding name before Start — a count-plus-one heuristic
   re-suggests a taken name when the recorded indices have gaps. Read-only.
+- `POST /api/game/session-record` — store the latest version of a game's
+  session record (`services/game_sessions.py`): the interaction log compiled
+  over every committed study + the Codabench session log, saved by the
+  frontend at each Next / timeout and, final, on the results screen. One file
+  per game, atomically rewritten; a `version` not above the stored one is
+  dropped (`stored: false`). 400 on a non-UUID `session_id` or a record over
+  16 MB; 422 before the first committed study (`n_studies_committed ≥ 1`).
 
 OS pickers & static:
 - `GET  /api/pick-path?type=file|dir` — spawns a tkinter subprocess.

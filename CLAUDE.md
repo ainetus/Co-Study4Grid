@@ -91,6 +91,9 @@ Co-Study4Grid/
 │   │   ├── game_solutions.py      # Game Mode shared solution base (per-context
 │   │   │                          # JSON records, novelty/bonus + usage
 │   │   │                          # frequencies; root via COSTUDY4GRID_DATA_DIR)
+│   │   ├── game_sessions.py       # Game Mode session records — one JSON per
+│   │   │                          # game (interaction log + session log),
+│   │   │                          # rewritten at each commit, final on results
 │   │   ├── sanitize.py            # NumPy → native-Python recursive coercion
 │   │   ├── atomic_io.py           # write_json_atomic — data files several
 │   │   │                          # players' worker processes read
@@ -464,6 +467,7 @@ guards the reductions documented in
 | POST | `/api/context-map/elements` | Map position (voltage-level points, else zone points) of the elements the Context tab highlights — the contingency and its overloads |
 | POST | `/api/game/log-solution` | Capitalise a Game Mode retained proposition into the shared solution base; returns the novelty verdict (+bonus points) and per-action usage frequencies |
 | GET  | `/api/game/lever-stats` | Most-used unitary levers of a (network, contingency) context in the shared solution base — the Game Mode beginner-assistance hints (top-N, tagged voltage_level / branch / generation / load) |
+| POST | `/api/game/session-record` | Store the latest version of a Game Mode session record — the game's interaction log compiled over every committed study + its Codabench session log — under `<data root>/game_sessions/<player>/`; saved at each Next / timeout and, final, when the results screen opens. An older `version` than the stored one is dropped (`stored: false`) |
 | GET  | `/api/game/player-sessions` | Distinct sessions a player already recorded in the shared base — `session_count` + the concrete `session_names` (sorted). Seeds the default session name / index on the Game Mode config screen (first free index) and blocks a colliding name before Start |
 | POST | `/api/save-session` | Save session folder with JSON snapshot + PDF copy |
 | GET  | `/api/list-sessions` | List available session folders in a directory |

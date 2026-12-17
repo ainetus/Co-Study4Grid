@@ -245,6 +245,19 @@ def test_game_routes_are_served_by_the_gateway(project_root, monkeypatch, tmp_pa
     assert r.status_code == 200 and r.json()["session_count"] == 0
 
 
+def test_session_records_are_written_by_the_gateway(project_root, monkeypatch, tmp_path):
+    monkeypatch.setenv("COSTUDY4GRID_GAME_SESSIONS_DIR", str(tmp_path / "sessions"))
+    client, pool = make_gateway(project_root)
+    record = {"session_id": sid(), "player": "ada", "session_name": "s1", "version": 1,
+              "status": "in_progress", "n_studies_committed": 1, "n_studies_total": 2,
+              "session_log": {}, "interaction_log": []}
+    with client:
+        r = client.post(f"/s/{sid()}/api/game/session-record", json=record)
+        assert pool.status()["players"] == 0
+    assert r.status_code == 200 and r.json()["stored"] is True
+    assert len(list((tmp_path / "sessions").glob("ada/*.json"))) == 1
+
+
 # -- seats -----------------------------------------------------------------------
 
 def test_server_full_when_memory_runs_out(project_root):

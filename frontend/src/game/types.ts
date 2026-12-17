@@ -194,5 +194,11 @@ export interface GameSessionLog {
   studies: GameStudyResult[];
 }
 
+/**
+ * Where a game stands in its stored session record: `in_progress` after a
+ * Next / timeout, then how it ended once the results screen opens.
+ */
+export type GameSessionStatus = 'in_progress' | 'completed' | 'terminated' | 'finished_early';
+
 /** Phases of the game state machine. */
 export type GamePhase = 'config' | 'loading' | 'playing' | 'results';

@@ -11,12 +11,13 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { notifications } from '../utils/notifications';
 import { onSessionExpired } from '../utils/playerSession';
 import { gameBridge, type GameStudySnapshot } from './gameBridge';
-import { buildSessionLog } from './gameLog';
+import { buildSessionLog, buildSessionRecordRequest } from './gameLog';
 import { buildSolutionLogRequest, toStudyFeedback } from './solutionLog';
 import type {
   GamePhase,
   GameSessionConfig,
   GameSessionLog,
+  GameSessionStatus,
   GameStudyResult,
   StudySolutionFeedback,
 } from './types';
@@ -107,6 +108,12 @@ export function useGameSession(): GameSessionState {
   // Bumped on start/quit so a late log-solution response from a previous
   // session cannot write feedback into the next one.
   const sessionSeqRef = useRef(0);
+  // The game's stored session record: its id, the last version sent, the
+  // game's start and — once the results screen opened — how it ended.
+  const recordIdRef = useRef('');
+  const recordVersionRef = useRef(0);
+  const startedAtRef = useRef('');
+  const endingRef = useRef<{ status: GameSessionStatus; endedAt: string } | null>(null);
 
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
   useEffect(() => { configRef.current = config; }, [config]);
@@ -147,10 +154,34 @@ export function useGameSession(): GameSessionState {
     setResults(next);
   }, []);
 
+  /**
+   * Store the game's session record as it stands (POST /api/game/session-
+   * record): the interaction log of every study played so far, with the
+   * session log of the committed ones. A new version at each commit (Next /
+   * timeout) and on the results screen — the final one; none before the
+   * first study is committed. Fire-and-forget: the store keeps the highest
+   * version whatever order the saves land in, and the game never waits on it.
+   */
+  const saveRecord = useCallback((status: GameSessionStatus, endedAt: string) => {
+    const cfg = configRef.current;
+    const studies = resultsRef.current;
+    if (!cfg || !studies.length) return;
+    recordVersionRef.current += 1;
+    const payload = buildSessionRecordRequest(
+      recordIdRef.current, recordVersionRef.current, status, cfg, studies,
+      startedAtRef.current, endedAt, interactionLogger.getLog());
+    void Promise.resolve()
+      .then(() => api.saveGameSessionRecord(payload))
+      .catch(() => {
+        // Best-effort (e.g. standalone build without a backend): the next
+        // version carries the whole game again.
+      });
+  }, []);
+
   // Open the results screen with whatever is already committed. The session log
   // is DERIVED from (config, results, endedAt), so late solution feedback still
   // reaches it; flipping endedAt + phase is all that's needed.
-  const finishSession = useCallback((reason: 'completed' | 'finished_early' | 'terminated') => {
+  const finishSession = useCallback((reason: Exclude<GameSessionStatus, 'in_progress'>) => {
     const cfg = configRef.current;
     if (!cfg) return;
     interactionLogger.record('game_session_finished', {
@@ -158,9 +189,13 @@ export function useGameSession(): GameSessionState {
       n_studies_played: resultsRef.current.length,
       n_studies_total: cfg.studies.length,
     });
-    setEndedAt(new Date().toISOString());
+    const ended = new Date().toISOString();
+    endingRef.current = { status: reason, endedAt: ended };
+    setEndedAt(ended);
     setPhase('results');
-  }, []);
+    // The results screen holds the game's final version.
+    saveRecord(reason, ended);
+  }, [saveRecord]);
 
   // Load a study by index and (re)start its timer — from `resumeSeconds`
   // when the study is reloaded because the server ended the player's seat.
@@ -242,6 +277,9 @@ export function useGameSession(): GameSessionState {
           bonus_points: feedback.novelty.bonusPoints,
         }, startTs);
         attachFeedback(feedback);
+        // Landed once the game had ended: the final version takes it in.
+        const ending = endingRef.current;
+        if (ending) saveRecord(ending.status, ending.endedAt);
         // Toast only when points were actually earned (a novel-but-
         // ineffective proposition gets no in-play celebration).
         if (feedback.novelty.newProposition && feedback.novelty.bonusPoints > 0) {
@@ -252,7 +290,7 @@ export function useGameSession(): GameSessionState {
         // Logging is best-effort (e.g. standalone build without a backend):
         // the study simply carries no solutionFeedback.
       });
-  }, [attachFeedback]);
+  }, [attachFeedback, saveRecord]);
 
   // Snapshot the current study into a result, then move on — or, when
   // `endSession` (Terminate), end the session there: the log (config.nStudies
@@ -322,12 +360,15 @@ export function useGameSession(): GameSessionState {
     }
 
     const nextIndex = idx + 1;
+    // The game so far — every study up to this one — becomes the record's
+    // latest version; after the last study the results screen saves it.
+    if (nextIndex < cfg.studies.length) saveRecord('in_progress', result.endedAt);
     setCurrentIndex(nextIndex);
     indexRef.current = nextIndex;
     void loadStudyAt(nextIndex).finally(() => {
       advancingRef.current = false;
     });
-  }, [finishSession, loadStudyAt, logSolution]);
+  }, [finishSession, loadStudyAt, logSolution, saveRecord]);
 
   // Per-second countdown while playing. Reaching zero auto-commits.
   useEffect(() => {
@@ -367,6 +408,9 @@ export function useGameSession(): GameSessionState {
     gameBridge.setMaxActions(cfg.maxActions);
     gameBridge.setRequireFirstGuess(!!cfg.requireFirstGuess);
     sessionSeqRef.current += 1;
+    recordIdRef.current = crypto.randomUUID();
+    recordVersionRef.current = 0;
+    endingRef.current = null;
     setConfig(cfg);
     configRef.current = cfg;
     setResults([]);
@@ -375,7 +419,8 @@ export function useGameSession(): GameSessionState {
     setNoveltyToast(null);
     setCurrentIndex(0);
     indexRef.current = 0;
-    setStartedAt(new Date().toISOString());
+    startedAtRef.current = new Date().toISOString();
+    setStartedAt(startedAtRef.current);
     advancingRef.current = false;
     void loadStudyAt(0);
   }, [loadStudyAt]);
@@ -401,6 +446,7 @@ export function useGameSession(): GameSessionState {
       });
     }
     sessionSeqRef.current += 1;
+    endingRef.current = null;
     resumeSecondsRef.current = undefined;
     setSeatNotice(false);
     setPhase('config');

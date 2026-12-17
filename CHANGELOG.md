@@ -7,6 +7,26 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — Game Mode: each game's interaction log stored on the server
+
+- **One record per game, the latest version kept.** At each **Next study →**
+  (or timer out) the game's interaction log — every study played so far — is
+  stored with its Codabench session log; the results screen stores the final
+  version (`status`: `completed`, `terminated` or `finished_early`). Nothing is
+  stored before the first study is committed; a game abandoned later keeps the
+  version of its last commit. A last solution-base answer arriving after the
+  end saves the final version once more with it.
+- **Backend** — `POST /api/game/session-record` → new
+  `services/game_sessions.py`: `<root>/game_sessions/<player>/<session>__<id>.json`
+  beside the shared solution base on the persistent root (the HuggingFace
+  bucket / volume at `/data`, `COSTUDY4GRID_DATA_DIR`; override
+  `COSTUDY4GRID_GAME_SESSIONS_DIR`). Atomic rewrite; an older `version` never
+  overwrites a newer one; UUID session ids, 16 MB cap; served by the
+  multi-player gateway itself. The writable-mount probe of the solution base is
+  shared (`game_solutions.writable_dir`). OpenAPI snapshot regenerated.
+- Details: [`docs/features/game-mode-codabench.md`](docs/features/game-mode-codabench.md)
+  § "Session records".
+
 ### Features — more suggestions from the Compare Actions table
 
 - **Show N more / Show all in the table.** While the feed's progressive

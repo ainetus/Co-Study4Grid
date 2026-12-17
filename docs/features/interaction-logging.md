@@ -4,7 +4,7 @@
 
 Co-Study4Grid logs every user interaction during a session as a timestamped, **replay-ready** event log. The log contains enough data for an automated agent (e.g. browser automation) to deterministically reproduce the exact same session — same clicks, same selections, same analysis runs — without human input.
 
-The log is saved as a dedicated `interaction_log.json` file alongside `session.json` when saving results. In Game Mode one log covers the whole game and the results screen downloads it (**⬇ Interaction log**). See [Log scope](#log-scope).
+The log is saved as a dedicated `interaction_log.json` file alongside `session.json` when saving results. In Game Mode one log covers the whole game: the server stores it at every committed study (the latest version kept) and the results screen downloads it (**⬇ Interaction log**). See [Log scope](#log-scope).
 
 ---
 
@@ -436,7 +436,7 @@ The logger is a page-lifetime singleton; what one log covers is set by two calls
 
 - **Bare workspace — one log per study.** `startStudyScope()` clears the log when a new study is loaded: **Load Study** (`handleLoadConfig`) and **Apply** in Settings (`applySettingsImmediate`), right before `settings_applied` / `config_loaded`. The study's reset to the default view then records `view_state`. A saved session (`session.json` + `interaction_log.json`) therefore carries the events of its own study, starting with `view_state` + `config_loaded` (Load Study) or `settings_applied` + `view_state` + `config_loaded` (Apply). Changing the contingency, re-running the analysis or reloading a session does not restart it. (Until 2026-11 nothing ever cleared the log: a save carried every study loaded since the page opened.)
 - **The view is part of the scope.** Every study opens in the default view (Flows, MW, Values, VL names, the default action filters, the Context map's default layers), whatever the previous one showed, and `view_state` records it with the preferences that do carry over (theme, pan/zoom rendering, sidebar, detached windows). A log read from its start thus always knows the view.
-- **Game Mode — one log per game.** `▶ Start session` clears the log and `holdScope(true)` keeps it across the game's studies — `startStudyScope()` is then a no-op, so even a Load Study / Apply in the workspace mid-game keeps it — until the next Start. The results screen exports it (**⬇ Interaction log**, see [Game Mode export](#game-mode-export)).
+- **Game Mode — one log per game.** `▶ Start session` clears the log and `holdScope(true)` keeps it across the game's studies — `startStudyScope()` is then a no-op, so even a Load Study / Apply in the workspace mid-game keeps it — until the next Start. Each committed study stores it server-side, the results screen its final version, and exports it (**⬇ Interaction log**, see [Game Mode export](#game-mode-export)).
 
 ## Replay Agent Contract
 
@@ -590,7 +590,9 @@ After saving, the session folder contains:
 
 ### Game Mode export
 
-A game has no session folder: its results screen offers **⬇ Interaction log** next to ⬇ JSON (Codabench) and ⬇ CSV. It downloads `costudy4grid_game_<session-slug>_interaction_log.json` — the same array format as `interaction_log.json` (so the same replay / analysis tools read it), covering the whole game from `game_session_started` to the export itself (`game_log_exported`), every study's workspace events included. The download is client-side (no backend call), so it works on the HuggingFace Space too. Nothing is collected server-side: the player hands the file over (with the Codabench JSON) — see `GameResults.tsx`.
+A game has no session folder: its results screen offers **⬇ Interaction log** next to ⬇ JSON (Codabench) and ⬇ CSV. It downloads `costudy4grid_game_<session-slug>_interaction_log.json` — the same array format as `interaction_log.json` (so the same replay / analysis tools read it), covering the whole game from `game_session_started` to the export itself (`game_log_exported`), every study's workspace events included. The download is client-side (no backend call), so it works on the HuggingFace Space too — see `GameResults.tsx`.
+
+The server also keeps the game's log, with nothing for the player to do: the **session record** (`POST /api/game/session-record`, stored under `<data root>/game_sessions/<player>/`). Each **Next study →** or timer out rewrites it with the log as it stands — every study played so far, up to that study's `game_study_committed` — and the results screen with the final version (up to `game_session_finished`; the results-screen exports come after it and are not in it). No record exists before the first study is committed. See [`game-mode-codabench.md` § Session records](game-mode-codabench.md#session-records).
 
 ### Example `interaction_log.json`
 

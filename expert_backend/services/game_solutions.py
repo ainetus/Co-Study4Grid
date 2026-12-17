@@ -107,26 +107,23 @@ def solutions_dir() -> Path:
 _EFFECTIVE_FALLBACK_WARNED: dict[str, bool] = {}
 
 
-def _effective_base_dir() -> Path:
-    """Resolve the solution base to a directory we can actually write.
+def writable_dir(preferred: Path, fallback: Path) -> Path:
+    """``preferred`` when it can be written, else the repo-local ``fallback``.
 
-    :func:`solutions_dir` returns the *configured* preference — typically a
-    persistent volume such as a HuggingFace bucket mounted read-write and
-    pointed at by ``COSTUDY4GRID_DATA_DIR``. That path may not be ready yet
-    (mount still coming up) or may be read-only; rather than let a retention
-    turn into an HTTP 500 (solution logging is best-effort and must never
-    break the game), probe it and fall back to the repo-local
-    ``game_solutions/`` when it isn't writable. Reads and writes both go
-    through here so they always agree within the process.
+    ``preferred`` is the *configured* store root — typically a persistent
+    volume such as a HuggingFace bucket mounted read-write and pointed at by
+    ``COSTUDY4GRID_DATA_DIR``. That path may not be ready yet (mount still
+    coming up) or may be read-only; rather than let a write turn into an
+    HTTP 500 (the Game Mode stores are best-effort and must never break the
+    game), probe it and fall back when it isn't writable. Shared by the
+    solution base and the session records (``game_sessions.py``).
     """
-    preferred = solutions_dir()
-    fallback = _PROJECT_ROOT / "game_solutions"
     if preferred == fallback:
         return preferred
     try:
         preferred.mkdir(parents=True, exist_ok=True)
-        # Thread-unique probe name so concurrent retentions can't unlink each
-        # other's file and misread the base as unwritable.
+        # Thread-unique probe name so concurrent writes can't unlink each
+        # other's file and misread the store as unwritable.
         probe = preferred / f".write_probe_{os.getpid()}_{threading.get_ident()}"
         probe.write_text("ok", encoding="utf-8")
         probe.unlink(missing_ok=True)
@@ -136,12 +133,20 @@ def _effective_base_dir() -> Path:
         if not _EFFECTIVE_FALLBACK_WARNED.get(key):
             _EFFECTIVE_FALLBACK_WARNED[key] = True
             logger.warning(
-                "Game solution base %s is not writable (%s); falling back to %s. "
+                "Game Mode store %s is not writable (%s); falling back to %s. "
                 "On a HuggingFace Space, attach the bucket as a read-write volume "
                 "and set COSTUDY4GRID_DATA_DIR to its mount path.",
                 preferred, exc, fallback,
             )
         return fallback
+
+
+def _effective_base_dir() -> Path:
+    """Resolve the solution base to a directory we can actually write
+    (:func:`solutions_dir`, else the repo-local ``game_solutions/``). Reads
+    and writes both go through here so they always agree within the process.
+    """
+    return writable_dir(solutions_dir(), _PROJECT_ROOT / "game_solutions")
 
 
 def _safe_name(name: str, fallback: str = "unnamed") -> str:

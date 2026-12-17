@@ -94,6 +94,14 @@ manoeuvre IHM scenario base of `expert_op4grid_recommender`:
 |---|---|---|
 | `COSTUDY4GRID_DATA_DIR` | *(unset)* | Persistent **data root**. Set it to `/data` on a Space with persistent storage; the base lands in `/data/game_solutions`. |
 | `COSTUDY4GRID_GAME_SOLUTIONS_DIR` | `$COSTUDY4GRID_DATA_DIR/game_solutions`, else repo-local `game_solutions/` | Explicit override of the base directory. |
+| `COSTUDY4GRID_GAME_SESSIONS_DIR` | `$COSTUDY4GRID_DATA_DIR/game_sessions`, else repo-local `game_sessions/` | Explicit override of the session records' directory (below). |
+
+The same root also holds the **session records** — one JSON per game under
+`game_sessions/<player>/<session_name>__<session_id>.json`, holding the game's
+interaction log and Codabench session log, rewritten at each **Next study →**
+/ timer out and final once the results screen opens (`POST
+/api/game/session-record` → `expert_backend/services/game_sessions.py`; see
+`docs/features/game-mode-codabench.md` § Session records).
 
 The store is a plain directory of small JSON files (one per unique
 proposition), so **any read-write volume mounted into the container** persists
@@ -114,7 +122,8 @@ lands straight in the bucket and survives restarts *and* Space rebuilds.
    **Settings → Variables and secrets → Volumes** (or when creating the
    Space) → add the bucket with mount path `/data`, **read-write**.
 3. Space → **Settings → Variables** → **`COSTUDY4GRID_DATA_DIR` = `/data`**
-   (the base then lands in `/data/game_solutions`, i.e. under the bucket).
+   (the base then lands in `/data/game_solutions` and the session records in
+   `/data/game_sessions`, i.e. under the bucket).
 
 ### Option B — HuggingFace persistent storage volume
 

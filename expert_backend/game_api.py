@@ -3,12 +3,13 @@
 # If a copy of the Mozilla Public License, version 2.0 was not distributed with this file,
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
-"""Game Mode HTTP routes — solution capitalisation + lever hints.
+"""Game Mode HTTP routes — solution capitalisation, lever hints, session records.
 
 Registered on the app via :func:`install_game_routes` (same install-once
 pattern as ``services/api_errors.install_error_handlers``); kept out of
 ``main.py`` so it stays under the module-size ceiling
-(scripts/check_code_quality.py). Store logic: ``services/game_solutions.py``;
+(scripts/check_code_quality.py). Store logic: ``services/game_solutions.py``
+(shared solution base) and ``services/game_sessions.py`` (session records);
 wire models: ``services/game_solution_models.py``.
 
 These routes are NOT lockdown-gated (D7): unlike the desktop-era filesystem
@@ -20,12 +21,14 @@ from __future__ import annotations
 
 from fastapi import FastAPI, HTTPException, Query
 
-from expert_backend.services import game_solutions
+from expert_backend.services import game_sessions, game_solutions
 from expert_backend.services.game_solution_models import (
     GameLeverStatsResponse,
     LogGameSolutionRequest,
     LogGameSolutionResponse,
     PlayerSessionsResponse,
+    SaveGameSessionRecordRequest,
+    SaveGameSessionRecordResponse,
 )
 
 
@@ -73,3 +76,15 @@ def install_game_routes(app: FastAPI, prefix: str = "") -> None:
         solution base — seeds the default session name / index on the Game
         Mode config screen. Read-only store scan; an empty handle → zero."""
         return game_solutions.player_session_count(player)
+
+    @app.post(prefix + "/api/game/session-record", response_model=SaveGameSessionRecordResponse)
+    def save_game_session_record(request: SaveGameSessionRecordRequest) -> dict:
+        """Store the latest version of a game's session record — its
+        interaction log compiled over every study committed so far (rewritten
+        at each Next / timeout, final on the results screen). Pure file IO on
+        the persistent store, like the solution base; a version older than the
+        stored one is dropped (``stored: false``)."""
+        try:
+            return game_sessions.save_session_record(request.model_dump())
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
