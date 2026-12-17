@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect } from 'vitest';
-import { actionIdTargets, actionTitle, collectActionTargets, describeTarget, groupTitleTargets, humanizeIds, idTooltip, manualActionVoltageLevel, type ActionTarget } from './actionLabels';
+import { actionIdTargets, actionTitle, collectActionTargets, describeTarget, groupTitleTargets, humanizeIds, idTooltip, manualActionVoltageLevel, pinTitles, type ActionTarget } from './actionLabels';
 import type { ActionDetail, EdgeMeta, NodeMeta } from '../types';
 
 const names: Record<string, string> = {
@@ -310,6 +310,28 @@ describe('actionIdTargets — an action named before it is simulated', () => {
         it('is null when no element has a name of its own — the id is shown', () => {
             expect(actionTitle('load_shedding_LOAD_1', (id: string) => id)).toBeNull();
             expect(actionTitle('fb2a0db8-20cf-4ef7-940d-22dc59de7d9a', gridName)).toBeNull();
+        });
+
+        it('names the pins as the cards are — no raw id in their hover text', () => {
+            const named = (id: string) => ({ ...gridNames, 'relation_6691717-225': 'P.ORGL61RQROU' } as Record<string, string>)[id] ?? id;
+            const titles = pinTitles(named);
+            const coupling = details({
+                description_unitaire: "Ouverture du couplage dans le poste 'MANDARINS 400kV'",
+                max_rho: 0.6998, max_rho_line: 'relation_6691717-225',
+            } as Partial<ActionDetail>);
+            expect(titles.simulated('open_coupler_VL_way_1271288345-400', coupling)).toBe(
+                "Coupling - MANDARINS 400kV — Ouverture du couplage dans le poste 'MANDARINS 400kV' — max loading 70.0% on P.ORGL61RQROU");
+            // An SLD manoeuvre, by the voltage level its id names, typed by what it does.
+            expect(titles.simulated('user_topo_VL_way_1271288345-400_1797523196224', coupling))
+                .toMatch(/^Coupling - MANDARINS 400kV — /);
+            expect(titles.simulated('curtail_G_way_85203486-400', details({
+                description_unitaire: 'No description available', max_rho: 1.05, max_rho_line: 'relation_6691717-225',
+            } as Partial<ActionDetail>))).toBe('Solar - WARANDE 400kV — max loading 105.0% on P.ORGL61RQROU');
+            expect(titles.unsimulated('open_coupler_VL_way_1271288345-400', undefined))
+                .toBe('Coupling - MANDARINS 400kV — not yet simulated (double-click to run)');
+            // Nothing in it has a name of its own: the id, as the card shows it.
+            expect(titles.unsimulated('fb2a0db8-20cf-4ef7-940d-22dc59de7d9a', undefined))
+                .toBe('fb2a0db8-20cf-4ef7-940d-22dc59de7d9a — not yet simulated (double-click to run)');
         });
 
         it('shows two of more than three elements, and lists the rest', () => {

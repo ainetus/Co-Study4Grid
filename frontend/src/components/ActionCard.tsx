@@ -49,6 +49,12 @@ interface ActionCardProps {
      * source row. Absent / no-match falls back to the raw id.
      */
     availableModels?: ModelDescriptor[];
+    /**
+     * The model that suggested this same action too (its id), when the
+     * operator simulated it — under its own id or another one
+     * (``utils/actionTwins``). Tags the source row "also suggested by …".
+     */
+    alsoSuggestedBy?: string;
 }
 
 const linkStyle: React.CSSProperties = {
@@ -105,19 +111,22 @@ const ActionCard: React.FC<ActionCardProps> = ({
     onResimulateTap,
     displayName = (id: string) => id,
     availableModels,
+    alsoSuggestedBy,
 }) => {
     const maxRhoPct = details.max_rho != null ? (details.max_rho * 100).toFixed(1) : null;
 
     // Provenance for the unfolded card's source row: `origin` is the
     // literal `"user"` (manual simulation), `"overflow_analysis"` (the
     // lines the overflow graph cut, disconnected) or a recommender model id.
+    const modelLabel = (origin: string) => origin === OVERFLOW_ANALYSIS_ORIGIN
+        ? 'Overflow analysis'
+        : (availableModels?.find(m => m.name === origin)?.label ?? origin);
     const originLabel = details.origin == null
         ? null
         : details.origin === 'user'
             ? 'Manual simulation (user)'
-            : details.origin === OVERFLOW_ANALYSIS_ORIGIN
-                ? 'Overflow analysis'
-                : (availableModels?.find(m => m.name === details.origin)?.label ?? details.origin);
+            : modelLabel(details.origin);
+    const alsoSuggestedLabel = alsoSuggestedBy ? modelLabel(alsoSuggestedBy) : null;
     const severityOf = (rho: number) =>
         rho > monitoringFactor ? 'red' as const : rho > (monitoringFactor - 0.05) ? 'orange' as const : 'green' as const;
     const severity = details.max_rho != null
@@ -658,6 +667,17 @@ const ActionCard: React.FC<ActionCardProps> = ({
                             >{id}</code>
                             <CopyIdButton value={id} label="action id" testId={`action-card-${id}-copy-id`} />
                         </div>
+                        {/* The source's second line: the model suggested it too. */}
+                        {alsoSuggestedLabel && (
+                            <div
+                                data-testid={`action-card-${id}-also-suggested`}
+                                title={`${alsoSuggestedLabel} suggested this same action too — it is not listed again among the suggestions`}
+                                style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px', fontSize: text.xs, color: colors.textTertiary, minWidth: 0 }}
+                            >
+                                <Glyph kind="model" size={12} />
+                                <span style={{ color: colors.textSecondary }}>also suggested by {alsoSuggestedLabel}</span>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

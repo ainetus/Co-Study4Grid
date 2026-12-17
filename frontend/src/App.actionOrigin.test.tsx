@@ -237,4 +237,67 @@ describe('App — action-card origin (provenance) end-to-end', () => {
     expect(originRow).toHaveTextContent('Manual simulation (user)');
     expect(within(originRow).getByTitle('Source: Manual simulation (user)')).toBeInTheDocument();
   });
+
+  it('shows a suggestion repeating the operator action under another id once, as the operator card tagged "also suggested"', async () => {
+    // The SLD coupling opening (`user_topo_*`) and the catalogue's
+    // `open_coupler_*` are one manoeuvre: same switch, the catalogue's
+    // topology adding the branches it moves to bus 2 (utils/actionTwins).
+    await renderAndLoadStudy();
+    await selectBranch('BRANCH_A');
+
+    const coupling = { VL1_COUPL: true };
+    mockApi.simulateAndVariantDiagramStream.mockResolvedValue({
+      body: ndjsonStream([
+        {
+          type: 'metrics',
+          description_unitaire: 'Manoeuvre manuelle sur VL1: disjoncteur de couplage ouvert',
+          rho_before: [1.1], rho_after: [0.7],
+          max_rho: 0.7, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
+          is_islanded: false, n_components: 1, disconnected_mw: 0,
+          non_convergence: null, lines_overloaded: ['LINE_OL1'],
+          lines_overloaded_after: [], load_shedding_details: [],
+          curtailment_details: [], pst_details: [],
+          action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, switches: coupling },
+          is_estimated: false,
+        },
+        { type: 'diagram', svg: '<svg></svg>', metadata: null },
+      ]),
+    });
+    await act(async () => { await userEvent.click(screen.getByText('+ Manual Selection')); });
+    const search = await screen.findByPlaceholderText(/Search action/);
+    await act(async () => { await userEvent.type(search, 'user_topo_VL1_1'); });
+    await act(async () => { await userEvent.click(screen.getByText(/Simulate manual ID/)); });
+    await screen.findByTestId('action-card-user_topo_VL1_1', {}, { timeout: 3000 });
+
+    const suggestion = (topo: object, maxRho: number) => ({
+      description_unitaire: 'suggested', rho_before: [1.05], rho_after: [maxRho],
+      max_rho: maxRho, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
+      action_topology: { lines_ex_bus: {}, gens_bus: {}, loads_bus: {}, lines_or_bus: {}, ...topo },
+    });
+    mockApi.runAnalysisStep2Stream.mockResolvedValue({
+      ok: true,
+      body: ndjsonStream([
+        {
+          type: 'result',
+          actions: {
+            open_coupler_VL1: suggestion({ switches: coupling, lines_or_bus: { LINE_OL1: 2 }, voltage_level_id: 'VL1' }, 0.7),
+            ACT_RECO: suggestion({ lines_or_bus: { LINE_X: -1 }, lines_ex_bus: { LINE_X: -1 } }, 0.85),
+          },
+          active_model: 'expert',
+          lines_overloaded: ['LINE_OL1'],
+          message: 'done', dc_fallback: false,
+        },
+      ]),
+    });
+    await act(async () => { await userEvent.click(screen.getByText('🔍 Analyze & Suggest')); });
+    const displayBtn = await screen.findByText(/Show prioritized actions/, {}, { timeout: 3000 });
+    await act(async () => { await userEvent.click(displayBtn); });
+
+    await screen.findByTestId('action-card-ACT_RECO');
+    expect(screen.queryByTestId('action-card-open_coupler_VL1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('action-card-user_topo_VL1_1-also-suggested'))
+      .toHaveTextContent('also suggested by Expert system');
+    expect(screen.getByTestId('repeated-suggestions-note'))
+      .toHaveTextContent('1 suggestion already simulated by you, not repeated');
+  });
 });

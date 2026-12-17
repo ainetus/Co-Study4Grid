@@ -7,7 +7,7 @@
 
 import React, { useState, useMemo, useCallback, type RefObject } from 'react';
 import { interactionLogger } from '../utils/interactionLogger';
-import type { DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataIndex, ActionOverviewFilters, UnsimulatedActionScoreInfo, FeedRevealState, FlowMetric, BranchLabelControls } from '../types';
+import type { ActionDetail, DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataIndex, ActionOverviewFilters, UnsimulatedActionScoreInfo, FeedRevealState, FlowMetric, BranchLabelControls } from '../types';
 import MemoizedSvgContainer from './MemoizedSvgContainer';
 import SldOverlay from './SldOverlay';
 import DetachableTabHost from './DetachableTabHost';
@@ -157,6 +157,12 @@ interface VisualizationPanelProps {
     actionDiagramLoading: boolean;
     selectedActionId: string | null;
     result: AnalysisResult | null;
+    /**
+     * The actions the pins show — ``result.actions`` without the
+     * suggestions that repeat an action the operator simulated
+     * (``utils/actionTwins``). Defaults to ``result.actions``.
+     */
+    pinActions?: Record<string, ActionDetail>;
     analysisLoading: boolean;
     nSvgContainerRef: RefObject<HTMLDivElement | null>;
     n1SvgContainerRef: RefObject<HTMLDivElement | null>;
@@ -256,6 +262,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     actionDiagramLoading,
     selectedActionId,
     result,
+    pinActions = result?.actions,
     analysisLoading,
     nSvgContainerRef,
     n1SvgContainerRef,
@@ -898,7 +905,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             pdfUrl={result?.pdf_url ?? null} n1Diagram={n1Diagram} n1MetaIndex={n1MetaIndex ?? null}
                             values={branchLabels?.showValues ?? true}
                             visible={overflowGeo && (activeTab === 'overflow' || !!detachedTabs['overflow'])}
-                            actions={result?.actions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={overflowVlOpen}
+                            actions={pinActions} monitoringFactor={monitoringFactor ?? 1} displayName={displayName} onVlOpen={overflowVlOpen}
                             onActionSelect={actionSelectCb} onActionFavorite={onActionFavorite} onActionReject={onActionReject}
                             selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds} onPinPreview={onPinPreview}
                             contingency={selectedContingency.length > 0 ? selectedContingency.join('+') : null}
@@ -916,7 +923,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                             <DiagramLegend tabId="overflow" uniqueVoltages={uniqueVoltages} vlNamesHidden={!showVoltageLevelNames} />
                         )}
                         {/* The hierarchical view's pin card, the Geo view's own one's twin. */}
-                        {!overflowGeo && overflowPopoverPin && result?.actions?.[overflowPopoverPin.id] && (
+                        {!overflowGeo && overflowPopoverPin && pinActions?.[overflowPopoverPin.id] && (
                             <ActionCardPopover
                                 popoverRef={overflowPopoverRef}
                                 testId="overflow-pin-popover"
@@ -925,8 +932,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                     'data-horizontal-align': overflowPopoverPin.horizontalAlign,
                                 }}
                                 actionId={overflowPopoverPin.id}
-                                details={result.actions[overflowPopoverPin.id]}
-                                index={Object.keys(result.actions).indexOf(overflowPopoverPin.id) + 1}
+                                details={pinActions[overflowPopoverPin.id]}
+                                index={Object.keys(pinActions).indexOf(overflowPopoverPin.id) + 1}
                                 style={{
                                     ...computePopoverStyle(overflowPopoverPin, overflowPopoverViewport ?? undefined),
                                     width: POPOVER_WIDTH,
@@ -1067,7 +1074,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         <ContingencyActionPins
                             containerRef={n1SvgContainerRef} svg={n1Diagram?.svg}
                             visible={activeTab === 'contingency' || !!detachedTabs['contingency']} enabled={contingencyPins}
-                            actions={result?.actions} n1MetaIndex={n1MetaIndex ?? null} monitoringFactor={monitoringFactor ?? 1}
+                            actions={pinActions} n1MetaIndex={n1MetaIndex ?? null} monitoringFactor={monitoringFactor ?? 1}
                             filters={overviewFilters} unsimulatedActionIds={unsimulatedActionIds} unsimulatedActionInfo={unsimulatedActionInfo}
                             feedReveal={feedReveal} selectedActionIds={selectedActionIds} rejectedActionIds={rejectedActionIds}
                             overloadedLines={overloadedLinesMemo} displayName={displayName}

@@ -11,6 +11,7 @@
 import { useCallback, useMemo } from 'react';
 import type { ActionDetail, ActionOverviewFilters, MetadataIndex, UnsimulatedActionScoreInfo } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS, matchesActionTypeFilter } from '../utils/actionTypes';
+import { pinTitles } from '../utils/actionLabels';
 import {
     actionPassesOverviewFilter,
     buildActionOverviewPins,
@@ -29,6 +30,8 @@ export interface OverviewPinsArgs {
     /** Scored-but-not-simulated ids, pinned dimmed when `filters.showUnsimulated`. */
     unsimulatedActionIds?: readonly string[];
     unsimulatedActionInfo?: Readonly<Record<string, UnsimulatedActionScoreInfo>>;
+    /** Names the pins' actions as their cards do (hover text); the raw ids when omitted. */
+    displayName?: (id: string) => string;
 }
 
 export interface OverviewPins {
@@ -50,8 +53,9 @@ export interface OverviewPins {
  * matches: hiding a pair because one side doesn't would surprise.
  */
 export function useOverviewPins({
-    actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo,
+    actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo, displayName,
 }: OverviewPinsArgs): OverviewPins {
+    const titles = useMemo(() => (displayName ? pinTitles(displayName) : null), [displayName]);
     const activeFilters = useMemo<ActionOverviewFilters>(() => {
         if (!filters) return DEFAULT_ACTION_OVERVIEW_FILTERS;
         return {
@@ -76,7 +80,7 @@ export function useOverviewPins({
 
     const pins = useMemo(() => {
         if (!n1MetaIndex || !actions) return [];
-        const allUnitary = buildActionOverviewPins(actions, n1MetaIndex, monitoringFactor);
+        const allUnitary = buildActionOverviewPins(actions, n1MetaIndex, monitoringFactor, undefined, undefined, titles?.simulated);
         const protectedIds = new Set<string>();
         for (const cp of buildCombinedActionPins(actions, allUnitary, monitoringFactor)) {
             const det = actions[cp.pairId];
@@ -102,16 +106,16 @@ export function useOverviewPins({
             }
         }
         return out;
-    }, [n1MetaIndex, actions, monitoringFactor, actionType, showCombinedOnly, passesSeverity, combinedPassesType]);
+    }, [n1MetaIndex, actions, monitoringFactor, actionType, showCombinedOnly, passesSeverity, combinedPassesType, titles]);
 
     const combinedPins = useMemo(() => {
         if (!actions || pins.length === 0) return [];
-        return buildCombinedActionPins(actions, pins, monitoringFactor).filter(cp => {
+        return buildCombinedActionPins(actions, pins, monitoringFactor, titles?.simulated).filter(cp => {
             const det = actions[cp.pairId];
             if (!det) return true;
             return passesSeverity(det) && combinedPassesType(cp.action1Id, cp.action2Id);
         });
-    }, [actions, pins, monitoringFactor, passesSeverity, combinedPassesType]);
+    }, [actions, pins, monitoringFactor, passesSeverity, combinedPassesType, titles]);
 
     const unsimulatedPins = useMemo(() => {
         // Never part of a computed pair: none in Combined only.
@@ -122,8 +126,8 @@ export function useOverviewPins({
         const ids = actionType === 'all'
             ? unsimulatedActionIds
             : unsimulatedActionIds.filter(id => matchesActionTypeFilter(actionType, id, null, unsimulatedActionInfo?.[id]?.type ?? null));
-        return buildUnsimulatedActionPins(ids, simulatedIds, n1MetaIndex, unsimulatedActionInfo);
-    }, [showUnsimulated, showCombinedOnly, actionType, n1MetaIndex, unsimulatedActionIds, actions, unsimulatedActionInfo]);
+        return buildUnsimulatedActionPins(ids, simulatedIds, n1MetaIndex, unsimulatedActionInfo, titles?.unsimulated);
+    }, [showUnsimulated, showCombinedOnly, actionType, n1MetaIndex, unsimulatedActionIds, actions, unsimulatedActionInfo, titles]);
 
     return { filters: activeFilters, pins, combinedPins, unsimulatedPins };
 }

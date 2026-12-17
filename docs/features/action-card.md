@@ -89,7 +89,10 @@ After:
    editors (shedding / curtailment / redispatch MW, PST tap — with the tap
    it **starts from** beside the input: `tap: [29] [0..32] start 24`), and last the
    provenance: source pictogram (a person for a manual simulation, a chip
-   for a recommender model) and the raw action id with a copy button.
+   for a recommender model) and the raw action id with a copy button — and,
+   on a line of its own under it, *also suggested by Expert system* when the
+   model suggested the operator's action too (see *One card for an action the
+   operator and the model both chose* below).
 
 Progressive disclosure is kept: at rest a card is three lines (title,
 description, max loading); the SLD chips, the editors, the overloads-after
@@ -120,6 +123,71 @@ the PyPSA-EUR pipeline names its synthetic generators `<voltage level>
 elements of one type share its word (`Load - A, B`); a combined action
 chains its parts (`Branch - A + Coupling - B`). Past three elements the
 title shows the first two and `+N`.
+
+## One card for an action the operator and the model both chose
+
+The operator's manoeuvre and a suggestion can be one action under two ids:
+opening the coupling breaker of MANDARINS 400kV in the SLD mints
+`user_topo_VL_way_1271288345-400_<ts>`, the catalogue calls the same
+manoeuvre `open_coupler_VL_way_1271288345-400` — same switch, same result
+(70.0 % on P.ORGL61RQROU on the 1 July 2025 ATTAQL72MANDA case). Before, the
+Suggested list repeated it as its #1, with a pin of its own. Now the
+operator's card stands for both:
+
+- **The suggestion gets no card nor pin** — App leaves it out of the actions
+  the feed, the progressive reveal and the pin layers read (`feedActions`);
+  the next suggestion becomes #1 and the count drops by one.
+- **Under *Suggestions produced by …***: *1 suggestion already simulated by
+  you, not repeated: **Coupling - MANDARINS 400kV*** — named by the
+  operator's card; the tooltip pairs the ids
+  (`open_coupler_… = user_topo_…`).
+- **Over *Selected Actions***: the hint *Also recommended by the recent
+  analysis: Coupling - MANDARINS 400kV* (by name, the ids on hover;
+  dismissable). It used to fire only when the ids matched, and listed them.
+- **On the operator's card**, under its source row: *also suggested by Expert
+  system*, tooltip "… it is not listed again among the suggestions".
+
+The same applies when the model re-emits the operator's own id (a first
+guess from the catalogue): one card already, it is tagged and hinted, nothing
+is hidden.
+
+**What makes two actions the same** (`utils/actionTwins.ts`,
+`actionEffectKey`): their `action_topology`. A switch action reads by its
+switches (open = `true`) and its setpoints (`pst_tap`, `loads_p`, `gens_p`),
+*not* by the bus moves the recommender adds as their consequence — the SLD
+edit only carries the breaker, the catalogue entry also the three branches
+it moves to bus 2, plus a `voltage_level_id` hint that says where, not what.
+An action without switches reads by its bus assignments too. Key order and
+float noise (MW to 1e-3) don't count; an action whose topology says nothing
+is never matched; combined actions (`a+b`) are left out. Only an operator
+action (`origin: "user"`) absorbs another: two suggestions alike stay two.
+
+The relation is **derived on every render, never stored**: it holds in
+either order (the suggestion displayed first, then the same manoeuvre made in
+the SLD — its card and pin go at once), and after a session reload (both
+actions are saved as they are). While the step-2 result awaits *Show
+prioritized actions*, nothing is tagged: the model's answer stays unseen
+until the operator asks for it. The *+ Manual Selection* path now keeps the
+simulated action's `action_topology` (and `half_open_overloads` /
+`switched_branches`), as the SLD path did, so a catalogue action picked by
+hand is matched too.
+
+## On the pins — the same title
+
+An action's pin (the N-1 network, the Overflow Geo view and the hierarchical
+overflow graph's overlay) reads by the card's title on hover, no longer by its
+raw id: `Coupling - MANDARINS 400kV — Manoeuvre manuelle sur MANDARINS 400kV:
+disjoncteur de couplage ouvert — max loading 70.0% on P.ORGL61RQROU` instead of
+`user_topo_VL_way_1271288345-400_1797523196224 — … on relation_6691717-225`.
+The description reads its ids by name (`humanizeIds`), the backend's *No
+description available* placeholder is left out as on the card, the max
+loading's line is named, and a combined pin chains its parts (`Branch - A +
+Coupling - B`). A pin not simulated yet keeps its score summary under the
+title it gets from its id. The pin builders stay id-based and pure
+(`formatPinTitle` / `buildUnsimulatedPinTitle` are their defaults); the views
+pass `actionLabels.pinTitles(displayName)` — `useOverviewPins` for the N-1 and
+Geo pins, App for the overflow overlay's payload (its `title`, which the
+overlay already showed for un-simulated pins and now gets for every pin).
 
 ## In the tables — Manual Selection, Combine Actions
 

@@ -1532,6 +1532,21 @@ describe('buildActionOverviewPins', () => {
         expect(pins).toHaveLength(0);
     });
 
+    it('titles each pin through the given title function (the views name it as its card)', () => {
+        const actions: Record<string, ActionDetail> = {
+            'disco_LINE_A': makeAction({
+                action_topology: { lines_ex_bus: { LINE_A: -1 }, lines_or_bus: { LINE_A: -1 }, gens_bus: {}, loads_bus: {} },
+                max_rho: 0.88,
+                max_rho_line: 'LINE_B',
+            }),
+        };
+        expect(buildActionOverviewPins(actions, metaIndex, 0.95)[0].title).toMatch(/^disco_LINE_A — /);
+        const pins = buildActionOverviewPins(actions, metaIndex, 0.95, undefined, undefined, (id, d) => `Branch - A (${id}, ${d.max_rho})`);
+        expect(pins[0].title).toBe('Branch - A (disco_LINE_A, 0.88)');
+        const unsim = buildUnsimulatedActionPins(['LINE_A'], new Set(), metaIndex, undefined, id => `named ${id}`);
+        expect(unsim[0].title).toBe('named LINE_A');
+    });
+
     it('assigns severity based on monitoringFactor', () => {
         const actions: Record<string, ActionDetail> = {
             'solved': makeAction({

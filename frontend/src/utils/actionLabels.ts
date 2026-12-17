@@ -19,6 +19,7 @@ import { classifyActionType, classifyActionTypes, type ActionTypeKind } from './
 import { antennaAggregateContent } from './injectionActions';
 import { getActionTargetLines, getActionTargetVoltageLevels, isCouplingAction } from './svgUtils';
 import { manualActionVoltageLevel } from './svg/highlights';
+import { buildUnsimulatedPinTitle, formatPinTitle, type PinTitleOf, type UnsimulatedPinTitleOf } from './svg/actionPinData';
 
 export { manualActionVoltageLevel };
 
@@ -389,3 +390,24 @@ export const actionTitle = (
         + (hidden.length > 0 ? ` +${hidden.length}` : '');
     return { text, hidden: hidden.map(t => displayName(t.id)) };
 };
+
+/**
+ * The pins' hover texts, naming an action as its card does: its title
+ * (``Coupling - MANDARINS 400kV``, the id when nothing in it has a name),
+ * the description with ids read by name, the max loading's line by name.
+ * The raw id stays on the card (tooltip, copy button).
+ */
+export const pinTitles = (displayName: (id: string) => string): {
+    simulated: PinTitleOf;
+    unsimulated: UnsimulatedPinTitleOf;
+} => ({
+    simulated: (id, details) => formatPinTitle(actionTitle(id, displayName, { details })?.text ?? id, {
+        ...details,
+        // The backend's placeholder, which the card leaves out too.
+        description_unitaire: details.description_unitaire && details.description_unitaire !== 'No description available'
+            ? humanizeIds(details.description_unitaire, displayName)
+            : '',
+        max_rho_line: details.max_rho_line ? displayName(details.max_rho_line) : details.max_rho_line,
+    }),
+    unsimulated: (id, info) => buildUnsimulatedPinTitle(actionTitle(id, displayName, { type: info?.type })?.text ?? id, info),
+});

@@ -755,6 +755,24 @@ describe('ActionCard', () => {
             render(<ActionCard {...defaultProps} details={details} isViewing={false} availableModels={models} />);
             expect(screen.queryByTestId('action-card-act_1-origin')).not.toBeInTheDocument();
         });
+
+        // The operator's action a model suggested too — under its own id
+        // or another one (utils/actionTwins): one card, tagged.
+        it('tags a manual simulation the model also suggested, after its source', () => {
+            const details = { ...baseDetails, origin: 'user' };
+            render(<ActionCard {...defaultProps} details={details} isViewing availableModels={models} alsoSuggestedBy="expert" />);
+            const tag = screen.getByTestId('action-card-act_1-also-suggested');
+            expect(tag).toHaveTextContent('also suggested by Expert system');
+            expect(tag.getAttribute('title')).toMatch(/not listed again among the suggestions/);
+            const source = screen.getByTitle('Source: Manual simulation (user)');
+            expect(source.compareDocumentPosition(tag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+
+        it('has no "also suggested" tag otherwise', () => {
+            const details = { ...baseDetails, origin: 'user' };
+            render(<ActionCard {...defaultProps} details={details} isViewing availableModels={models} />);
+            expect(screen.queryByTestId('action-card-act_1-also-suggested')).not.toBeInTheDocument();
+        });
     });
 
     // The redesign names what an action acts on instead of its raw id —

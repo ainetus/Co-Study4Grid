@@ -145,7 +145,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
 
     const geo = useOverflowGeoGraph(containerRef, pdfUrl, preparedSvg, n1Diagram, n1MetaIndex, visible);
     const { filters: activeFilters, pins, combinedPins, unsimulatedPins } = useOverviewPins({
-        actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo,
+        actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo, displayName,
     });
     const shown = useMemo(
         () => (pinsEnabled ? { pins, combinedPins, unsimulatedPins } : NO_PINS),

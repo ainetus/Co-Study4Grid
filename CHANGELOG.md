@@ -7,6 +7,34 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — one card for an action the operator and the model both chose; pins named as cards
+
+- **A suggestion that repeats the operator's action under another id is no
+  longer listed again.** Opening MANDARINS 400kV's coupling breaker in the SLD
+  (`user_topo_…`) and the catalogue's `open_coupler_VL_way_1271288345-400` are
+  one manoeuvre: the Suggested list showed it a second time (#1), with its own
+  pin. The two are now compared on what they do (`action_topology`: the
+  switches and setpoints, not the bus moves that follow from them —
+  `utils/actionTwins.ts`); the suggestion gets no card nor pin, and the
+  operator's card stands for both. Derived, never stored: either order, and
+  after a session reload.
+- **Said where the eye is.** Under *Suggestions produced by …*: *1 suggestion
+  already simulated by you, not repeated: Coupling - MANDARINS 400kV*. On the
+  operator's card, under its source: *also suggested by Expert system*. The
+  *Also recommended by the recent analysis* hint over Selected Actions now
+  fires for such a twin too, and names the actions instead of listing ids.
+- **+ Manual Selection keeps the action's topology** (and its half-open /
+  switched-branch details) on the card, as the SLD path already did.
+- **The action pins read by the card's title**, on the N-1 network, the
+  Overflow Geo view and the hierarchical overflow graph: `Coupling - MANDARINS
+  400kV — … — max loading 70.0% on P.ORGL61RQROU` instead of
+  `user_topo_VL_way_1271288345-400_1797523196224` (the hierarchical overlay
+  showed the bare id). The description's ids and the max-loading line are
+  named too; a pin not simulated yet is named from its id
+  (`actionLabels.pinTitles`).
+- Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "One card for an action the operator and the model both chose".
+
 ### Features — Game Mode: each game's interaction log stored on the server
 
 - **📼 Record this session**, a Start-screen option, **off by default**;

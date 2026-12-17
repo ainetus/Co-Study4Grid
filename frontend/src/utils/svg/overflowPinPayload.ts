@@ -27,6 +27,8 @@ import {
     buildUnsimulatedPinTitle,
     computeActionSeverity,
     formatPinLabel,
+    type PinTitleOf,
+    type UnsimulatedPinTitleOf,
     type ActionPinInfo,
 } from './actionPinData';
 import {
@@ -115,8 +117,9 @@ export interface OverflowPin {
      * ``<title>`` element. Populated for un-simulated pins by
      * ``buildUnsimulatedPinTitle`` so hovering an overflow pin
      * surfaces the same score / rank / MW-start summary the Action
-     * Overview pin tooltip shows. Falls back to ``actionId`` when
-     * absent, preserving the legacy hover for simulated pins.
+     * Overview pin tooltip shows; for simulated pins, the action named
+     * as its card is (``titleOf``). Falls back to ``actionId`` when
+     * absent.
      */
     title?: string;
 }
@@ -332,6 +335,8 @@ export const buildOverflowPinPayload = (
      * Geo view's.
      */
     feedReveal?: FeedRevealState,
+    /** The pins' hover text — absent, the overlay shows the action id. */
+    titleOf?: PinTitleOf,
 ): OverflowPin[] => {
     const feedOf = (id: string): Pick<OverflowPin, 'feed'> => {
         if (feedReveal?.displayedIds.has(id)) return { feed: 'shown' };
@@ -465,6 +470,7 @@ export const buildOverflowPinPayload = (
             isRejected: rejectedActionIds.has(u.actionId),
             ...(dimmedByFilter ? { dimmedByFilter: true } : {}),
             ...feedOf(u.actionId),
+            ...(titleOf ? { title: titleOf(u.actionId, u.details) } : {}),
         });
     }
 
@@ -481,6 +487,7 @@ export const buildOverflowPinPayload = (
             isSelected: selectedActionIds.has(cp.actionId),
             isRejected: rejectedActionIds.has(cp.actionId),
             ...feedOf(cp.actionId),
+            ...(titleOf ? { title: titleOf(cp.actionId, cp.details) } : {}),
         });
     }
     return out;
@@ -514,6 +521,7 @@ export const buildOverflowUnsimulatedPinPayload = (
     scoreInfo?: Readonly<Record<string, UnsimulatedActionScoreInfo>>,
     overflowSubstations?: ReadonlySet<string>,
     overviewFilters?: ActionOverviewFilters,
+    titleOf: UnsimulatedPinTitleOf = buildUnsimulatedPinTitle,
 ): OverflowPin[] => {
     if (!metaIndex || scoredActionIds.length === 0) return [];
     // Un-simulated actions can never participate in a computed pair —
@@ -567,7 +575,7 @@ export const buildOverflowUnsimulatedPinPayload = (
             unsimulated: true,
             // Multi-line hover tooltip mirrors the Geo view's
             // un-simulated pin: id + score + rank + MW-start.
-            title: buildUnsimulatedPinTitle(id, scoreInfo?.[id]),
+            title: titleOf(id, scoreInfo?.[id]),
         });
     }
     return out;
