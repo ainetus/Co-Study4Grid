@@ -31,6 +31,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   unchanged.
 - Details: [`docs/features/sld-diagram-feeder-labels.md`](docs/features/sld-diagram-feeder-labels.md)
   § 4, "Line / transformer that carries another one's name".
+### Fixes — the islanded-pocket notice names what it describes
+
+- **The notice reads names, not ids.** When a contingency islands a radial
+  pocket, the notice above the feed (*⚠ Islanded radial pocket — injection
+  actions only*) printed the recommender's raw ids. On fr225_400,
+  `BATZEL61REICH` read *Disconnecting the overloaded line
+  relation_9259308_c-225 … fed from VL_virtual_relation_9259308_b_1-225.
+  Pocket: VL_way_136015463-225, VL_way_146402374-225, …*. The line, the
+  voltage level feeding the pocket and the pocket's voltage levels now read
+  by their display names (*Piquage BATZENDORF / DETTWILLER / MARLENHEIM
+  225kV*, *BATZENDORF 225kV*, …). Each id stays on hover, and the voltage
+  levels past the first six are named in the *+N more* tooltip
+  (`AntennaNotice`, `displayName` from App).
+- Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "Where the names come from".
+
 ### Features — action card: loadings before → after the action
 
 - **The viewing card reads each loading N-1 → after the action**:

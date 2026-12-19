@@ -356,6 +356,17 @@ rules live in `expert_backend/services/element_names.py` and
 `services/equipment_names.py` — see
 [`sld-diagram-feeder-labels.md`](sld-diagram-feeder-labels.md) § 4.
 
+The notice above the feed when the contingency islands a radial pocket
+(*⚠ Islanded radial pocket — injection actions only*, `AntennaNotice`) reads
+the same names. The recommender's `antenna_meta` reports the cut line, the
+voltage level feeding the pocket and the pocket's voltage levels by id, and
+`displayName` names each one, its id on hover (`idTooltip`). The voltage
+levels past the first six are listed by name in the *+N more* tooltip. On
+fr225_400, `BATZEL61REICH` reads *Disconnecting the overloaded line
+BATZEL61MARL6 … isolates a radial pocket of 4 substations fed from Piquage
+BATZENDORF / DETTWILLER / MARLENHEIM 225kV*, not `relation_9259308_c-225` …
+`VL_virtual_relation_9259308_b_1-225`.
+
 The stored description, the session file and the interaction log keep what
 they always carried; the action-type classifier still reads the description
 (each switch clause of a manual description ends with its state word,
