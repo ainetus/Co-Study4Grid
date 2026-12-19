@@ -206,12 +206,59 @@ every view):
   when no voltage level has a name of its own: the RTE 7000 grid's names are
   all empty, and walks from its 6 835 voltage levels crossed the whole
   network for nothing (19 s per build, built three times per load).
+- *Line / transformer that carries another one's name* — one name per
+  branch (`equipment_names.branch_names` → `_told_apart`, then
+  `_numbered`). PyPSA cuts an RTE line at its taps into stretches that all
+  keep the line's name: on fr225_400, 130 names were shared by 300
+  branches (8 by 18 on fr400). The contingency `BATZEL61REICH` overloads
+  both stretches of `BATZEL61MARL6`, and the banner read `BATZEL61MARL6
+  (61.0% → 100.8%), BATZEL61MARL6 (43.9% → 106.7%)`, as if one line were
+  listed twice. Branches that would read alike — by their own name or by
+  their ends' — are now told apart by what differs, in this order:
+  1. **their voltage**, when it differs: OSM gave the 225 kV circuit on
+     the towers of a 400 kV line that line's name — `Liaison 400 kV Chooz
+     B - Lonny 225kV` / `… 400kV`; a transformer reads both
+     (`TR 1 400/225kV`);
+  2. **where each lies** (`element_names.branch_side`), among those still
+     alike: a stretch from a substation to a tap reads by its side of the
+     tap — `BATZEL61MARL6 côté MARLENHEIM` / `côté BATZENDORF`; a stretch
+     between two taps `entre piquages`; a line cut at real substations by
+     its two ends, sorted — `Liaison 225 kV n°1 Gavrelle - Pertain entre
+     PERTAIN et TRANSLOY (LE)`. A substation OSM never named counts as a
+     tap there (`côté BERCLAU`, not `entre BERCLAU et Poste près de
+     AVELIN / BERCLAU / PIERRETTE (LA)`). A side they all share tells them
+     nothing and is left out: parallel circuits between the same two
+     substations get no `entre …`;
+  3. **a number in id order**, for those still alike — parallel circuits
+     (`CHEVAL72WARAN (1)` / `(2)`, `SINARD — MONTEYNARD (1)` … `(4)`),
+     several middle stretches (`BREUIL63CHAST entre piquages (1)` /
+     `(2)`, the ids `_b` / `_c` following the line), two stretches on one
+     side (`… côté SEPTEMES (1)` / `(2)`), a grid without substation names
+     — as the corridor stretches (`Tronçon A — B (2)`) and the SLD's
+     parallel feeders are numbered. `_numbered` repeats until no name is
+     shared, so a number never lands on another branch's name.
+
+  *Why this order.* The voltage and the side are what an operator reads on
+  the line itself: "the 225 kV one", "the MARLENHEIM side of the tap"; a
+  number tells two branches apart but not which is where, so it is the
+  last resort, left for the branches nothing else separates (twin
+  circuits have the same ends and voltage). The suffix names a substation
+  the operator knows rather than a tap's `Piquage A / B / C` name (a
+  middle stretch would read `entre Piquage … et Piquage …`, up to 95
+  characters). It is French, as the other words of the element names
+  (`Piquage`, `Tronçon`, `Poste près de`, `disjoncteur`). On fr225_400,
+  257 of the 300 read by a voltage or a side alone, 43 by a number alone
+  and 15 by both; no two branches read alike any more there, nor on
+  fr400, eur380_400 (563 branches told apart) and eur220_225_380_400
+  (1 427). The RTE grids give their branches no name (the id is the
+  code): untouched.
 
 **Where they show**:
 
 | Place | How |
 |---|---|
 | SLD title | `displayName(vlOverlay.vlName)` (`MANDARINS 400kV`), the id in the tooltip and a copy button (`CopyIdButton`) |
+| Line / transformer names — contingency list, sidebar overloads, action cards, Context tab, log | the `/api/branches` name map (`get_element_names` → `branch_names`) and the Context snapshot read the same names, one per branch. In the SLD a branch feeder reads by its far end (`MARLENHEIM 225kV`); where the far end has no name it reads by this name (`CHOLEL41HERBI (2)`, `build_feeder_labels` with `display_names`), never by an operator name two branches share. The feeder's `name` stays that operator name: it bridges an overload reported by it to the cell, and its tooltip carries the id |
 | NAD voltage-level labels | only substations are labelled: `applyVlNameBoxes` (run by `attachVlInteractions` on the N / N-1 / action tabs and by the action overview) hides a virtual bus's name box and connector — a point on a line, its `Piquage …` name shows on hover — and gives an unnamed substation's box its display name, once per diagram. On a grid of 500 voltage levels or more the names drawn are `VlLabelLayer`'s (`vl-name-labels.md`): same rule — no virtual bus, the display name first, pypowsybl's own text only where there is none |
 | Generator / load / busbar labels | `build_feeder_labels(network, vl, injections, display_names)` adds them to `feeder_labels` (`kind` = `generator` / `load` / `busbar`); `applyFeederRelabels` swaps them like a branch — a busbar label is never wrapped |
 | Hover on any relabelled feeder | a `<title>` on its feeder group: the raw id (`MANDAL71WARAN · relation_5674501-400` for a branch) — never inside the `<text>`, whose content the label passes match on |
@@ -238,9 +285,16 @@ the `/api/branches` name map, so the action cards name injections too.
   numbering, `seen_from`, `rewrite`, the line names and the SLD far end; the
   bounded walk against an unbounded one — ties, a substation at two
   voltages, far taps, seeded random grids, every substation left out — the
-  walk skipped on a grid without names, the namer built once per network),
-  plus the virtual-bus case of `test_context_map.py` and its snapshot reading
-  the namer it is handed.
+  walk skipped on a grid without names, the namer built once per network;
+  `TestBranchesToldApart`: stretches at a tap, a chain of them, parallel
+  circuits in either direction, two voltages, a line cut at real
+  substations, circuits and stretches of one name, an unnamed substation
+  end, transformers, a grid without names, a number never landing on
+  another branch's name, 200 seeded random grids with no two branches
+  alike, the `/api/branches` name map and the SLD fallback label),
+  `test_element_names.py::test_branch_side`, plus the virtual-bus case of
+  `test_context_map.py`, its snapshot reading the namer it is handed and
+  two stretches of one named line read apart there.
 - Frontend: `utils/svg/feederLabels.test.ts` (relabel + `wrapFeederLabel` +
   `data-feeder-nav` tagging, injections / busbars / tooltips / preview
   group-id lookup), the "feeder relabelling" / "overload halo via friendly

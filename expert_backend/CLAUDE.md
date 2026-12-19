@@ -249,7 +249,10 @@ expert_backend/
 │   │                              # by the feeder its bay serves; a nameless bus
 │   │                              # by the substations it ties ("Piquage A / B");
 │   │                              # a line between two that tie the same ones
-│   │                              # by that corridor once ("Tronçon A — B")
+│   │                              # by that corridor once ("Tronçon A — B");
+│   │                              # branch_side: where a branch lies, to tell
+│   │                              # apart branches of one name ("côté A",
+│   │                              # "entre piquages", "entre A et B")
 │   ├── equipment_names.py         # Network readers applying those rules:
 │   │                              # VoltageLevelNames (nameless buses — PyPSA
 │   │                              # virtual buses — walked to their nearest real
@@ -259,8 +262,14 @@ expert_backend/
 │   │                              # network_service.voltage_level_namer — the
 │   │                              # Context tab snapshot reads that one),
 │   │                              # branch_names (→ get_element_names and the
-│   │                              # Context tab: a corridor's stretches and
-│   │                              # parallel circuits numbered, "(1)", "(2)"),
+│   │                              # Context tab): one name per branch — those
+│   │                              # that would read alike (the stretches PyPSA
+│   │                              # cut a line into at its taps, one name at
+│   │                              # 225 and 400 kV, parallel circuits) told
+│   │                              # apart by their voltage, else their side
+│   │                              # ("BATZEL61MARL6 côté MARLENHEIM"), else
+│   │                              # numbered in id order, "(1)", "(2)", as a
+│   │                              # corridor's stretches are,
 │   │                              # injection_names (→ get_display_names → the
 │   │                              # /api/branches name map), busbar_names,
 │   │                              # switch_names (node-breaker bay walk),

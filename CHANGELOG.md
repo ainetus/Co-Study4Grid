@@ -7,6 +7,30 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — no two lines read alike
+
+- **Every line and transformer has a name of its own.** PyPSA cuts an RTE
+  line at its taps into stretches that all keep the line's name. On
+  fr225_400, 130 names were shared by 300 branches: the `BATZEL61REICH`
+  contingency read `Overloads: BATZEL61MARL6 (61.0% → 100.8%),
+  BATZEL61MARL6 (43.9% → 106.7%)`, one line listed twice to the eye. It now
+  reads `BATZEL61MARL6 côté MARLENHEIM`, `BATZEL61MARL6 côté BATZENDORF`.
+- **Told apart by what differs, in this order.** Their voltage first (`Liaison
+  400 kV Chooz B - Lonny 225kV` / `… 400kV`), then where each lies: its side of
+  the tap (`côté MARLENHEIM`), between two taps (`entre piquages`), between two
+  substations (`entre PERTAIN et TRANSLOY (LE)`). Branches nothing else
+  separates are numbered in id order (`CHEVAL72WARAN (1)` / `(2)`), as a
+  corridor's stretches already were. A number is the last resort because it
+  does not say which branch is which.
+- **One rule for every view.** The contingency list, the sidebar overloads,
+  the action cards, the Context tab, the interaction log and the switch names
+  of a manual action all read `equipment_names.branch_names`. An SLD feeder
+  whose far end has no name reads by that name too, no longer by an operator
+  name two branches share. The fr400, eur380_400 and eur220_225_380_400 grids
+  have no two alike any more. The RTE grids carry no branch names and are
+  unchanged.
+- Details: [`docs/features/sld-diagram-feeder-labels.md`](docs/features/sld-diagram-feeder-labels.md)
+  § 4, "Line / transformer that carries another one's name".
 ### Fixes — the islanded-pocket notice names what it describes
 
 - **The notice reads names, not ids.** When a contingency islands a radial

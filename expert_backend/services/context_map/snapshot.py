@@ -293,8 +293,9 @@ def capture_snapshot(network: Any, vl_names: VoltageLevelNames | None = None) ->
     # nameless bus by the substations it ties (``Piquage EMALES(LES) /
     # RANVILLE 225kV``), a missing or raw OSM line name by its ends
     # (``PONTEAU — REALTOR``), a stretch between two taps by its corridor
-    # (``Tronçon OTERO — LASTRAS (2)``). Lines and transformers take the
-    # contingency list's names, numbers included; tie lines and HVDC, which
+    # (``Tronçon OTERO — LASTRAS (2)``), two that carry one name by their
+    # side (``BATZEL61MARL6 côté MARLENHEIM``). Lines and transformers take
+    # the contingency list's names, suffixes included; tie lines and HVDC, which
     # it does not list, follow the same rule one by one.
     vl_names = vl_names or VoltageLevelNames(network)
     snap.names.update(vl_names.as_dict())
