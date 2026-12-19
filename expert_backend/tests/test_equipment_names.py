@@ -523,8 +523,11 @@ class TestVoltageLevelNames:
         # Between two taps that read alike, the stretch reads by them once.
         assert vls[FAR] == "Piquage ALPHA 225kV" and vls[NEAR] == "Piquage ALPHA (2) 225kV"
         assert lines["L_FAR_NEAR"] == "Tronçon ALPHA"
-        # A line keeps its own real name, even the one a virtual bus took.
-        assert lines["L_CODE_C"] == "CHARLL61DELTA"
+        # A line keeps its own real name, even the one a virtual bus took —
+        # its two stretches at that tap told apart by their side of it.
+        assert lines["L_CODE_C"] == "CHARLL61DELTA côté CHARLIE"
+        assert lines["L_CODE_D"] == "CHARLL61DELTA côté DELTA"
+        assert lines["L_TAP_CODE"] == "Liaison 225 kV n°1"
         assert vls[CODE_TAP] == "Piquage CHARLIE / DELTA 225kV"
         assert not any("virtual_" in name for name in {**vls, **lines}.values() if name != vls[LONE])
 
@@ -612,6 +615,196 @@ class TestCorridorStretches:
         assert names.corridor(T1, T2) is None
         # Nothing better than its raw name, as before.
         assert branch_names(net, names)["L_12"] == "way/1-225"
+
+
+# ---------------------------------------------------------------------------
+# Branches that carry one name — told apart, so none reads like another
+# ---------------------------------------------------------------------------
+
+MARL, BATZ, DETT = "VL_MARL", "VL_BATZ", "VL_DETT"
+TAP_B = "VL_virtual_relation_9_b_1-225"
+
+
+def _branches_network(lines: dict[str, tuple[str, str, str]],
+                      vls: dict[str, tuple[str, float]] | None = None,
+                      trafos: dict[str, tuple[str, str, str]] | None = None) -> MagicMock:
+    """Voltage levels ``{id: (name, kV)}`` — by default the substations
+    MARLENHEIM, BATZENDORF, DETTWILLER, ALPHA … DELTA at 225 kV and the taps
+    T1 … T3, TAP_B (raw-named PyPSA virtual buses) — tied by the lines and
+    transformers ``{id: (name, vl1, vl2)}``."""
+    if vls is None:
+        vls = {MARL: ("MARLENHEIM 225kV", 225.0), BATZ: ("BATZENDORF 225kV", 225.0),
+               DETT: ("DETTWILLER 225kV", 225.0)}
+        vls.update({f"VL_{w[0]}": (f"{w} 225kV", 225.0) for w in ("ALPHA", "BRAVO", "CHARLIE", "DELTA")})
+        vls.update({t: (f"{t[3:]} 225kV", 225.0) for t in (T1, T2, T3, TAP_B)})
+    net = MagicMock()
+    net.get_voltage_levels.return_value = _df(
+        {vl: {"name": name, "nominal_v": kv} for vl, (name, kv) in vls.items()}, ["name", "nominal_v"])
+    for getter, rows in (("get_lines", lines), ("get_2_windings_transformers", trafos or {})):
+        getattr(net, getter).return_value = _df(
+            {eid: {"name": name, "voltage_level1_id": a, "voltage_level2_id": b}
+             for eid, (name, a, b) in rows.items()}, LINE_COLS) if rows else pd.DataFrame(columns=LINE_COLS)
+    return net
+
+
+class TestBranchesToldApart:
+    def test_two_stretches_of_a_line_at_a_tap_read_by_their_side(self):
+        """BATZEL61MARL6 split at the tap to DETTWILLER: two stretches named
+        alike (the BATZEL61REICH contingency overloads both)."""
+        net = _branches_network({
+            "relation_9_b-225": ("BATZEL61MARL6", MARL, TAP_B),
+            "relation_9_c-225": ("BATZEL61MARL6", TAP_B, BATZ),
+            "L_DETT": ("DETTWL61PIQUA", TAP_B, DETT),
+        })
+        assert branch_names(net) == {
+            "relation_9_b-225": "BATZEL61MARL6 côté MARLENHEIM",
+            "relation_9_c-225": "BATZEL61MARL6 côté BATZENDORF",
+            # A name no other branch carries stays as it is.
+            "L_DETT": "DETTWL61PIQUA",
+        }
+
+    def test_stretches_between_two_taps_are_numbered_along_the_line(self):
+        net = _branches_network({
+            "rel_a": ("ALPHAL61BRAVO", "VL_A", T1), "rel_b": ("ALPHAL61BRAVO", T1, T2),
+            "rel_c": ("ALPHAL61BRAVO", T2, T3), "rel_d": ("ALPHAL61BRAVO", T3, "VL_B"),
+        })
+        assert branch_names(net) == {
+            "rel_a": "ALPHAL61BRAVO côté ALPHA",
+            "rel_b": "ALPHAL61BRAVO entre piquages (1)",
+            "rel_c": "ALPHAL61BRAVO entre piquages (2)",
+            "rel_d": "ALPHAL61BRAVO côté BRAVO",
+        }
+
+    def test_one_stretch_between_two_taps_needs_no_number(self):
+        net = _branches_network({
+            "rel_a": ("X", "VL_A", T1), "rel_b": ("X", T1, T2), "rel_c": ("X", T2, "VL_B"),
+        })
+        assert branch_names(net)["rel_b"] == "X entre piquages"
+
+    def test_parallel_circuits_are_numbered_in_id_order(self):
+        """Same ends, whichever way each was drawn: where they lie tells
+        them nothing, so it is left out."""
+        net = _branches_network({"L2": ("CHEVAL72WARAN", "VL_A", "VL_B"),
+                                 "L1": ("CHEVAL72WARAN", "VL_B", "VL_A")})
+        assert branch_names(net) == {"L1": "CHEVAL72WARAN (1)", "L2": "CHEVAL72WARAN (2)"}
+
+    def test_raw_named_parallel_circuits_are_numbered(self):
+        net = _branches_network({"way_2-225": ("way/2-225", "VL_A", "VL_B"),
+                                 "way_1-225": ("way/1-225", "VL_A", "VL_B")})
+        assert branch_names(net) == {"way_1-225": "ALPHA — BRAVO (1)", "way_2-225": "ALPHA — BRAVO (2)"}
+
+    def test_a_name_carried_at_two_voltages_reads_with_each(self):
+        """OSM named the 225 kV circuit after the 400 kV line on its towers."""
+        vls = {"VL_C225": ("CHOOZ 225kV", 225.0), "VL_L225": ("LONNY 225kV", 225.0),
+               "VL_C400": ("CHOOZ 400kV", 400.0), "VL_L400": ("LONNY 400kV", 400.0)}
+        net = _branches_network({"m-225": ("Liaison 400 kV Chooz B - Lonny", "VL_L225", "VL_C225"),
+                                 "m-400": ("Liaison 400 kV Chooz B - Lonny", "VL_L400", "VL_C400")}, vls)
+        assert branch_names(net) == {"m-225": "Liaison 400 kV Chooz B - Lonny 225kV",
+                                     "m-400": "Liaison 400 kV Chooz B - Lonny 400kV"}
+
+    def test_the_voltage_first_then_the_side(self):
+        vls = {"VL_H225": ("HENRI-PAUL 225kV", 225.0), "VL_V225": ("VIELMOULIN 225kV", 225.0),
+               "VL_H400": ("HENRI-PAUL 400kV", 400.0), "VL_V400": ("VIELMOULIN 400kV", 400.0),
+               "VL_virtual_way_1_1-225": ("virtual_way_1_1-225 225kV", 225.0)}
+        tap = "VL_virtual_way_1_1-225"
+        name = "Liaison 400 kV Henri-Paul - Vielmoulin"
+        net = _branches_network({"a-225": (name, "VL_V225", tap), "b-225": (name, tap, "VL_H225"),
+                                 "c-400": (name, "VL_V400", "VL_H400")}, vls)
+        assert branch_names(net) == {"a-225": f"{name} 225kV côté VIELMOULIN",
+                                     "b-225": f"{name} 225kV côté HENRI-PAUL",
+                                     "c-400": f"{name} 400kV"}
+
+    def test_a_line_cut_at_real_substations_reads_by_its_two_ends(self):
+        net = _branches_network({"m": ("Liaison Alpha - Delta", "VL_D", "VL_C"),
+                                 "w_a": ("Liaison Alpha - Delta", "VL_A", "VL_B"),
+                                 "w_b": ("Liaison Alpha - Delta", "VL_C", "VL_B")})
+        assert branch_names(net) == {"m": "Liaison Alpha - Delta entre CHARLIE et DELTA",
+                                     "w_a": "Liaison Alpha - Delta entre ALPHA et BRAVO",
+                                     "w_b": "Liaison Alpha - Delta entre BRAVO et CHARLIE"}
+
+    def test_circuits_and_stretches_of_one_name(self):
+        """Two whole circuits and a third cut at a tap, all one name."""
+        net = _branches_network({"r6": ("G.COUL61VAUPA", "VL_A", "VL_B"),
+                                 "r7": ("G.COUL61VAUPA", "VL_A", "VL_B"),
+                                 "r8_a": ("G.COUL61VAUPA", "VL_A", T1),
+                                 "r8_b": ("G.COUL61VAUPA", T1, "VL_B")})
+        assert branch_names(net) == {"r6": "G.COUL61VAUPA entre ALPHA et BRAVO (1)",
+                                     "r7": "G.COUL61VAUPA entre ALPHA et BRAVO (2)",
+                                     "r8_a": "G.COUL61VAUPA côté ALPHA",
+                                     "r8_b": "G.COUL61VAUPA côté BRAVO"}
+
+    def test_two_stretches_on_one_side_are_numbered(self):
+        net = _branches_network({"w50": ("Arenc - Septemes", T1, "VL_B"),
+                                 "w52": ("Arenc - Septemes", T1, "VL_B"),
+                                 "w32": ("Arenc - Septemes", "VL_A", T1)})
+        assert branch_names(net) == {"w50": "Arenc - Septemes côté BRAVO (1)",
+                                     "w52": "Arenc - Septemes côté BRAVO (2)",
+                                     "w32": "Arenc - Septemes côté ALPHA"}
+
+    def test_a_substation_never_named_reads_like_a_tap(self):
+        """Not ``entre BRAVO et Poste près de BRAVO / CHARLIE``."""
+        net = _branches_network({"a": ("ANSERL61DOUVR", "VL_B", "VL_D"),
+                                 "b": ("ANSERL61DOUVR", "VL_B", POSTE),
+                                 "L_POSTE_C": ("", POSTE, "VL_C")},
+                                vls={**{f"VL_{w[0]}": (f"{w} 225kV", 225.0) for w in ("BRAVO", "CHARLIE", "DELTA")},
+                                     POSTE: ("way_9-225 225kV", 225.0)})
+        names = branch_names(net)
+        assert names["a"] == "ANSERL61DOUVR entre BRAVO et DELTA"
+        assert names["b"] == "ANSERL61DOUVR côté BRAVO"
+
+    def test_transformers_read_with_both_voltages(self):
+        vls = {"VL_A400": ("ALPHA 400kV", 400.0), "VL_A225": ("ALPHA 225kV", 225.0),
+               "VL_B225": ("BRAVO 225kV", 225.0), "VL_B63": ("BRAVO 63kV", 63.0)}
+        net = _branches_network({}, vls, trafos={"T_A": ("TR 1", "VL_A225", "VL_A400"),
+                                                 "T_B": ("TR 1", "VL_B225", "VL_B63")})
+        assert branch_names(net) == {"T_A": "TR 1 400/225kV", "T_B": "TR 1 225/63kV"}
+
+    def test_a_grid_without_names_numbers_them(self):
+        """An RTE grid: no substation name to tell them apart by."""
+        vls = {vl: ("", 400.0) for vl in ("V1", "V2", "V3", "V4")}
+        net = _branches_network({"L_B": ("CHOLEL41HERBI", "V3", "V4"),
+                                 "L_A": ("CHOLEL41HERBI", "V1", "V2")}, vls)
+        assert branch_names(net) == {"L_A": "CHOLEL41HERBI (1)", "L_B": "CHOLEL41HERBI (2)"}
+
+    def test_a_number_never_lands_on_another_branchs_name(self):
+        net = _branches_network({"L1": ("X", "VL_A", "VL_B"), "L2": ("X", "VL_A", "VL_B"),
+                                 "L3": ("X (1)", "VL_C", "VL_D")})
+        names = branch_names(net)
+        assert len(set(names.values())) == 3
+        assert names["L2"] == "X (2)"
+
+    def test_every_branch_reads_alone_on_random_grids(self):
+        """200 seeded grids: a few names over many lines between substations
+        (two voltages), taps and unnamed substations — no two read alike."""
+        rng = random.Random(7)
+        for _ in range(200):
+            vls = {f"VL_{i}": (rng.choice(["", f"S{i} 225kV"]), rng.choice([225.0, 400.0])) for i in range(6)}
+            vls.update({f"VL_virtual_way_{i}_1-225": (f"virtual_way_{i}_1-225 225kV", 225.0) for i in range(4)})
+            ids = list(vls)
+            lines = {f"L{j}": (rng.choice(["X", "Y", "way/1-225", ""]), *rng.sample(ids, 2))
+                     for j in range(rng.randint(2, 14))}
+            names = branch_names(_branches_network(lines, vls))
+            assert len(set(names.values())) == len(names), names
+
+    def test_every_view_reads_the_names_told_apart(self):
+        """The contingency list / overloads / action cards (the
+        ``/api/branches`` name map) and the SLD of a grid without voltage-level
+        names, where a feeder falls back on its branch's name."""
+        service = NetworkService()
+        service.network = _branches_network({"relation_9_b-225": ("BATZEL61MARL6", MARL, TAP_B),
+                                             "relation_9_c-225": ("BATZEL61MARL6", TAP_B, BATZ)})
+        display = service.get_display_names()
+        assert display["relation_9_b-225"] == "BATZEL61MARL6 côté MARLENHEIM"
+        assert display["relation_9_c-225"] == "BATZEL61MARL6 côté BATZENDORF"
+
+        vls = {vl: ("", 400.0) for vl in ("V1", "V2", "V3")}
+        net = _branches_network({"L_A": ("CHOLEL41HERBI", "V1", "V2"),
+                                 "L_B": ("CHOLEL41HERBI", "V1", "V3")}, vls)
+        labels = build_feeder_labels(net, "V1", {}, branch_names(net), VoltageLevelNames(net))
+        assert labels["L_A"]["label"] == "CHOLEL41HERBI (1)"
+        assert labels["L_B"]["label"] == "CHOLEL41HERBI (2)"
+        # The operator name still bridges an overload reported by it.
+        assert labels["L_A"]["name"] == labels["L_B"]["name"] == "CHOLEL41HERBI"
 
 
 # ---------------------------------------------------------------------------

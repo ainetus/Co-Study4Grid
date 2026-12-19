@@ -362,6 +362,17 @@ class TestCountryMesh:
         assert snap.names["relation_1_a-400"] == "PONTEAU \u2014 Piquage REALTOR"
         assert snap.names["relation_1_b-400"] == "Piquage PONTEAU \u2014 REALTOR"
 
+    def test_two_stretches_of_one_named_line_read_apart(self):
+        """The line PONTEAU — REALTOR cut at the tap, both stretches carrying
+        its name: each reads by its side of the tap, as in the contingency
+        list."""
+        net = _tap_network()
+        for lid in ("relation_1_a-400", "relation_1_b-400"):
+            net._lines.loc[lid, "name"] = "PONTEL71REALT"
+        snap = capture_snapshot(net)
+        assert snap.names["relation_1_a-400"] == "PONTEL71REALT côté PONTEAU"
+        assert snap.names["relation_1_b-400"] == "PONTEL71REALT côté REALTOR"
+
     def test_a_stretch_between_two_taps_reads_by_its_corridor(self):
         """Two taps on the PONTEAU — REALTOR line and two circuits between
         them: each reads by the corridor, numbered as in the contingency list."""

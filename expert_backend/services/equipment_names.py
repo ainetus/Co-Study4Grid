@@ -25,6 +25,7 @@ from typing import Any
 from expert_backend.services.element_names import (
     INJECTION_NOUNS,
     branch_display_name,
+    branch_side,
     corridor_name,
     injection_display_name,
     is_real_name,
@@ -210,6 +211,17 @@ class VoltageLevelNames:
         """The voltage level's display name (its id when it has none)."""
         return self._names.get(vl, vl)
 
+    def place(self, vl: str) -> str | None:
+        """The substation's own name, without the voltage (``CHASTANG
+        (LE)``); ``None`` for a nameless bus — a tap, or a substation OSM
+        never named, read by the ones it ties."""
+        own = self._own.get(vl)
+        return short_vl_name(own) if own else None
+
+    def kv(self, vl: str) -> str:
+        """Its nominal voltage (``225kV``), ``''`` when unknown."""
+        return self._kv.get(vl, "")
+
     def seen_from(self, vl: str, other_vl: str) -> str | None:
         """Its display name at the end of a branch whose other end is
         ``other_vl`` — a nameless bus leaves that substation out; ``None``
@@ -245,8 +257,70 @@ class VoltageLevelNames:
         return _RAW_BUS_TOKEN.sub(lambda m: self._raw_tokens.get(m.group(0), m.group(0)), text)
 
 
+def _alike(names: dict[str, str]) -> list[list[str]]:
+    """The ids of each display name several elements share."""
+    ids_by_name: dict[str, list[str]] = defaultdict(list)
+    for eid, name in names.items():
+        ids_by_name[name].append(eid)
+    return [ids for ids in ids_by_name.values() if len(ids) > 1]
+
+
+def _numbered(names: dict[str, str]) -> dict[str, str]:
+    """``names`` with the ones several elements share numbered in id order
+    (``X (1)``, ``X (2)``), until none is shared."""
+    out = dict(names)
+    while alike := _alike(out):
+        for ids in alike:
+            for i, eid in enumerate(sorted(ids), start=1):
+                out[eid] = f"{out[eid]} ({i})"
+    return out
+
+
+def _branch_kv(vl1: str, vl2: str, vl_names: VoltageLevelNames) -> str:
+    """A branch's voltage: ``225kV`` for a line, ``400/225kV`` for a
+    transformer; ``''`` when unknown."""
+    kvs = sorted({kv for kv in (vl_names.kv(vl1), vl_names.kv(vl2)) if kv},
+                 key=lambda kv: -float(kv.removesuffix("kV")))
+    if len(kvs) < 2:
+        return kvs[0] if kvs else ""
+    return f"{kvs[0].removesuffix('kV')}/{kvs[1]}"
+
+
+def _side(ends: tuple[str, str], vl_names: VoltageLevelNames) -> str | None:
+    """``branch_side`` of a branch between ``ends`` — a PyPSA virtual bus is a tap."""
+    vl1, vl2 = ends
+    return branch_side(vl_names.place(vl1), vl_names.place(vl2), _is_virtual(vl1), _is_virtual(vl2))
+
+
+def _told_apart(names: dict[str, str], ends: dict[str, tuple[str, str]],
+                vl_names: VoltageLevelNames) -> dict[str, str]:
+    """``names`` with the branches that share one told apart by what differs:
+    their voltage when it does (``Liaison 400 kV Chooz B - Lonny 225kV`` /
+    ``… 400kV``), else where each lies (``branch_side``: ``BATZEL61MARL6
+    côté MARLENHEIM`` / ``côté BATZENDORF``, a stretch between two taps
+    ``entre piquages``). A side every one of them shares tells them nothing
+    and is left out. Those still alike are numbered by ``_numbered``."""
+    out = dict(names)
+    for ids in _alike(names):
+        by_kv: dict[str, list[str]] = defaultdict(list)
+        for eid in ids:
+            by_kv[_branch_kv(*ends[eid], vl_names)].append(eid)
+        if len(by_kv) > 1:
+            for kv, members in by_kv.items():
+                for eid in members:
+                    out[eid] = f"{out[eid]} {kv}".rstrip()
+        for members in by_kv.values():
+            sides = {eid: _side(ends[eid], vl_names) for eid in members}
+            if len(set(sides.values())) > 1:
+                for eid, side in sides.items():
+                    if side:
+                        out[eid] = f"{out[eid]} {side}"
+    return out
+
+
 def branch_names(network: Any, vl_names: VoltageLevelNames | None = None) -> dict[str, str]:
-    """``{line / two-winding transformer id: display name}``.
+    """``{line / two-winding transformer id: display name}``, one name per
+    branch.
 
     ``branch_display_name`` with each end seen from the other (a tap leaves
     out the substation at the far end: ``RANVILLE — Piquage EMALES(LES)``),
@@ -254,15 +328,22 @@ def branch_names(network: Any, vl_names: VoltageLevelNames | None = None) -> dic
     no real name between two nameless buses that tie the same substations is
     a stretch of the line between them: it reads by them once (``Tronçon
     OTERO — LASTRAS``), not by two ends that read alike (``Piquage OTERO /
-    LASTRAS — Piquage OTERO / LASTRAS (2)``). Several on one corridor — its
-    successive stretches, or parallel circuits — are numbered in id order
-    (``Tronçon OTERO — LASTRAS (1)``, ``(2)``), as the SLD and the log
-    number parallel circuits. The numbers take every branch of the network,
-    so each view (contingency list, Context tab, log) reads the same ones.
+    LASTRAS — Piquage OTERO / LASTRAS (2)``).
+
+    Branches that would read alike are told apart (``_told_apart``): the
+    stretches PyPSA cut a named line into at its taps, a 225 kV and a 400 kV
+    circuit OSM gave one name, parallel circuits. By their voltage when it
+    differs, else by where each lies (``BATZEL61MARL6 côté MARLENHEIM``),
+    else — parallel circuits, several stretches of one corridor — numbered in
+    id order (``CHEVAL72WARAN (1)``, ``Tronçon OTERO — LASTRAS (2)``), as the
+    SLD and the log number parallel circuits. That takes every branch of the
+    network, so each view (contingency list, overloads, action cards, Context
+    tab, log) reads the same names.
     """
     vl_names = vl_names or VoltageLevelNames(network)
-    out: dict[str, str] = {}
-    stretches: dict[str, list[str]] = defaultdict(list)
+    named: dict[str, str] = {}
+    ends: dict[str, tuple[str, str]] = {}
+    stretches: dict[str, str] = {}
     for getter in ("get_lines", "get_2_windings_transformers"):
         df = _table(network, getter, ["name", "voltage_level1_id", "voltage_level2_id"])
         if df is None:
@@ -272,18 +353,13 @@ def branch_names(network: Any, vl_names: VoltageLevelNames | None = None) -> dic
             eid, vl1, vl2 = str(eid), str(vl1), str(vl2)
             places = None if is_real_name(name, eid) else vl_names.corridor(vl1, vl2)
             if places:
-                stretches[corridor_name(places)].append(eid)
+                stretches[eid] = corridor_name(places)
                 continue
             display = branch_display_name(eid, name, vl_names.seen_from(vl1, vl2), vl_names.seen_from(vl2, vl1))
             if display:
-                out[eid] = vl_names.rewrite(display)
-    for name, ids in stretches.items():
-        if len(ids) == 1:
-            out[ids[0]] = name
-            continue
-        for i, eid in enumerate(sorted(ids), start=1):
-            out[eid] = f"{name} ({i})"
-    return out
+                named[eid] = vl_names.rewrite(display)
+                ends[eid] = (vl1, vl2)
+    return _numbered({**_told_apart(named, ends, vl_names), **stretches})
 
 
 def injection_names(

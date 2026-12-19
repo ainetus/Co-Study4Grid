@@ -15,9 +15,10 @@ const NAME_JOINER = ' + ';
 
 /**
  * The name each element reads by in the log: its display name, made unique.
- * Parallel circuits share one (`PONTEAU — REALTOR`): they take a 1-based
- * index in id order, as their SLD feeder labels do (`PONTEAU — REALTOR 1`),
- * so every logged name maps back to one id.
+ * The backend gives every branch its own (`branch_names`); a name the map
+ * still holds twice — an element of another kind reading like a branch —
+ * takes a 1-based index in id order (`X 1` / `X 2`), so every logged name
+ * maps back to one id.
  */
 export function uniqueLogNames(displayNames: Record<string, string>): Map<string, string> {
     const idsByName = new Map<string, string[]>();

@@ -969,7 +969,7 @@ the saved log (`restore`).
 
 Elements by name: log ids as they are — the logger rewrites every id
 of the study's name map (set through `useElementNames`) to its display
-name (parallel circuits indexed) and keeps the way back in the entry's
+name (one per branch from the backend; a name still shared indexed) and keeps the way back in the entry's
 `ids`; `toReplayLog` gives the log back by id for a replay.
 
 When adding a new gesture:

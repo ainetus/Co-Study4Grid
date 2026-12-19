@@ -302,7 +302,9 @@ class NetworkService:
         PyPSA merged from several OSM ways), gives way to the voltage-level
         names at each endpoint (e.g. ``CHARPENAY — ST-VULBAS-EST``), and a
         stretch between two taps on one corridor reads by it once (``Tronçon
-        OTERO — LASTRAS``) — the rule every view shares
+        OTERO — LASTRAS``). No two branches read alike: those that would are
+        told apart by their voltage, their side (``BATZEL61MARL6 côté
+        MARLENHEIM``) or a number — the rule every view shares
         (``equipment_names.branch_names``).
         """
         if not self.network:

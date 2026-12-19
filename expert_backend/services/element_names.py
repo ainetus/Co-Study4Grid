@@ -23,7 +23,9 @@ code or name) — and a substation OSM never named read by the real substations
 they tie (``nameless_bus_name``: ``Piquage EMALES(LES) / RANVILLE 225kV``): a
 voltage-level label never shows a line's name. A line between two such buses
 that tie the same substations reads by them once (``corridor_name``:
-``Tronçon OTERO — LASTRAS``), not by two ends that read alike.
+``Tronçon OTERO — LASTRAS``), not by two ends that read alike. Branches that
+carry one name — the stretches of a line cut at its taps — are told apart by
+where each lies (``branch_side``: ``BATZEL61MARL6 côté MARLENHEIM``).
 """
 from __future__ import annotations
 
@@ -79,6 +81,27 @@ def corridor_name(places: list[str]) -> str:
     ``Tronçon OTERO — LASTRAS``, where its ends would read ``Piquage OTERO /
     LASTRAS — Piquage OTERO / LASTRAS (2)``."""
     return f"Tronçon {' — '.join(places)}"
+
+
+def branch_side(place1: str | None, place2: str | None, tap1: bool, tap2: bool) -> str | None:
+    """Where a branch lies, to tell it from the others that carry its name:
+    between two taps (``entre piquages``), from a substation to a tap — its
+    side of the tap (``côté MARLENHEIM``) — or between two substations
+    (``entre PERTAIN et TRANSLOY (LE)``, sorted so parallel circuits read
+    alike whichever way they were drawn). ``place1`` / ``place2`` are the
+    ends' own names without their voltage, ``None`` for a tap or a
+    substation never named (read like a tap: ``côté BERCLAU``, not a ``Poste
+    près de …`` that would double the label); ``tap1`` / ``tap2`` whether an
+    end is a tap. ``None`` when nothing tells where it lies."""
+    if tap1 and tap2:
+        return "entre piquages"
+    if place1 and place2:
+        if place1 == place2:
+            return None
+        first, second = sorted((place1, place2), key=str.casefold)
+        return f"entre {first} et {second}"
+    place = place1 or place2
+    return f"côté {place}" if place else None
 
 
 #: What an unnamed injection is, for its fallback display name.
