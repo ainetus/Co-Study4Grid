@@ -1635,7 +1635,7 @@ function App() {
           hasActions={Object.keys(result?.actions || {}).length > 0}
         >
           {sidebarSwitchedToFeed && result?.antenna_meta && (
-            <AntennaNotice meta={result.antenna_meta} />
+            <AntennaNotice meta={result.antenna_meta} displayName={displayName} />
           )}
           {sidebarSwitchedToFeed && (
           <ActionFeed
