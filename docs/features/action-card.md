@@ -87,13 +87,25 @@ After:
    action (the sidebar summary).
    **Before → after, on the viewing card**: each loading reads `N-1 → after
    the action` (`85.2% → 97.1%  LINE_A`, the N-1 rate muted, the hover text
-   giving both and the change in points) — the most loaded line and every
-   overload of the contingency. No words are added to the rows: what stands
-   out is said by a pictogram **in front of the figure**, its meaning on hover:
-   - **crown** — the contingency's overload that was the most loaded before
-     the action. On the max row it replaces the former *still the most
-     loaded* words (the crown when that line was also the most loaded
-     before, the overload's peak-line pictogram otherwise);
+   giving both and the change in points) — the most loaded line and, of the
+   constraints the contingency had (those the operator left out of the
+   analysis included), **only the one still the most loaded after the
+   action**: on the max row when it is the most loaded line, else on a row of
+   its own. With several constraints, a **resolved pill** (`✓ 1/2`, green when
+   all, red when none, amber between) says how many the action brings to the
+   monitoring factor or below; its hover gives each of the others before →
+   after, resolved or still overloaded (`utils/loadingEvolution.priorConstraints`,
+   `components/ResolvedConstraintsPill`). The one that was the most loaded
+   before the action is told on hovering its figure. Under the most
+   loaded line, the **new constraints** the action creates — the other lines
+   it overloads that the contingency did not, nor the N state — each
+   `before → after`, led by the warning pictogram; when it creates none, the
+   most loaded line stands alone (the count pill tells them at rest). No words are added
+   to the rows: what stands out is said by a pictogram **in front of the
+   figure**, its meaning on hover:
+   - the overloads' **peak-line** pictogram on the max row — the former
+     *still the most loaded* words — when the most loaded line is still the
+     contingency's overload;
    - **rising trend** (amber) — the **largest rise**: of the lines the action
      leaves at or above 80 %, the one whose loading rose the most;
    - **falling trend** (green) — the **largest drop**: of the lines at or
@@ -104,12 +116,17 @@ After:
    figures come from the backend's `loading_evolution`
    (`compute_loading_evolution` in `services/analysis/action_enrichment.py`:
    `max_line` with its N-1 loading, `most_increased`, `most_decreased`, each
-   `{line, rho_before, rho_after}`, over the lines of the max loading —
+   `{line, rho_before, rho_after}`, `overloads_after`, the same for each line
+   of `lines_overloaded_after`, and `constraints`, the same for each N-1
+   overload of step 1 — step 2 narrows `lines_overloaded_names` to the
+   selected ones and keeps the whole list as `lines_overloaded_names_all`,
+   while `rho_before` / `rho_after` cover the selected ones only; rise and
+   drop are read over the lines of the max loading —
    monitored, with a permanent limit), for the suggestions (step 2, against
    the step-1 N-1 observation) and the manual simulations alike, saved with
    the session; the card reads them through `utils/loadingEvolution.ts`. A
-   session saved before the field shows the overloads' N-1 rate (from
-   `rho_before`) and no rise / drop. At rest the card keeps the max loading
+   session saved before the field shows the analysed overloads' N-1 rate
+   (from `rho_before`) and no rise / drop. At rest the card keeps the max loading
    alone.
    The **sidebar summary** reads the contingency's overloads the same way,
    one step earlier: `MANDAL71WARAN (78.0% → 105.2%)` — before the
@@ -263,8 +280,10 @@ and the Manual Selection dropdown opens under that header.
 | Column | Reads |
 |---|---|
 | Action | the title the card gives it (`ActionName`, the id on hover / copy), and *divergent* / *islanded* for a load-flow failure or an islanding |
-| Contingency overload — Loading, Line | of the lines the contingency overloads, the one still the most loaded after the action: its loading (`rho_after`, aligned with the overloads as on the card) and its name; its N-1 loading (`rho_before`) on hover, and *open one end · N MVAr* when the action leaves it open at one end (charging current, not power flow) |
+| Contingency overload — Loading, Line | of the lines the contingency overloads — those left out of the analysis too (`loading_evolution.constraints`, else `rho_after` aligned with the analysed overloads) — the one still the most loaded after the action: its loading and its name; its N-1 loading on hover, and *open one end · N MVAr* when the action leaves it open at one end (charging current, not power flow) |
+| Contingency overload — Resolved | the card's resolved pill: how many of those constraints the action resolves (`1/2`), the others before → after on hover |
 | Max loading — Loading, Line | the highest loading in the network after the action (`max_rho`) and its line (`max_rho_line`) — the card's max-loading row |
+| Overloads left | the card's count pill, at 1 and 0 too: how many lines stay overloaded after the action, their list on hover (`utils/overloadsAfter`) |
 | Decision | the card's star (select) and cross (reject), pictograms alone — each named by its tooltip — through the same handlers. The decision taken shows pressed (tinted, the star filled) and inert; the other button changes it: a selected action rejected leaves the selection, a rejected one selected joins it. A suggestion has neither pressed |
 
 Each loading takes the card's colours: above the monitoring factor red,
