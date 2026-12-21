@@ -329,6 +329,87 @@ diagram tab.
 Code: `components/ActionComparisonModal.tsx` (the modal, owned by
 `ActionFeed`), `utils/actionComparison.ts` (the rows and their order, pure).
 
+## The Table — every branch, before and after the action
+
+**Table**, at the end of a card's max-loading row, opens the detail behind
+the card's figures: every line and 2-winding transformer of the network,
+its active flow and its loading in the contingency state (N-1) and after
+the action, and their changes — the largest loading changes first, whatever
+their sign. The button is quiet at rest (always in sight: hidden, it would
+leave its line blank when it wraps under a full row) and a button on the
+card under the pointer and the card on view. Its click opens the table, not
+the card.
+
+| Column | Reads |
+|---|---|
+| Branch | its display name (`branch_names`), the id on hover; `TR` before a transformer; a chip when the action changes its state — *opened*, *closed*, *open one end* — or for the *contingency* and a branch *out* in both states. A click on the name closes the table and shows the branch on the action's diagram (the card's `onAssetClick`, tab `action`) |
+| kV | the nominal voltage of its ends, `400/225` for a transformer |
+| End 1 / End 2 — Substation, Region, Ctry | each end's voltage level (display name, id on hover), its RTE region and its country (name on hover) — the Context tab's zoning. *Region* only on the region mesh (a French grid with `regionCvg`, or the regions `context_map/regions` infers for a France-only PyPSA grid), *Ctry* only when the grid spans two countries or more |
+| Active flow (MW) — N-1, After, Δ | the active power at end 1, its direction by an arrow (→ from end 1 to end 2, ← back), `⇄` when the action reverses it; Δ is the diagrams' Impacts change (terminal-aware: positive, the flow grows in its main direction — a reversal changes by the sum of both) |
+| Loading — N-1, After, Δ pt | the larger end's loading, % of its permanent limit, tinted as the card's (above the monitoring factor red, within 5 % of it orange); `—` without a limit; Δ in percentage points |
+
+Each Δ carries a data bar in the left half of its cell, tinted by its sign
+(the Impacts orange for a rise, its blue for a drop) and scaled on the whole
+grid's largest change, so the bars read alike whatever the filters.
+
+**Filters — under each column's header.** The header's last row holds
+each column's own filter, right under its name, so a filter always says
+which values it reads:
+
+| Under | Filter |
+|---|---|
+| Branch | text: every word typed must be in the branch's name or id (accents aside) — the focus is there when the table opens |
+| kV | the voltages picked (a compact picker: `All`, `225 kV`, `2 picked`; its menu ticks the values, with their counts, and stays open while several are picked): a branch with either end at one stays — the column shows both ends, `400/225` |
+| Substation (end 1, end 2) | text, on that end's voltage-level name or id |
+| Region, Ctry (end 1, end 2) | the values picked, on that end: the picker lists that column's own values |
+| each figure | a threshold: `50` keeps 50 or more either way (an amplitude), `+5` 5 or more (a rise, or a flow from end 1 to end 2), `-5` -5 or less, `<20` under 20 either way; a decimal comma reads as a point, an invalid entry is outlined red and filters nothing, a row without the figure fails it |
+
+A filter in use is tinted. The title bar carries what belongs to no single
+column: **End filters match either end** — end 1 / end 2 is only the
+branch's own orientation, so with it an end's filter (substation, region,
+country) keeps a branch when either end matches, whichever end's column it
+is set under, and its picker then lists both ends' values; **Cross-border
+only** (multi-country grids: the two ends in different countries); *N
+filters on* and **Reset filters**. Escape in an open picker closes the
+picker, not the table (`useModalKeyboard` leaves Escape to an
+`aria-expanded` element). **The filters outlive the table** (they live in
+`ActionFeed`): going through several actions keeps the same view of the
+grid.
+
+**Sort.** A header sorts by its column: the first click on a figure puts
+the largest first (flows and changes by their amplitude, loadings by
+value), on a text A → Z; a second click flips it. Rows without the figure
+stay last either way; the larger loading change, then the larger flow
+change, break a tie. Each opening starts on *Δ pt*, largest first.
+
+**Scale.** The body draws only the rows in sight (fixed-height rows, two
+spacers; the rows' drawn height is measured so the window never drifts):
+a European grid's tens of thousands of branches scroll as smoothly as
+fr225_400's 1 990. The columns have fixed widths, every figure in sight at
+1366 px. The footer counts the rows shown (`11 of 1,990 branches · sorted
+by |Δ loading| ▼`), recalls the arrows, and **Export CSV** downloads them
+(RFC 4180, flows signed from end 1 to end 2, every column the table shows
+plus the ids). A load flow that did not converge after the action is said
+above the table; an action whose simulated state the backend no longer
+holds (a reloaded session) asks to open its card first, with **Retry**.
+
+The table opens with the focus in the branch filter. ✕, *Close*, Escape or a click
+on the backdrop closes it. It records `branch_table_opened`,
+`branch_table_sorted`, `branch_table_filtered` (the whole filter state,
+once the typing pauses), `branch_table_exported` and `branch_table_closed`
+([`interaction-logging.md`](interaction-logging.md)).
+
+Data: `POST /api/action-branch-table` (`DiagramMixin.get_action_branch_table`,
+`services/diagram/branch_table.py`) reads both states under the network
+lock — the action's variant, then the contingency variant — and restores
+each; the names come from the network service, the zones from the Context
+tab's map. ~0.1–0.3 s and ~0.9 MB (before gzip) on fr225_400.
+
+Code: `components/BranchTableModal.tsx` (the modal, owned by `ActionFeed`),
+`components/ColumnPicker.tsx` (the compact value picker of the filter row),
+`utils/branchTable.ts` (filters, thresholds, sort, CSV, pure — and the
+payload types).
+
 ## Design principles applied
 
 No design skill was available when this landed, so the redesign states its
@@ -412,4 +493,10 @@ its reset on each opening, the reveal footer, closing, logging, a toast above
 the backdrop) and the *header layout and the Compare Actions table* block of
 `ActionFeed.test.tsx` (the buttons' places, the rows listed — revealed
 suggestions only — a decision taken from the table, the row keeping its
-place, and a suggestion revealed from the table joining its rows).
+place, and a suggestion revealed from the table joining its rows). The Table:
+`utils/branchTable.test.ts` (thresholds, filters, sort, facets, CSV),
+`BranchTableModal.test.tsx` (the order, the figures and chips, the zone
+columns, each filter under its header, either end, Escape in a picker, sorting, logging, showing a branch, CSV, a missing
+state, a divergent load flow), the *action card's Table* block of
+`ActionFeed.test.tsx` (the button, filters kept from one action to the
+next, a branch shown on the diagram) and `test_branch_table.py` (backend).

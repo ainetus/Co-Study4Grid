@@ -121,6 +121,12 @@ type InteractionType =
   | 'compare_modal_opened'         // User opened the Compare Actions table
   | 'compare_modal_closed'         // User closed the Compare Actions table
   | 'compare_modal_sorted'         // User sorted the Compare Actions table by a loading column
+  // === Action branch table (the card's Table) ===
+  | 'branch_table_opened'          // User opened an action's Table (every branch, N-1 → after)
+  | 'branch_table_closed'          // User closed it
+  | 'branch_table_sorted'          // User sorted it by a column
+  | 'branch_table_filtered'        // User changed its filters (logged once the typing pauses)
+  | 'branch_table_exported'        // User exported the rows shown as CSV
   // === Visualization ===
   | 'diagram_tab_changed'          // User switched tab (context / n / contingency / overflow / action)
   | 'tab_detached'                 // User detached a viz tab into its own browser window
@@ -300,6 +306,16 @@ Each event's `details` field contains **all parameters needed to replay** the us
 | `compare_modal_opened` | `{ n_actions: number }` — the rows the table lists: the feed's selected cards, the suggestions revealed so far and the rejected ones. | Click **Compare** on the right of the *Remedial Actions* title |
 | `compare_modal_closed` | `{}` — ✕, Close, Escape or a click on the backdrop. | Close the table |
 | `compare_modal_sorted` | `{ column: 'overload' \| 'max', direction: 'asc' \| 'desc' }` — the table sorted by the loading of the contingency's overloaded line still the most loaded (`overload`) or by the max loading (`max`); a first click sorts ascending, a second one flips it. Each opening starts sorted by `max` ascending, the feed's own order — a sort does not carry over to the next opening. | Click the column's *Loading* header |
+
+### Action branch table (the card's *Table*)
+
+| Event | Details | Replay Action |
+|-------|---------|---------------|
+| `branch_table_opened` | `{ action_id: string }` — the action whose table opens: every branch's flow and loading in N-1 and after the action. | Click **Table** on the action's card |
+| `branch_table_closed` | `{ action_id: string }` — ✕, Close, Escape, a click on the backdrop, or a branch name clicked to show it on the action's diagram (that click is then logged as the card's `asset_clicked`, `tab: 'action'`). | Close the table |
+| `branch_table_sorted` | `{ column: string, direction: 'asc' \| 'desc' }` — `column` ∈ `name`, `kv`, `vl1_name`, `region1`, `country1`, `vl2_name`, `region2`, `country2`, `p_before`, `p_after`, `p_delta`, `loading_before`, `loading_after`, `loading_delta`. A first click sorts a figure largest first (flows and changes by their amplitude), a text A → Z; a second one flips it. Each opening starts on `loading_delta`, `desc`. | Click the column's header |
+| `branch_table_filtered` | `{ action_id, text: { name?, vl1_name?, vl2_name?: string }, voltages: number[], zones: { region1?, region2?, country1?, country2?: string[] }, either_end: bool, cross_border: bool, thresholds: { [column]: string } }` — the whole filter state, logged once the operator pauses (0.8 s), not per keystroke: the filter under each column's header (the text typed under *Branch* / an end's *Substation*, the values picked under *kV* / *Region* / *Ctry*, the threshold under a figure — `50`, `+5`, `-5`, `<20`, see [`action-card.md`](action-card.md#the-table--every-branch-before-and-after-the-action)), and the title bar's *End filters match either end* and *Cross-border only*. The filters carry over to the next action's table. | Set the filters to this state |
+| `branch_table_exported` | `{ action_id, n_rows: number }` — the rows shown, downloaded as CSV. | Click **Export CSV** |
 
 ### Visualization
 

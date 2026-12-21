@@ -7,7 +7,8 @@
 // Shared modal keyboard / focus behaviour (QW20). The dialogs previously had
 // no Escape-to-close, no initial focus, no focus trap, and inconsistent
 // `role`/`aria-modal`. This hook centralises all of it:
-//   - Escape closes the modal (opt-out via closeOnEscape).
+//   - Escape closes the modal (opt-out via closeOnEscape) — unless an open
+//     dropdown inside it (aria-expanded) has the focus: that closes first.
 //   - On open, focus moves into the modal (initialFocusRef ?? the container).
 //   - Tab / Shift+Tab wrap within the modal's focusable descendants (trap).
 //   - On close, focus is restored to whatever had it before the modal opened.
@@ -64,6 +65,10 @@ export function useModalKeyboard(
 
         const onKeyDown = (e: KeyboardEvent) => {
             if (closeOnEscape && e.key === 'Escape') {
+                // An open dropdown inside the modal (a react-select picker:
+                // its input is `aria-expanded`) owns Escape — it closes the
+                // menu, not the modal.
+                if ((e.target as Element | null)?.closest?.('[aria-expanded="true"]')) return;
                 e.stopPropagation();
                 onCloseRef.current();
                 return;

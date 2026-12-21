@@ -57,6 +57,22 @@ describe('ActionCard', () => {
         onResimulateTap: vi.fn(),
     };
 
+    it('offers the Table of the action when the feed wires it — a click opens it, not the card', () => {
+        const onOpenTable = vi.fn();
+        const onActionSelect = vi.fn();
+        const { rerender } = render(<ActionCard {...defaultProps} />);
+        expect(screen.queryByTestId('action-card-act_1-table')).not.toBeInTheDocument();
+        rerender(<ActionCard {...defaultProps} onOpenTable={onOpenTable} onActionSelect={onActionSelect} />);
+        const button = screen.getByTestId('action-card-act_1-table');
+        expect(button).toHaveTextContent('Table');
+        expect(button).toHaveClass('action-card-table-btn');
+        // In the max-loading row, the figures it details.
+        expect(screen.getByTestId('action-card-act_1-loading')).toContainElement(button);
+        fireEvent.click(button);
+        expect(onOpenTable).toHaveBeenCalledWith('act_1');
+        expect(onActionSelect).not.toHaveBeenCalled();
+    });
+
     it('renders the action card with index and id in the header', () => {
         render(<ActionCard {...defaultProps} />);
         expect(screen.getByTestId('action-card-act_1')).toBeInTheDocument();

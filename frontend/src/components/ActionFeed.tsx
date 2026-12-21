@@ -16,6 +16,8 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import CombinedActionsModal from './CombinedActionsModal';
 import ActionComparisonModal from './ActionComparisonModal';
+import BranchTableModal from './BranchTableModal';
+import { DEFAULT_BRANCH_FILTERS, type BranchTableFilters } from '../utils/branchTable';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
@@ -272,6 +274,9 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [combineModalOpen, setCombineModalOpen] = useState(false);
     const [compareModalOpen, setCompareModalOpen] = useState(false);
+    // The action whose Table is open; its filters outlive it, for the next action's.
+    const [tableActionId, setTableActionId] = useState<string | null>(null);
+    const [tableFilters, setTableFilters] = useState<BranchTableFilters>(DEFAULT_BRANCH_FILTERS);
     const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
     const [loadingActions, setLoadingActions] = useState(false);
     const [simulating, setSimulating] = useState<string | null>(null);
@@ -891,6 +896,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     displayName={displayName}
                     availableModels={availableModels}
                     alsoSuggestedBy={actionTwins?.alsoSuggestedBy.get(id)}
+                    onOpenTable={setTableActionId}
                 />
             );
         });
@@ -1410,6 +1416,21 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 onActionFavorite={onActionFavorite}
                 onActionReject={onActionReject}
                 reveal={revealBar}
+            />
+
+            <BranchTableModal
+                actionId={tableActionId}
+                details={tableActionId ? actions[tableActionId] : null}
+                actionScores={actionScores}
+                displayName={displayName}
+                monitoringFactor={monitoringFactor}
+                filters={tableFilters}
+                onFiltersChange={setTableFilters}
+                onClose={() => setTableActionId(null)}
+                onLocate={branchId => {
+                    if (tableActionId) onAssetClick(tableActionId, branchId, 'action');
+                    setTableActionId(null);
+                }}
             />
         </div>
     );

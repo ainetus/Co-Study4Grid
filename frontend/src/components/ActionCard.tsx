@@ -57,6 +57,9 @@ interface ActionCardProps {
      * (``utils/actionTwins``). Tags the source row "also suggested by …".
      */
     alsoSuggestedBy?: string;
+    /** Open the action's *Table*: every branch's flow and loading before
+     *  (N-1) and after it (`BranchTableModal`). No button without it. */
+    onOpenTable?: (actionId: string) => void;
 }
 
 const linkStyle: React.CSSProperties = {
@@ -76,6 +79,7 @@ const TIPS = {
     stillMaxWasMost: 'The line the contingency overloads is still the most loaded line after this action — it was already the most loaded before it (N-1 state)',
     newConstraints: 'New constraints — the lines this action overloads that the contingency did not: their loading before (N-1) → after it',
     after: 'Of the lines the contingency overloads — those left out of the analysis too — the one still the most loaded after this action: its loading before (N-1) → after',
+    table: 'Table — every line\'s flow and loading before (N-1) and after this action, the largest changes first',
     halfOpen: 'Line open at one end — this loading is the line\'s capacitive charging current (reactive power, the MVAr shown), not real power flow. The line carries no active power (the diagrams show 0).',
     location: 'Where the action acts',
     tapStart: 'Tap start — the phase shifter\'s tap before the action (N state)',
@@ -119,6 +123,7 @@ const ActionCard: React.FC<ActionCardProps> = ({
     displayName = (id: string) => id,
     availableModels,
     alsoSuggestedBy,
+    onOpenTable,
 }) => {
     const maxRhoPct = details.max_rho != null ? (details.max_rho * 100).toFixed(1) : null;
 
@@ -517,6 +522,20 @@ const ActionCard: React.FC<ActionCardProps> = ({
                             </span>
                         )}
                         {!shownConstraint && resolvedPill}
+                        {/* The detail behind these figures. */}
+                        {onOpenTable && (
+                            <button
+                                type="button"
+                                data-testid={`action-card-${id}-table`}
+                                className="action-card-table-btn"
+                                onClick={(e) => { e.stopPropagation(); onOpenTable(id); }}
+                                title={TIPS.table}
+                                aria-label={TIPS.table}
+                            >
+                                <Glyph kind="ranked" size={12} />
+                                Table
+                            </button>
+                        )}
                     </div>
                     {isViewing && newConstraints.length > 0 && (
                         <div data-testid={`action-card-${id}-new-constraints`} style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
