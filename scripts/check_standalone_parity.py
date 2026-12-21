@@ -195,6 +195,13 @@ SPEC_DETAILS: dict[str, dict] = {
     "compare_modal_opened":     _spec_row({"n_actions"}),
     "compare_modal_closed":     _spec_row(set()),
     "compare_modal_sorted":     _spec_row({"column", "direction"}),
+    # --- Action branch table (the card's Table) ---
+    "branch_table_opened":      _spec_row({"action_id"}),
+    "branch_table_closed":      _spec_row({"action_id"}),
+    "branch_table_sorted":      _spec_row({"column", "direction"}),
+    "branch_table_filtered":    _spec_row({"action_id", "text", "voltages", "zones", "either_end",
+                                           "cross_border", "thresholds"}),
+    "branch_table_exported":    _spec_row({"action_id", "n_rows"}),
     # --- Visualization ---
     "diagram_tab_changed":      _spec_row({"tab"}),
     "tab_detached":             _spec_row({"tab"}),

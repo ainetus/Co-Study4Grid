@@ -108,6 +108,8 @@ Co-Study4Grid/
 │   │   │                          # disconnected: a step-2 card)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
+│   │                              # branch_table (an action card's Table: every
+│   │                              # branch N-1 → after the action, with its zones),
 │   │                              # obs_prewarm (post-contingency obs cache prewarm
 │   │                              # that lets run_analysis_step1 skip the LF),
 │   │                              # action_patch (extracted action-variant patch
@@ -450,6 +452,7 @@ guards the reductions documented in
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |
 | POST | `/api/action-variant-diagram` | Get network state after applying a remedial action, with `branch_loading` / `loading_deltas` (vs N-1) |
 | POST | `/api/action-variant-diagram-patch` | Per-branch delta + VL-subtree splice for action DOM recycling, with `branch_loading` / `loading_deltas` |
+| POST | `/api/action-branch-table` | An action card's *Table*: every line / 2-winding transformer with its end-1 active flow and its loading in N-1 and after the action, their changes, and its ends' voltage level, nominal voltage, RTE region and country (the Context tab's zoning) — `services/diagram/branch_table.py`; `ACTION_RESULT_UNAVAILABLE` as the action diagram |
 | POST | `/api/focused-diagram` | Generate NAD sub-diagram focused on a specific element |
 | POST | `/api/action-variant-focused-diagram` | Focused NAD for specific VL in post-action state |
 | POST | `/api/n-sld` | Single Line Diagram for voltage level in N state. Response includes `switch_states` (per-switch open/closed map), `injections` (per-load/generator active-power baseline) used by the interactive SLD-edit feature, `feeder_labels` (per-feeder `{name, other_vl, label, kind}` — a branch's `label` = far-end VL name + parallel index, used to relabel feeders and bridge friendly-named overloads to the SLD cell; a generator / load / busbar's = its display name) **and** `switch_labels` (per-switch display name, `disjoncteur ATTAQL61MANDA`, read by the maneuver list). `branch_loading` (per end, the voltage level's branches) gives the SLD its Loading % view. |

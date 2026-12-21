@@ -296,6 +296,15 @@ frontend/
     │   │                           # feed's SuggestionRevealBar).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
+    │   ├── BranchTableModal.tsx    # An action card's Table: every branch's flow +
+    │   │                           # loading in N-1 and after the action, their
+    │   │                           # changes (largest |Δ loading| first), ends'
+    │   │                           # substation / region / country; each column's
+    │   │                           # filter under its header (text, ColumnPicker
+    │   │                           # values, thresholds — kept by ActionFeed
+    │   │                           # across actions), either-end + cross-border
+    │   │                           # options, windowed rows, CSV
+    │   │                           # (utils/branchTable.ts; /api/action-branch-table)
     │   ├── ResolvedConstraintsPill.tsx # `✓ 1/2`: how many of the contingency's
     │   │                           # constraints an action resolves, the others
     │   │                           # before → after on hover (card + Compare;

@@ -18,6 +18,7 @@ vi.mock('../api', () => ({
         simulateAndVariantDiagramStream: vi.fn(),
         getNetworkDiagram: vi.fn(),
         computeSuperposition: vi.fn(),
+        getActionBranchTable: vi.fn(),
     }
 }));
 
@@ -3900,6 +3901,51 @@ describe('ActionFeed', () => {
             rerender(<ActionFeed {...props} reveal={{ ...controls, displayedIds: new Set(['act_sug', 'act_hidden']), hiddenIds: new Set<string>() }} />);
             expect(within(screen.getByTestId('compare-modal')).getByTestId('compare-row-act_hidden')).toHaveAttribute('data-status', 'suggested');
             expect(screen.queryByTestId('compare-suggestion-reveal-bar')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('the action card\'s Table', () => {
+        const details: ActionDetail = {
+            description_unitaire: 'd', rho_before: [1.2], rho_after: [0.8],
+            max_rho: 0.8, max_rho_line: 'LINE_1', is_rho_reduction: true,
+        };
+        const tableRow = (id: string, loadingDelta: number) => ({
+            id, name: id, kind: 'line' as const, vl1: 'A', vl2: 'B', vl1_name: 'A', vl2_name: 'B',
+            kv1: 400, kv2: 400, region1: null, region2: null, country1: null, country2: null,
+            p_before: 100, p_after: 120, p_delta: 20,
+            loading_before: 50, loading_after: 50 + loadingDelta, loading_delta: loadingDelta,
+            status_before: 'closed' as const, status_after: 'closed' as const,
+        });
+
+        it('opens the table of the card\'s action, keeps its filters for the next one, and shows a branch on the diagram', async () => {
+            vi.mocked(api.getActionBranchTable).mockImplementation(async (actionId: string) => ({
+                action_id: actionId, contingency: ['LINE_1'], zone_mesh: null, countries: {},
+                lf_converged: true, lf_status: 'CONVERGED', non_convergence: null,
+                rows: [tableRow('L_SMALL', 2), tableRow('L_BIG', -30)],
+            }));
+            const onAssetClick = vi.fn();
+            const onActionSelect = vi.fn();
+            render(<ActionFeed {...defaultProps} actions={{ act_a: details, act_b: details }}
+                onAssetClick={onAssetClick} onActionSelect={onActionSelect} />);
+
+            fireEvent.click(screen.getByTestId('action-card-act_a-table'));
+            // The button opens the table; it does not select the card.
+            expect(onActionSelect).not.toHaveBeenCalled();
+            await screen.findByTestId('branch-row-L_BIG');
+            expect(api.getActionBranchTable).toHaveBeenCalledWith('act_a');
+            fireEvent.change(screen.getByTestId('branch-table-threshold-loading_delta'), { target: { value: '10' } });
+            expect(screen.queryByTestId('branch-row-L_SMALL')).not.toBeInTheDocument();
+            fireEvent.click(screen.getByText('Close'));
+            expect(screen.queryByTestId('branch-table-modal')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('action-card-act_b-table'));
+            await screen.findByTestId('branch-row-L_BIG');
+            expect(screen.getByTestId('branch-table-threshold-loading_delta')).toHaveValue('10');
+            expect(screen.queryByTestId('branch-row-L_SMALL')).not.toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('branch-row-L_BIG-name'));
+            expect(onAssetClick).toHaveBeenCalledWith('act_b', 'L_BIG', 'action');
+            expect(screen.queryByTestId('branch-table-modal')).not.toBeInTheDocument();
         });
     });
 });

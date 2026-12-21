@@ -1050,6 +1050,143 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     opacity: 1;
     pointer-events: auto;
 }
+/* The card's Table button, at the end of the max-loading row: quiet at
+   rest (always in sight — hiding it would leave its line blank when it
+   wraps), a button on the card under the pointer and the card on view. */
+.action-card-table-btn {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-text-tertiary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.action-card:hover .action-card-table-btn,
+.action-card:focus-within .action-card-table-btn,
+.action-card.is-viewing .action-card-table-btn {
+    color: var(--color-text-secondary);
+    background: var(--color-surface);
+    border-color: var(--color-border);
+}
+.action-card .action-card-table-btn:hover,
+.action-card .action-card-table-btn:focus-visible {
+    color: var(--color-brand-strong);
+    border-color: var(--color-brand);
+}
+
+/* The action's Table (BranchTableModal): single-line rows of a fixed
+   height — the body draws only the rows in sight. */
+.branch-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.action-table.branch-table th,
+.action-table.branch-table td {
+    padding: 0 6px;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+.action-table.branch-table th {
+    padding: 5px 6px;
+    font-size: var(--text-xs);
+}
+.action-table.branch-table th.branch-table__group {
+    text-align: center;
+    color: var(--color-text-secondary);
+    border-left: 1px solid var(--color-border-subtle);
+}
+.action-table.branch-table .branch-table__filters th {
+    padding: 3px 3px 5px;
+    background: var(--color-surface-raised);
+}
+.branch-table__sort {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.branch-table__filter {
+    width: 100%;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 2px 6px;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+}
+.branch-table__filter.is-number {
+    text-align: right;
+}
+.branch-table__filter:not(:placeholder-shown) {
+    border-color: var(--color-brand);
+    background: var(--color-brand-soft);
+}
+.branch-table__filter:focus-visible {
+    outline: none;
+    border-color: var(--color-brand);
+}
+.branch-table__name {
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.branch-table__name:hover:not(:disabled),
+.branch-table__name:focus-visible {
+    color: var(--color-brand-strong);
+    text-decoration: underline;
+}
+.branch-table__name:disabled {
+    cursor: default;
+}
+/* A change's magnitude as a data bar, tinted by its sign — the Impacts
+   orange for a rise, its blue for a drop — in the cell's left part, clear
+   of the figure on the right. */
+.branch-table__bar {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    opacity: 0.32;
+    border-radius: 0 2px 2px 0;
+    pointer-events: none;
+}
+.branch-table__bar.is-rise {
+    background: var(--signal-delta-positive);
+}
+.branch-table__bar.is-drop {
+    background: var(--signal-delta-negative);
+}
+
 /* The element names in a card title are links (click: zoom, double-click
    a voltage level: SLD) — underlined only under the pointer so the title
    still reads as a title. */

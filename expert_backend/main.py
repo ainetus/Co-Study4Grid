@@ -853,6 +853,18 @@ def get_action_variant_diagram(request: ActionVariantRequest, http_request: Requ
         logger.exception("API boundary error")
         raise HTTPException(status_code=400, detail=str(e))
 
+@app.post("/api/action-branch-table")
+def get_action_branch_table(request: ActionVariantRequest, http_request: Request) -> Response:
+    """Every branch's flow and loading before (N-1) and after the action —
+    the action card's *Table*. Same ``ACTION_RESULT_UNAVAILABLE`` as the
+    action diagram when the backend holds no simulated state for it."""
+    try:
+        table = recommender_service.get_action_branch_table(request.action_id)
+    except ActionResultUnavailableError as e:
+        logger.info("action-branch-table: %s", e)
+        raise AppHTTPException(status_code=400, detail=str(e), code=CODE_ACTION_RESULT_UNAVAILABLE)
+    return _maybe_gzip_json(table, http_request)
+
 @app.post("/api/contingency-diagram-patch")
 def get_contingency_diagram_patch(request: AnalysisRequest, http_request: Request) -> Response:
     try:
