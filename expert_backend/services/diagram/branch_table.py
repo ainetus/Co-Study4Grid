@@ -157,7 +157,7 @@ def _add_boundary_lines(state: BranchState, network: Any, limits: dict) -> None:
                                                 "pairing_key", "ucte_xnode_code", "tie_line_id"])
     if dl is None:
         return
-    paired = set()
+    paired: set[str] = set()
     ties = _table(network, "get_tie_lines")
     if ties is not None:
         for tid, d1, d2 in zip(ties.index, _column(ties, "dangling_line1_id"), _column(ties, "dangling_line2_id")):
