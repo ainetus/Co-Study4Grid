@@ -3917,35 +3917,58 @@ describe('ActionFeed', () => {
             status_before: 'closed' as const, status_after: 'closed' as const,
         });
 
-        it('opens the table of the card\'s action, keeps its filters for the next one, and shows a branch on the diagram', async () => {
-            vi.mocked(api.getActionBranchTable).mockImplementation(async (actionId: string) => ({
-                action_id: actionId, contingency: ['LINE_1'], zone_mesh: null, countries: {},
-                lf_converged: true, lf_status: 'CONVERGED', non_convergence: null,
-                rows: [tableRow('L_SMALL', 2), tableRow('L_BIG', -30)],
-            }));
+        const mockTable = () => vi.mocked(api.getActionBranchTable).mockImplementation(async (actionId: string) => ({
+            action_id: actionId, contingency: ['LINE_1'], zone_mesh: null, countries: {},
+            lf_converged: true, lf_status: 'CONVERGED', non_convergence: null,
+            rows: [tableRow('L_SMALL', 2), tableRow(`L_BIG_${actionId}`, -30)],
+        }));
+
+        it('opens on the card\'s action and views it, keeps its filters for the next one, and zooms on a branch staying open', async () => {
+            mockTable();
             const onAssetClick = vi.fn();
             const onActionSelect = vi.fn();
             render(<ActionFeed {...defaultProps} actions={{ act_a: details, act_b: details }}
                 onAssetClick={onAssetClick} onActionSelect={onActionSelect} />);
 
             fireEvent.click(screen.getByTestId('action-card-act_a-table'));
-            // The button opens the table; it does not select the card.
-            expect(onActionSelect).not.toHaveBeenCalled();
-            await screen.findByTestId('branch-row-L_BIG');
+            // The table and the diagram beside it show the same action.
+            expect(onActionSelect).toHaveBeenCalledWith('act_a');
+            await screen.findByTestId('branch-row-L_BIG_act_a');
             expect(api.getActionBranchTable).toHaveBeenCalledWith('act_a');
             fireEvent.change(screen.getByTestId('branch-table-threshold-loading_delta'), { target: { value: '10' } });
             expect(screen.queryByTestId('branch-row-L_SMALL')).not.toBeInTheDocument();
-            fireEvent.click(screen.getByText('Close'));
-            expect(screen.queryByTestId('branch-table-modal')).not.toBeInTheDocument();
 
+            // A row zooms the action's diagram on its branch; the table stays.
+            fireEvent.click(screen.getByTestId('branch-row-L_BIG_act_a-name'));
+            expect(onAssetClick).toHaveBeenCalledWith('act_a', 'L_BIG_act_a', 'action');
+            expect(screen.getByTestId('branch-table-panel')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByTestId('branch-table-close'));
+            expect(screen.queryByTestId('branch-table-panel')).not.toBeInTheDocument();
             fireEvent.click(screen.getByTestId('action-card-act_b-table'));
-            await screen.findByTestId('branch-row-L_BIG');
+            await screen.findByTestId('branch-row-L_BIG_act_b');
             expect(screen.getByTestId('branch-table-threshold-loading_delta')).toHaveValue('10');
             expect(screen.queryByTestId('branch-row-L_SMALL')).not.toBeInTheDocument();
+        });
 
-            fireEvent.click(screen.getByTestId('branch-row-L_BIG-name'));
-            expect(onAssetClick).toHaveBeenCalledWith('act_b', 'L_BIG', 'action');
-            expect(screen.queryByTestId('branch-table-modal')).not.toBeInTheDocument();
+        it('follows the card on view while open, and closes when its action leaves the feed', async () => {
+            mockTable();
+            const onActionSelect = vi.fn();
+            const props = { ...defaultProps, onActionSelect, actions: { act_a: details, act_b: details } };
+            const { rerender } = render(<ActionFeed {...props} selectedActionId="act_a" />);
+            fireEvent.click(screen.getByTestId('action-card-act_a-table'));
+            // Already on view: the card is not selected again (it would fold).
+            expect(onActionSelect).not.toHaveBeenCalled();
+            await screen.findByTestId('branch-row-L_BIG_act_a');
+
+            rerender(<ActionFeed {...props} selectedActionId="act_b" />);
+            await screen.findByTestId('branch-row-L_BIG_act_b');
+            // No card on view: the table keeps the last action.
+            rerender(<ActionFeed {...props} selectedActionId={null} />);
+            expect(screen.getByTestId('branch-row-L_BIG_act_b')).toBeInTheDocument();
+
+            rerender(<ActionFeed {...props} actions={{ act_a: details }} selectedActionId={null} />);
+            expect(screen.queryByTestId('branch-table-panel')).not.toBeInTheDocument();
         });
     });
 });

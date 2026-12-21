@@ -136,6 +136,80 @@ class TestReadBranchStates:
         assert state.loading == {"L1": 50.0, "T1": 0.0}
 
 
+class _Net:
+    """A network of DataFrames: ``get_<table>(attributes=…)`` returns its frame."""
+
+    def __init__(self, **tables: pd.DataFrame) -> None:
+        empty = pd.DataFrame(columns=["voltage_level1_id", "voltage_level2_id", "p1", "connected1", "connected2", "i1", "i2"])
+        self.tables = {"lines": empty, "2_windings_transformers": empty, **tables}
+
+    def __getattr__(self, getter: str):
+        if not getter.startswith("get_") or getter[4:] not in self.tables:
+            raise AttributeError(getter)
+        frame = self.tables[getter[4:]]
+        return lambda attributes=None, **_: frame if attributes is None else frame[[c for c in attributes if c in frame.columns]]
+
+
+class TestEveryKindOfBranch:
+    def test_phase_shifters_are_told_apart_from_transformers(self):
+        trafos = _frame({
+            "T1": {"voltage_level1_id": "A", "voltage_level2_id": "B", "p1": 10.0, "connected1": True, "connected2": True, "i1": 1.0, "i2": 1.0},
+            "PST": {"voltage_level1_id": "A", "voltage_level2_id": "B", "p1": 20.0, "connected1": True, "connected2": True, "i1": 1.0, "i2": 1.0},
+        })
+        net = _Net(**{"2_windings_transformers": trafos}, phase_tap_changers=_frame({"PST": {"tap": 3}}))
+        state = read_branch_states(net, {})
+        assert state.kind == {"T1": "transformer", "PST": "pst"}
+
+    def test_a_three_winding_transformer_is_one_row_its_most_loaded_leg(self):
+        t3 = _frame({"T3": {
+            "voltage_level1_id": "HV", "voltage_level2_id": "MV", "voltage_level3_id": "LV",
+            "p1": 80.0, "i1": 100.0, "i2": 150.0, "i3": 10.0,
+            "connected1": True, "connected2": True, "connected3": False,
+        }})
+        net = _Net(**{"3_windings_transformers": t3})
+        state = read_branch_states(net, {"T3": {"ONE": 200.0, "TWO": 200.0, "THREE": 5.0}})
+        assert state.kind["T3"] == "transformer3"
+        assert (state.vl1["T3"], state.vl2["T3"], state.vl3["T3"]) == ("HV", "MV", "LV")
+        assert state.loading["T3"] == 200.0  # leg 3: 10 A on a 5 A limit
+        assert state.status["T3"] == "half"
+        meta = BranchMeta(vl_names={"LV": "LOW 63kV"}, nominal_kv={"HV": 400.0, "MV": 225.0, "LV": 63.0})
+        [row] = build_branch_rows(state, state, meta)
+        assert (row["kv1"], row["kv2"], row["kv3"], row["vl3_name"]) == (400.0, 225.0, 63.0, "LOW 63kV")
+
+    def test_tie_lines_pair_their_dangling_lines_and_the_others_end_at_the_boundary(self):
+        dl = _frame({
+            "DL1": {"name": "", "voltage_level_id": "FR", "p": 300.0, "i": 400.0, "connected": True, "pairing_key": "X1", "ucte_xnode_code": "", "tie_line_id": "TL"},
+            "DL2": {"name": "", "voltage_level_id": "DE", "p": -298.0, "i": 410.0, "connected": True, "pairing_key": "X1", "ucte_xnode_code": "", "tie_line_id": "TL"},
+            "DL3": {"name": "FR_ES_.TDAR 6", "voltage_level_id": "FR", "p": -110.0, "i": 270.0, "connected": True, "pairing_key": "XES1", "ucte_xnode_code": "", "tie_line_id": ""},
+        })
+        ties = _frame({"TL": {"dangling_line1_id": "DL1", "dangling_line2_id": "DL2"}})
+        net = _Net(dangling_lines=dl, tie_lines=ties)
+        state = read_branch_states(net, {"DL2": {"": 500.0}, "DL3": {"ONE": 540.0}})
+        assert state.kind == {"TL": "tie_line", "DL3": "dangling"}
+        assert (state.vl1["TL"], state.vl2["TL"], state.p1["TL"]) == ("FR", "DE", 300.0)
+        assert state.loading["TL"] == 82.0  # DL2: 410 / 500, DL1 without a limit
+        assert state.loading["DL3"] == 50.0
+        meta = BranchMeta(nominal_kv={"FR": 225.0})
+        rows = {r["id"]: r for r in build_branch_rows(state, state, meta)}
+        boundary = rows["DL3"]
+        assert boundary["name"] == "FR_ES_.TDAR 6"
+        assert (boundary["vl2_name"], boundary["kv2"], boundary["country2"]) == ("Boundary XES1", 225.0, None)
+
+    def test_hvdc_lines_run_between_their_converter_stations(self):
+        hvdc = _frame({"H1": {"name": "IFA", "converter_station1_id": "CS1", "converter_station2_id": "CS2", "connected1": True, "connected2": True}})
+        vsc = _frame({
+            "CS1": {"voltage_level_id": "MANDA", "p": 950.0, "connected": True},
+            "CS2": {"voltage_level_id": "SELLINDGE", "p": -930.0, "connected": True},
+        })
+        net = _Net(hvdc_lines=hvdc, vsc_converter_stations=vsc)
+        state = read_branch_states(net, {})
+        assert state.kind == {"H1": "hvdc"}
+        assert (state.vl1["H1"], state.vl2["H1"], state.p1["H1"]) == ("MANDA", "SELLINDGE", 950.0)
+        assert state.loading["H1"] is None and state.status["H1"] == "closed"
+        [row] = build_branch_rows(state, state, BranchMeta())
+        assert row["name"] == "IFA"
+
+
 class TestZonePlaces:
     def test_regions_on_the_region_mesh_and_countries_always(self):
         zoning = Zoning(mesh="region", home="FR",

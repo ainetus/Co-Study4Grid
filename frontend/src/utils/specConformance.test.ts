@@ -105,8 +105,11 @@ const SPEC: Record<string, SpecRow> = {
   compare_modal_sorted:           { required: new Set(['column', 'direction']) },
   branch_table_opened:            { required: new Set(['action_id']) },
   branch_table_closed:            { required: new Set(['action_id']) },
+  branch_table_action_changed:    { required: new Set(['action_id']) },
+  branch_table_detached:          { required: new Set(['action_id']) },
+  branch_table_attached:          { required: new Set(['action_id']) },
   branch_table_sorted:            { required: new Set(['column', 'direction']) },
-  branch_table_filtered:          { required: new Set(['action_id', 'text', 'voltages', 'zones', 'either_end', 'cross_border', 'thresholds']) },
+  branch_table_filtered:          { required: new Set(['action_id', 'text', 'kinds', 'voltages', 'zones', 'either_end', 'cross_border', 'thresholds']) },
   branch_table_exported:          { required: new Set(['action_id', 'n_rows']) },
   // --- Visualization ---
   diagram_tab_changed:            { required: new Set(['tab']) },

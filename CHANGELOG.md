@@ -11,24 +11,39 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 - **Table**, in each action card's rail (the ranked-bars pictogram before the
   star and the cross — the outcome summary stays in one piece), opens every
-  line and transformer of the network with its active flow and its loading
-  in N-1 and after the action, and their changes — the largest loading
-  changes first, whatever their sign (`POST /api/action-branch-table`).
+  branch of the network with its active flow and its loading in N-1 and
+  after the action, and their changes — the largest loading changes first,
+  whatever their sign (`POST /api/action-branch-table`).
+- **A floating panel, the network in sight**: no backdrop, the diagrams and
+  the feed stay live behind it; moved by its title bar, resized from its
+  corner, or moved into **a window of its own** (another screen) and back.
+- **It follows the cards**: opening it views its card; while open it shows
+  the action of the card on view (the last rows dimmed until the new ones
+  arrive). Only the operator closes it — or its action leaving the feed.
+- **A row zooms the action's diagram on its branch** — the card's own link
+  to its most loaded lines — and the table stays open, the row marked. While
+  the table floats, the zoom frames the branch in the part of the diagram
+  left in sight, not under the panel.
+- **Every kind of branch**: lines, transformers, phase shifters, 3-winding
+  transformers, tie lines, boundary (dangling) lines and HVDC lines, with a
+  *Type* column and its filter (the RTE7000 grids' 35 boundary lines and a
+  real RTE snapshot's 6 HVDC lines were missing).
+- **How many rows**: `11 of 1,990 branches` above the table, tinted once
+  filtered, with the rows shown by kind (`9 lines · 2 transformers`).
 - **Where each branch is**: both ends' substation, voltage, RTE region and
   country, in their own columns — the Context tab's zoning (regions only on
   the region mesh, countries only on a multi-country grid).
 - **Each column filtered right under its header**: text under *Branch* and
-  each end's *Substation*, a compact value picker under *kV*, *Region* and
-  *Ctry*, a threshold under each figure (`50` either way, `+5` rises, `-5`
-  drops, `<20` below). *End filters match either end* (end 1 / end 2 is only
-  the branch's orientation) and *Cross-border only* sit in the title bar.
-  The filters carry over from one action's table to the next.
+  each end's *Substation*, a compact value picker under *Type*, *kV*,
+  *Region* and *Ctry*, a threshold under each figure (`50` either way, `+5`
+  rises, `-5` drops, `<20` below). *End filters match either end* (end 1 /
+  end 2 is only the branch's orientation) and *Cross-border only* in the
+  toolbar. The filters carry over from one action's table to the next.
 - **Readable at scale**: flows with their direction (→ / ←, `⇄` reversed),
   loadings tinted by severity, changes with a data bar, a state chip
   (*opened*, *closed*, *open one end*, *contingency*); only the rows in sight
-  are drawn, so a European grid scrolls like a regional one. A branch name
-  shows it on the action's diagram; **Export CSV** saves the rows shown.
-  See `docs/features/action-card.md` § The Table.
+  are drawn, so a European grid scrolls like a regional one. **Export CSV**
+  saves the rows shown. See `docs/features/action-card.md` § The Table.
 
 ### Fixes — no two lines read alike
 
