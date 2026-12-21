@@ -43,8 +43,9 @@ After:
 2. **What** — the title row: rank (`#1`, muted), the action-type
    pictogram(s) (`ActionTypeIcon`, tooltip `ACTION_TYPE_LABELS`), then the
    **elements the action acts on, read `Type - Name`** (see *Title
-   convention* below). The raw action id is the title's tooltip. The star /
-   reject rail stays at the right, revealed on hover.
+   convention* below). The raw action id is the title's tooltip. The rail
+   stays at the right, revealed on hover: the *Table* pictogram, then the
+   star / reject decisions.
 3. **How** — the description, right under the title: one line at rest
    (ellipsis, full text on hover), in full on the viewing card (the raw
    description on hover when names replaced ids). **On the viewing card
@@ -331,14 +332,17 @@ Code: `components/ActionComparisonModal.tsx` (the modal, owned by
 
 ## The Table — every branch, before and after the action
 
-**Table**, at the end of a card's max-loading row, opens the detail behind
-the card's figures: every line and 2-winding transformer of the network,
-its active flow and its loading in the contingency state (N-1) and after
-the action, and their changes — the largest loading changes first, whatever
-their sign. The button is quiet at rest (always in sight: hidden, it would
-leave its line blank when it wraps under a full row) and a button on the
-card under the pointer and the card on view. Its click opens the table, not
-the card.
+**Table** — the ranked-bars pictogram first in the card's rail, before the
+star and the cross — opens the detail behind the card's figures: every line
+and 2-winding transformer of the network, its active flow and its loading
+in the contingency state (N-1) and after the action, and their changes —
+the largest loading changes first, whatever their sign. Like the star and
+the cross it shows on the card under the pointer and on the card on view,
+named by its tooltip, and its click opens the table, not the card. It sat
+first at the end of the max-loading row: wrapping under a full row, it cut
+the outcome summary in two (the max loading above it, the largest rise /
+drop below), so it moved up to the card's actions, where the summary reads
+in one piece.
 
 | Column | Reads |
 |---|---|

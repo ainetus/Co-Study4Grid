@@ -9,10 +9,11 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ### Features — the action card's Table: every branch, before and after the action
 
-- **Table**, on each action card, opens every line and transformer of the
-  network with its active flow and its loading in N-1 and after the action,
-  and their changes — the largest loading changes first, whatever their sign
-  (`POST /api/action-branch-table`).
+- **Table**, in each action card's rail (the ranked-bars pictogram before the
+  star and the cross — the outcome summary stays in one piece), opens every
+  line and transformer of the network with its active flow and its loading
+  in N-1 and after the action, and their changes — the largest loading
+  changes first, whatever their sign (`POST /api/action-branch-table`).
 - **Where each branch is**: both ends' substation, voltage, RTE region and
   country, in their own columns — the Context tab's zoning (regions only on
   the region mesh, countries only on a multi-country grid).
