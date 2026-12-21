@@ -433,9 +433,20 @@ const ActionCard: React.FC<ActionCardProps> = ({
                         ))}
                         {renderTitle()}
                     </h4>
-                    {/* Star / reject rail — revealed on hover via CSS
-                        (.action-card-rail opacity transition). */}
+                    {/* The card's actions — its Table, then the star / reject
+                        decisions — revealed on hover via CSS (.action-card-rail
+                        opacity transition), never inside the outcome below. */}
                     <div className="action-card-rail" style={{ display: 'flex', gap: '3px', flexShrink: 0 }}>
+                        {onOpenTable && (
+                            <button
+                                type="button"
+                                data-testid={`action-card-${id}-table`}
+                                onClick={(e) => { e.stopPropagation(); onOpenTable(id); }}
+                                style={{ ...railButtonStyle, color: colors.textSecondary }}
+                                title={TIPS.table}
+                                aria-label={TIPS.table}
+                            ><Glyph kind="ranked" size={14} /></button>
+                        )}
                         {!isSelected && (
                             <button
                                 data-testid={`favorite-${id}`}
@@ -522,20 +533,6 @@ const ActionCard: React.FC<ActionCardProps> = ({
                             </span>
                         )}
                         {!shownConstraint && resolvedPill}
-                        {/* The detail behind these figures. */}
-                        {onOpenTable && (
-                            <button
-                                type="button"
-                                data-testid={`action-card-${id}-table`}
-                                className="action-card-table-btn"
-                                onClick={(e) => { e.stopPropagation(); onOpenTable(id); }}
-                                title={TIPS.table}
-                                aria-label={TIPS.table}
-                            >
-                                <Glyph kind="ranked" size={12} />
-                                Table
-                            </button>
-                        )}
                     </div>
                     {isViewing && newConstraints.length > 0 && (
                         <div data-testid={`action-card-${id}-new-constraints`} style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>

@@ -1050,39 +1050,6 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     opacity: 1;
     pointer-events: auto;
 }
-/* The card's Table button, at the end of the max-loading row: quiet at
-   rest (always in sight — hiding it would leave its line blank when it
-   wraps), a button on the card under the pointer and the card on view. */
-.action-card-table-btn {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 7px;
-    font: inherit;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--color-text-tertiary);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-    white-space: nowrap;
-    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
-}
-.action-card:hover .action-card-table-btn,
-.action-card:focus-within .action-card-table-btn,
-.action-card.is-viewing .action-card-table-btn {
-    color: var(--color-text-secondary);
-    background: var(--color-surface);
-    border-color: var(--color-border);
-}
-.action-card .action-card-table-btn:hover,
-.action-card .action-card-table-btn:focus-visible {
-    color: var(--color-brand-strong);
-    border-color: var(--color-brand);
-}
-
 /* The action's Table (BranchTableModal): single-line rows of a fixed
    height — the body draws only the rows in sight. */
 .branch-table thead {

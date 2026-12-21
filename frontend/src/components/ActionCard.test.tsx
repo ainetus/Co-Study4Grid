@@ -64,13 +64,22 @@ describe('ActionCard', () => {
         expect(screen.queryByTestId('action-card-act_1-table')).not.toBeInTheDocument();
         rerender(<ActionCard {...defaultProps} onOpenTable={onOpenTable} onActionSelect={onActionSelect} />);
         const button = screen.getByTestId('action-card-act_1-table');
-        expect(button).toHaveTextContent('Table');
-        expect(button).toHaveClass('action-card-table-btn');
-        // In the max-loading row, the figures it details.
-        expect(screen.getByTestId('action-card-act_1-loading')).toContainElement(button);
+        expect(button).toHaveAccessibleName(/^Table — every line's flow and loading/);
+        // In the rail with the star and the cross — first — never inside the outcome summary.
+        const rail = screen.getByTestId('favorite-act_1').parentElement!;
+        expect(rail).toHaveClass('action-card-rail');
+        expect(rail.firstElementChild).toBe(button);
+        expect(screen.getByTestId('action-card-act_1-loading')).not.toContainElement(button);
         fireEvent.click(button);
         expect(onOpenTable).toHaveBeenCalledWith('act_1');
         expect(onActionSelect).not.toHaveBeenCalled();
+    });
+
+    it('keeps the Table in the rail of a selected or rejected card, beside the one decision left', () => {
+        const { rerender } = render(<ActionCard {...defaultProps} isSelected onOpenTable={vi.fn()} />);
+        expect(screen.getByTestId('action-card-act_1-table').parentElement).toBe(screen.getByTestId('reject-act_1').parentElement);
+        rerender(<ActionCard {...defaultProps} isRejected onOpenTable={vi.fn()} />);
+        expect(screen.getByTestId('action-card-act_1-table').parentElement).toBe(screen.getByTestId('favorite-act_1').parentElement);
     });
 
     it('renders the action card with index and id in the header', () => {
