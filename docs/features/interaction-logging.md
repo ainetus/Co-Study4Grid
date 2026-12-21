@@ -123,6 +123,9 @@ type InteractionType =
   | 'compare_modal_sorted'         // User sorted the Compare Actions table by a loading column
   // === Action branch table (the card's Table) ===
   | 'branch_table_opened'          // User opened an action's Table (every branch, N-1 → after)
+  | 'branch_table_action_changed'  // The open table followed the card now on view
+  | 'branch_table_detached'        // User opened the table in a window of its own
+  | 'branch_table_attached'        // User brought it back into the app (floating)
   | 'branch_table_closed'          // User closed it
   | 'branch_table_sorted'          // User sorted it by a column
   | 'branch_table_filtered'        // User changed its filters (logged once the typing pauses)
@@ -311,10 +314,13 @@ Each event's `details` field contains **all parameters needed to replay** the us
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
-| `branch_table_opened` | `{ action_id: string }` — the action whose table opens: every branch's flow and loading in N-1 and after the action. | Click **Table** on the action's card |
-| `branch_table_closed` | `{ action_id: string }` — ✕, Close, Escape, a click on the backdrop, or a branch name clicked to show it on the action's diagram (that click is then logged as the card's `asset_clicked`, `tab: 'action'`). | Close the table |
-| `branch_table_sorted` | `{ column: string, direction: 'asc' \| 'desc' }` — `column` ∈ `name`, `kv`, `vl1_name`, `region1`, `country1`, `vl2_name`, `region2`, `country2`, `p_before`, `p_after`, `p_delta`, `loading_before`, `loading_after`, `loading_delta`. A first click sorts a figure largest first (flows and changes by their amplitude), a text A → Z; a second one flips it. Each opening starts on `loading_delta`, `desc`. | Click the column's header |
-| `branch_table_filtered` | `{ action_id, text: { name?, vl1_name?, vl2_name?: string }, voltages: number[], zones: { region1?, region2?, country1?, country2?: string[] }, either_end: bool, cross_border: bool, thresholds: { [column]: string } }` — the whole filter state, logged once the operator pauses (0.8 s), not per keystroke: the filter under each column's header (the text typed under *Branch* / an end's *Substation*, the values picked under *kV* / *Region* / *Ctry*, the threshold under a figure — `50`, `+5`, `-5`, `<20`, see [`action-card.md`](action-card.md#the-table--every-branch-before-and-after-the-action)), and the title bar's *End filters match either end* and *Cross-border only*. The filters carry over to the next action's table. | Set the filters to this state |
+| `branch_table_opened` | `{ action_id: string }` — the table opens on that action (a card's **Table** pictogram, which also views the card): every branch's flow and loading in N-1 and after the action, in a floating panel over the diagrams. | Click **Table** in the action card's rail |
+| `branch_table_action_changed` | `{ action_id: string }` — the open table now shows that action: it follows the card on view (a card clicked, its Table pictogram, or a branch of the table zoomed on in another action). | View that action's card |
+| `branch_table_detached` | `{ action_id }` — **⧉ Own window**: the table moves into a browser window of its own (another screen, beside the app). | Click **⧉ Own window** |
+| `branch_table_attached` | `{ action_id }` — **⇲ Back into the app**: the table floats over the diagrams again. | Click **⇲ Back into the app** |
+| `branch_table_closed` | `{ action_id: string }` — ✕ in its title bar, its own window closed, or its action leaving the feed (a new contingency or analysis). A row click no longer closes it: it zooms the action's diagram on the branch, logged as the card's `asset_clicked` (`tab: 'action'`). | Close the table |
+| `branch_table_sorted` | `{ column: string, direction: 'asc' \| 'desc' }` — `column` ∈ `name`, `kind`, `kv`, `vl1_name`, `region1`, `country1`, `vl2_name`, `region2`, `country2`, `p_before`, `p_after`, `p_delta`, `loading_before`, `loading_after`, `loading_delta`. A first click sorts a figure largest first (flows and changes by their amplitude), a text A → Z; a second one flips it. Each opening starts on `loading_delta`, `desc`. | Click the column's header |
+| `branch_table_filtered` | `{ action_id, text: { name?, vl1_name?, vl2_name?: string }, kinds: string[], voltages: number[], zones: { region1?, region2?, country1?, country2?: string[] }, either_end: bool, cross_border: bool, thresholds: { [column]: string } }` — the whole filter state, logged once the operator pauses (0.8 s), not per keystroke: the filter under each column's header (the text typed under *Branch* / an end's *Substation*, the values picked under *Type* (`line`, `transformer`, `pst`, `transformer3`, `tie_line`, `dangling`, `hvdc`) / *kV* / *Region* / *Ctry*, the threshold under a figure — `50`, `+5`, `-5`, `<20`, see [`action-card.md`](action-card.md#the-table--every-branch-before-and-after-the-action)), and the toolbar's *End filters match either end* and *Cross-border only*. The filters carry over to the next action's table. | Set the filters to this state |
 | `branch_table_exported` | `{ action_id, n_rows: number }` — the rows shown, downloaded as CSV. | Click **Export CSV** |
 
 ### Visualization

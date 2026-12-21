@@ -17,6 +17,9 @@ import {
     sortBranchRows,
     voltageOptions,
     zoneOptions,
+    endVoltages,
+    kindCounts,
+    kindSummary,
     type BranchTableFilters,
     type BranchTableRow,
 } from './branchTable';
@@ -156,6 +159,43 @@ describe('the pickers\' options', () => {
 
     it('lists both ends\' values when the end filters match either end', () => {
         expect(zoneOptions(rows, 'country1', true)).toEqual([{ value: 'DE', count: 1 }, { value: 'FR', count: 2 }]);
+    });
+});
+
+describe('every kind of branch', () => {
+    const rows = [
+        branchRow('L'),
+        branchRow('T', { kind: 'transformer', kv2: 225 }),
+        branchRow('P', { kind: 'pst' }),
+        branchRow('T3', { kind: 'transformer3', kv2: 225, kv3: 63, vl3: 'T3_C', vl3_name: 'LOW 63kV' }),
+        branchRow('H', { kind: 'hvdc' }),
+        branchRow('H2', { kind: 'hvdc' }),
+    ];
+
+    it('filters by kind', () => {
+        expect(ids(filterBranchRows(rows, filters({ kinds: ['hvdc', 'pst'] })))).toEqual(['P', 'H', 'H2']);
+    });
+
+    it('reads a 3-winding transformer\'s third leg in the voltage and end-2 filters', () => {
+        expect(endVoltages(rows[3])).toEqual([400, 225, 63]);
+        expect(ids(filterBranchRows(rows, filters({ voltages: [63] })))).toEqual(['T3']);
+        expect(ids(filterBranchRows(rows, filters({ text: { vl2_name: 'low 63' } })))).toEqual(['T3']);
+        expect(voltageOptions(rows)).toEqual([{ value: 400, count: 6 }, { value: 225, count: 2 }, { value: 63, count: 1 }]);
+    });
+
+    it('counts the rows by kind, in the kinds\' order', () => {
+        expect(kindCounts(rows).map(o => [o.value, o.count])).toEqual([
+            ['line', 1], ['transformer', 1], ['pst', 1], ['transformer3', 1], ['hvdc', 2],
+        ]);
+        expect(kindSummary(rows)).toBe('1 line · 1 transformer · 1 phase shifter · 1 3-winding transformer · 2 HVDC lines');
+        expect(kindSummary([])).toBe('');
+    });
+
+    it('sorts by kind and keeps the third leg in the CSV', () => {
+        expect(ids(sortBranchRows(rows, { key: 'kind', dir: 'asc' }))[0]).toBe('T3');
+        const [header, , , , t3] = branchTableCsv(rows).trim().split('\n');
+        expect(header).toContain('end3_kv');
+        expect(t3).toContain('LOW 63kV');
     });
 });
 

@@ -20,6 +20,7 @@ import { useOverflowLayout } from './useOverflowLayout';
 import { useActionDiagramCache } from './useActionDiagramCache';
 import type { DiagramData, ViewBox, MetadataIndex, TabId, VlOverlay, SldTab, AnalysisResult, ActionDetail, FlowMetric } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
+import { fitBoxInBand, getDiagramOccluder, visibleBand } from '../utils/diagramOcclusion';
 import { getSmoothPanZoomMode } from '../utils/smoothPanZoom';
 import { useSldOverlay } from './useSldOverlay';
 
@@ -1017,29 +1018,18 @@ export function useDiagrams(
         const minY = Math.min(...points.map(p => p.y));
         const maxY = Math.max(...points.map(p => p.y));
 
-        const centerX = (minX + maxX) / 2;
-        const centerY = (minY + maxY) / 2;
-        const boxW = Math.max(maxX - minX, 50);
-        const boxH = Math.max(maxY - minY, 50);
-
-        const padding = 1.8;
-        const screenW = container.getBoundingClientRect().width;
-        const screenH = container.getBoundingClientRect().height;
-        const screenAR = screenW / screenH;
-
-        let targetW = boxW * padding;
-        let targetH = boxH * padding;
-
-        if (targetW / targetH > screenAR) {
-          targetH = targetW / screenAR;
-        } else {
-          targetW = targetH * screenAR;
-        }
-
-        const targetX = centerX - targetW / 2;
-        const targetY = centerY - targetH / 2;
-
-        currentPZ.setViewBox({ x: targetX, y: targetY, w: targetW, h: targetH });
+        const box = {
+          cx: (minX + maxX) / 2,
+          cy: (minY + maxY) / 2,
+          bw: Math.max(maxX - minX, 50),
+          bh: Math.max(maxY - minY, 50),
+        };
+        const rect = container.getBoundingClientRect();
+        // Centred in the part of the diagram the floating Table leaves in
+        // sight (the whole diagram without it; a detached tab's own window
+        // is never under it).
+        const band = visibleBand(rect, container.ownerDocument === document ? getDiagramOccluder() : null);
+        currentPZ.setViewBox(fitBoxInBand(box, rect.width, rect.height, band, 1.8));
 
         container.querySelectorAll('.nad-highlight').forEach(el => el.classList.remove('nad-highlight'));
         if (targetSvgId) {

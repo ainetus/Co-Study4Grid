@@ -296,14 +296,19 @@ frontend/
     │   │                           # feed's SuggestionRevealBar).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
-    │   ├── BranchTableModal.tsx    # An action card's Table: every branch's flow +
-    │   │                           # loading in N-1 and after the action, their
-    │   │                           # changes (largest |Δ loading| first), ends'
-    │   │                           # substation / region / country; each column's
-    │   │                           # filter under its header (text, ColumnPicker
-    │   │                           # values, thresholds — kept by ActionFeed
-    │   │                           # across actions), either-end + cross-border
-    │   │                           # options, windowed rows, CSV
+    │   ├── BranchTablePanel.tsx    # An action card's Table: a floating, non-modal
+    │   │                           # panel (title-bar drag, corner resize) or its
+    │   │                           # own window (hooks/useDetachedWindow) — every
+    │   │                           # branch (lines, transformers, PSTs, 3W, tie /
+    │   │                           # boundary lines, HVDC), flow + loading in N-1
+    │   │                           # and after the action, their changes (largest
+    │   │                           # |Δ loading| first), ends' substation / region /
+    │   │                           # country; the row count by kind; each column's
+    │   │                           # filter under its header (text, ColumnPicker,
+    │   │                           # thresholds); a row zooms the action's diagram,
+    │   │                           # a substation opens its SLD on the Action tab.
+    │   │                           # Follows the card on view (hooks/useBranchTable,
+    │   │                           # which keeps the filters across actions)
     │   │                           # (utils/branchTable.ts; /api/action-branch-table)
     │   ├── ResolvedConstraintsPill.tsx # `✓ 1/2`: how many of the contingency's
     │   │                           # constraints an action resolves, the others

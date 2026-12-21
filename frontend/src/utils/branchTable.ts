@@ -6,13 +6,28 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 /**
- * The action card's *Table* (`components/BranchTableModal`), pure: which
+ * The action card's *Table* (`components/BranchTablePanel`), pure: which
  * branches its filters keep, in which order, and the CSV of what it shows.
  * Its payload types live here too (`types.ts` is at its size ceiling).
  */
 
-/** A branch's connection: both ends connected, neither, or one only. */
+/** A branch's connection: every end connected, none, or some only. */
 export type BranchStatus = 'closed' | 'open' | 'half';
+
+/** Every element that carries power between two places of the grid. */
+export type BranchKind = 'line' | 'transformer' | 'pst' | 'transformer3' | 'tie_line' | 'dangling' | 'hvdc';
+
+/** Each kind: its name in the Type picker, one / several in a count, its
+ *  tag in the Type column and that tag's tooltip. */
+export const BRANCH_KINDS: Record<BranchKind, { label: string; one: string; plural: string; tag: string; tip: string }> = {
+    line: { label: 'Line', one: 'line', plural: 'lines', tag: 'Line', tip: 'AC line' },
+    transformer: { label: 'Transformer', one: 'transformer', plural: 'transformers', tag: 'TR', tip: '2-winding transformer' },
+    pst: { label: 'Phase shifter', one: 'phase shifter', plural: 'phase shifters', tag: 'PST', tip: 'Phase-shifting transformer' },
+    transformer3: { label: '3-winding transformer', one: '3-winding transformer', plural: '3-winding transformers', tag: '3W', tip: '3-winding transformer — its third leg rides on end 2' },
+    tie_line: { label: 'Tie line', one: 'tie line', plural: 'tie lines', tag: 'Tie', tip: 'Tie line — two boundary lines paired at an X-node' },
+    dangling: { label: 'Boundary line', one: 'boundary line', plural: 'boundary lines', tag: 'Bnd', tip: 'Boundary (dangling) line — its end 2 is the boundary, often the border with a neighbouring grid' },
+    hvdc: { label: 'HVDC line', one: 'HVDC line', plural: 'HVDC lines', tag: 'HVDC', tip: 'HVDC line between its converter stations — no current limit, so no loading' },
+};
 
 /**
  * One branch of an action's table (`/api/action-branch-table`, the card's
@@ -25,7 +40,7 @@ export type BranchStatus = 'closed' | 'open' | 'half';
 export interface BranchTableRow {
     id: string;
     name: string;
-    kind: 'line' | 'transformer';
+    kind: BranchKind;
     vl1: string;
     vl2: string;
     vl1_name: string;
@@ -46,6 +61,10 @@ export interface BranchTableRow {
     loading_delta: number | null;
     status_before: BranchStatus;
     status_after: BranchStatus;
+    /** A 3-winding transformer's third leg. */
+    vl3?: string;
+    vl3_name?: string;
+    kv3?: number | null;
 }
 
 /** `/api/action-branch-table` — every branch of the network, N-1 → action. */
@@ -73,7 +92,7 @@ export const BRANCH_VALUE_KEYS: readonly BranchValueKey[] = [
 ];
 
 export type BranchSortKey =
-    | 'name' | 'kv'
+    | 'name' | 'kind' | 'kv'
     | 'vl1_name' | 'region1' | 'country1'
     | 'vl2_name' | 'region2' | 'country2'
     | BranchValueKey;
@@ -96,6 +115,8 @@ export interface BranchTableFilters {
     /** Words the column must all contain: the branch's name or id, an end's
      *  substation name or voltage-level id. */
     text: Partial<Record<BranchTextKey, string>>;
+    /** Branch kinds (the Type column); [] = all. */
+    kinds: BranchKind[];
     /** Nominal voltages (kV) — the kV column lists both ends: a branch with
      *  either end at one stays; [] = all. */
     voltages: number[];
@@ -112,7 +133,7 @@ export interface BranchTableFilters {
 }
 
 export const DEFAULT_BRANCH_FILTERS: BranchTableFilters = {
-    text: {}, voltages: [], zones: {}, eitherEnd: false, crossBorder: false, thresholds: {},
+    text: {}, kinds: [], voltages: [], zones: {}, eitherEnd: false, crossBorder: false, thresholds: {},
 };
 
 /** How a typed threshold compares a figure. */
@@ -155,7 +176,13 @@ const words = (raw: string | undefined): string[] => foldText(raw ?? '').split(/
 
 /** What a text column's filter searches: the shown name and its id. */
 const textOf = (r: BranchTableRow, key: BranchTextKey): string => foldText(
-    key === 'name' ? `${r.name} ${r.id}` : key === 'vl1_name' ? `${r.vl1_name} ${r.vl1}` : `${r.vl2_name} ${r.vl2}`);
+    key === 'name' ? `${r.name} ${r.id}`
+        : key === 'vl1_name' ? `${r.vl1_name} ${r.vl1}`
+            : `${r.vl2_name} ${r.vl2} ${r.vl3_name ?? ''} ${r.vl3 ?? ''}`);
+
+/** The nominal voltages of a branch's ends (a 3-winding transformer's three). */
+export const endVoltages = (r: BranchTableRow): number[] =>
+    [r.kv1, r.kv2, r.kv3].filter((v): v is number => v != null);
 
 /** The same column at the branch's other end. */
 const OTHER_END: Record<string, string> = {
@@ -180,8 +207,11 @@ export const filterBranchRows = (rows: readonly BranchTableRow[], filters: Branc
         tests.push(r => (r[key] != null && picked.includes(r[key]))
             || (filters.eitherEnd && r[other] != null && picked.includes(r[other])));
     }
+    if (filters.kinds.length) {
+        tests.push(r => filters.kinds.includes(r.kind));
+    }
     if (filters.voltages.length) {
-        tests.push(r => (r.kv1 != null && filters.voltages.includes(r.kv1)) || (r.kv2 != null && filters.voltages.includes(r.kv2)));
+        tests.push(r => endVoltages(r).some(v => filters.voltages.includes(v)));
     }
     if (filters.crossBorder) {
         tests.push(r => r.country1 != null && r.country2 != null && r.country1 !== r.country2);
@@ -198,7 +228,8 @@ export const filterBranchRows = (rows: readonly BranchTableRow[], filters: Branc
 const sortValue = (r: BranchTableRow, key: BranchSortKey): number | string | null => {
     switch (key) {
         case 'name': return foldText(r.name);
-        case 'kv': return r.kv1 == null && r.kv2 == null ? null : Math.max(r.kv1 ?? -Infinity, r.kv2 ?? -Infinity);
+        case 'kind': return BRANCH_KINDS[r.kind]?.label ?? r.kind;
+        case 'kv': { const kv = endVoltages(r); return kv.length ? Math.max(...kv) : null; }
         case 'vl1_name': case 'vl2_name': return foldText(r[key]);
         case 'region1': case 'region2': case 'country1': case 'country2': return r[key];
         case 'loading_before': case 'loading_after': return r[key];
@@ -249,9 +280,7 @@ const byCount = <T extends number | string>(counts: Map<T, number>): FacetOption
 export const voltageOptions = (rows: readonly BranchTableRow[]): FacetOption<number>[] => {
     const counts = new Map<number, number>();
     for (const r of rows) {
-        for (const v of r.kv1 === r.kv2 ? [r.kv1] : [r.kv1, r.kv2]) {
-            if (v != null) counts.set(v, (counts.get(v) ?? 0) + 1);
-        }
+        for (const v of new Set(endVoltages(r))) counts.set(v, (counts.get(v) ?? 0) + 1);
     }
     return byCount(counts);
 };
@@ -270,10 +299,26 @@ export const zoneOptions = (rows: readonly BranchTableRow[], key: BranchZoneKey,
     return byCount(counts);
 };
 
+/** The kinds the rows hold, in `BRANCH_KINDS` order, with their counts. */
+export const kindCounts = (rows: readonly BranchTableRow[]): FacetOption<BranchKind>[] => {
+    const counts = new Map<BranchKind, number>();
+    for (const r of rows) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
+    return (Object.keys(BRANCH_KINDS) as BranchKind[])
+        .filter(k => counts.has(k))
+        .map(k => ({ value: k, count: counts.get(k) ?? 0 }));
+};
+
+/** `9 lines · 2 transformers` — the rows by kind. */
+export const kindSummary = (rows: readonly BranchTableRow[]): string =>
+    kindCounts(rows).map(({ value, count }) =>
+        `${count.toLocaleString('en')} ${count === 1 ? BRANCH_KINDS[value].one : BRANCH_KINDS[value].plural}`,
+    ).join(' · ');
+
 /** How many column filters are on (a threshold that parses, a picker with
  *  a value, a text with a word — one each), and Cross-border. */
 export const activeFilterCount = (filters: BranchTableFilters): number =>
     Object.values(filters.text).filter(t => words(t).length > 0).length
+    + (filters.kinds.length ? 1 : 0)
     + (filters.voltages.length ? 1 : 0)
     + Object.values(filters.zones).filter(z => (z ?? []).length > 0).length
     + (filters.crossBorder ? 1 : 0)
@@ -291,6 +336,7 @@ const CSV_COLUMNS: [string, (r: BranchTableRow) => string | number | null][] = [
     ['end1_region', r => r.region1], ['end1_country', r => r.country1],
     ['end2_voltage_level', r => r.vl2], ['end2_name', r => r.vl2_name], ['end2_kv', r => r.kv2],
     ['end2_region', r => r.region2], ['end2_country', r => r.country2],
+    ['end3_voltage_level', r => r.vl3 ?? null], ['end3_name', r => r.vl3_name ?? null], ['end3_kv', r => r.kv3 ?? null],
     ['p_n1_mw', r => r.p_before], ['p_after_mw', r => r.p_after], ['p_delta_mw', r => r.p_delta],
     ['loading_n1_pct', r => r.loading_before], ['loading_after_pct', r => r.loading_after],
     ['loading_delta_pt', r => r.loading_delta],

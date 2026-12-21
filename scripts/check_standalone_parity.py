@@ -198,8 +198,11 @@ SPEC_DETAILS: dict[str, dict] = {
     # --- Action branch table (the card's Table) ---
     "branch_table_opened":      _spec_row({"action_id"}),
     "branch_table_closed":      _spec_row({"action_id"}),
+    "branch_table_action_changed": _spec_row({"action_id"}),
+    "branch_table_detached":    _spec_row({"action_id"}),
+    "branch_table_attached":    _spec_row({"action_id"}),
     "branch_table_sorted":      _spec_row({"column", "direction"}),
-    "branch_table_filtered":    _spec_row({"action_id", "text", "voltages", "zones", "either_end",
+    "branch_table_filtered":    _spec_row({"action_id", "text", "kinds", "voltages", "zones", "either_end",
                                            "cross_border", "thresholds"}),
     "branch_table_exported":    _spec_row({"action_id", "n_rows"}),
     # --- Visualization ---

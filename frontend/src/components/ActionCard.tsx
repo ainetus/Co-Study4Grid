@@ -58,7 +58,7 @@ interface ActionCardProps {
      */
     alsoSuggestedBy?: string;
     /** Open the action's *Table*: every branch's flow and loading before
-     *  (N-1) and after it (`BranchTableModal`). No button without it. */
+     *  (N-1) and after it (`BranchTablePanel`). No button without it. */
     onOpenTable?: (actionId: string) => void;
 }
 
