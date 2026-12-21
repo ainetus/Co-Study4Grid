@@ -1208,6 +1208,28 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
 .branch-table__name:disabled {
     cursor: default;
 }
+/* A substation's name: a link to its single-line diagram (dotted underline
+   under the pointer, as the card's names). */
+.branch-table__vl {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.branch-table__vl:hover,
+.branch-table__vl:focus-visible {
+    color: var(--color-brand-strong);
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
 /* A column's value picker (ColumnPicker): a compact button in the filter
    row, its menu of checkboxes below it. Plain CSS — it also works in the
    table's own window. */

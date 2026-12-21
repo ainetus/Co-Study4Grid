@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, expect, it } from 'vitest';
-import { fitBoxInBand, visibleBand } from './diagramOcclusion';
+import { bringToFront, fitBoxInBand, setDiagramOccluder, sldAboveTable, subscribeOcclusion, visibleBand } from './diagramOcclusion';
 
 const DIAGRAM = { left: 400, top: 100, right: 1600, bottom: 900 }; // 1200 × 800
 
@@ -44,5 +44,24 @@ describe('fitBoxInBand', () => {
         // 200 units in 400 px: 2 px a unit — the box centre at the band's centre (200 px down).
         expect(vb.w / vb.h).toBeCloseTo(1.5);
         expect(vb).toEqual({ x: 5000 - 300, y: 3000 - 100, w: 600, h: 400 });
+    });
+});
+
+describe('which floating window is in front', () => {
+    it('puts the SLD above the floating table once touched last, and back', () => {
+        const heard: number[] = [];
+        const unsubscribe = subscribeOcclusion(() => heard.push(1));
+        bringToFront('sld');
+        expect(sldAboveTable()).toBe(false); // no table floating
+        setDiagramOccluder({ left: 0, top: 500, right: 1000, bottom: 900 });
+        expect(sldAboveTable()).toBe(true);
+        bringToFront('table');
+        expect(sldAboveTable()).toBe(false);
+        // Moving the table (a new rectangle) does not notify: nothing changed for the SLD.
+        const count = heard.length;
+        setDiagramOccluder({ left: 0, top: 400, right: 1000, bottom: 800 });
+        expect(heard).toHaveLength(count);
+        setDiagramOccluder(null);
+        unsubscribe();
     });
 });

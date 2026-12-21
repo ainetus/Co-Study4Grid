@@ -377,6 +377,17 @@ largest strip above, below or beside it (`utils/diagramOcclusion.ts`; the
 panel publishes its rectangle while it floats) — not under the panel;
 without the panel, or in its own window, the zoom is unchanged.
 
+**A substation opens its single-line diagram.** A substation's name, in
+the End 1 / End 2 columns, is a link (dotted underline under the pointer):
+a click opens that voltage level's SLD on its **Action** tab — the state
+after the action — through the card's location chips' own handler
+(`onVlDoubleClick(action, voltage level, 'action')`), instead of the row's
+zoom. A 3-winding transformer's end 2 holds two links; a boundary has no
+voltage level, so none. The SLD overlay and the floating table each come
+in front when touched: an SLD opened (from the table or elsewhere) rises
+above the table (`SLD_ABOVE_TABLE_Z`), a click on the table brings it back
+above (`utils/diagramOcclusion.ts`, `bringToFront`).
+
 **Every kind of branch.** The backend reads lines, 2-winding transformers
 — phase shifters (with a phase tap changer) told apart —, 3-winding
 transformers (one row, the third leg on end 2), tie lines (one row for

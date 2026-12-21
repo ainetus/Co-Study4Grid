@@ -305,7 +305,8 @@ frontend/
     │   │                           # |Δ loading| first), ends' substation / region /
     │   │                           # country; the row count by kind; each column's
     │   │                           # filter under its header (text, ColumnPicker,
-    │   │                           # thresholds); a row zooms the action's diagram.
+    │   │                           # thresholds); a row zooms the action's diagram,
+    │   │                           # a substation opens its SLD on the Action tab.
     │   │                           # Follows the card on view (hooks/useBranchTable,
     │   │                           # which keeps the filters across actions)
     │   │                           # (utils/branchTable.ts; /api/action-branch-table)

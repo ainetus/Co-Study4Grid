@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters } from '../types';
+import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters, SldTab } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS, matchesActionTypeFilter, rowPassesActionFilters } from '../utils/actionTypes';
 import { buildScoreTypeByActionId, isFeedCard, passesFeedFilters, sortFeedEntries } from '../utils/feedEntries';
 import type { SuggestionRevealControls } from '../hooks/useSuggestionReveal';
@@ -135,7 +135,8 @@ interface ActionFeedProps {
     analysisLoading: boolean;
     monitoringFactor: number;
     manuallyAddedIds: Set<string>;
-    onVlDoubleClick?: (actionId: string, vlName: string) => void;
+    /** Open a voltage level's SLD (on `forceTab`, else the tab in view). */
+    onVlDoubleClick?: (actionId: string, vlName: string, forceTab?: SldTab) => void;
     combinedActions: Record<string, CombinedAction> | null;
     onUpdateCombinedEstimation?: (pairId: string, estimation: { estimated_max_rho: number; estimated_max_rho_line: string }) => void;
     /** Resolve an element/VL ID to its human-readable display name. Falls back to the ID. */
@@ -275,7 +276,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [combineModalOpen, setCombineModalOpen] = useState(false);
     const [compareModalOpen, setCompareModalOpen] = useState(false);
     // The floating Table: the action it shows follows the card on view.
-    const branchTable = useBranchTable({ actions, selectedActionId, onActionSelect, onAssetClick });
+    const branchTable = useBranchTable({ actions, selectedActionId, onActionSelect, onAssetClick, onVlDoubleClick });
     const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
     const [loadingActions, setLoadingActions] = useState(false);
     const [simulating, setSimulating] = useState<string | null>(null);

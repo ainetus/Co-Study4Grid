@@ -46,14 +46,14 @@ const TABLE: BranchTableData = {
     ],
 };
 
-const Harness = ({ actionId = 'act_1', onLocate = vi.fn(), onClose = vi.fn(), initial = DEFAULT_BRANCH_FILTERS }: {
-    actionId?: string | null; onLocate?: (id: string) => void; onClose?: () => void; initial?: BranchTableFilters;
+const Harness = ({ actionId = 'act_1', onLocate = vi.fn(), onOpenSld = vi.fn(), onClose = vi.fn(), initial = DEFAULT_BRANCH_FILTERS }: {
+    actionId?: string | null; onLocate?: (id: string) => void; onOpenSld?: (vl: string) => void; onClose?: () => void; initial?: BranchTableFilters;
 }) => {
     const [filters, setFilters] = useState(initial);
     return (
         <BranchTablePanel actionId={actionId} displayName={id => (id === 'CONT' ? 'Contingency line' : id)}
             monitoringFactor={0.95} filters={filters} onFiltersChange={setFilters}
-            onClose={onClose} onLocate={onLocate} />
+            onClose={onClose} onLocate={onLocate} onOpenSld={onOpenSld} />
     );
 };
 
@@ -292,6 +292,32 @@ describe('BranchTablePanel', () => {
         expect(onLocate).toHaveBeenCalledTimes(2);
         expect(onClose).not.toHaveBeenCalled();
         expect(screen.getByTestId('branch-table-panel')).toBeTruthy();
+    });
+
+    it('opens a substation\'s SLD from its name, not the row\'s zoom', async () => {
+        const onLocate = vi.fn();
+        const onOpenSld = vi.fn();
+        getActionBranchTable.mockResolvedValue({
+            ...TABLE,
+            rows: [
+                ...TABLE.rows,
+                row('T3W', { kind: 'transformer3', vl3: 'T3W_C', vl3_name: 'T3W C', kv3: 63 }),
+                row('BND', { kind: 'dangling', vl2: '', vl2_name: 'Boundary XES1' }),
+            ],
+        });
+        await renderReady({ onLocate, onOpenSld });
+        const vl = screen.getByTestId('branch-row-BIG-vl2');
+        expect(vl.tagName).toBe('BUTTON');
+        expect(vl.textContent).toBe('BIG B');
+        expect(vl.getAttribute('title')).toMatch(/BIG_B\nClick: open its single-line diagram/);
+        fireEvent.click(vl);
+        expect(onOpenSld).toHaveBeenCalledWith('BIG_B');
+        expect(onLocate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByTestId('branch-row-T3W-vl3'));
+        expect(onOpenSld).toHaveBeenLastCalledWith('T3W_C');
+        // A boundary has no voltage level, so no SLD.
+        expect(screen.queryByTestId('branch-row-BND-vl2')).toBeNull();
+        expect(screen.getByTestId('branch-row-BND').textContent).toContain('Boundary XES1');
     });
 
     it('follows a new action: the last rows stay, dimmed, until the new ones arrive', async () => {

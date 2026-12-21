@@ -24,6 +24,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   to its most loaded lines — and the table stays open, the row marked. While
   the table floats, the zoom frames the branch in the part of the diagram
   left in sight, not under the panel.
+- **A substation opens its SLD on the Action tab**: its name in the End 1 /
+  End 2 columns is a link to the single-line diagram after the action. The
+  SLD comes in front of the table; a click on the table brings it back.
 - **Every kind of branch**: lines, transformers, phase shifters, 3-winding
   transformers, tie lines, boundary (dangling) lines and HVDC lines, with a
   *Type* column and its filter (the RTE7000 grids' 35 boundary lines and a

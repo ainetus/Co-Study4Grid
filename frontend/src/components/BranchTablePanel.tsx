@@ -12,7 +12,7 @@ import { colors, radius, text } from '../styles/tokens';
 import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage, hasErrorCode } from '../utils/apiError';
 import { useDetachedWindow } from '../hooks/useDetachedWindow';
-import { setDiagramOccluder } from '../utils/diagramOcclusion';
+import { bringToFront, setDiagramOccluder } from '../utils/diagramOcclusion';
 import {
     BRANCH_KINDS,
     DEFAULT_BRANCH_FILTERS,
@@ -58,6 +58,9 @@ interface BranchTablePanelProps {
     /** Zoom the action's diagram on a branch — the card's own link (the
      *  table stays open beside it). */
     onLocate?: (branchId: string) => void;
+    /** Open a voltage level's single-line diagram on its Action tab — the
+     *  card's location chips' own gesture. */
+    onOpenSld?: (voltageLevelId: string) => void;
 }
 
 type Load =
@@ -81,6 +84,7 @@ const TIPS = {
     reversed: 'The action reverses this flow',
     crossBorder: 'Only the branches whose two ends are in different countries (interconnections)',
     locate: 'Click the row: zoom the action\'s diagram on it',
+    sld: 'Click: open its single-line diagram, after the action',
     detach: 'Open the table in a window of its own — beside the app, or on another screen',
     attach: 'Bring the table back into the app, floating over the diagrams',
     drag: 'Drag to move the table; its bottom-right corner resizes it',
@@ -175,6 +179,7 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
     onFiltersChange,
     onClose,
     onLocate,
+    onOpenSld,
 }) => {
     const isOpen = actionId != null;
     const [load, setLoad] = useState<Load>({ status: 'loading' });
@@ -341,6 +346,7 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
             setDiagramOccluder({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
         };
         publish();
+        bringToFront('table');
         const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
         observer?.observe(frame);
         return () => {
@@ -498,15 +504,28 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
         );
     };
 
+    // A substation's name opens its SLD on the Action tab (not the row's zoom).
+    const substation = (vl: string, name: string, testId: string) => (onOpenSld && vl
+        ? (
+            <button key={vl} type="button" className="branch-table__vl" data-testid={testId}
+                onClick={e => { e.stopPropagation(); onOpenSld(vl); }}
+                title={`${name}${name !== vl ? `\n${vl}` : ''}\n${TIPS.sld}`}>
+                {name}
+            </button>
+        )
+        : <span key={vl || name} title={vl && name !== vl ? `${name}\n${vl}` : name}>{name}</span>);
+
     const endCells = (r: BranchTableRow, end: 1 | 2) => {
         const [vl, region, country] = end === 1 ? [r.vl1, r.region1, r.country1] : [r.vl2, r.region2, r.country2];
         // A 3-winding transformer's third leg rides on end 2; a boundary
         // line's end 2 is the boundary, no voltage level.
-        const name = end === 1 ? r.vl1_name : (r.vl3_name ? `${r.vl2_name} · ${r.vl3_name}` : r.vl2_name);
-        const ids = end === 2 && r.vl3 ? `${vl} · ${r.vl3}` : vl;
+        const name = end === 1 ? r.vl1_name : r.vl2_name;
+        const testId = `branch-row-${r.id}-vl${end}`;
         return [
-            <td key={`vl${end}`} style={{ ...ELLIPSIS, ...(vl ? {} : { color: colors.textTertiary, fontStyle: 'italic' }) }}
-                title={!ids || name === ids ? name : `${name}\n${ids}`}>{name}</td>,
+            <td key={`vl${end}`} style={{ ...ELLIPSIS, ...(vl ? {} : { color: colors.textTertiary, fontStyle: 'italic' }) }}>
+                {substation(vl, name, testId)}
+                {end === 2 && r.vl3 && <>{' · '}{substation(r.vl3, r.vl3_name ?? r.vl3, `branch-row-${r.id}-vl3`)}</>}
+            </td>,
             ...(showRegions ? [<td key={`r${end}`} style={{ ...ELLIPSIS, color: colors.textSecondary }}>{region ?? '—'}</td>] : []),
             ...(showCountries ? [
                 <td key={`c${end}`} style={{ color: colors.textSecondary }} title={country ? (shown?.countries[country] ?? country) : undefined}>{country ?? '—'}</td>,
@@ -793,6 +812,8 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
             aria-modal={false}
             aria-labelledby="branch-table-title"
             className="branch-table-panel"
+            // Touched, it comes back above an SLD overlay opened meanwhile.
+            onPointerDownCapture={() => bringToFront('table')}
             style={{
                 left: geometry.x, top: geometry.y, width: geometry.w, height: geometry.h,
                 // Detached: the content lives in its own window; the frame

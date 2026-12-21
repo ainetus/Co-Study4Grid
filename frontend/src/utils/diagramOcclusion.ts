@@ -11,6 +11,12 @@
  * operator can see it, not under the panel. One occluder at a time,
  * in the main window's CSS px; the panel sets it while it floats and
  * clears it when it closes or moves into its own window.
+ *
+ * And which of the two floating windows is in front — the table or the
+ * SLD overlay (a detail often opened from it): the last one touched. The
+ * table floats above the diagrams' controls (z-index 2000); the SLD, at
+ * home among them (45), rises above the table (`SLD_ABOVE_TABLE_Z`) while
+ * it is in front.
  */
 
 export interface ScreenRect { left: number; top: number; right: number; bottom: number }
@@ -19,9 +25,35 @@ export interface ScreenRect { left: number; top: number; right: number; bottom: 
 export interface Band { x: number; y: number; w: number; h: number }
 
 let occluder: ScreenRect | null = null;
+let front: 'table' | 'sld' = 'table';
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach(listener => listener());
 
-export const setDiagramOccluder = (rect: ScreenRect | null): void => { occluder = rect; };
+/** The SLD overlay's z-index while it is in front of the floating table. */
+export const SLD_ABOVE_TABLE_Z = 2001;
+
+export const setDiagramOccluder = (rect: ScreenRect | null): void => {
+    const changed = (occluder == null) !== (rect == null);
+    occluder = rect;
+    if (changed) emit();
+};
 export const getDiagramOccluder = (): ScreenRect | null => occluder;
+
+/** The table or the SLD overlay was just touched (opened, clicked). */
+export const bringToFront = (which: 'table' | 'sld'): void => {
+    if (front === which) return;
+    front = which;
+    emit();
+};
+
+export const subscribeOcclusion = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+};
+
+/** Whether the SLD overlay goes above the table: the table floats and the
+ *  SLD was touched last. (`useSyncExternalStore` snapshot.) */
+export const sldAboveTable = (): boolean => occluder != null && front === 'sld';
 
 /** A band narrower than this share of the container is no place to zoom
  *  into: the whole container is used, under the panel or not. */

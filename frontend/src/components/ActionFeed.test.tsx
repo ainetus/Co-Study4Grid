@@ -3927,8 +3927,9 @@ describe('ActionFeed', () => {
             mockTable();
             const onAssetClick = vi.fn();
             const onActionSelect = vi.fn();
+            const onVlDoubleClick = vi.fn();
             render(<ActionFeed {...defaultProps} actions={{ act_a: details, act_b: details }}
-                onAssetClick={onAssetClick} onActionSelect={onActionSelect} />);
+                onAssetClick={onAssetClick} onActionSelect={onActionSelect} onVlDoubleClick={onVlDoubleClick} />);
 
             fireEvent.click(screen.getByTestId('action-card-act_a-table'));
             // The table and the diagram beside it show the same action.
@@ -3942,6 +3943,9 @@ describe('ActionFeed', () => {
             fireEvent.click(screen.getByTestId('branch-row-L_BIG_act_a-name'));
             expect(onAssetClick).toHaveBeenCalledWith('act_a', 'L_BIG_act_a', 'action');
             expect(screen.getByTestId('branch-table-panel')).toBeInTheDocument();
+            // A substation opens its SLD on the Action tab — the chips' own handler.
+            fireEvent.click(screen.getByTestId('branch-row-L_BIG_act_a-vl1'));
+            expect(onVlDoubleClick).toHaveBeenCalledWith('act_a', 'A', 'action');
 
             fireEvent.click(screen.getByTestId('branch-table-close'));
             expect(screen.queryByTestId('branch-table-panel')).not.toBeInTheDocument();
