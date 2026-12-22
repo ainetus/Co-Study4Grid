@@ -150,6 +150,8 @@ package `__init__` imports the concrete model classes) and
 | `test_context_map_sites.py` | Context tab production sites (`sites.py`) on a hand-built pandas network: a site is one type in one substation (two types fan out), capacity = Σ Pmax with stopped units counted, a 30 000 MW placeholder / a missing Pmax falls back on the output (flagged `output`), the inclusive operator threshold, a pumping unit produces nothing, dots filled by P / Pmax, a site of many units as one dot, the `MAX_SITES` bound, no georeference → no site, the country mesh keeps foreign sites (the region mesh does not), the plant database's installed capacity for untyped synthetic generators (types summed, output = share of the zone's slice, own typing wins, nuclear left to its layer), the service (stamped `capture_id`, per-threshold cache, unavailable map) and `GET /api/context-map/sites` (404 before load, `min_mw`, 422 out of range). |
 | `test_context_map.py` | Context tab (`services/context_map`) on a hand-built pandas network: region vs country mesh, production by type (`genreCvg` → `energySource` → other, `target_p` fallback, pumps as consumption), transfers (mean of both ends, HVDC, open ends, foreign↔foreign dropped), totals, France frame + placement, the nuclear units layer (RTE site → plant, name match, real coordinates, P / maxP, stopped / disconnected, home-only), matched power plants (`power_plants.json`: a zone's untyped MW typed by its fleet's typical output, network typing wins, zone without plants stays other, nuclear plant unit by unit at real capacity adding up to the pie, source credited, unreadable / foreign-schema file ignored), real hours rebuilt by `build_situation.py` (fuel typed from the `carrier` tag, FICTITIOUS `neighbour` loads kept out of consumption and drawn towards named neighbour badges — an inner HVDC link counted once —, nuclear units grouped by their `plant` tag on its site, `situation.json` read and credited), element geometry with zone fallback, layout georeferencing (Mercator fit, op4grid-plan calibration, partial-network rejection), the service (lazy build, `capture_id`, never-raising capture, the voltage-level names handed over read, not rebuilt, a stretch between two taps named and numbered as in the contingency list, two stretches of one named line read apart by their side) and the two routes (404 before load, gzip, bound). |
 | `test_context_map_consignations.py` | Context tab network layers: the consignation rule on a hand-built pandas network with a fake node-breaker topology (no current at both ends vs a charging current at one end, the 0.5 A threshold, shared node with a live line, busbar / `fict_` wiring ignored, open switch and internal connection, a group of consigned circuits tied together, bus-breaker fallback on the connection, extra-high-voltage perimeter and 380/220 → 400/225 classes, transformers, current rebuilt from P/Q, a file without flows says nothing, an unreadable topology), the snapshot (voltages, kinds, a failing detection leaves the layer out), the payload (`consignations`: items / total, points, a transformer as a point, unplaced circuits counted), the outline (parallel circuits melted, per voltage, 400 first, no kind column) and `GET /api/context-map/network` (404 before load, stamped `capture_id`). |
+| `test_state_tables.py` | The rows of the tabs' tables (`services/state_tables`, `services/injections`, `StateTableMixin`): branches (flow / loading changes, a reversal, a missing limit, every kind — phase shifter, 3-winding, tie, boundary, HVDC —, a state on its own), injections (operator's signs, exchanges, types from the network then from the matched plants, what no flow means after a load flow, a divergent one and in the situation, placeholder bounds, the losses' noise read 0.0, sums to the W), consigned lines (weaker end's rating, circuits left), regions / countries, which variants each state reads and their restoration, the Context tab's two tables (totals and places = the map's); one test on a real pypowsybl network. |
+| `test_state_table_api.py` | `POST /api/state-table`: the state and view asked for, the default view, the Context tables served without the recommender, the requests that name no table (400 / 422), no study (404), `ACTION_RESULT_UNAVAILABLE`, gzip. |
 | `test_sld_highlight.py` | SLD highlight and switch change computation |
 | `test_equipment_names.py` | Readable names (`services/equipment_names.py`): generator / load names (own name → matched plant → `Generator — <VL>`, numbering, a name shared at several voltage levels read with each one's — the situations' exchanges), busbar and switch names on a node-breaker bay layout (feeder breaker, busbar selector, coupling), `power_plants.json` main plant, the cached `network_service.get_display_names`, the named manual description (`describe_manual_action`, raw-id fallback), `name_switches_in` on step-2 descriptions, the SLD payload's `switch_labels` + injection / busbar labels, and the nameless buses (`VoltageLevelNames`: PyPSA virtual-bus taps, chains, numbering, `seen_from` line ends, `rewrite`, the SLD far end, a line between two taps on one corridor read by it once — `branch_names`: `Tronçon A — B`, stretches and parallel circuits numbered in id order, own name kept, taps on two corridors, a grid without names; branches that carry one name told apart — `TestBranchesToldApart`: by voltage, by side (`côté A`, `entre piquages`, `entre A et B`), else numbered, on taps, chains, parallel circuits, transformers, a grid without names and 200 seeded random grids with no two alike, through `get_display_names` and the SLD fallback label; the walk bounded at three substations gives the unbounded walk's names and `_pick` with any substation left out — ties, a substation at two voltages, far taps, 200 seeded random grids — and is skipped on a grid without names; `network_service.voltage_level_namer` built once by racing requests, never served for a replaced network). See `docs/features/sld-diagram-feeder-labels.md` § 4. |
 | `test_sld_topology_edit.py` | Interactive SLD-edit feature — `extract_vl_switch_states` filters, `extract_vl_injections` (load/gen baseline: VL filter, non-finite coercion, attribute fallback), auto-description for switch + injection user-built actions (`build_manual_action_description`), `get_topology_preview_sld` (clones / applies / removes / restores), `_require_action` canonical-id alias, SLD endpoints stamp `switch_states` + `injections`, `/api/sld-topology-preview` HTTP-boundary (skipped when `expert_op4grid_recommender.models` is unavailable). See `docs/features/sld-topology-edit.md`. |
@@ -162,10 +164,11 @@ of 0.6.5). Key test groups:
 
 ### App-level integration (`frontend/src/App.*.test.tsx`)
 
-Six app-integration files split by domain: `App.contingency` (step1 →
+App-integration files split by domain: `App.contingency` (step1 →
 step2 flow), `App.session` (save/reload), `App.settings`,
 `App.stateManagement`, `App.datalist`, `App.import` (module-import
-sanity).
+sanity), `App.stateTables` (a tab's ▤ and a card's, from the button to the
+request and back to the diagrams).
 
 ### Components (`frontend/src/components/**/*.test.tsx`)
 
@@ -177,7 +180,9 @@ Every presentational component has a colocated test file —
 `DiagramLabelToggles`, `DiagramLegend`, `FlowViewToggles`,
 `ErrorBoundary`, `ExplorePairsTab`, `Header`, `MemoizedSvgContainer`,
 `NoticesPanel`, `NotificationHost`, `OverflowGeoView` (+ `.pins.test.tsx`, the actions overview it absorbed), `OverloadPanel`, `SeverityIcon`,
-`SidebarSummary`, `SldEditPanel`, `SldOverlay`, `VisualizationPanel`,
+`SidebarSummary`, `SldEditPanel`, `SldOverlay`, `StateTableWindow` (the
+tabs' tables: the three views, filters, sort, export, following an action,
+its own window), `VisualizationPanel`, `VisualizationTabBar`,
 plus the three modals (`SettingsModal`, `ReloadSessionModal`,
 `ConfirmationDialog`).
 
@@ -185,8 +190,8 @@ plus the three modals (`SettingsModal`, `ReloadSessionModal`,
 
 One test file per hook — `useActions`, `useAnalysis`, `useDetachedTabs`,
 `useDiagramHighlights`, `useDiagrams`, `useOverflowIframe`, `usePanZoom`,
-`useSession`, `useSettings`, `useSldFlowVisuals`, `useSldOverlay`, `useSldTopologyEdit`,
-`useTheme`, `useTiedTabsSync`, plus the D4-extracted hooks
+`useSession`, `useSettings`, `useSidebarNotices`, `useSldFlowVisuals`, `useSldOverlay`, `useSldTopologyEdit`,
+`useStateTable`, `useTheme`, `useTiedTabsSync`, plus the D4-extracted hooks
 `useManualSimulation`, `useOverflowLayout`, `useActionDiagramCache`.
 `useContingencyFetch` is covered transitively by `useDiagrams` + the
 App-integration suite.
@@ -204,6 +209,8 @@ App-integration suite.
 | `mergeAnalysisResult.test.ts` | Step1+step2 field merging |
 | `overloadHighlights.test.ts` | N-1 overload classification |
 | `popoverPlacement.test.ts` | Pin-popover positioning |
+| `dataTable.test.ts` | The tables' engine: thresholds, text / picked / threshold filters, either end, choice and options, sort and its ties, picker values and counts, CSV |
+| `stateTables.test.ts`, `branchTable.test.ts`, `injectionTable.test.ts`, `consignationTable.test.ts` | What each state and view of the tabs' tables declares: headers per state, columns shown, default sort, summaries, CSV headers and file names. Row factories: `src/test/stateTables.ts` |
 | `playerSession.test.ts` | Multi-player Space session (`utils/playerSession.ts`): the per-load UUID (and its `getRandomValues` fallback), the expiry signal (once per seat, re-armed by a study load), the keep-alive (heartbeat every minute, at once on coming back into view, paused after 15 min hidden, failed / error heartbeats ignored, `seated: false` after a seat → expiry) and the release beacon on `pagehide` (not for the back/forward cache, no crash without `sendBeacon`). |
 | `frontend/src/api.multiSession.test.ts` | `api.ts` in a multi-player build (re-imported with `VITE_MULTI_SESSION` stubbed, a stub axios adapter): the `/s/<id>/gw/seats` call, a `410` from axios or from the three `fetch` calls signalling the ended seat once until `updateConfig` re-arms it, other errors left alone, and nothing of it in a single-player build. |
 | `apiError.test.ts` | The D2 unified-error extractor (`utils/apiError.ts`): axios `{detail, code}` envelope, the `ACTION_RESULT_UNAVAILABLE` / `STUDY_BUSY` discriminators, FastAPI 422 `detail`-array flattening, and the fallback chain (axios message → provided fallback → plain `Error`). |

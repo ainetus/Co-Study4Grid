@@ -7,6 +7,37 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — a Table on each tab: the flows and the injections of its state
+
+- **▤ on the tabs**: the action card's Table opens from the tabs too — the
+  same pictogram, beside the name of every tab but *Overflow Analysis &
+  Actions* — on the tab's own state: **Network (N)** on its own,
+  **Contingency (N-1)** beside N, **Remedial action** beside the contingency
+  (the card's table), **Context** on the situation as loaded. One window for
+  all of them: another tab's ▤ moves it to that state, the same one closes it.
+- **Injections**, a second view beside *Flows*: every production, battery,
+  load and exchange, its MW before, after and their change, its status (*Lost*,
+  *Back in service*, *Disconnected*, *Off voltage*), its set point, Pmin / Pmax
+  and share of Pmax, its type in the Context map's colours (`≈` when estimated
+  from the matched power plants), its substation, voltage, region and country.
+  One click keeps the production, the consumption or the exchanges, and the
+  toolbar sums them up: `production 67,582 → 66,282 MW · consumption 69,415 MW`.
+- **Context**: the situation's injections, whose totals are the map's, and its
+  **Consigned lines** — the 400 / 225 kV circuits it takes out, with their
+  voltage, ends, rating (MVA, A) and the circuits left between the same two
+  substations. A row frames its element on the map and marks it in blue, named
+  by a card, until its ✕.
+- **Everything the Table had, in each view**: a filter under each header, end
+  filters on either end, cross-border only, sort, CSV, its own window. A row
+  shows its element on the tab's diagram (an injection: its voltage level), a
+  substation opens its single-line diagram in that state. The filters stay
+  from one state to the next, so N, N-1 and an action read through the same
+  look at the grid.
+- `POST /api/state-table` replaces `/api/action-branch-table`, and the
+  `state_table_*` log events the `branch_table_*` ones. The N state's load-flow
+  outcome is kept like the contingencies' (its table says when it did not
+  converge). See `docs/features/state-tables.md`.
+
 ### Features — the reconnection loop of a null-flow line, on a click
 
 A null-flow path carries no report until its open line is reconnected, so
@@ -61,7 +92,7 @@ it a loop (`reconnection_loops`).
   star and the cross — the outcome summary stays in one piece), opens every
   branch of the network with its active flow and its loading in N-1 and
   after the action, and their changes — the largest loading changes first,
-  whatever their sign (`POST /api/action-branch-table`).
+  whatever their sign (`POST /api/state-table`).
 - **A floating panel, the network in sight**: no backdrop, the diagrams and
   the feed stay live behind it; moved by its title bar, resized from its
   corner, or moved into **a window of its own** (another screen) and back.
@@ -94,7 +125,7 @@ it a loop (`reconnection_loops`).
   loadings tinted by severity, changes with a data bar, a state chip
   (*opened*, *closed*, *open one end*, *contingency*); only the rows in sight
   are drawn, so a European grid scrolls like a regional one. **Export CSV**
-  saves the rows shown. See `docs/features/action-card.md` § The Table.
+  saves the rows shown. See `docs/features/state-tables.md`.
 
 ### Fixes — no two lines read alike
 

@@ -1096,33 +1096,115 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     color: var(--color-brand-strong);
     border-color: var(--color-brand);
 }
+/* The state window's views (Flows, Injections, Consigned lines): tabs under
+   its title bar, the one shown underlined in the brand colour. */
+.state-table__views {
+    display: flex;
+    gap: 4px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--color-border-subtle);
+}
+.state-table__view {
+    padding: 5px 10px 4px;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+}
+.state-table__view:hover {
+    color: var(--color-brand-strong);
+}
+.state-table__view:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: -3px;
+}
+.state-table__view[aria-selected='true'] {
+    font-weight: 700;
+    color: var(--color-brand-strong);
+    border-bottom-color: var(--color-brand);
+}
+/* The tables' toolbar: a segmented control, its small buttons. */
+.data-table__choice {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+.data-table__choice button {
+    padding: 3px 10px;
+    font: inherit;
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    background: var(--color-surface);
+    border: none;
+    cursor: pointer;
+}
+.data-table__choice button + button {
+    border-left: 1px solid var(--color-border);
+}
+.data-table__choice button[aria-pressed='true'] {
+    font-weight: 600;
+    color: var(--color-text-on-brand);
+    background: var(--color-brand);
+}
+/* Inside the button: the control clips what is drawn around it. */
+.data-table__choice button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+.data-table__button {
+    padding: 3px 10px;
+    font: inherit;
+    font-size: var(--text-xs);
+    color: var(--color-text-primary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.data-table__button:disabled {
+    color: var(--color-text-tertiary);
+    cursor: default;
+}
+/* A generation type's colour, before its name — the Context map's. */
+.data-table__swatch {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+}
 /* How many rows the table shows: prominent, in the brand colour once the
    filters keep some only. */
-.branch-table__count {
+.data-table__count {
     font-size: var(--text-sm);
     color: var(--color-text-secondary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-.branch-table__count strong {
+.data-table__count strong {
     font-size: var(--text-md);
     color: var(--color-text-primary);
 }
-.branch-table__count.is-filtered {
+.data-table__count.is-filtered {
     padding: 1px 8px;
     border-radius: 999px;
     background: var(--color-brand-soft);
     color: var(--color-brand-strong);
 }
-.branch-table__count.is-filtered strong {
+.data-table__count.is-filtered strong {
     color: var(--color-brand-strong);
 }
-/* A row zooms the action's diagram on its branch; the one shown stays marked. */
-.branch-table__row {
+/* A row shows its element on the tab's diagram; the last one stays marked. */
+.data-table__row {
     cursor: pointer;
 }
 /* The Type column's tag — lines plain, the other kinds outlined. */
-.branch-table__kind {
+.data-table__kind {
     display: inline-block;
     padding: 0 5px;
     font-size: 10px;
@@ -1133,51 +1215,51 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     border: 1px solid var(--color-border);
     white-space: nowrap;
 }
-.branch-table__kind.is-line {
+.data-table__kind.is-line {
     border-color: transparent;
     font-weight: 400;
     color: var(--color-text-tertiary);
 }
-.branch-table__kind.is-hvdc,
-.branch-table__kind.is-dangling,
-.branch-table__kind.is-tie_line {
+.data-table__kind.is-hvdc,
+.data-table__kind.is-dangling,
+.data-table__kind.is-tie_line {
     color: var(--color-info-text);
     border-color: var(--color-info-border);
     background: var(--color-info-soft);
 }
-.branch-table__kind.is-pst,
-.branch-table__kind.is-transformer3 {
+.data-table__kind.is-pst,
+.data-table__kind.is-transformer3 {
     color: var(--color-accent-text);
     border-color: var(--color-accent-border);
 }
 
 /* The table's rows: single-line, of a fixed height — the body draws only
    the rows in sight. */
-.branch-table thead {
+.data-table thead {
     position: sticky;
     top: 0;
     z-index: 2;
 }
-.action-table.branch-table th,
-.action-table.branch-table td {
+.action-table.data-table th,
+.action-table.data-table td {
     padding: 0 6px;
     overflow-wrap: normal;
     word-break: normal;
 }
-.action-table.branch-table th {
+.action-table.data-table th {
     padding: 5px 6px;
     font-size: var(--text-xs);
 }
-.action-table.branch-table th.branch-table__group {
+.action-table.data-table th.data-table__group {
     text-align: center;
     color: var(--color-text-secondary);
     border-left: 1px solid var(--color-border-subtle);
 }
-.action-table.branch-table .branch-table__filters th {
+.action-table.data-table .data-table__filters th {
     padding: 3px 3px 5px;
     background: var(--color-surface-raised);
 }
-.branch-table__sort {
+.data-table__sort {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -1190,7 +1272,7 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     cursor: pointer;
     white-space: nowrap;
 }
-.branch-table__filter {
+.data-table__filter {
     width: 100%;
     height: 24px;
     box-sizing: border-box;
@@ -1203,18 +1285,18 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     background: var(--color-surface);
     color: var(--color-text-primary);
 }
-.branch-table__filter.is-number {
+.data-table__filter.is-number {
     text-align: right;
 }
-.branch-table__filter:not(:placeholder-shown) {
+.data-table__filter:not(:placeholder-shown) {
     border-color: var(--color-brand);
     background: var(--color-brand-soft);
 }
-.branch-table__filter:focus-visible {
+.data-table__filter:focus-visible {
     outline: none;
     border-color: var(--color-brand);
 }
-.branch-table__name {
+.data-table__name {
     min-width: 0;
     padding: 0;
     background: none;
@@ -1228,17 +1310,17 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     white-space: nowrap;
     cursor: pointer;
 }
-.branch-table__name:hover:not(:disabled),
-.branch-table__name:focus-visible {
+.data-table__name:hover:not(:disabled),
+.data-table__name:focus-visible {
     color: var(--color-brand-strong);
     text-decoration: underline;
 }
-.branch-table__name:disabled {
+.data-table__name:disabled {
     cursor: default;
 }
 /* A substation's name: a link to its single-line diagram (dotted underline
    under the pointer, as the card's names). */
-.branch-table__vl {
+.data-table__vl {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1252,8 +1334,8 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     text-align: left;
     cursor: pointer;
 }
-.branch-table__vl:hover,
-.branch-table__vl:focus-visible {
+.data-table__vl:hover,
+.data-table__vl:focus-visible {
     color: var(--color-brand-strong);
     text-decoration: underline dotted;
     text-underline-offset: 2px;
@@ -1376,7 +1458,7 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
 /* A change's magnitude as a data bar, tinted by its sign — the Impacts
    orange for a rise, its blue for a drop — in the cell's left part, clear
    of the figure on the right. */
-.branch-table__bar {
+.data-table__bar {
     position: absolute;
     left: 0;
     top: 4px;
@@ -1385,10 +1467,10 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     border-radius: 0 2px 2px 0;
     pointer-events: none;
 }
-.branch-table__bar.is-rise {
+.data-table__bar.is-rise {
     background: var(--signal-delta-positive);
 }
-.branch-table__bar.is-drop {
+.data-table__bar.is-drop {
     background: var(--signal-delta-negative);
 }
 

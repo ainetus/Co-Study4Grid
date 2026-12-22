@@ -27,6 +27,7 @@ import VisualizationTabBar, { ACTION_TAB_LABEL, OVERFLOW_TAB_LABEL } from './Vis
 import ContextMapView from './ContextMapView';
 import type { ContextMapState } from '../hooks/useContextMap';
 import type { DetachedTabsMap } from '../hooks/useDetachedTabs';
+import type { TabTables } from '../hooks/useStateTable';
 import type { PZInstance } from '../hooks/useTiedTabsSync';
 import { useOverflowIframe } from '../hooks/useOverflowIframe';
 import { API_BASE_URL } from '../api';
@@ -204,6 +205,8 @@ interface VisualizationPanelProps {
     branchLabels?: BranchLabelControls;
     /** Overflow Analysis tab wiring (layout toggle + action pins), grouped (D4). See OverflowControls. */
     overflow?: OverflowControls;
+    /** The tabs' Table buttons (`useStateTable`). */
+    tables?: TabTables;
     inspectQuery: string;
     onInspectQueryChange: (query: string) => void;
     /**
@@ -290,6 +293,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     sldEdit,
     detach,
     overflow,
+    tables,
     actionOverview,
     voltageLevels,
     onVlOpen,
@@ -763,6 +767,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                 onDetachTab={detachTabCb}
                 onReattachTab={reattachTabCb}
                 onFocusDetachedTab={focusDetachedTabCb}
+                tables={tables}
                 filterRings={sidebarCollapsed && hasActions && overviewFilters && onOverviewFiltersChange
                     ? { filters: overviewFilters, onFiltersChange: onOverviewFiltersChange } : null}
             />
