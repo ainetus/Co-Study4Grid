@@ -93,7 +93,7 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
     // input value and the MW passed to onSimulateSingle.
     const [editMw, setEditMw] = useState<Record<string, string>>({});
     return (
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             {/* Selection Chips Header */}
             <div style={{ background: colors.surfaceMuted, padding: '10px 15px', borderRadius: '6px', marginBottom: '15px', border: `1px solid ${colors.border}` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
@@ -120,8 +120,9 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
             </div>
 
             {/* Grouped Table — the row set is already filtered by the
-                shared ActionFilterRings in the modal header. */}
-            <div style={{ flex: 1, maxHeight: '350px', overflowY: 'auto', border: `1px solid ${colors.borderSubtle}`, borderRadius: '4px', marginBottom: '15px' }}>
+                shared ActionFilterRings in the modal header. It takes the
+                window's height the chips and the comparison card leave. */}
+            <div data-testid="explore-pairs-scroll" style={{ flexGrow: 1, flexBasis: 0, minHeight: 160, overflowY: 'auto', border: `1px solid ${colors.borderSubtle}`, borderRadius: '4px', marginBottom: '15px' }}>
                 {(() => {
                     const filteredList = scoredActionsList;
 

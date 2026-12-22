@@ -7,6 +7,13 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — Combine Actions fills its window
+
+- The Computed Pairs table and the Explore Pairs list take the window's
+  whole height (they stopped at 500 / 350 px: half of a window of its own
+  stayed empty). A short window keeps a few rows in sight and scrolls the
+  rest.
+
 ### Features — the table windows open beside the app, or over the whole visualisation
 
 - **Beside the app**: the action card's Table, Manual Selection (once the
