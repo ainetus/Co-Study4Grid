@@ -37,6 +37,11 @@ the app's window whole:
 
 Closing that window closes the table.
 
+Whatever the window's size, the table inside takes its whole height —
+Combine's Computed Pairs table and Explore Pairs list included (the list
+beside the selection chips and the Estimate / Simulate buttons); a short
+window keeps a few rows in sight and scrolls the rest.
+
 **Else floating over the network visualisation.** With the app filling its
 only screen, or with the setting off, it floats over the visualisation — its whole height
 and width under the tab bar (`[data-testid="visualization-content"]`), the

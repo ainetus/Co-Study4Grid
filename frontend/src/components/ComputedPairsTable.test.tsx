@@ -33,6 +33,13 @@ describe('ComputedPairsTable', () => {
         onSimulate: vi.fn(),
     };
 
+    it('fills the window\'s height, with no fixed cap', () => {
+        render(<ComputedPairsTable {...defaultProps} />);
+        const scroll = screen.getByTestId('computed-pairs-scroll');
+        expect(scroll.style.maxHeight).toBe('');
+        expect(scroll.style.flexGrow).toBe('1');
+    });
+
     it('renders table headers', () => {
         render(<ComputedPairsTable {...defaultProps} />);
         expect(screen.getByText('Action 1')).toBeInTheDocument();

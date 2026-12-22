@@ -60,7 +60,9 @@ const ComputedPairsTable: React.FC<ComputedPairsTableProps> = ({
     actionScores,
 }) => {
     return (
-        <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
+        // The window's whole height under the tabs (it scrolls the rest), a
+        // few rows kept in sight when the window is short.
+        <div data-testid="computed-pairs-scroll" style={{ flex: 1, minHeight: 160, overflowY: 'auto' }}>
             <table className="action-table">
                 <thead style={{ position: 'sticky', top: 0, zIndex: 1 }}>
                     <tr>
