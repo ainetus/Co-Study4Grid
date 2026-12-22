@@ -1,10 +1,10 @@
 # Overflow-graph step — performance audit (2026-12)
 
 **Status:** audit and measured prototypes. The app's own part, lot 1 (§6),
-ships: G1 and G4. The frozen contingency, G0, is fixed in ExpertOp4Grid after
-0.3.6 and waits for its next release. The other gains belong in ExpertOp4Grid
-and Expert_op4grid_recommender; their prototypes patch the installed libraries
-at run time
+ships: G1 and G4. The frozen contingency, G0, is fixed in ExpertOp4Grid and in
+Expert_op4grid_recommender, and waits for the release of each that follows
+0.3.6. The other gains belong in these two libraries; their prototypes patch
+the installed versions at run time
 ([`benchmarks/overflow_step/prototypes.py`](../../benchmarks/overflow_step/prototypes.py)).
 **Scope:** the *Overflow analysis* stage of Analyze & Suggest
 (`overflow_graph_time`), from the start of step 2 to its `pdf` event. Step 1,
@@ -27,7 +27,9 @@ prototypes still give the same graphs (§5). Lot 1 was measured on 0.3.5.
 - **One bug comes first.** On one contingency of the shipped 380/400 kV grid
   the stage takes **34 minutes**, and the whole backend is frozen meanwhile.
   One line of ExpertOp4Grid is responsible; with it changed, the stage takes
-  3.3 s. The fix is written, for the release after 0.3.6.
+  3.3 s. The action search that follows then took a minute, for the same
+  reason; fixed too, it takes 2 s, and the complete analysis 12 s. Both fixes
+  are written, for the releases after 0.3.6.
 - **Four changes bring most of the rest**: read the voltage levels from memory
   instead of parsing the network file twice more, build only the null-flow
   components that matter, solve the state after the cut once, and stop copying
@@ -154,16 +156,18 @@ nodes = set(itertools.chain.from_iterable(self.red_loops.Path))
 ```
 
 ExpertOp4Grid does this, with a test, from the release after 0.3.6. On that
-contingency the stage takes 3.3 s with lot 1 (2.0 s with the gains below), and
-the complete analysis 70 to 80 s. Its graph is the same as before, and so are
-those of 27 other contingencies over the five grids.
+contingency the stage takes 3.3 s with lot 1 (2.0 s with the gains below). Its
+graph is the same as before, and so are those of 27 other contingencies over
+the five grids.
 
-Action prediction, outside this audit, trips on the same list: it takes 62 to
-70 s of that. `_node_splitting.py::identify_node_splitting_type`, in the
-recommender, rebuilds the set of loop nodes for each of 38 voltage levels,
-reading every path through pandas (`red_loops.Path[loop]`). Iterating over the
-column (`for path in red_loops.Path`) brings it to 8.5 s, with the same 16
-actions; building the set once would take most of the rest away.
+**The action search tripped on the same list**, outside this audit's stage: it
+then took 57 to 70 s of a 67 to 80 s analysis.
+`_node_splitting.py::identify_node_splitting_type`, in the recommender, rebuilt
+the set of loop nodes for each of 38 voltage levels, reading every path through
+pandas (`red_loops.Path[loop]`). From the release after 0.3.6 the recommender
+builds it once, and only when a voltage level is off the constrained path. The
+search takes 2 s and the complete analysis 11 to 12 s, with the same scores and
+the same 16 actions. The 27 other contingencies keep theirs too.
 
 ### G1 — Read the voltage levels from memory
 
@@ -353,7 +357,7 @@ differences on the same three graphs, and on one more.
 | Lot | Changes | Where | Europe 220–400 kV | MATPOWER RTE |
 |---|---|---|---|---|
 | | *As audited* | | 7.5 / 5.3 s | 9.0 / 6.2 s |
-| 0, **fixed**, to be released | G0 | ExpertOp4Grid, one line | 34 min → 3.3 s on the frozen contingency | |
+| 0, **fixed**, to be released | G0 | ExpertOp4Grid, one line; recommender, its action search | 34 min → 3.3 s on the frozen contingency, then 57 → 2 s for the search | |
 | 1, **shipped** | G1 by filling the caches, G4 | app only, no release needed | 4.1 / 4.2 s | 5.5 / 4.9 s |
 | 2 | G2, G5, G7 (one `dot`) | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
 | 3 | G3, G6, G1 at its source | recommender | 1.2 / 1.1 s | 1.4 / 1.3 s |
@@ -361,8 +365,8 @@ differences on the same three graphs, and on one more.
 
 Lot 0 depends on nothing. Lots 2 and 3 are independent of each other. The app
 takes the recommender from `recommender-pin.txt`, and any ExpertOp4Grid from the
-lower bound in `pyproject.toml` (0.3.5): raise that bound for lots 0 and 2. Lot
-4 mostly helps the graphs with hundreds of lines.
+lower bound in `pyproject.toml` (0.3.5): raise the pin for lots 0 and 3, the
+bound for lots 0 and 2. Lot 4 mostly helps the graphs with hundreds of lines.
 
 **Lot 1 as shipped**, on 0.3.5: best of three processes per contingency, then
 the median one. They ran one at a time on an idle machine; the audit's ran two
