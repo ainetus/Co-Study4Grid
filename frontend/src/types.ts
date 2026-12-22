@@ -716,6 +716,7 @@ export interface SettingsBackup {
     requireFirstGuess?: boolean;
     showPinsOnContingency?: boolean;
     sldInDetachedWindow?: boolean;
+    tablesBesideApp?: boolean;
     contextSiteMinMw?: number;
     linesMonitoringPath: string;
     monitoringFactor: number;
@@ -1071,6 +1072,7 @@ export type InteractionType =
     | 'branch_table_action_changed'
     | 'branch_table_detached'
     | 'branch_table_attached'
+    | 'table_window_moved'
     | 'branch_table_closed'
     | 'branch_table_sorted'
     | 'branch_table_filtered'

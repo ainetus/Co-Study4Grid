@@ -94,7 +94,7 @@ describe('BranchTablePanel', () => {
     it('floats over the app without a backdrop, a dialog that is not modal', async () => {
         await renderReady();
         const panel = screen.getByTestId('branch-table-panel');
-        expect(panel).toHaveClass('branch-table-panel');
+        expect(panel).toHaveClass('floating-window');
         expect(panel.getAttribute('aria-modal')).toBe('false');
         expect(panel.style.left).not.toBe('');
         // Escape belongs to the app behind: the operator closes the table.

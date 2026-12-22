@@ -76,6 +76,8 @@ export interface UserConfig {
     // that window (on by default) — off, every SLD shows in the main window.
     // Display-only: persisted here, never sent to /api/config.
     sld_in_detached_window?: boolean;
+    /** The table windows open on another screen than the app's when there is one. */
+    tables_beside_app?: boolean;
     // From which installed capacity (MW) the Context map draws the
     // production sites of every type but nuclear. Display-only: persisted
     // here, never sent to /api/config.

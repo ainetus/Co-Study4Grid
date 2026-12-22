@@ -7,6 +7,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the table windows open beside the app, or over the whole visualisation
+
+- **Beside the app**: the action card's Table, Manual Selection (once the
+  analysis has scored actions) and Combine Actions open in a window of their
+  own — in the part of the app's screen its window leaves free (a large
+  screen, the app not maximised), else filling another screen when there is
+  one (the browser asks once to let the app place windows on the screens).
+  New setting *Tables beside the app* (on by default).
+- **Else over the whole network visualisation**: floating, non-modal, at
+  the visualisation's full height under the tab bar; moved, resized, sent
+  to their own window and back alike (`FloatingWindow`). Manual Selection
+  and Combine lose their backdrop: the diagrams stay in use beside them.
+- The diagrams' zoom keeps clear of every floating table window; the one
+  touched last — or the SLD — comes in front. See
+  `docs/features/table-windows.md`.
+
 ### Features — the action card's Table: every branch, before and after the action
 
 - **Table**, in each action card's rail (the ranked-bars pictogram before the

@@ -1050,12 +1050,13 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     opacity: 1;
     pointer-events: auto;
 }
-/* The action's Table (BranchTablePanel): a floating, non-modal panel over
-   the diagrams — moved by its title bar, resized from its corner — below
-   the modals (z-index 10000) and the toasts. */
-.branch-table-panel {
+/* A table window (FloatingWindow — the action card's Table, Manual
+   Selection, Combine Actions): floating, non-modal, over the network
+   visualisation — moved by its title bar, resized from its corner — below
+   the modals (z-index ≥ 3000) and the toasts; its z-index is inline (the
+   one in front of the others rises). */
+.floating-window {
     position: fixed;
-    z-index: 2000;
     flex-direction: column;
     min-width: 420px;
     min-height: 200px;
@@ -1067,6 +1068,22 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     border: 1px solid var(--color-border-strong);
     border-radius: 10px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+.floating-window__toggle {
+    font: inherit;
+    font-size: var(--text-xs);
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.floating-window__toggle:hover,
+.floating-window__toggle:focus-visible {
+    color: var(--color-brand-strong);
+    border-color: var(--color-brand);
 }
 /* How many rows the table shows: prominent, in the brand colour once the
    filters keep some only. */

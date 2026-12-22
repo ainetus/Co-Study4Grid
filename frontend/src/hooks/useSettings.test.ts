@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSettings } from './useSettings';
+import { tablesBesideApp } from '../utils/screens';
 import { interactionLogger } from '../utils/interactionLogger';
 import { api } from '../api';
 import type { UserConfig } from '../api';
@@ -341,6 +342,31 @@ describe('useSettings — action pins on the Contingency tab as they appear', ()
         act(() => { result.current.setShowPinsOnContingency(false); });
         act(() => { result.current.handleCloseSettings(); });
         expect(result.current.showPinsOnContingency).toBe(true);
+    });
+});
+
+describe('useSettings — tables on the other screen', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('is on by default and published for the table windows', () => {
+        const { result } = renderHook(() => useSettings());
+        expect(result.current.tablesBesideApp).toBe(true);
+        expect(tablesBesideApp()).toBe(true);
+    });
+
+    it('loads the persisted value, publishes it, saves changes, and stays off /api/config', async () => {
+        vi.mocked(api.getUserConfig).mockResolvedValueOnce({ tables_beside_app: false } as UserConfig);
+        const { result } = renderHook(() => useSettings());
+        await waitFor(() => expect(result.current.tablesBesideApp).toBe(false));
+        expect(tablesBesideApp()).toBe(false);
+        act(() => { result.current.setTablesBesideApp(true); });
+        await waitFor(() => expect(api.saveUserConfig).toHaveBeenLastCalledWith(
+            expect.objectContaining({ tables_beside_app: true }),
+        ));
+        expect(tablesBesideApp()).toBe(true);
+        expect(result.current.buildConfigRequest()).not.toHaveProperty('tables_beside_app');
     });
 });
 

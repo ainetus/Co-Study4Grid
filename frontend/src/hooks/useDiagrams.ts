@@ -21,6 +21,7 @@ import { useActionDiagramCache } from './useActionDiagramCache';
 import type { DiagramData, ViewBox, MetadataIndex, TabId, VlOverlay, SldTab, AnalysisResult, ActionDetail, FlowMetric } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { fitBoxInBand, getDiagramOccluder, visibleBand } from '../utils/diagramOcclusion';
+import { hasOtherScreen, tablesBesideApp } from '../utils/screens';
 import { getSmoothPanZoomMode } from '../utils/smoothPanZoom';
 import { useSldOverlay } from './useSldOverlay';
 
@@ -386,6 +387,8 @@ export function useDiagrams(
       detached_tabs: prefs.detachedTabs,
       contingency_pins: contingencyPinsRef.current.byDefault,
       sld_in_detached_window: sldInDetachedWindowRef.current,
+      tables_beside_app: tablesBesideApp(),
+      other_screen: hasOtherScreen(),
     });
   }, []);
 
