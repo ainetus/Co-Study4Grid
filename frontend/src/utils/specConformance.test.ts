@@ -144,6 +144,11 @@ const SPEC: Record<string, SpecRow> = {
   // Double-click on a node in the overflow-graph viewer — forwarded
   // from the iframe; opens the SLD overlay for that voltage level.
   overflow_node_double_clicked:   { required: new Set(['name']) },
+  // A click on a line of a null-flow path in the Geo view: `line` the line
+  // clicked, `loops` the open lines whose reconnection loops it lights.
+  overflow_loop_selected:         { required: new Set(['line', 'loops']) },
+  // The loop let go: Show all, Esc, a second click on its line, empty space.
+  overflow_loop_cleared:          { required: new Set(['reason']) },
   voltage_range_changed:          { required: new Set(['min', 'max']) },
   asset_clicked:                  { required: new Set(['action_id', 'asset_name', 'tab']) },
   zoom_in:                        { required: new Set(['tab']) },

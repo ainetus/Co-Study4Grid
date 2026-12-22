@@ -459,6 +459,8 @@ export interface OverflowGraphEdge {
     style: string | null;
     loading_before: number | null;
     loading_after: number | null;
+    /** On a line of a null-flow path: the open lines whose reconnection makes it a loop (alphaDeesp ≥ 0.3.6). */
+    reconnection_loops?: string[];
     on_constrained_path: boolean;
     in_red_loop: boolean;
     in_evacuation_antenna: boolean;
@@ -1093,6 +1095,7 @@ export type InteractionType =
     | 'overflow_layer_toggled'
     | 'overflow_select_all_layers'
     | 'overflow_node_double_clicked'
+    | 'overflow_loop_selected' | 'overflow_loop_cleared'
     | 'voltage_range_changed'
     | 'asset_clicked'
     | 'zoom_in'
