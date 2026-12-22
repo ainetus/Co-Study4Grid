@@ -60,7 +60,7 @@ TARGETS = [
     (f"{GRAPHS}.structured_overload_graph:Structured_Overload_Distribution_Graph.get_dispatch_edges_nodes",
      "get_dispatch_edges_nodes"),
     ("alphaDeesp.core.printer:Printer.display_geo", "Printer.display_geo"),
-    ("alphaDeesp.core.printer:execute_command", "dot -Tpdf"),
+    ("alphaDeesp.core.printer:execute_command", "dot, for the PDF"),  # and the viewer, after 0.3.6
     ("alphaDeesp.core.printer:build_interactive_html", "build_interactive_html"),
     ("networkx:relabel_nodes", "networkx.relabel_nodes"),
 ]

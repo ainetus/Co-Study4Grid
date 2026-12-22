@@ -13,6 +13,10 @@ up to 0.3.6 of both); none is imported by the app. They are the evidence behind
 for the changes, which belong in the libraries' own code. The two gains that
 belong to the app (G1, G4) ship there. ``bench_overflow_graph.py --compare``
 times the others and checks that the graphs they build are the original ones.
+
+ExpertOp4Grid has its own (``IN_EXPERTOP4GRID``) from the release after 0.3.6:
+``install`` passes over them on such a version. Delete them once the app
+requires it.
 """
 from __future__ import annotations
 
@@ -424,6 +428,7 @@ def extra_lf() -> None:
 
 
 GAINS = ("null_flow", "single_lf", "loops", "colour_views", "style_drawn", "antennas", "flow_arrays", "one_dot")
+IN_EXPERTOP4GRID = ("null_flow", "loops", "colour_views", "one_dot")
 SETS = {
     "all": GAINS,  # the file keeps its drawing
     "all_no_layout": GAINS[:-1] + ("no_layout",),
@@ -431,9 +436,14 @@ SETS = {
 
 
 def install(names: str) -> None:
-    """Install a comma-separated list of prototypes, or one of ``SETS``."""
+    """Install a comma-separated list of prototypes, or one of ``SETS``, but for those the library has."""
+    from alphaDeesp.core.graphs import graph_utils
+    in_library = IN_EXPERTOP4GRID if hasattr(graph_utils, "GraphSnapshot") else ()
     known = (*GAINS, "no_layout", "extra_lf")
     for name in SETS.get(names) or [n for n in names.split(",") if n]:
         if name not in known:
             raise SystemExit(f"no prototype {name!r}; there are {', '.join((*SETS, *known))}")
-        globals()[name]()
+        if name in in_library:
+            print(f"({name}: already in this version of ExpertOp4Grid)")
+        else:
+            globals()[name]()

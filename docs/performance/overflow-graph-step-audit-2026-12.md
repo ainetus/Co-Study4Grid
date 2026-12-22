@@ -1,10 +1,10 @@
 # Overflow-graph step — performance audit (2026-12)
 
-**Status:** audit and measured prototypes. The app's own part, lot 1 (§6),
-ships: G1 and G4. The frozen contingency, G0, is fixed in ExpertOp4Grid and in
-Expert_op4grid_recommender, and waits for the release of each that follows
-0.3.6. The other gains belong in these two libraries; their prototypes patch
-the installed versions at run time
+**Status:** the app's own part, lot 1 (§6), ships: G1 and G4. ExpertOp4Grid's,
+lots 0 and 2, is written: the frozen contingency (G0), then G2, G5 and one
+`dot` run instead of three (G7). So is the recommender's part of lot 0. They
+wait for the release of each library that follows 0.3.6. The rest, lots 3 and
+4, is measured on prototypes that patch the installed versions at run time
 ([`benchmarks/overflow_step/prototypes.py`](../../benchmarks/overflow_step/prototypes.py)).
 **Scope:** the *Overflow analysis* stage of Analyze & Suggest
 (`overflow_graph_time`), from the start of step 2 to its `pdf` event. Step 1,
@@ -37,6 +37,9 @@ prototypes still give the same graphs (§5). Lot 1 was measured on 0.3.5.
 - **Shipped, without waiting for a library release**: two changes in the app
   alone take 2.1 s off the first graph on the European grid and 0.5 s off the
   next ones; 2.8 and 0.9 s on MATPOWER RTE (§6).
+- **Written, for ExpertOp4Grid's next release**: three changes that take 1.5 to
+  1.8 s off every graph on the European grid, 2.0 to 2.3 s on MATPOWER RTE, and
+  0.4 to 0.6 s on the three others (§6).
 
 | Grid (voltage levels / branches) | First graph | Next graphs | Islanded pocket |
 |---|---|---|---|
@@ -116,12 +119,12 @@ prototype.
 |---|---|---|---|---|---|
 | | *As installed* | | | 7.5 / 5.3 s | 9.0 / 6.2 s |
 | **G1** | Read the voltage levels from memory | the app (shipped), then the recommender | 10 | 5.6 / 5.3 s | 5.9 / 6.5 s |
-| **G2** | Null-flow lines: build only the components that matter | ExpertOp4Grid | 50 | 3.4 / 3.5 s | 4.5 / 3.9 s |
+| **G2** | Null-flow lines: build only the components that matter | ExpertOp4Grid (written) | 50 | 3.4 / 3.5 s | 4.5 / 3.9 s |
 | **G3** | Solve the state after the cut once | recommender | 45 | 2.3 / 2.4 s | 3.2 / 2.8 s |
 | **G4** | Keep the study out of the garbage collector's way | the app (shipped) | 10 | 2.0 / 2.4 s | 2.4 / 2.3 s |
-| **G5** | Filter by colour without copying the graph | ExpertOp4Grid | 30 | 1.4 / 1.7 s | 2.0 / 1.8 s |
+| **G5** | Filter by colour without copying the graph | ExpertOp4Grid (written) | 30 | 1.4 / 1.7 s | 2.0 / 1.8 s |
 | **G6** | Style what is drawn, plain adjacency sets, flows read once | recommender | 100 | 1.3 / 1.2 s | 1.4 / 1.4 s |
-| **G7** | One `dot` run instead of three | ExpertOp4Grid | 20 | 1.2 / 1.1 s | 1.4 / 1.3 s |
+| **G7** | One `dot` run instead of three | ExpertOp4Grid (written) | 20 | 1.2 / 1.1 s | 1.4 / 1.3 s |
 | | then none | ExpertOp4Grid, app | 35 | 1.1 / 1.0 s | 1.5 / 1.4 s |
 
 **G0**, the 34-minute contingency, is not in the table: it changes nothing on
@@ -190,22 +193,34 @@ At its source, the fix is
 `env.network_manager.network.get_voltage_levels(attributes=["name",
 "nominal_v"])`.
 
-### G2 — Null-flow lines: build only the components that matter
+### G2 — Null-flow lines: build only the components that matter (after 0.3.6)
 
 `add_relevant_null_flow_lines_all_paths` looks for open or unloaded lines that
 would complete the constrained path or a red loop. It tries four strategies.
-Each one doubles the null-flow edges, copies every gray edge into a new graph,
-copies each connected component of it (`_build_gray_components`), undoes the
-doubling — then skips the components without a line of interest, once copied.
-On a grid that is 98 % gray that is most of the graph, four times.
+Up to 0.3.6, each one doubles the null-flow edges, copies every gray edge into
+a new graph, copies each connected component of it (`_build_gray_components`),
+undoes the doubling — then skips the components without a line of interest, once
+copied. On a grid that is 98 % gray that is most of the graph, four times.
 
 The prototype starts from the lines of interest: it walks the gray component
 around each and builds only those, and returns at once when none of them is
 gray next to a coloured node. **−1.8 to −2.1 s** on the European grid, −1.4 to
 −2.6 s on MATPOWER RTE.
 
-It is the one change that touches the reasoning of the algorithm, so the one to
-review and test most (§5).
+**ExpertOp4Grid goes further**, as a component of interest can be the whole
+grid. A path is kept when it has at most 7 voltage levels, so each of them is at
+most 3 lines away from an end of the path: only the voltage levels that close to
+the coloured graph are built and searched. The step takes 0.03 s on the European
+grid and 0.04 s on MATPOWER RTE, and 0.3 s at most with 300 more open lines. A
+search weighted by the capacities (`capacity_weighted=True`, which the
+recommender does not use) follows no such limit and still reads whole
+components.
+
+It is the one change that touches the reasoning of the algorithm, so the most
+tested one. Before and after, the step gives the same colours, tags and order of
+the edges on 36 real graphs, and on 5,099 random ones out of 5,100. On the last
+one it keeps another of two equally short paths, a choice that the former code
+also makes one way or the other from one process to the next (§5).
 
 ### G3 — Solve the state after the cut once
 
@@ -255,13 +270,19 @@ diagrams. The study loads in the same time, the collection included.
 The gain shrinks as the other changes allocate less: at most −0.3 s on the
 European grid once G2 and G3 are in, −0.5 to −0.8 s on MATPOWER RTE.
 
-### G5 — Filter by colour without copying the graph
+### G5 — Filter by colour without copying the graph (after 0.3.6)
 
-`delete_color_edges` copies the whole graph, then removes most of it;
-`Structured_Overload_Distribution_Graph.__init__` starts with another full copy,
-and the class is built twice per graph. Its views never read a gray edge.
-Building the copies from the edges that stay, and a snapshot without the gray
-ones, gives the same views: **−0.4 to −0.8 s**.
+Up to 0.3.6, `delete_color_edges` copies the whole graph, then removes most of
+it; `Structured_Overload_Distribution_Graph.__init__` starts with another full
+copy, and the class is built twice per graph. The prototype copies only the
+edges that stay, and starts the class from a snapshot without the gray ones:
+**−0.4 to −0.8 s**.
+
+ExpertOp4Grid does the same, but its snapshot keeps the gray edges, which two of
+the public views show: as plain lists, not as a graph (`GraphSnapshot`). The
+search for the hubs reads the view of the coral lines, the only ones it looks
+for. On the European grid the structure, its hubs and its loops take 0.01 to
+0.02 s instead of 0.17.
 
 ### G6 — The recommender's own loops
 
@@ -276,10 +297,14 @@ Together **−0.1 to −0.6 s**.
 
 ### G7 — Graphviz
 
-`Printer.display_geo` runs `dot` three times in HTML mode: a PDF, deleted right
-away, then the SVG and the JSON of the same layout. One run writes both
-(`dot -Tsvg -o g.svg -Tjson -o g.json`) and the PDF can go: **−0.1 to −0.2 s**
-on most graphs, −0.4 s on the largest one timed (452 lines drawn).
+Up to 0.3.6, `Printer.display_geo` runs `dot` three times in HTML mode: a PDF,
+deleted right away, then the SVG and the JSON of the same layout. One run writes
+both (`dot -Tsvg -o g.svg -Tjson -o g.json`) and the PDF can go: **−0.1 to
+−0.2 s** on most graphs, −0.4 s on the largest one timed (452 lines drawn).
+
+After 0.3.6, one run writes the three. The PDF stays, since ExpertOp4Grid's
+other users read it; without a second layout it costs some 13 ms. Over 18 real
+graphs the drawings are the same, on Graphviz 2.43 and 14.1.
 
 Then none is needed. The prototype `no_layout` writes the same model without
 any layout: the Geo view gets the same lines, and the Hierarchical view the
@@ -337,6 +362,9 @@ differences on the same three graphs, and on one more.
 - **Lot 1 as shipped**, on 0.3.5: 27 contingencies over the five grids, before
   and after, 27 identical graphs; and 5 complete analyses on two grids, the
   same actions with the same figures.
+- **Lots 0 and 2 as written**, on 0.3.6: the same 27 contingencies and the
+  frozen one, 28 identical graphs; and their 28 complete analyses, the same
+  actions with the same scores, in the same order.
 - **The other prototypes on 0.3.5 and 0.3.6**: 20 contingencies, four per grid.
   The 16 outside THT are identical. On THT, three differ by the last digits of
   the solver only, and one draws idle lines with another arrow, as above; the
@@ -347,10 +375,20 @@ differences on the same three graphs, and on one more.
 - **Served pages without a layout**: on 3 contingencies, up to 452 lines, the
   Hierarchical view draws every element at the same place. The Geo data hold
   the same lines, a few of them listed in another order.
-- **ExpertOp4Grid's own tests**: 433 of the 434 that pass as installed still
-  do. The last one calls `_build_gray_components` directly, and G2 changes what
-  it returns. 27 others fail either way, nearly all for test data the published
-  package does not hold; five of them cover null-flow lines, to run with G2.
+- **ExpertOp4Grid's own tests** all pass with lots 0 and 2 (513 on
+  Python 3.12). One was adapted: it calls `_build_gray_components` directly, and
+  G2 changes what that takes.
+
+**France THT is not reproducible, before this work or after it.** Between two
+equally short null-flow paths, the step keeps the one that the order of a Python
+set puts first, and that order changes with each process. Over 12 processes,
+five of the six THT contingencies tried give 2 to 9 different results; the 18
+tried on the other grids always give the same one. On `MARMAL61SSVA6` and
+`DAMBRL72VERGE` the suggestions change too: two complete analyses out of four
+propose to reconnect the transformers `EGUZOY761` and `EGUZOY772`, the two
+others put two other actions in their place. The comparisons above fix the order
+(`PYTHONHASHSEED=0`). Reading the ends of the paths in the order of the graph is
+enough to settle it: tried on the same contingencies, not coded.
 
 ## 6. Order of work
 
@@ -359,7 +397,7 @@ differences on the same three graphs, and on one more.
 | | *As audited* | | 7.5 / 5.3 s | 9.0 / 6.2 s |
 | 0, **fixed**, to be released | G0 | ExpertOp4Grid, one line; recommender, its action search | 34 min → 3.3 s on the frozen contingency, then 57 → 2 s for the search | |
 | 1, **shipped** | G1 by filling the caches, G4 | app only, no release needed | 4.1 / 4.2 s | 5.5 / 4.9 s |
-| 2 | G2, G5, G7 (one `dot`) | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
+| 2, **written**, to be released | G2, G5, G7 (one `dot`) | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
 | 3 | G3, G6, G1 at its source | recommender | 1.2 / 1.1 s | 1.4 / 1.3 s |
 | 4 | G7 without a layout, iframe on demand | ExpertOp4Grid, app | 1.1 / 1.0 s | 1.5 / 1.4 s |
 
@@ -384,11 +422,23 @@ On MATPOWER RTE that is the gain the prototypes promised (41 % off the first
 graph, 18 % off the next ones). On the European grid it is less: 37 % instead
 of 45, and 12 % instead of 21, G4 having been overestimated.
 
-What is left is one load flow (0.5 to 0.7 s) and 0.5 to 0.8 s of everything
-else. Over a whole step 2 (one CPU, assessment in series), the gains take the
-European grid from 19.6 to 12.4 s and MATPOWER RTE from 36.4 to 30.4 s: the
-stage to look at next is the assessment of the actions, 8 and 20 s of what
-remains.
+**Lot 2 as written**, on 0.3.6 and with lot 1 in, measured the same way:
+
+| Grid | First graph | Next graphs |
+|---|---|---|
+| France 225/400 kV | 0.85 → **0.45 s** | 0.8 → **0.45 s** |
+| France THT, RTE7000 | 1.2 → **0.75 s** | 1.3 → **0.7 s** |
+| Europe 380/400 kV | 1.35 → **0.8 s** | 1.2 → **0.7 s** |
+| Europe 220–400 kV | 3.7 → **2.2 s** | 3.7 → **1.9 s** |
+| France, MATPOWER RTE | 4.5 → **2.5 s** | 4.6 → **2.3 s** |
+
+The stage takes 35 to 50 % less, on the small grids as on the large ones.
+
+With lots 3 and 4, what is left is one load flow (0.5 to 0.7 s) and 0.5 to
+0.8 s of everything else. Over a whole step 2 (one CPU, assessment in series),
+the gains take the European grid from 19.6 to 12.4 s and MATPOWER RTE from 36.4
+to 30.4 s: the stage to look at next is the assessment of the actions, 8 and
+20 s of what remains.
 
 ## 7. Reproducing
 
@@ -407,4 +457,6 @@ The prototypes are one function each in `benchmarks/overflow_step/prototypes.py`
 `antennas`, `style_drawn`, `flow_arrays` (G6), `one_dot`, `no_layout` (G7). G1
 and G4 left the file when they shipped: the bench now has them in both of its
 runs. The others patch the versions named at the top; a later one may move what
-they patch.
+they patch. On an ExpertOp4Grid that has lots 0 and 2, `loops`, `null_flow`,
+`colour_views` and `one_dot` are passed over, and `--compare` measures what is
+left to gain.
