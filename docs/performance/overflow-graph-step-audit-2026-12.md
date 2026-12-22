@@ -2,9 +2,10 @@
 
 **Status:** the app's own part, lot 1 (§6), ships: G1 and G4. ExpertOp4Grid's,
 lots 0 and 2, is written: the frozen contingency (G0), then G2, G5 and one
-`dot` run instead of three (G7). So is the recommender's part of lot 0. They
-wait for the release of each library that follows 0.3.6. The rest, lots 3 and
-4, is measured on prototypes that patch the installed versions at run time
+`dot` run instead of three (G7), and the same graph from one run to the next
+(§5). So is the recommender's part of lot 0. They wait for the release of each
+library that follows 0.3.6. The rest, lots 3 and 4, is measured on prototypes
+that patch the installed versions at run time
 ([`benchmarks/overflow_step/prototypes.py`](../../benchmarks/overflow_step/prototypes.py)).
 **Scope:** the *Overflow analysis* stage of Analyze & Suggest
 (`overflow_graph_time`), from the start of step 2 to its `pdf` event. Step 1,
@@ -40,6 +41,8 @@ prototypes still give the same graphs (§5). Lot 1 was measured on 0.3.5.
 - **Written, for ExpertOp4Grid's next release**: three changes that take 1.5 to
   1.8 s off every graph on the European grid, 2.0 to 2.3 s on MATPOWER RTE, and
   0.4 to 0.6 s on the three others (§6).
+- **Found on the way, and fixed for the same release**: on France THT, the same
+  study could give another graph, and other suggestions, after a restart (§5).
 
 | Grid (voltage levels / branches) | First graph | Next graphs | Islanded pocket |
 |---|---|---|---|
@@ -220,7 +223,8 @@ It is the one change that touches the reasoning of the algorithm, so the most
 tested one. Before and after, the step gives the same colours, tags and order of
 the edges on 36 real graphs, and on 5,099 random ones out of 5,100. On the last
 one it keeps another of two equally short paths, a choice that the former code
-also makes one way or the other from one process to the next (§5).
+also made one way or the other from one process to the next. It is now always
+the same (§5).
 
 ### G3 — Solve the state after the cut once
 
@@ -375,20 +379,38 @@ differences on the same three graphs, and on one more.
 - **Served pages without a layout**: on 3 contingencies, up to 452 lines, the
   Hierarchical view draws every element at the same place. The Geo data hold
   the same lines, a few of them listed in another order.
-- **ExpertOp4Grid's own tests** all pass with lots 0 and 2 (513 on
+- **ExpertOp4Grid's own tests** all pass with lots 0 and 2 (518 on
   Python 3.12). One was adapted: it calls `_build_gray_components` directly, and
   G2 changes what that takes.
 
-**France THT is not reproducible, before this work or after it.** Between two
-equally short null-flow paths, the step keeps the one that the order of a Python
-set puts first, and that order changes with each process. Over 12 processes,
-five of the six THT contingencies tried give 2 to 9 different results; the 18
-tried on the other grids always give the same one. On `MARMAL61SSVA6` and
-`DAMBRL72VERGE` the suggestions change too: two complete analyses out of four
-propose to reconnect the transformers `EGUZOY761` and `EGUZOY772`, the two
-others put two other actions in their place. The comparisons above fix the order
-(`PYTHONHASHSEED=0`). Reading the ends of the paths in the order of the graph is
-enough to settle it: tried on the same contingencies, not coded.
+**France THT gave another graph from one run to the next; ExpertOp4Grid's next
+release ends it.** To close a loop through an open line, the null-flow step
+keeps the shortest path, and of two equally short ones the first it reads. It
+read the ends of the paths in the order of a Python set, which changes with each
+process. Over 12 processes, five of the six THT contingencies tried gave 2 to 9
+different results; the 18 tried on the other grids always gave the same one. On
+`MARMAL61SSVA6` and `DAMBRL72VERGE` the suggestions changed too: two complete
+analyses out of four proposed to reconnect the transformers `EGUZOY761` and
+`EGUZOY772`, the two others put two other actions in their place.
+
+The step now reads the ends by name:
+
+- **Graphs**: under three processes, each of the 28 contingencies gives the same
+  one. The 22 of the four other grids are those of before.
+- **Complete analyses**: the same scores and suggestions under 6 processes on
+  THT, 2 or 3 on the other grids. On the four other grids nothing changes. On
+  THT, each analysis is one the former code gave.
+- **The two reconnections** are no longer proposed on these two contingencies.
+  They added 12 to 16 points to the overload of `MARMAL61PAUDY`.
+- **Studies made before** in the same process change no suggestion either: the
+  six THT contingencies were also run in the reverse order. One more
+  disconnection is then scored on `DAMBRL72VERGE`, far too low to be proposed.
+  It comes from the app, not from the graph: the disconnection of the lines that
+  a graph cuts joins the action dictionary (`ensure_disconnections`) and stays
+  there for the next studies.
+
+The comparisons at the top of this section date from before, and fix the order
+of the sets (`PYTHONHASHSEED=0`).
 
 ## 6. Order of work
 
@@ -397,7 +419,7 @@ enough to settle it: tried on the same contingencies, not coded.
 | | *As audited* | | 7.5 / 5.3 s | 9.0 / 6.2 s |
 | 0, **fixed**, to be released | G0 | ExpertOp4Grid, one line; recommender, its action search | 34 min → 3.3 s on the frozen contingency, then 57 → 2 s for the search | |
 | 1, **shipped** | G1 by filling the caches, G4 | app only, no release needed | 4.1 / 4.2 s | 5.5 / 4.9 s |
-| 2, **written**, to be released | G2, G5, G7 (one `dot`) | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
+| 2, **written**, to be released | G2, G5, G7 (one `dot`); the same graph every time | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
 | 3 | G3, G6, G1 at its source | recommender | 1.2 / 1.1 s | 1.4 / 1.3 s |
 | 4 | G7 without a layout, iframe on demand | ExpertOp4Grid, app | 1.1 / 1.0 s | 1.5 / 1.4 s |
 
