@@ -230,6 +230,8 @@ SPEC_DETAILS: dict[str, dict] = {
     "overflow_layer_toggled":   _spec_row({"key", "label", "visible"}),
     "overflow_select_all_layers": _spec_row({"visible"}),
     "overflow_node_double_clicked": _spec_row({"name"}),
+    "overflow_loop_selected":   _spec_row({"line", "loops"}),
+    "overflow_loop_cleared":    _spec_row({"reason"}),
     "voltage_range_changed":    _spec_row({"min", "max"}),
     "asset_clicked":            _spec_row({"action_id", "asset_name", "tab"}),
     "zoom_in":                  _spec_row({"tab"}),

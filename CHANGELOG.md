@@ -7,6 +7,31 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the reconnection loop of a null-flow line, on a click
+
+A null-flow path carries no report until its open line is reconnected, so
+the overflow graph draws it at its width floor, like every other
+zero-report line: on a full-France case (overload on `CHAV5L42MERLA`), the
+corridor that reconnecting `CHAV5L41HERBI` turns into a loop was there,
+hairline-thin, among 22 others. expertop4grid 0.3.6 (ainetus/ExpertOp4Grid#84)
+tags each line of such a path with the open lines whose reconnection makes
+it a loop (`reconnection_loops`).
+
+- **Geo view**: `/api/overflow-graph` lists `reconnection_loops` on each
+  line. A click on a line carrying it (a 14 px transparent stroke over it)
+  lights the loop — a dashed open line its own, any other line every loop
+  it is on — whatever the layers and the report threshold, and dims the
+  rest; a chip names it, with **✕ Show all**. Show all, Esc, the line
+  again or a click on empty space let it go. Logged as
+  `overflow_loop_selected` / `overflow_loop_cleared`.
+- **Hierarchical view** (the viewer's own click, from 0.3.6): the selection
+  chip and *Clear selection* follow a selected loop, the line clicked again
+  lets it go, and the hint offers the click when the graph has such lines.
+  Any selection now wins over *Dim reports under N MW*, and a folded
+  passive chain follows it (lit with one of its lines, dimmed otherwise).
+- Line widths are unchanged. Graphs drawn before 0.3.6 carry no tag:
+  nothing to click, nothing else changes.
+
 ### Fixes — Combine Actions fills its window
 
 - The Computed Pairs table and the Explore Pairs list take the window's

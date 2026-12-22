@@ -180,6 +180,8 @@ type InteractionType =
   | 'overflow_layer_toggled'       // Layer-toggle gesture inside the overflow iframe sidebar
   | 'overflow_select_all_layers'   // Select-all / Unselect-all link in the overflow iframe sidebar
   | 'overflow_node_double_clicked' // Double-click on an overflow-graph node (either view), or a click on its name / a double-click on its ring in the Geo view → SLD drill-down on its VL
+  | 'overflow_loop_selected'       // Click on a line of a null-flow path in the Geo view → its reconnection loop lit, the rest dimmed
+  | 'overflow_loop_cleared'        // The selected reconnection loop let go (Show all, Esc, its line again, empty space)
   // === SLD Overlay ===
   | 'sld_overlay_opened'           // An SLD opened (VL double-click, pin, overflow node, feeder name, lever…)
   | 'sld_overlay_tab_changed'      // User switched SLD tab (n / n-1 / action)
@@ -398,6 +400,8 @@ The Overflow Analysis & Actions tab (Overflow Analysis before 2026-12). Its hier
 | `overflow_layer_toggled` | `{ key: string, label: string, visible: boolean }` — `key` is the canonical layer key (e.g. `"semantic:is_hub"`, `"color:coral"`); `label` is the human-readable sidebar label; `visible` is the new checkbox state (dim-instead-of-hide membership recomputed from this). | Tick / untick a layer checkbox in the iframe sidebar. |
 | `overflow_select_all_layers` | `{ visible: boolean }` — bulk-flip of every layer checkbox via the **Select all · Unselect all** link row above the layer list. | Click **Select all** or **Unselect all** in the iframe sidebar. |
 | `overflow_node_double_clicked` | `{ name: string }` — substation / VL name of the overflow-graph node whose SLD was opened. The parent's `onVlOpen` handler routes to the SLD overlay using the same path as a NAD VL double-click. (The event name predates the Geo view's name click: in Geo, **one click on a node's name** opens the SLD and logs it too, as does a double-click on its ring — a single click on the ring only zooms, logged by the view's own events. The replay re-opens the SLD either way.) | Double-click a node in the overflow graph (Hierarchical or Geo); in Geo, click a node's name. |
+| `overflow_loop_selected` | `{ line: string, loops: string[] }` — the Geo view: a click on a line of a null-flow path (a dashed reconnectable line, or a line on its way), which carries `reconnection_loops` (alphaDeesp ≥ 0.3.6). `line` is the line clicked, `loops` the open lines whose reconnection loops it lights: the clicked open line's own, else every loop the line is on. The loop's lines and voltage levels stay lit, layers and report threshold aside; the rest of the graph dims and a chip names the loop. | Click a dashed line of the overflow graph, or a line of its path (Geo view). |
+| `overflow_loop_cleared` | `{ reason: 'show_all' \| 'escape' \| 'same_line' \| 'empty_space' }` — the selected loop let go: the chip's **Show all**, Esc, a second click on the line clicked, or a click on empty space (not a graph node, not a pin). The layers and the threshold dim again. | Click **✕ Show all**, press Esc, click the line again or empty space. |
 
 ### SLD Overlay
 
