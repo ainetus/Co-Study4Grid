@@ -42,6 +42,19 @@ describe('useModalKeyboard (QW20)', () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
+    it('leaves Escape to an open dropdown inside the modal', () => {
+        const onClose = vi.fn();
+        render(<Modal isOpen onClose={onClose} />);
+        const combobox = document.createElement('input');
+        combobox.setAttribute('aria-expanded', 'true');
+        screen.getByTestId('modal').appendChild(combobox);
+        fireEvent.keyDown(combobox, { key: 'Escape' });
+        expect(onClose).not.toHaveBeenCalled();
+        combobox.setAttribute('aria-expanded', 'false');
+        fireEvent.keyDown(combobox, { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('does nothing on Escape when closed', () => {
         const onClose = vi.fn();
         render(<Modal isOpen={false} onClose={onClose} />);

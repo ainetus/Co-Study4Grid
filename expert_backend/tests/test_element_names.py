@@ -11,6 +11,7 @@ import pytest
 
 from expert_backend.services.element_names import (
     branch_display_name,
+    branch_side,
     corridor_name,
     injection_display_name,
     is_real_name,
@@ -76,6 +77,26 @@ def test_corridor_name():
     # A stretch of the line between two substations, read by them once.
     assert corridor_name(["OTERO", "LASTRAS"]) == "Tronçon OTERO — LASTRAS"
     assert corridor_name(["G.SOL"]) == "Tronçon G.SOL"
+
+
+@pytest.mark.parametrize("place1, place2, tap1, tap2, expected", [
+    # Between two taps: a stretch in the middle of a line.
+    (None, None, True, True, "entre piquages"),
+    # From a substation to a tap: its side of the tap, whichever end it is.
+    ("MARLENHEIM", None, False, True, "côté MARLENHEIM"),
+    (None, "BATZENDORF", True, False, "côté BATZENDORF"),
+    # A substation never named reads like a tap: no "Poste près de …" twice.
+    ("BERCLAU", None, False, False, "côté BERCLAU"),
+    # Between two substations, sorted: one pair reads alike either way.
+    ("TRANSLOY (LE)", "PERTAIN", False, False, "entre PERTAIN et TRANSLOY (LE)"),
+    ("PERTAIN", "TRANSLOY (LE)", False, False, "entre PERTAIN et TRANSLOY (LE)"),
+    # Nothing tells where it lies: one substation (a transformer), no names.
+    ("REALTOR", "REALTOR", False, False, None),
+    (None, None, False, False, None),
+    (None, None, True, False, None),
+])
+def test_branch_side(place1, place2, tap1, tap2, expected):
+    assert branch_side(place1, place2, tap1, tap2) == expected
 
 
 @pytest.mark.parametrize("name, plant, expected", [

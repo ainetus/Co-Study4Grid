@@ -768,8 +768,9 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
             />
 
             {/* Content area */}
-            {/* `--kv-filter-w`: the kV filter strip on the right edge, which the diagram controls keep clear of. */}
-            <div style={{
+            {/* `--kv-filter-w`: the kV filter strip on the right edge, which the diagram controls keep clear of.
+                `visualization-content`: where the table windows open (FloatingWindow). */}
+            <div data-testid="visualization-content" style={{
                 flex: 1, position: 'relative', overflow: 'hidden',
                 '--kv-filter-w': uniqueVoltages.length < 2 ? '0px'
                     : voltageFilterExpanded ? 'var(--kv-filter-open-w)' : 'var(--kv-filter-closed-w)',

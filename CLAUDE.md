@@ -108,6 +108,8 @@ Co-Study4Grid/
 │   │   │                          # disconnected: a step-2 card)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
+│   │                              # branch_table (an action card's Table: every
+│   │                              # branch N-1 → after the action, with its zones),
 │   │                              # obs_prewarm (post-contingency obs cache prewarm
 │   │                              # that lets run_analysis_step1 skip the LF),
 │   │                              # action_patch (extracted action-variant patch
@@ -152,7 +154,11 @@ Co-Study4Grid/
 │       │                          # still runs + contingency/overload highlights) /
 │       │                          # useClickOrDoubleClick (a click told from a
 │       │                          # double-click: the action rings, the Context
-│       │                          # legend's choice of the units to show)
+│       │                          # legend's choice of the units to show) /
+│       │                          # useBranchTable (the action card's Table: the
+│       │                          # action it shows follows the card on view) /
+│       │                          # useDetachedWindow (one element in a window of
+│       │                          # its own — the Table's)
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
@@ -323,6 +329,7 @@ Co-Study4Grid/
 | `docs/features/sld-diagram-feeder-labels.md` | SLD feeders relabelled by far-end VL name (+ parallel index); generators / loads / busbars / switches / the title by display name (ids on hover / copy); overload-halo friendly-name↔IIDM-id bridge; the charging-current annotation explaining the "after" loading of a line opened at one end |
 | `docs/features/loading-view-and-flow-labels.md` | NAD views MW / Loading % × Flows / Impacts (none on N): per-end `branch_loading` against each end's limit, `loading_deltas`, the colour scale, readable CSS-px flow labels (`BranchLabelLayer`: mid-branch zoomed out, per end zoomed in, voltage-coloured outline), the `Values` switch under the view toggles, branch hover tooltip; the SLD overlay in the same view (each branch feeder's end loading, its change in Impacts) |
 | `docs/features/vl-name-labels.md` | Readable voltage-level names on a large NAD (≥ 500 VLs): `VlLabelLayer` sets 11 px CSS-px names under the disks by rank (contingency / overload ends first, then kV, then branch count), none over another, hidden during gestures; a click opens the SLD (found by position: the layer takes no pointer events); the underline instead of a pointer cursor (a cursor flip costs ~85 ms on the European grid); performance |
+| `docs/features/table-windows.md` | The table windows (the action card's Table, Manual Selection once scored, Combine Actions): beside the app — the free part of its screen, else the other screen (*Tables beside the app*), else floating non-modal over the visualisation's full height (`FloatingWindow`) |
 | `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy; the same titles name the actions of the Manual Selection and Combine Actions tables; the Compare Actions table (right of the *Remedial Actions* title) lists the feed's cards with the contingency's overload still the most loaded and the max loading, selects / rejects each one and reveals more suggestions |
 | `docs/features/multi-player-space.md` | Several Game Mode players on one HuggingFace Space: the multi-player gateway (one backend process per player, fresh at each study load, `/s/<session id>/` routing), seats by memory, the start screen's seats line, the reload of a study whose seat ended, routes / errors / settings / tests. Design record + measurements: `docs/architecture/multi-player-space-design.md` |
 | `docs/features/context-tab.md` | Context tab (leftmost): the Carte-Front situation map ported in — region mesh (`regionCvg`) else countries, mix pies / consumption rings / transfers / neighbour badges, contingency + overload highlights, snapshot at `/api/config` + early read, layout georeferencing |
@@ -450,6 +457,7 @@ guards the reductions documented in
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |
 | POST | `/api/action-variant-diagram` | Get network state after applying a remedial action, with `branch_loading` / `loading_deltas` (vs N-1) |
 | POST | `/api/action-variant-diagram-patch` | Per-branch delta + VL-subtree splice for action DOM recycling, with `branch_loading` / `loading_deltas` |
+| POST | `/api/action-branch-table` | An action card's *Table*: every branch — lines, 2-winding transformers (phase shifters told apart), 3-winding transformers, tie lines, boundary (dangling) lines, HVDC lines — with its end-1 active flow and its loading in N-1 and after the action, their changes, and its ends' voltage level, nominal voltage, RTE region and country (the Context tab's zoning) — `services/diagram/branch_table.py`; `ACTION_RESULT_UNAVAILABLE` as the action diagram |
 | POST | `/api/focused-diagram` | Generate NAD sub-diagram focused on a specific element |
 | POST | `/api/action-variant-focused-diagram` | Focused NAD for specific VL in post-action state |
 | POST | `/api/n-sld` | Single Line Diagram for voltage level in N state. Response includes `switch_states` (per-switch open/closed map), `injections` (per-load/generator active-power baseline) used by the interactive SLD-edit feature, `feeder_labels` (per-feeder `{name, other_vl, label, kind}` — a branch's `label` = far-end VL name + parallel index, used to relabel feeders and bridge friendly-named overloads to the SLD cell; a generator / load / busbar's = its display name) **and** `switch_labels` (per-switch display name, `disjoncteur ATTAQL61MANDA`, read by the maneuver list). `branch_loading` (per end, the voltage level's branches) gives the SLD its Loading % view. |

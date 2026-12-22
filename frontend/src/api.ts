@@ -7,6 +7,7 @@
 
 import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
+import type { BranchTableData } from './utils/branchTable';
 import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
 import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapSites, ContextMapUnavailable, OverflowGraph } from './types';
 
@@ -75,6 +76,8 @@ export interface UserConfig {
     // that window (on by default) — off, every SLD shows in the main window.
     // Display-only: persisted here, never sent to /api/config.
     sld_in_detached_window?: boolean;
+    /** The table windows open on another screen than the app's when there is one. */
+    tables_beside_app?: boolean;
     // From which installed capacity (MW) the Context map draws the
     // production sites of every type but nuclear. Display-only: persisted
     // here, never sent to /api/config.
@@ -240,6 +243,14 @@ export const api = {
         );
         return response.data;
     },
+    /** Every branch's flow and loading before (N-1) and after the action — the card's *Table*. */
+    getActionBranchTable: async (actionId: string): Promise<BranchTableData> => {
+        const response = await axios.post<BranchTableData>(
+            `${API_BASE_URL}/api/action-branch-table`,
+            { action_id: actionId }
+        );
+        return response.data;
+    },
     getContingencyDiagramPatch: async (disconnectedElements: string[]): Promise<DiagramPatch> => {
         const response = await axios.post<DiagramPatch>(
             `${API_BASE_URL}/api/contingency-diagram-patch`,
@@ -276,6 +287,7 @@ export const api = {
         lines_overloaded_after?: string[];
         lines_overloaded_after_rho?: (number | null)[];
         half_open_overloads?: Record<string, number>;
+        loading_evolution?: import('./types').LoadingEvolution | null;
         switched_branches?: string[];
         action_topology?: import('./types').ActionTopology;
         load_shedding_details?: import('./types').LoadSheddingDetail[];

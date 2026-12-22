@@ -1050,6 +1050,337 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     opacity: 1;
     pointer-events: auto;
 }
+/* A table window (FloatingWindow — the action card's Table, Manual
+   Selection, Combine Actions): floating, non-modal, over the network
+   visualisation — moved by its title bar, resized from its corner — below
+   the modals (z-index ≥ 3000) and the toasts; its z-index is inline (the
+   one in front of the others rises). */
+.floating-window {
+    position: fixed;
+    flex-direction: column;
+    min-width: 420px;
+    min-height: 200px;
+    max-width: 100vw;
+    max-height: 100vh;
+    overflow: hidden;
+    resize: both;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+.floating-window__toggle {
+    font: inherit;
+    font-size: var(--text-xs);
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.floating-window__toggle:hover,
+.floating-window__toggle:focus-visible {
+    color: var(--color-brand-strong);
+    border-color: var(--color-brand);
+}
+/* How many rows the table shows: prominent, in the brand colour once the
+   filters keep some only. */
+.branch-table__count {
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.branch-table__count strong {
+    font-size: var(--text-md);
+    color: var(--color-text-primary);
+}
+.branch-table__count.is-filtered {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--color-brand-soft);
+    color: var(--color-brand-strong);
+}
+.branch-table__count.is-filtered strong {
+    color: var(--color-brand-strong);
+}
+/* A row zooms the action's diagram on its branch; the one shown stays marked. */
+.branch-table__row {
+    cursor: pointer;
+}
+/* The Type column's tag — lines plain, the other kinds outlined. */
+.branch-table__kind {
+    display: inline-block;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    border-radius: 3px;
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border);
+    white-space: nowrap;
+}
+.branch-table__kind.is-line {
+    border-color: transparent;
+    font-weight: 400;
+    color: var(--color-text-tertiary);
+}
+.branch-table__kind.is-hvdc,
+.branch-table__kind.is-dangling,
+.branch-table__kind.is-tie_line {
+    color: var(--color-info-text);
+    border-color: var(--color-info-border);
+    background: var(--color-info-soft);
+}
+.branch-table__kind.is-pst,
+.branch-table__kind.is-transformer3 {
+    color: var(--color-accent-text);
+    border-color: var(--color-accent-border);
+}
+
+/* The table's rows: single-line, of a fixed height — the body draws only
+   the rows in sight. */
+.branch-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.action-table.branch-table th,
+.action-table.branch-table td {
+    padding: 0 6px;
+    overflow-wrap: normal;
+    word-break: normal;
+}
+.action-table.branch-table th {
+    padding: 5px 6px;
+    font-size: var(--text-xs);
+}
+.action-table.branch-table th.branch-table__group {
+    text-align: center;
+    color: var(--color-text-secondary);
+    border-left: 1px solid var(--color-border-subtle);
+}
+.action-table.branch-table .branch-table__filters th {
+    padding: 3px 3px 5px;
+    background: var(--color-surface-raised);
+}
+.branch-table__sort {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.branch-table__filter {
+    width: 100%;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 2px 6px;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+}
+.branch-table__filter.is-number {
+    text-align: right;
+}
+.branch-table__filter:not(:placeholder-shown) {
+    border-color: var(--color-brand);
+    background: var(--color-brand-soft);
+}
+.branch-table__filter:focus-visible {
+    outline: none;
+    border-color: var(--color-brand);
+}
+.branch-table__name {
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.branch-table__name:hover:not(:disabled),
+.branch-table__name:focus-visible {
+    color: var(--color-brand-strong);
+    text-decoration: underline;
+}
+.branch-table__name:disabled {
+    cursor: default;
+}
+/* A substation's name: a link to its single-line diagram (dotted underline
+   under the pointer, as the card's names). */
+.branch-table__vl {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+    padding: 0;
+    background: none;
+    border: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.branch-table__vl:hover,
+.branch-table__vl:focus-visible {
+    color: var(--color-brand-strong);
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+/* A column's value picker (ColumnPicker): a compact button in the filter
+   row, its menu of checkboxes below it. Plain CSS — it also works in the
+   table's own window. */
+.column-picker {
+    position: relative;
+}
+.column-picker__button {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 0 3px 0 6px;
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--color-text-tertiary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.column-picker__button.is-active {
+    color: var(--color-brand-strong);
+    font-weight: 600;
+    background: var(--color-brand-soft);
+    border-color: var(--color-brand);
+}
+.column-picker__button:focus-visible {
+    outline: none;
+    border-color: var(--color-brand);
+}
+.column-picker__summary {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.column-picker__arrow {
+    font-size: 10px;
+    color: var(--color-text-tertiary);
+}
+.column-picker__menu {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    z-index: 5;
+    min-width: max(100%, 150px);
+    max-width: 280px;
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 4px 0;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    font-weight: 400;
+    text-align: left;
+}
+.column-picker__option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    font-size: var(--text-xs);
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.column-picker__option:hover {
+    background: var(--color-border-subtle);
+}
+.column-picker__label {
+    flex: 1;
+}
+.column-picker__count {
+    color: var(--color-text-tertiary);
+    font-variant-numeric: tabular-nums;
+}
+.column-picker__search {
+    display: block;
+    width: calc(100% - 12px);
+    margin: 2px 6px 4px;
+    box-sizing: border-box;
+    padding: 2px 6px;
+    font: inherit;
+    font-size: var(--text-xs);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+}
+.column-picker__empty {
+    padding: 4px 10px;
+    font-size: var(--text-xs);
+    color: var(--color-text-tertiary);
+    font-style: italic;
+}
+.column-picker__clear {
+    display: block;
+    width: calc(100% - 12px);
+    margin: 4px 6px 2px;
+    padding: 2px 6px;
+    font: inherit;
+    font-size: var(--text-xs);
+    color: var(--color-brand-strong);
+    background: none;
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+/* A change's magnitude as a data bar, tinted by its sign — the Impacts
+   orange for a rise, its blue for a drop — in the cell's left part, clear
+   of the figure on the right. */
+.branch-table__bar {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    opacity: 0.32;
+    border-radius: 0 2px 2px 0;
+    pointer-events: none;
+}
+.branch-table__bar.is-rise {
+    background: var(--signal-delta-positive);
+}
+.branch-table__bar.is-drop {
+    background: var(--signal-delta-negative);
+}
+
 /* The element names in a card title are links (click: zoom, double-click
    a voltage level: SLD) — underlined only under the pointer so the title
    still reads as a title. */

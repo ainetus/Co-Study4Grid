@@ -7,6 +7,145 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — Combine Actions fills its window
+
+- The Computed Pairs table and the Explore Pairs list take the window's
+  whole height (they stopped at 500 / 350 px: half of a window of its own
+  stayed empty). A short window keeps a few rows in sight and scrolls the
+  rest.
+
+### Features — the table windows open beside the app, or over the whole visualisation
+
+- **Beside the app**: the action card's Table, Manual Selection (once the
+  analysis has scored actions) and Combine Actions open in a window of their
+  own — in the part of the app's screen its window leaves free (a large
+  screen, the app not maximised), else filling another screen when there is
+  one (the browser asks once to let the app place windows on the screens).
+  New setting *Tables beside the app* (on by default).
+- **Else over the whole network visualisation**: floating, non-modal, at
+  the visualisation's full height under the tab bar; moved, resized, sent
+  to their own window and back alike (`FloatingWindow`). Manual Selection
+  and Combine lose their backdrop: the diagrams stay in use beside them.
+- The diagrams' zoom keeps clear of every floating table window; the one
+  touched last — or the SLD — comes in front. See
+  `docs/features/table-windows.md`.
+
+### Features — the action card's Table: every branch, before and after the action
+
+- **Table**, in each action card's rail (the ranked-bars pictogram before the
+  star and the cross — the outcome summary stays in one piece), opens every
+  branch of the network with its active flow and its loading in N-1 and
+  after the action, and their changes — the largest loading changes first,
+  whatever their sign (`POST /api/action-branch-table`).
+- **A floating panel, the network in sight**: no backdrop, the diagrams and
+  the feed stay live behind it; moved by its title bar, resized from its
+  corner, or moved into **a window of its own** (another screen) and back.
+- **It follows the cards**: opening it views its card; while open it shows
+  the action of the card on view (the last rows dimmed until the new ones
+  arrive). Only the operator closes it — or its action leaving the feed.
+- **A row zooms the action's diagram on its branch** — the card's own link
+  to its most loaded lines — and the table stays open, the row marked. While
+  the table floats, the zoom frames the branch in the part of the diagram
+  left in sight, not under the panel.
+- **A substation opens its SLD on the Action tab**: its name in the End 1 /
+  End 2 columns is a link to the single-line diagram after the action. The
+  SLD comes in front of the table; a click on the table brings it back.
+- **Every kind of branch**: lines, transformers, phase shifters, 3-winding
+  transformers, tie lines, boundary (dangling) lines and HVDC lines, with a
+  *Type* column and its filter (the RTE7000 grids' 35 boundary lines and a
+  real RTE snapshot's 6 HVDC lines were missing).
+- **How many rows**: `11 of 1,990 branches` above the table, tinted once
+  filtered, with the rows shown by kind (`9 lines · 2 transformers`).
+- **Where each branch is**: both ends' substation, voltage, RTE region and
+  country, in their own columns — the Context tab's zoning (regions only on
+  the region mesh, countries only on a multi-country grid).
+- **Each column filtered right under its header**: text under *Branch* and
+  each end's *Substation*, a compact value picker under *Type*, *kV*,
+  *Region* and *Ctry*, a threshold under each figure (`50` either way, `+5`
+  rises, `-5` drops, `<20` below). *End filters match either end* (end 1 /
+  end 2 is only the branch's orientation) and *Cross-border only* in the
+  toolbar. The filters carry over from one action's table to the next.
+- **Readable at scale**: flows with their direction (→ / ←, `⇄` reversed),
+  loadings tinted by severity, changes with a data bar, a state chip
+  (*opened*, *closed*, *open one end*, *contingency*); only the rows in sight
+  are drawn, so a European grid scrolls like a regional one. **Export CSV**
+  saves the rows shown. See `docs/features/action-card.md` § The Table.
+
+### Fixes — no two lines read alike
+
+- **Every line and transformer has a name of its own.** PyPSA cuts an RTE
+  line at its taps into stretches that all keep the line's name. On
+  fr225_400, 130 names were shared by 300 branches: the `BATZEL61REICH`
+  contingency read `Overloads: BATZEL61MARL6 (61.0% → 100.8%),
+  BATZEL61MARL6 (43.9% → 106.7%)`, one line listed twice to the eye. It now
+  reads `BATZEL61MARL6 côté MARLENHEIM`, `BATZEL61MARL6 côté BATZENDORF`.
+- **Told apart by what differs, in this order.** Their voltage first (`Liaison
+  400 kV Chooz B - Lonny 225kV` / `… 400kV`), then where each lies: its side of
+  the tap (`côté MARLENHEIM`), between two taps (`entre piquages`), between two
+  substations (`entre PERTAIN et TRANSLOY (LE)`). Branches nothing else
+  separates are numbered in id order (`CHEVAL72WARAN (1)` / `(2)`), as a
+  corridor's stretches already were. A number is the last resort because it
+  does not say which branch is which.
+- **One rule for every view.** The contingency list, the sidebar overloads,
+  the action cards, the Context tab, the interaction log and the switch names
+  of a manual action all read `equipment_names.branch_names`. An SLD feeder
+  whose far end has no name reads by that name too, no longer by an operator
+  name two branches share. The fr400, eur380_400 and eur220_225_380_400 grids
+  have no two alike any more. The RTE grids carry no branch names and are
+  unchanged.
+- Details: [`docs/features/sld-diagram-feeder-labels.md`](docs/features/sld-diagram-feeder-labels.md)
+  § 4, "Line / transformer that carries another one's name".
+### Fixes — the islanded-pocket notice names what it describes
+
+- **The notice reads names, not ids.** When a contingency islands a radial
+  pocket, the notice above the feed (*⚠ Islanded radial pocket — injection
+  actions only*) printed the recommender's raw ids. On fr225_400,
+  `BATZEL61REICH` read *Disconnecting the overloaded line
+  relation_9259308_c-225 … fed from VL_virtual_relation_9259308_b_1-225.
+  Pocket: VL_way_136015463-225, VL_way_146402374-225, …*. The line, the
+  voltage level feeding the pocket and the pocket's voltage levels now read
+  by their display names (*Piquage BATZENDORF / DETTWILLER / MARLENHEIM
+  225kV*, *BATZENDORF 225kV*, …). Each id stays on hover, and the voltage
+  levels past the first six are named in the *+N more* tooltip
+  (`AntennaNotice`, `displayName` from App).
+- Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "Where the names come from".
+
+### Features — action card: loadings before → after the action
+
+- **The viewing card reads each loading N-1 → after the action**:
+  `85.2% → 97.1%  LINE_A` for the most loaded line and, of the constraints
+  the contingency had (those left out of the analysis included), the one
+  still the most loaded after the action. The hover text gives both rates
+  and the change in points.
+- **Resolved pill** (`✓ 1/2`): how many of the constraints the action
+  resolves; on hover, each of the others before → after. On the viewing card
+  (with several constraints) and in Compare Actions.
+- **Compare Actions**: the contingency overload is picked among every
+  constraint, a *Resolved* column, and an *Overloads left* column (the lines
+  still overloaded after the action, their list on hover).
+- **New constraints under the most loaded line**: the other lines the action
+  overloads that the contingency did not, each before → after (warning
+  pictogram). When it creates none, the most loaded line stands alone.
+- **No words added — a pictogram in front of the figure, its meaning on
+  hover**: a rising trend for the **largest rise** (of the lines the action
+  leaves at or above 80 %, the one it loads the most), a falling trend for
+  the **largest drop** (of the lines at or above 80 % in N-1 and still in
+  service, the one it relieves the most). A rise / drop whose line no row
+  shows gets a row of its own, led by its trend. The max row's *still the
+  most loaded* words become the overloads' peak-line pictogram; of several
+  overloads, the one that was the most loaded is told on hovering its figure.
+- **The sidebar summary's overloads read the same way**, before → after the
+  contingency: `MANDAL71WARAN (78.0% → 105.2%)` (the N rate was on hover only).
+- Backend: every action — suggestion or manual simulation — carries
+  `loading_evolution` (`compute_loading_evolution`: the rise / drop over the
+  lines of the max loading, and every N-1 overload of step 1 — step 2 keeps
+  the whole list as `lines_overloaded_names_all`), saved and restored with
+  the session. At rest the card is
+  unchanged.
+- Details: [`docs/features/action-card.md`](docs/features/action-card.md)
+  § "Layout", item 4.
+
 ### Fixes — one card for an action the operator and the model both chose; pins named as cards
 
 - **A suggestion that repeats the operator's action under another id is no

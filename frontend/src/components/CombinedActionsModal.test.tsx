@@ -434,15 +434,21 @@ describe('CombinedActionsModal', () => {
     // overflow so any over-wide inner element scrolls within its own
     // sub-container instead of leaking out.
     describe('modal layout width', () => {
-        it('uses 95vw as its width — no fixed 950px cap', () => {
+        it('is a table window — floating, not modal, no backdrop — its card filling the frame', () => {
             render(<CombinedActionsModal {...defaultProps} />);
+            const frame = screen.getByTestId('combine-window');
+            expect(frame).toHaveClass('floating-window');
+            expect(frame.getAttribute('aria-modal')).toBe('false');
             const card = screen.getByTestId('combine-modal-card');
-            expect(card.style.width).toBe('95vw');
-            expect(card.style.maxWidth).toBe('95vw');
-            // Regression guard: the previous hard-coded 950px width
-            // caused horizontal scrolling on narrow viewports and
-            // wasted space on wide ones.
-            expect(card.style.width).not.toBe('950px');
+            expect(frame).toContainElement(card);
+            expect(card.style.position).toBe('absolute');
+            expect(screen.getByTestId('combine-titlebar')).toHaveTextContent('Combine Actions');
+            expect(screen.getByTestId('combine-window-toggle')).toHaveTextContent('Own window');
+        });
+
+        it('renders nothing while closed', () => {
+            render(<CombinedActionsModal {...defaultProps} isOpen={false} />);
+            expect(screen.queryByTestId('combine-window')).not.toBeInTheDocument();
         });
 
         it('body prevents horizontal overflow from leaking to the modal', () => {
@@ -463,22 +469,6 @@ describe('CombinedActionsModal', () => {
             render(<CombinedActionsModal {...defaultProps} />);
             const card = screen.getByTestId('combine-modal-card');
             expect(card.style.overflow).toBe('hidden');
-        });
-
-        it('anchors the card to a fixed viewport top so the title/filter header does not hop as the body height changes', () => {
-            // Switching between Computed Pairs / Explore Pairs or
-            // toggling a chip filter changes the body height. With
-            // ``alignItems: center`` the card re-centers vertically on
-            // every height change, making the title + filter header
-            // jump up and down. Anchoring to the top (``flex-start`` +
-            // ``marginTop: 7.5vh``) keeps the header at the same screen
-            // height regardless of the body row count.
-            render(<CombinedActionsModal {...defaultProps} />);
-            const backdrop = screen.getByTestId('combine-modal-card').parentElement!;
-            expect(backdrop.style.alignItems).toBe('flex-start');
-            const card = screen.getByTestId('combine-modal-card');
-            expect(card.style.marginTop).toBe('7.5vh');
-            expect(card.style.maxHeight).toBe('85vh');
         });
     });
 

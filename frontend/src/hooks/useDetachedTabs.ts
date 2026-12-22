@@ -21,7 +21,7 @@ function currentTheme(): 'dark' | 'light' {
  * overrides), but NOT the `data-theme` attribute the theme toggle writes on the
  * opener's <html> — so without this a detached tab always rendered light.
  */
-function mirrorTheme(popupDoc: Document): void {
+export function mirrorTheme(popupDoc: Document): void {
     const theme = currentTheme();
     popupDoc.documentElement.setAttribute('data-theme', theme);
     popupDoc.documentElement.style.colorScheme = theme;
@@ -62,7 +62,7 @@ const TAB_TITLES: Record<TabId, string> = {
  * same CSS rules (Vite HMR injects styles as <style> elements, and in
  * production we get a stylesheet <link>).
  */
-function cloneStylesIntoPopup(popupDoc: Document): void {
+export function cloneStylesIntoPopup(popupDoc: Document): void {
     const openerDoc = window.document;
     const head = popupDoc.head;
     openerDoc.querySelectorAll('link[rel="stylesheet"], style').forEach(node => {
@@ -85,7 +85,7 @@ function cloneStylesIntoPopup(popupDoc: Document): void {
  * Build the popup's mount node — a flex-growing div inside body — so that
  * the portaled tab content can use height:100% and position:absolute.
  */
-function buildMountNode(popupDoc: Document): HTMLElement {
+export function buildMountNode(popupDoc: Document): HTMLElement {
     const mount = popupDoc.createElement('div');
     mount.id = 'costudy4grid-detached-root';
     mount.style.cssText = `flex: 1; position: relative; width: 100%; min-height: 0; background: ${colors.surface};`;

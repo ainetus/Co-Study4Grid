@@ -39,6 +39,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
     requireFirstGuess, setRequireFirstGuess,
     showPinsOnContingency, setShowPinsOnContingency,
     sldInDetachedWindow, setSldInDetachedWindow,
+    tablesBesideApp, setTablesBesideApp,
     contextSiteMinMw, setContextSiteMinMw,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
@@ -480,6 +481,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
               </div>
               <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
                 An SLD opened from a detached tab&rsquo;s window (double-click on a voltage level or an action pin, the 📄 SLD button) shows in that window, in its Flows / Impacts and MW / Loading % view. Untick it to show every SLD in the main window.
+              </span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '10px', background: colors.surfaceMuted, borderRadius: '4px', border: `1px solid ${colors.borderSubtle}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <input
+                  type="checkbox" id="tablesBesideApp" data-testid="tables-on-other-screen" checked={tablesBesideApp}
+                  onChange={e => setTablesBesideApp(e.target.checked)}
+                  style={{ width: '16px', height: '16px' }}
+                />
+                <label htmlFor="tablesBesideApp" style={{ fontWeight: 'bold', fontSize: '0.9rem', cursor: 'pointer' }}>Tables beside the app</label>
+              </div>
+              <span style={{ fontSize: '0.75rem', color: colors.textTertiary }}>
+                The tables (an action card&rsquo;s Table, Manual Selection once the suggestions are in, Combine Actions) open in a window of their own beside the app: in the part of this screen the app&rsquo;s window leaves free (a large screen, the app not maximised), else on the other screen when there is one — the browser then asks once to let the app place windows on your screens. Untick it to open them floating over the network visualisation; ⧉ Own window still moves one out.
               </span>
             </div>
             {/* Display-only: read per request by the Context map, no study reload. */}

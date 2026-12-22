@@ -49,6 +49,13 @@ describe('ExplorePairsTab', () => {
         onSimulateSingle: vi.fn(),
     };
 
+    it('lets its list fill the window\'s height, with no fixed cap', () => {
+        render(<ExplorePairsTab {...defaultProps} />);
+        const scroll = screen.getByTestId('explore-pairs-scroll');
+        expect(scroll.style.maxHeight).toBe('');
+        expect(scroll.style.flexGrow).toBe('1');
+    });
+
     it('renders selection chips header showing 0/2 selected', () => {
         render(<ExplorePairsTab {...defaultProps} />);
         expect(screen.getByText('Selected Actions (0/2)')).toBeInTheDocument();

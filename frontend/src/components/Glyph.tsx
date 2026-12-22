@@ -9,7 +9,8 @@ import React from 'react';
 
 export type GlyphKind =
     | 'gauge' | 'after' | 'openEnd' | 'user' | 'model' | 'pin'
-    | 'copy' | 'check' | 'star' | 'cross' | 'warning' | 'info' | 'table';
+    | 'copy' | 'check' | 'star' | 'cross' | 'warning' | 'info' | 'table'
+    | 'rise' | 'drop' | 'ranked';
 
 // Same family as ActionTypeIcon / SeverityIcon: a 16-unit grid, 1.6
 // strokes, `currentColor` — the caller owns the tint, the glyph the shape.
@@ -82,11 +83,33 @@ const GLYPHS: Record<GlyphKind, React.ReactNode> = {
             <circle cx="8" cy="4.9" r="0.8" fill="currentColor" stroke="none" />
         </>
     ),
+    // A trend going up / down: the line the action loads / relieves the most.
+    rise: (
+        <>
+            <path d="M2 12.5 L6.2 8.3 L8.8 10.6 L14 5" />
+            <path d="M10.2 5 H14 V8.8" />
+        </>
+    ),
+    drop: (
+        <>
+            <path d="M2 3.5 L6.2 7.7 L8.8 5.4 L14 11" />
+            <path d="M10.2 11 H14 V7.2" />
+        </>
+    ),
     // A grid of rows and columns: the actions compared side by side.
     table: (
         <>
             <rect x="2" y="3" width="12" height="10" rx="1.4" />
             <path d="M2 6.6 H14 M2 9.8 H14 M6.4 3 V13" />
+        </>
+    ),
+    // Bars ranked longest first: every branch, the largest changes on top
+    // (the action card's Table — the feed's Compare keeps the grid).
+    ranked: (
+        <>
+            <path d="M2.5 3.5 H13.5" />
+            <path d="M2.5 8 H10.5" />
+            <path d="M2.5 12.5 H6.5" />
         </>
     ),
 };

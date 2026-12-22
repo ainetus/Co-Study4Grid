@@ -270,8 +270,9 @@ def build_feeder_labels(
 
     Resolution / fall-backs for ``label``:
       1. far-end VL friendly name (+ parallel index when needed);
-      2. the branch's own friendly name (already unique → no index) when the
-         far-end VL has no human-readable name;
+      2. the branch's own friendly name when the far-end VL has no
+         human-readable name — as ``display_names`` reads it, which tells
+         apart the branches that carry one name (→ no index);
       3. ``None`` — the frontend then keeps pypowsybl's default id label.
 
     ``name`` carries the branch's friendly name (the grid2op / operator name
@@ -304,9 +305,10 @@ def build_feeder_labels(
             if other_name:
                 label = f"{other_name} {idx}" if multiple else other_name
             elif b["name"]:
-                # Far-end VL is unnamed — fall back to the branch's own name.
-                # Parallel branches already carry distinct names, so no index.
-                label = b["name"]
+                # Far-end VL is unnamed — fall back to the branch's own name,
+                # as the rest of the app reads it: two branches with one name
+                # are told apart there (``branch_names``), so no index.
+                label = (display_names or {}).get(b["eid"]) or b["name"]
             else:
                 label = None
             result[b["eid"]] = {

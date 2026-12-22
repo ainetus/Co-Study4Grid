@@ -13,6 +13,7 @@ import { gameBridge } from '../game/gameBridge';
 import { interactionLogger } from '../utils/interactionLogger';
 import { DEFAULT_REVEAL_STEP } from '../utils/feedEntries';
 import { DEFAULT_SITE_MIN_MW, siteMinMw } from '../utils/contextMapGeometry';
+import { primeOtherScreen, setTablesBesideApp as publishTablesBesideApp } from '../utils/screens';
 
 export interface SettingsState {
   configFilePath: string;
@@ -52,6 +53,9 @@ export interface SettingsState {
   /** A single-line diagram opened from a detached tab's window shows in that window — else in the main one. On by default. */
   sldInDetachedWindow: boolean;
   setSldInDetachedWindow: (v: boolean) => void;
+  /** The table windows (the action card's Table, Manual Selection, Combine Actions) open in a window beside the app: in the part of its screen the app's window leaves free, else on another screen when there is one — else floating over the diagrams. On by default. */
+  tablesBesideApp: boolean;
+  setTablesBesideApp: (v: boolean) => void;
   /** From which installed capacity (MW) the Context map draws the production sites of every type but nuclear. */
   contextSiteMinMw: number;
   setContextSiteMinMw: (v: number) => void;
@@ -149,6 +153,13 @@ export function useSettings(): SettingsState {
   const [requireFirstGuess, setRequireFirstGuess] = useState(false);
   const [showPinsOnContingency, setShowPinsOnContingency] = useState(true);
   const [sldInDetachedWindow, setSldInDetachedWindow] = useState(true);
+  const [tablesBesideApp, setTablesBesideApp] = useState(true);
+  // Read by the table windows as they open; the other screen read ahead
+  // when the browser already allows it, so they open there at once.
+  useEffect(() => {
+    publishTablesBesideApp(tablesBesideApp);
+    if (tablesBesideApp) void primeOtherScreen();
+  }, [tablesBesideApp]);
   const [contextSiteMinMw, setContextSiteMinMw] = useState(DEFAULT_SITE_MIN_MW);
   const [minPst, setMinPst] = useState(1.0);
   const [minLoadShedding, setMinLoadShedding] = useState(0.0);
@@ -209,6 +220,7 @@ export function useSettings(): SettingsState {
     if (cfg.require_first_guess !== undefined) setRequireFirstGuess(cfg.require_first_guess);
     if (cfg.contingency_pins_on_arrival !== undefined) setShowPinsOnContingency(cfg.contingency_pins_on_arrival);
     if (cfg.sld_in_detached_window !== undefined) setSldInDetachedWindow(cfg.sld_in_detached_window);
+    if (cfg.tables_beside_app !== undefined) setTablesBesideApp(cfg.tables_beside_app);
     if (typeof cfg.context_site_min_mw === 'number' && Number.isFinite(cfg.context_site_min_mw)) setContextSiteMinMw(cfg.context_site_min_mw);
     if (cfg.monitoring_factor !== undefined) setMonitoringFactor(cfg.monitoring_factor);
     if (cfg.pre_existing_overload_threshold !== undefined) setPreExistingOverloadThreshold(cfg.pre_existing_overload_threshold);
@@ -342,6 +354,7 @@ export function useSettings(): SettingsState {
       require_first_guess: requireFirstGuess,
       contingency_pins_on_arrival: showPinsOnContingency,
       sld_in_detached_window: sldInDetachedWindow,
+      tables_beside_app: tablesBesideApp,
       // The field is empty / not a number while the operator retypes it.
       context_site_min_mw: siteMinMw(contextSiteMinMw),
       monitoring_factor: monitoringFactor,
@@ -364,7 +377,7 @@ export function useSettings(): SettingsState {
     });
   }, [networkPath, actionPath, layoutPath, outputFolderPath, linesMonitoringPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, monitoringFactor, preExistingOverloadThreshold,
+    minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, tablesBesideApp, contextSiteMinMw, monitoringFactor, preExistingOverloadThreshold,
     ignoreReconnections, pypowsyblFastMode, recommenderModel, computeOverflowGraph]);
 
   const pickSettingsPath = useCallback(async (type: 'file' | 'dir', setter: (path: string) => void) => {
@@ -410,13 +423,14 @@ export function useSettings(): SettingsState {
     requireFirstGuess,
     showPinsOnContingency,
     sldInDetachedWindow,
+    tablesBesideApp,
     contextSiteMinMw,
     linesMonitoringPath,
     monitoringFactor,
     preExistingOverloadThreshold,
     ignoreReconnections,
     pypowsyblFastMode,
-  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
+  }), [networkPath, actionPath, layoutPath, outputFolderPath, minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, tablesBesideApp, contextSiteMinMw, linesMonitoringPath, monitoringFactor, preExistingOverloadThreshold, ignoreReconnections, pypowsyblFastMode]);
 
   const handleOpenSettings = useCallback((tab: 'recommender' | 'configurations' | 'paths' = 'paths') => {
     interactionLogger.record('settings_opened', { tab });
@@ -445,6 +459,7 @@ export function useSettings(): SettingsState {
       setRequireFirstGuess(settingsBackup.requireFirstGuess ?? false);
       setShowPinsOnContingency(settingsBackup.showPinsOnContingency ?? true);
       setSldInDetachedWindow(settingsBackup.sldInDetachedWindow ?? true);
+      setTablesBesideApp(settingsBackup.tablesBesideApp ?? true);
       setContextSiteMinMw(settingsBackup.contextSiteMinMw ?? DEFAULT_SITE_MIN_MW);
       setLinesMonitoringPath(settingsBackup.linesMonitoringPath);
       setMonitoringFactor(settingsBackup.monitoringFactor);
@@ -510,6 +525,7 @@ export function useSettings(): SettingsState {
     requireFirstGuess, setRequireFirstGuess,
     showPinsOnContingency, setShowPinsOnContingency,
     sldInDetachedWindow, setSldInDetachedWindow,
+    tablesBesideApp, setTablesBesideApp,
     contextSiteMinMw, setContextSiteMinMw,
     minPst, setMinPst,
     minLoadShedding, setMinLoadShedding,
@@ -543,7 +559,7 @@ export function useSettings(): SettingsState {
   }), [
     networkPath, actionPath, layoutPath, outputFolderPath,
     minLineReconnections, minCloseCoupling, minOpenCoupling, minLineDisconnections,
-    nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, contextSiteMinMw, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
+    nPrioritizedActions, nInitialSuggestions, requireFirstGuess, showPinsOnContingency, sldInDetachedWindow, tablesBesideApp, contextSiteMinMw, minPst, minLoadShedding, minRenewableCurtailmentActions, minRedispatch, allowedActionTypes, ignoreReconnections,
     recommenderModel, computeOverflowGraph, availableModels,
     linesMonitoringPath, monitoredLinesCount, totalLinesCount, showMonitoringWarning, monitoringFactor, preExistingOverloadThreshold, pypowsyblFastMode,
     actionDictFileName, actionDictStats,

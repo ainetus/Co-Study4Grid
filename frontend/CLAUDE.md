@@ -287,14 +287,41 @@ frontend/
     │   │                               # hide on analysis lifecycle.
     │   ├── ActionComparisonModal.tsx # Compare Actions: the feed's cards in one
     │   │                           # table — the contingency's overload still the
-    │   │                           # most loaded + the max loading, with their
-    │   │                           # lines; sortable (utils/actionComparison.ts);
+    │   │                           # most loaded (+ how many it resolves) + the
+    │   │                           # max loading, with their lines, + the lines
+    │   │                           # left overloaded; sortable (utils/actionComparison.ts);
     │   │                           # a Decision column selects / rejects each
     │   │                           # action (the card's star / cross handlers);
     │   │                           # its footer reveals more suggestions (the
     │   │                           # feed's SuggestionRevealBar).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
+    │   ├── FloatingWindow.tsx      # The table windows' frame (Table, Manual Selection,
+    │   │                           # Combine): floating non-modal over the network
+    │   │                           # visualisation's full height, or its own window —
+    │   │                           # at once beside the app — the free part of its
+    │   │                           # screen, else the other screen (utils/screens,
+    │   │                           # Settings' *Tables beside the app*); drag, resize,
+    │   │                           # front order, the zoom's no-go rectangle
+    │   │                           # (docs/features/table-windows.md)
+    │   ├── BranchTablePanel.tsx    # An action card's Table: a floating, non-modal
+    │   │                           # panel (title-bar drag, corner resize) or its
+    │   │                           # own window (hooks/useDetachedWindow) — every
+    │   │                           # branch (lines, transformers, PSTs, 3W, tie /
+    │   │                           # boundary lines, HVDC), flow + loading in N-1
+    │   │                           # and after the action, their changes (largest
+    │   │                           # |Δ loading| first), ends' substation / region /
+    │   │                           # country; the row count by kind; each column's
+    │   │                           # filter under its header (text, ColumnPicker,
+    │   │                           # thresholds); a row zooms the action's diagram,
+    │   │                           # a substation opens its SLD on the Action tab.
+    │   │                           # Follows the card on view (hooks/useBranchTable,
+    │   │                           # which keeps the filters across actions)
+    │   │                           # (utils/branchTable.ts; /api/action-branch-table)
+    │   ├── ResolvedConstraintsPill.tsx # `✓ 1/2`: how many of the contingency's
+    │   │                           # constraints an action resolves, the others
+    │   │                           # before → after on hover (card + Compare;
+    │   │                           # utils/loadingEvolution.priorConstraints)
     │   ├── CombinedActionsModal.tsx, ComputedPairsTable.tsx,
     │   ├── ExplorePairsTab.tsx        # Explore Pairs tab: editable MW
     │   │                           # setpoint for injection rows (LS,
@@ -969,7 +996,7 @@ the saved log (`restore`).
 
 Elements by name: log ids as they are — the logger rewrites every id
 of the study's name map (set through `useElementNames`) to its display
-name (parallel circuits indexed) and keeps the way back in the entry's
+name (one per branch from the backend; a name still shared indexed) and keeps the way back in the entry's
 `ids`; `toReplayLog` gives the log back by id for a replay.
 
 When adding a new gesture:

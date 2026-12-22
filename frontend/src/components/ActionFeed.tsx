@@ -6,7 +6,8 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters } from '../types';
+import { createPortal } from 'react-dom';
+import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters, SldTab } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS, matchesActionTypeFilter, rowPassesActionFilters } from '../utils/actionTypes';
 import { buildScoreTypeByActionId, isFeedCard, passesFeedFilters, sortFeedEntries } from '../utils/feedEntries';
 import type { SuggestionRevealControls } from '../hooks/useSuggestionReveal';
@@ -16,6 +17,8 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import CombinedActionsModal from './CombinedActionsModal';
 import ActionComparisonModal from './ActionComparisonModal';
+import BranchTablePanel from './BranchTablePanel';
+import { useBranchTable } from '../hooks/useBranchTable';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
@@ -133,7 +136,8 @@ interface ActionFeedProps {
     analysisLoading: boolean;
     monitoringFactor: number;
     manuallyAddedIds: Set<string>;
-    onVlDoubleClick?: (actionId: string, vlName: string) => void;
+    /** Open a voltage level's SLD (on `forceTab`, else the tab in view). */
+    onVlDoubleClick?: (actionId: string, vlName: string, forceTab?: SldTab) => void;
     combinedActions: Record<string, CombinedAction> | null;
     onUpdateCombinedEstimation?: (pairId: string, estimation: { estimated_max_rho: number; estimated_max_rho_line: string }) => void;
     /** Resolve an element/VL ID to its human-readable display name. Falls back to the ID. */
@@ -272,13 +276,15 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [combineModalOpen, setCombineModalOpen] = useState(false);
     const [compareModalOpen, setCompareModalOpen] = useState(false);
+    // The floating Table: the action it shows follows the card on view.
+    const branchTable = useBranchTable({ actions, selectedActionId, onActionSelect, onAssetClick, onVlDoubleClick });
     const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
     const [loadingActions, setLoadingActions] = useState(false);
     const [simulating, setSimulating] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
-    const [tooltip, setTooltip] = useState<{ content: React.ReactNode; x: number; y: number } | null>(null);
+    const [tooltip, setTooltip] = useState<{ content: React.ReactNode; x: number; y: number; doc: Document } | null>(null);
     const [suggestedTab, setSuggestedTab] = useState<'prioritized' | 'rejected'>('prioritized');
     const handleSuggestedTabChange = (tab: 'prioritized' | 'rejected') => {
         if (tab !== suggestedTab) interactionLogger.record('action_feed_tab_changed', { tab });
@@ -296,7 +302,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
 
     const showTooltip = (e: React.MouseEvent, content: React.ReactNode) => {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        setTooltip({ content, x: rect.left, y: rect.bottom + 5 });
+        // In the document hovered: a table window may live in its own window.
+        setTooltip({ content, x: rect.left, y: rect.bottom + 5, doc: (e.currentTarget as HTMLElement).ownerDocument });
     };
     const hideTooltip = () => setTooltip(null);
 
@@ -460,9 +467,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         });
     }, [actionScores, dropdownFilters, actions, monitoringFactor]);
 
-    // Close dropdown on outside click
+    // Close the dropdown on an outside click — not the Manual Selection table
+    // window (scored actions): the operator closes it, the diagrams in use.
     useEffect(() => {
-        if (!searchOpen) return;
+        if (!searchOpen || hasAnyScoredAction) return;
         const handler = (e: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
                 interactionLogger.record('manual_search_toggled', { open: false });
@@ -473,7 +481,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         };
         document.addEventListener('mousedown', handler);
         return () => document.removeEventListener('mousedown', handler);
-    }, [searchOpen]);
+    }, [searchOpen, hasAnyScoredAction]);
 
     const handleAddAction = async (actionId: string, targetMw?: number, targetTap?: number) => {
         const trimmedId = actionId.trim();
@@ -530,6 +538,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 non_convergence: result.non_convergence,
                 lines_overloaded_after: result.lines_overloaded_after,
                 lines_overloaded_after_rho: result.lines_overloaded_after_rho,
+                loading_evolution: result.loading_evolution,
                 half_open_overloads: result.half_open_overloads,
                 switched_branches: result.switched_branches,
                 // The topology, as the SLD-edit path keeps it: it highlights
@@ -631,6 +640,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 non_convergence: result.non_convergence,
                 lines_overloaded_after: result.lines_overloaded_after,
                 lines_overloaded_after_rho: result.lines_overloaded_after_rho,
+                loading_evolution: result.loading_evolution,
                 load_shedding_details: result.load_shedding_details,
                 curtailment_details: result.curtailment_details,
                 redispatch_details: result.redispatch_details,
@@ -685,6 +695,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 non_convergence: result.non_convergence,
                 lines_overloaded_after: result.lines_overloaded_after,
                 lines_overloaded_after_rho: result.lines_overloaded_after_rho,
+                loading_evolution: result.loading_evolution,
                 load_shedding_details: result.load_shedding_details,
                 curtailment_details: result.curtailment_details,
                 redispatch_details: result.redispatch_details,
@@ -845,7 +856,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         ...selectedEntries.map(([id, details]) => ({ id, details, status: 'selected' as const })),
         ...revealedEntries.map(({ entry: [id, details] }) => ({ id, details, status: 'suggested' as const })),
         ...rejectedEntries.map(([id, details]) => ({ id, details, status: 'rejected' as const })),
-    ], linesOverloaded), [selectedEntries, revealedEntries, rejectedEntries, linesOverloaded]);
+    ], linesOverloaded, monitoringFactor), [selectedEntries, revealedEntries, rejectedEntries, linesOverloaded, monitoringFactor]);
 
     const activeAnalysisResult = useMemo(() => {
         if (pendingAnalysisResult) return pendingAnalysisResult;
@@ -888,6 +899,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     displayName={displayName}
                     availableModels={availableModels}
                     alsoSuggestedBy={actionTwins?.alsoSuggestedBy.get(id)}
+                    onOpenTable={branchTable.openTable}
                 />
             );
         });
@@ -1359,7 +1371,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
             </div>
 
             {/* Fixed-position tooltip rendered outside any overflow context */}
-            {tooltip && (
+            {tooltip && createPortal(
                 <div style={{
                     position: 'fixed',
                     top: tooltip.y,
@@ -1379,7 +1391,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     maxWidth: '90vw',
                 }}>
                     {tooltip.content}
-                </div>
+                </div>,
+                tooltip.doc.body,
             )}
 
             {/* Combined Actions Modal */}
@@ -1408,6 +1421,9 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 onActionReject={onActionReject}
                 reveal={revealBar}
             />
+
+            <BranchTablePanel {...branchTable.panel} actionScores={actionScores}
+                displayName={displayName} monitoringFactor={monitoringFactor} />
         </div>
     );
 };

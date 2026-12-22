@@ -94,6 +94,23 @@ export interface RedispatchDetail {
     max_lower_mw?: number | null;
 }
 
+/** A line's loading in N-1 and after the action, on `max_rho`'s scale; `null` where unknown. */
+export interface LoadingChange { line: string; rho_before: number | null; rho_after: number | null }
+
+/** See {@link ActionDetail.loading_evolution}. */
+export interface LoadingEvolution {
+    /** The action's most loaded line (`max_rho_line`), with its N-1 loading. */
+    max_line: LoadingChange | null;
+    /** The largest rise among the monitored lines the action leaves at or above 80 %. */
+    most_increased: LoadingChange | null;
+    /** The largest drop among the monitored lines at or above 80 % in N-1, still in service after. */
+    most_decreased: LoadingChange | null;
+    /** Every N-1 overload, those left out of the analysis too (absent: read `rho_before` / `rho_after`). */
+    constraints?: LoadingChange[];
+    /** Each line of `lines_overloaded_after`, with its N-1 loading too: the new constraints. */
+    overloads_after?: LoadingChange[];
+}
+
 export interface ActionDetail {
     description_unitaire: string;
     rho_before: number[] | null;
@@ -136,6 +153,9 @@ export interface ActionDetail {
      * current, not a residual overload. Backend: ``half_open_branch_reactive_from_obs``.
      */
     half_open_overloads?: Record<string, number>;
+    /** The loadings N-1 → after the action (backend ``compute_loading_evolution``): the viewing
+     *  card's figures. Absent from older actions, `null` when the observations were unreadable. */
+    loading_evolution?: LoadingEvolution | null;
     /**
      * The branches (lines, 2-winding transformers) the action connected or
      * disconnected at either end, compared with the N-1 state. A breaker opened
@@ -696,6 +716,7 @@ export interface SettingsBackup {
     requireFirstGuess?: boolean;
     showPinsOnContingency?: boolean;
     sldInDetachedWindow?: boolean;
+    tablesBesideApp?: boolean;
     contextSiteMinMw?: number;
     linesMonitoringPath: string;
     monitoringFactor: number;
@@ -879,6 +900,8 @@ export interface SavedActionEntry {
      * current, not a residual overload. Backend: ``half_open_branch_reactive_from_obs``.
      */
     half_open_overloads?: Record<string, number>;
+    /** See {@link ActionDetail.loading_evolution}. */
+    loading_evolution?: LoadingEvolution | null;
     /**
      * The branches (lines, 2-winding transformers) the action connected or
      * disconnected at either end, compared with the N-1 state. A breaker opened
@@ -1045,6 +1068,15 @@ export type InteractionType =
     | 'compare_modal_opened'
     | 'compare_modal_closed'
     | 'compare_modal_sorted'
+    | 'branch_table_opened'
+    | 'branch_table_action_changed'
+    | 'branch_table_detached'
+    | 'branch_table_attached'
+    | 'table_window_moved'
+    | 'branch_table_closed'
+    | 'branch_table_sorted'
+    | 'branch_table_filtered'
+    | 'branch_table_exported'
     | 'diagram_tab_changed'
     | 'tab_detached'
     | 'tab_reattached'
