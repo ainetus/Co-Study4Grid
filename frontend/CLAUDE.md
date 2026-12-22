@@ -296,6 +296,14 @@ frontend/
     │   │                           # feed's SuggestionRevealBar).
     │   │                           # Opened by Compare, right of the Remedial
     │   │                           # Actions title (docs/features/action-card.md)
+    │   ├── FloatingWindow.tsx      # The table windows' frame (Table, Manual Selection,
+    │   │                           # Combine): floating non-modal over the network
+    │   │                           # visualisation's full height, or its own window —
+    │   │                           # at once beside the app — the free part of its
+    │   │                           # screen, else the other screen (utils/screens,
+    │   │                           # Settings' *Tables beside the app*); drag, resize,
+    │   │                           # front order, the zoom's no-go rectangle
+    │   │                           # (docs/features/table-windows.md)
     │   ├── BranchTablePanel.tsx    # An action card's Table: a floating, non-modal
     │   │                           # panel (title-bar drag, corner resize) or its
     │   │                           # own window (hooks/useDetachedWindow) — every

@@ -21,6 +21,7 @@ import ComputedPairsTable, { type ComputedPairEntry } from './ComputedPairsTable
 import ExplorePairsTab from './ExplorePairsTab';
 import ActionFilterRings from './ActionFilterRings';
 import { colors } from '../styles/tokens';
+import FloatingWindow, { WindowToggleButton, type FloatingShell } from './FloatingWindow';
 import { apiErrorMessage } from '../utils/apiError';
 
 interface SimulationFeedback {
@@ -329,7 +330,23 @@ const CombinedActionsModal: React.FC<Props> = ({
         }
     };
 
-    if (!isOpen) return null;
+    // A table window — over the network visualisation, or a window of its
+    // own on the other screen — mounted closed too: it reopens where it was left.
+    const frame = (render: (shell: FloatingShell) => React.ReactNode) => (
+        <FloatingWindow
+            open={isOpen}
+            name="costudy4grid_combine"
+            title="Combine Actions"
+            testId="combine-window"
+            labelledBy="combine-modal-title"
+            onClose={onClose}
+            onWindowChange={(detached, auto) => interactionLogger.record('table_window_moved',
+                { window: 'combine', detached, auto })}
+        >
+            {render}
+        </FloatingWindow>
+    );
+    if (!isOpen) return frame(() => null);
 
     // Estimation is available for every action type: the Generalized
     // Superposition Theorem (GST) now combines load shedding / curtailment /
@@ -468,50 +485,34 @@ const CombinedActionsModal: React.FC<Props> = ({
         }
     };
 
-    return (
-        <div style={{
-            position: 'fixed',
-            top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            zIndex: 10000,
-            // Anchor the modal card to a fixed viewport offset
-            // (``alignItems: flex-start`` + a top margin set on the
-            // card) instead of centering it vertically — otherwise the
-            // title + filter header hops up and down every time the
-            // Computed / Explore Pairs body changes height (chip
-            // filter, tab switch, action-type drilldown).
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'center'
-        }}>
+    return frame(shell => (
             <div
                 data-testid="combine-modal-card"
                 style={{
+                    // The table window's whole frame: it moves, resizes, or
+                    // opens in a window of its own on the other screen.
+                    position: 'absolute',
+                    inset: 0,
                     background: colors.surface,
-                    borderRadius: '12px',
-                    // Use (almost) the full viewport width instead of a
-                    // fixed 950px so wide tables in the Computed / Explore
-                    // Pairs tabs fit without forcing a horizontal
-                    // scrollbar on the modal itself.
-                    width: '95vw',
-                    maxWidth: '95vw',
-                    marginTop: '7.5vh',
-                    maxHeight: '85vh',
                     display: 'flex',
                     flexDirection: 'column',
-                    boxShadow: '0 10px 25px rgba(0,0,0,0.25)',
                     overflow: 'hidden'
                 }}
             >
-                <div style={{ padding: '15px 24px', borderBottom: `1px solid ${colors.borderSubtle}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px', background: colors.surfaceRaised }}>
+                <div
+                    {...shell.dragHandleProps}
+                    data-testid="combine-titlebar"
+                    style={{ padding: '10px 16px 10px 24px', borderBottom: `1px solid ${colors.borderSubtle}`, display: 'flex', alignItems: 'center', gap: '16px', background: colors.surfaceRaised, ...shell.dragHandleProps.style }}
+                >
                     {/* Shared severity + action-type filter sits next to
                         the title so both tabs (Computed / Explore Pairs)
                         are driven by one control. */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-                        <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Combine Actions</h2>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap', flex: 1 }}>
+                        <h2 id="combine-modal-title" style={{ margin: 0, fontSize: '1.25rem' }}>Combine Actions</h2>
                         <ActionFilterRings filters={filters} onFiltersChange={setFilters} logScope="combine_modal" />
                     </div>
-                    <button onClick={onClose} style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer', color: colors.textTertiary }}>&times;</button>
+                    <WindowToggleButton shell={shell} testId="combine-window-toggle" />
+                    <button onClick={onClose} aria-label="Close Combine Actions" style={{ border: 'none', background: 'none', fontSize: '24px', cursor: 'pointer', color: colors.textTertiary }}>&times;</button>
                 </div>
 
                 <div style={{ display: 'flex', borderBottom: `1px solid ${colors.border}`, background: colors.surfaceRaised, padding: '0 24px' }}>
@@ -571,13 +572,12 @@ const CombinedActionsModal: React.FC<Props> = ({
                     )}
                 </div>
 
-                <div style={{ padding: '16px 24px', borderTop: `1px solid ${colors.borderSubtle}`, display: 'flex', justifyContent: 'flex-end', gap: '12px', background: colors.surfaceRaised }}>
-                    <button onClick={onClose} style={{ padding: '10px 20px', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer', fontWeight: 500, color: colors.textTertiary }}>Close</button>
+                <div style={{ padding: '12px 24px', borderTop: `1px solid ${colors.borderSubtle}`, display: 'flex', justifyContent: 'flex-end', gap: '12px', background: colors.surfaceRaised }}>
+                    <button onClick={onClose} style={{ padding: '8px 20px', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '6px', cursor: 'pointer', fontWeight: 500, color: colors.textTertiary }}>Close</button>
                 </div>
 
             </div>
-        </div>
-    );
+    ));
 };
 
 export default CombinedActionsModal;

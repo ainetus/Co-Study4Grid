@@ -342,18 +342,15 @@ named by its tooltip. (It sat first at the end of the max-loading row:
 wrapping under a full row, it cut the outcome summary in two, so it moved
 up to the card's actions.)
 
-**A floating panel, the network in sight.** The table opens as a
-non-modal panel over the diagrams — no backdrop: the diagrams, the feed
-and every card stay live behind it. It opens along the bottom of the
-window, over the diagram's lower part, the feed and the diagram's top in
-sight; its title bar moves it (it never leaves the screen entirely), its
-bottom-right corner resizes it, and it opens again where it was left.
-**⧉ Own window** moves it into a browser window of its own — beside the
-app, or on another screen, the diagram then whole — and **⇲ Back into the
-app** brings it back (`useDetachedWindow`: the viz tabs' popup document —
-the app's stylesheets cloned, its theme mirrored live — and the same
-`DetachableTabHost` move, so the table is never re-read or remounted).
-Closing that window closes the table.
+**A table window, the network in sight** ([`table-windows.md`](table-windows.md)).
+With the Settings' *Tables beside the app* (on by default) the table
+opens in a browser window of its own beside the app: in the part of its
+screen the app's window leaves free (a large screen, the app not
+maximised), else filling another screen when there is one. Else it floats, non-modal, over the network
+visualisation — its whole height under the tab bar, the feed beside it in
+sight; its title bar moves it, its corner resizes it, it reopens where it
+was left, and **⧉ Own window** / **⇲ Back into the app** move it out and
+back without re-reading it. Closing its own window closes the table.
 
 **It follows the cards; the operator closes it.** The Table pictogram
 opens it on its card's action and views that action (unless it is already

@@ -6,6 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters, SldTab } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS, matchesActionTypeFilter, rowPassesActionFilters } from '../utils/actionTypes';
 import { buildScoreTypeByActionId, isFeedCard, passesFeedFilters, sortFeedEntries } from '../utils/feedEntries';
@@ -283,7 +284,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [error, setError] = useState<string | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const dropdownRef = useRef<HTMLDivElement>(null);
-    const [tooltip, setTooltip] = useState<{ content: React.ReactNode; x: number; y: number } | null>(null);
+    const [tooltip, setTooltip] = useState<{ content: React.ReactNode; x: number; y: number; doc: Document } | null>(null);
     const [suggestedTab, setSuggestedTab] = useState<'prioritized' | 'rejected'>('prioritized');
     const handleSuggestedTabChange = (tab: 'prioritized' | 'rejected') => {
         if (tab !== suggestedTab) interactionLogger.record('action_feed_tab_changed', { tab });
@@ -301,7 +302,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
 
     const showTooltip = (e: React.MouseEvent, content: React.ReactNode) => {
         const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        setTooltip({ content, x: rect.left, y: rect.bottom + 5 });
+        // In the document hovered: a table window may live in its own window.
+        setTooltip({ content, x: rect.left, y: rect.bottom + 5, doc: (e.currentTarget as HTMLElement).ownerDocument });
     };
     const hideTooltip = () => setTooltip(null);
 
@@ -465,9 +467,10 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         });
     }, [actionScores, dropdownFilters, actions, monitoringFactor]);
 
-    // Close dropdown on outside click
+    // Close the dropdown on an outside click — not the Manual Selection table
+    // window (scored actions): the operator closes it, the diagrams in use.
     useEffect(() => {
-        if (!searchOpen) return;
+        if (!searchOpen || hasAnyScoredAction) return;
         const handler = (e: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
                 interactionLogger.record('manual_search_toggled', { open: false });
@@ -478,7 +481,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         };
         document.addEventListener('mousedown', handler);
         return () => document.removeEventListener('mousedown', handler);
-    }, [searchOpen]);
+    }, [searchOpen, hasAnyScoredAction]);
 
     const handleAddAction = async (actionId: string, targetMw?: number, targetTap?: number) => {
         const trimmedId = actionId.trim();
@@ -1368,7 +1371,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
             </div>
 
             {/* Fixed-position tooltip rendered outside any overflow context */}
-            {tooltip && (
+            {tooltip && createPortal(
                 <div style={{
                     position: 'fixed',
                     top: tooltip.y,
@@ -1388,7 +1391,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     maxWidth: '90vw',
                 }}>
                     {tooltip.content}
-                </div>
+                </div>,
+                tooltip.doc.body,
             )}
 
             {/* Combined Actions Modal */}

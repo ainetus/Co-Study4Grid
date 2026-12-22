@@ -7,7 +7,7 @@ Combined actions allow operators to evaluate the effect of applying **two remedi
 - **Superposition estimation** -- a fast linear approximation using beta coefficients, avoiding a full simulation
 - **Full simulation** -- an exact grid simulation of both actions applied together
 
-Both approaches are exposed through a two-tab modal ("Computed Pairs" and "Explore Pairs") accessible via the **Combine** button in the ActionFeed panel.
+Both approaches are exposed through a two-tab table window ("Computed Pairs" and "Explore Pairs") accessible via the **Combine** button in the ActionFeed panel — beside the app (the free part of its screen, else the other screen), else floating over the network visualisation, never modal ([`table-windows.md`](table-windows.md)).
 
 ---
 

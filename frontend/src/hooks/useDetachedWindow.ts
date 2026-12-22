@@ -9,17 +9,22 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { buildMountNode, cloneStylesIntoPopup, mirrorTheme, type DetachedTabEntry } from './useDetachedTabs';
 import { isInCrossOriginFrame, notifyDetachNeedsOwnTab } from '../utils/embedding';
 import { notifyError } from '../utils/notifications';
+import { popupFeatures, type ScreenArea } from '../utils/screens';
 
-const POPUP_FEATURES = 'popup=yes,width=1400,height=760,resizable=yes,scrollbars=yes';
+const POPUP_SIZE = { width: 1400, height: 760 };
 
 export interface DetachedWindow {
     /** The popup's mount node while detached, else null — hand it to a
      *  `DetachableTabHost`, which moves its content there and back without
      *  unmounting it. */
     mountNode: HTMLElement | null;
-    /** Open the popup (or focus it); false when the browser blocked it or
-     *  the app runs in another site's frame (a toast says why). */
-    detach: () => boolean;
+    /** Open the popup (or focus it) — over `area`, a screen's, when given;
+     *  false when the browser blocked it or the app runs in another site's
+     *  frame (a toast says why). */
+    detach: (area?: ScreenArea | null) => boolean;
+    /** Move the open popup over `area` (another screen's, read after it
+     *  opened: it had to open from the click itself). */
+    place: (area: ScreenArea) => void;
     /** Fold the content back into the app, then close the popup. */
     attach: () => void;
 }
@@ -54,7 +59,7 @@ export function useDetachedWindow({ name, title, onClosedByUser }: {
         onClosedRef.current?.();
     }, []);
 
-    const detach = useCallback((): boolean => {
+    const detach = useCallback((area?: ScreenArea | null): boolean => {
         const open = entryRef.current;
         if (open && !open.window.closed) {
             try { open.window.focus(); } catch { /* ignore */ }
@@ -64,7 +69,7 @@ export function useDetachedWindow({ name, title, onClosedByUser }: {
             notifyDetachNeedsOwnTab();
             return false;
         }
-        const popup = window.open('', name, POPUP_FEATURES);
+        const popup = window.open('', name, popupFeatures(area ?? null, POPUP_SIZE));
         if (!popup) {
             notifyError('Popup blocked by the browser. Please allow popups for this site to open the table in its own window.');
             return false;
@@ -81,6 +86,15 @@ export function useDetachedWindow({ name, title, onClosedByUser }: {
         setEntry(next);
         return true;
     }, [name, title, gone]);
+
+    const place = useCallback((area: ScreenArea) => {
+        const open = entryRef.current;
+        if (!open || open.window.closed) return;
+        try {
+            open.window.moveTo(area.left, area.top);
+            open.window.resizeTo(area.width, area.height);
+        } catch { /* the browser keeps it where it is */ }
+    }, []);
 
     const attach = useCallback(() => {
         const open = entryRef.current;
@@ -122,5 +136,5 @@ export function useDetachedWindow({ name, title, onClosedByUser }: {
         }
     }, []);
 
-    return { mountNode: entry?.mountNode ?? null, detach, attach };
+    return { mountNode: entry?.mountNode ?? null, detach, place, attach };
 }

@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, expect, it } from 'vitest';
-import { bringToFront, fitBoxInBand, setDiagramOccluder, sldAboveTable, subscribeOcclusion, visibleBand } from './diagramOcclusion';
+import { SLD, bringToFront, fitBoxInBand, frontWindow, getDiagramOccluder, setDiagramOccluder, sldAboveTable, subscribeOcclusion, visibleBand } from './diagramOcclusion';
 
 const DIAGRAM = { left: 400, top: 100, right: 1600, bottom: 900 }; // 1200 × 800
 
@@ -47,21 +47,32 @@ describe('fitBoxInBand', () => {
     });
 });
 
-describe('which floating window is in front', () => {
-    it('puts the SLD above the floating table once touched last, and back', () => {
+describe('the floating windows', () => {
+    it('keeps the zoom clear of the largest one floating', () => {
+        setDiagramOccluder('a', { left: 0, top: 0, right: 100, bottom: 100 });
+        setDiagramOccluder('b', { left: 0, top: 0, right: 300, bottom: 300 });
+        expect(getDiagramOccluder()).toEqual({ left: 0, top: 0, right: 300, bottom: 300 });
+        setDiagramOccluder('b', null);
+        expect(getDiagramOccluder()).toEqual({ left: 0, top: 0, right: 100, bottom: 100 });
+        setDiagramOccluder('a', null);
+        expect(getDiagramOccluder()).toBeNull();
+    });
+
+    it('puts the SLD above them once touched last, and a window back in front once touched', () => {
         const heard: number[] = [];
         const unsubscribe = subscribeOcclusion(() => heard.push(1));
-        bringToFront('sld');
-        expect(sldAboveTable()).toBe(false); // no table floating
-        setDiagramOccluder({ left: 0, top: 500, right: 1000, bottom: 900 });
+        bringToFront(SLD);
+        expect(sldAboveTable()).toBe(false); // nothing floating
+        setDiagramOccluder('table', { left: 0, top: 500, right: 1000, bottom: 900 });
         expect(sldAboveTable()).toBe(true);
         bringToFront('table');
         expect(sldAboveTable()).toBe(false);
-        // Moving the table (a new rectangle) does not notify: nothing changed for the SLD.
+        expect(frontWindow()).toBe('table');
+        // Moving a window (a new rectangle) does not notify: nothing changed for the others.
         const count = heard.length;
-        setDiagramOccluder({ left: 0, top: 400, right: 1000, bottom: 800 });
+        setDiagramOccluder('table', { left: 0, top: 400, right: 1000, bottom: 800 });
         expect(heard).toHaveLength(count);
-        setDiagramOccluder(null);
+        setDiagramOccluder('table', null);
         unsubscribe();
     });
 });

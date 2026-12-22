@@ -106,8 +106,9 @@ const SPEC: Record<string, SpecRow> = {
   branch_table_opened:            { required: new Set(['action_id']) },
   branch_table_closed:            { required: new Set(['action_id']) },
   branch_table_action_changed:    { required: new Set(['action_id']) },
-  branch_table_detached:          { required: new Set(['action_id']) },
-  branch_table_attached:          { required: new Set(['action_id']) },
+  branch_table_detached:          { required: new Set(['action_id']), optional: new Set(['auto']) },
+  branch_table_attached:          { required: new Set(['action_id']), optional: new Set(['auto']) },
+  table_window_moved:             { required: new Set(['window', 'detached', 'auto']) },
   branch_table_sorted:            { required: new Set(['column', 'direction']) },
   branch_table_filtered:          { required: new Set(['action_id', 'text', 'kinds', 'voltages', 'zones', 'either_end', 'cross_border', 'thresholds']) },
   branch_table_exported:          { required: new Set(['action_id', 'n_rows']) },
@@ -151,7 +152,7 @@ const SPEC: Record<string, SpecRow> = {
   // A wheel / drag view once it settles (rounded user-space viewBox).
   diagram_view_settled:           { required: new Set(['tab', 'x', 'y', 'w', 'h']) },
   // The view a study starts from (resetViewDefaults): defaults + kept preferences.
-  view_state:                     { required: new Set(['view_mode', 'sld_overflow_graph', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']), optional: new Set(['sld_in_detached_window']) },
+  view_state:                     { required: new Set(['view_mode', 'sld_overflow_graph', 'flow_metric', 'show_values', 'show_vl_names', 'theme', 'pan_zoom_mode', 'sidebar_collapsed', 'detached_tabs', 'contingency_pins']), optional: new Set(['sld_in_detached_window', 'tables_beside_app', 'other_screen']) },
   inspect_query_changed:          { required: new Set(['query']), optional: new Set(['target_tab', 'source']) },
   overflow_popover_closed:        { required: new Set(['reason']) },
   vl_names_toggled:               { required: new Set(['show']) },

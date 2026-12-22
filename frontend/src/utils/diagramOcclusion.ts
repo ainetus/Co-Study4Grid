@@ -6,17 +6,19 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 /**
- * What floats over the diagrams — the action card's Table panel — so a
- * zoom on an element (`useDiagrams.zoomToElement`) lands where the
- * operator can see it, not under the panel. One occluder at a time,
- * in the main window's CSS px; the panel sets it while it floats and
- * clears it when it closes or moves into its own window.
+ * What floats over the diagrams — the table windows (the action card's
+ * Table, Manual Selection, Combine Actions) — so a zoom on an element
+ * (`useDiagrams.zoomToElement`) lands where the operator can see it, not
+ * under them. In the main window's CSS px; each floating window sets its
+ * rectangle while it floats and clears it when it closes or moves into a
+ * window of its own.
  *
- * And which of the two floating windows is in front — the table or the
- * SLD overlay (a detail often opened from it): the last one touched. The
- * table floats above the diagrams' controls (z-index 2000); the SLD, at
- * home among them (45), rises above the table (`SLD_ABOVE_TABLE_Z`) while
- * it is in front.
+ * And which floating window is in front — a table window or the SLD
+ * overlay (a detail often opened from the Table): the last one touched.
+ * The table windows float above the diagrams' controls
+ * (`FLOATING_Z`, `FRONT_FLOATING_Z` for the one in front); the SLD, at home
+ * among them (45), rises above them (`SLD_ABOVE_TABLE_Z`) while it is in
+ * front.
  */
 
 export interface ScreenRect { left: number; top: number; right: number; bottom: number }
@@ -24,25 +26,40 @@ export interface ScreenRect { left: number; top: number; right: number; bottom: 
 /** A part of a container, in px from its top-left corner. */
 export interface Band { x: number; y: number; w: number; h: number }
 
-let occluder: ScreenRect | null = null;
-let front: 'table' | 'sld' = 'table';
+/** The SLD overlay's own name in the front order. */
+export const SLD = 'sld';
+
+const occluders = new Map<string, ScreenRect>();
+let front = '';
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
 
-/** The SLD overlay's z-index while it is in front of the floating table. */
-export const SLD_ABOVE_TABLE_Z = 2001;
+/** A floating table window's z-index: above the diagrams' controls (≤ 400)
+ *  and the side panels, under the modals (≥ 3000) and the toasts. */
+export const FLOATING_Z = 2000;
+/** The floating window in front of the others. */
+export const FRONT_FLOATING_Z = 2002;
+/** The SLD overlay's z-index while it is in front of the table windows. */
+export const SLD_ABOVE_TABLE_Z = 2003;
 
-export const setDiagramOccluder = (rect: ScreenRect | null): void => {
-    const changed = (occluder == null) !== (rect == null);
-    occluder = rect;
-    if (changed) emit();
+/** The rectangle the floating window `name` covers; null: it does not float. */
+export const setDiagramOccluder = (name: string, rect: ScreenRect | null): void => {
+    const had = occluders.has(name);
+    if (rect) occluders.set(name, rect);
+    else occluders.delete(name);
+    if (had !== (rect != null)) emit();
 };
-export const getDiagramOccluder = (): ScreenRect | null => occluder;
 
-/** The table or the SLD overlay was just touched (opened, clicked). */
-export const bringToFront = (which: 'table' | 'sld'): void => {
-    if (front === which) return;
-    front = which;
+const area = (r: ScreenRect) => Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top);
+
+/** What the zoom keeps clear of: the largest floating window. */
+export const getDiagramOccluder = (): ScreenRect | null =>
+    [...occluders.values()].reduce<ScreenRect | null>((a, b) => (a == null || area(b) > area(a) ? b : a), null);
+
+/** A floating window (or the SLD overlay, `SLD`) was just touched. */
+export const bringToFront = (name: string): void => {
+    if (front === name) return;
+    front = name;
     emit();
 };
 
@@ -51,9 +68,12 @@ export const subscribeOcclusion = (listener: () => void): (() => void) => {
     return () => { listeners.delete(listener); };
 };
 
-/** Whether the SLD overlay goes above the table: the table floats and the
- *  SLD was touched last. (`useSyncExternalStore` snapshot.) */
-export const sldAboveTable = (): boolean => occluder != null && front === 'sld';
+/** The front window's name. (`useSyncExternalStore` snapshot.) */
+export const frontWindow = (): string => front;
+
+/** Whether the SLD overlay goes above the table windows: one floats and
+ *  the SLD was touched last. (`useSyncExternalStore` snapshot.) */
+export const sldAboveTable = (): boolean => occluders.size > 0 && front === SLD;
 
 /** A band narrower than this share of the container is no place to zoom
  *  into: the whole container is used, under the panel or not. */

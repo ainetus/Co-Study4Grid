@@ -12,6 +12,8 @@ import { colors } from '../styles/tokens';
 import { redispatchTotal, totalReductionMw } from '../utils/injectionActions';
 import { humanizeIds } from '../utils/actionLabels';
 import ActionName from './ActionName';
+import FloatingWindow, { WindowToggleButton, type FloatingShell } from './FloatingWindow';
+import { interactionLogger } from '../utils/interactionLogger';
 
 export interface ScoredActionItem {
     type: string;
@@ -55,10 +57,10 @@ interface ActionSearchDropdownProps {
      *  title, ``ActionName``) and the "Simulated Line" column by the
      *  line's name, the raw ids on hover. Falls back to the ID. */
     displayName?: (id: string) => string;
-    /** When true, render as a wide centered overlay (mirroring the
-     *  Combine Actions modal layout) so the score table has room for
-     *  its action ID, MW Start and Score columns. Used when scoring
-     *  data is available after running an analysis. */
+    /** When true — the analysis has scored actions — render as a table
+     *  window (`FloatingWindow`: over the network visualisation, or a
+     *  window of its own on the other screen) so the score tables have
+     *  room for their columns. Else a dropdown under the button. */
     wide?: boolean;
     /** Optional dismiss handler. When provided AND ``wide`` is on,
      *  the modal renders a header row with a "Manual Selection"
@@ -99,25 +101,11 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
 }) => {
     const dropdownStyle: React.CSSProperties = wide
         ? {
-            // Anchor the top to a fixed viewport offset (instead of
-            // centering on 50% with translateY(-50%)) so the title +
-            // search input + filter row stay at the same screen
-            // height as the body grows or shrinks with the chip
-            // filter — the previous translate-centered layout made
-            // the whole modal hop vertically every time the score
-            // table count changed.
-            position: 'fixed',
-            top: '7.5vh',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: '80vw',
-            maxWidth: '80vw',
-            maxHeight: '85vh',
-            zIndex: 10000,
+            // The table window's whole frame (it moves, resizes, or opens
+            // in a window of its own on the other screen).
+            position: 'absolute',
+            inset: 0,
             backgroundColor: colors.surface,
-            border: `1px solid ${colors.border}`,
-            borderRadius: '12px',
-            boxShadow: '0 10px 25px rgba(0,0,0,0.25)',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
@@ -138,34 +126,28 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
     const listStyle: React.CSSProperties = wide
         ? { flex: 1, overflowY: 'auto', minHeight: 0 }
         : { maxHeight: '250px', overflowY: 'auto' };
-    return (
-        <>
-            {wide && (
-                <div
-                    data-testid="manual-selection-backdrop"
-                    style={{
-                        position: 'fixed',
-                        top: 0, left: 0, right: 0, bottom: 0,
-                        backgroundColor: 'rgba(0,0,0,0.5)',
-                        zIndex: 9999,
-                    }}
-                />
-            )}
+    const body = (shell?: FloatingShell) => (
             <div
                 ref={dropdownRef}
                 data-testid={wide ? 'manual-selection-wide' : 'manual-selection-dropdown'}
                 style={dropdownStyle}
             >
             {wide && onClose && (
-                <div style={{
-                    padding: '15px 24px',
-                    borderBottom: `1px solid ${colors.borderSubtle}`,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    background: colors.surfaceRaised,
-                }}>
-                    <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Manual Selection</h2>
+                <div
+                    {...shell?.dragHandleProps}
+                    data-testid="manual-selection-titlebar"
+                    style={{
+                        padding: '10px 16px 10px 24px',
+                        borderBottom: `1px solid ${colors.borderSubtle}`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        background: colors.surfaceRaised,
+                        ...shell?.dragHandleProps.style,
+                    }}
+                >
+                    <h2 id="manual-selection-title" style={{ margin: 0, fontSize: '1.25rem', flex: 1 }}>Manual Selection</h2>
+                    {shell && <WindowToggleButton shell={shell} testId="manual-selection-window-toggle" />}
                     <button
                         data-testid="manual-selection-close"
                         onClick={onClose}
@@ -332,7 +314,23 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
                 )}
             </div>
             </div>
-        </>
+    );
+    if (!wide) return body();
+    // Once the analysis has scored actions: a table window — over the
+    // network visualisation, or a window of its own on the other screen.
+    return (
+        <FloatingWindow
+            open
+            name="costudy4grid_manual_selection"
+            title="Manual Selection"
+            testId="manual-selection-window"
+            labelledBy="manual-selection-title"
+            onClose={() => onClose?.()}
+            onWindowChange={(detached, auto) => interactionLogger.record('table_window_moved',
+                { window: 'manual_selection', detached, auto })}
+        >
+            {shell => body(shell)}
+        </FloatingWindow>
     );
 };
 

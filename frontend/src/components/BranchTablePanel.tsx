@@ -11,8 +11,6 @@ import type { ActionDetail } from '../types';
 import { colors, radius, text } from '../styles/tokens';
 import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage, hasErrorCode } from '../utils/apiError';
-import { useDetachedWindow } from '../hooks/useDetachedWindow';
-import { bringToFront, setDiagramOccluder } from '../utils/diagramOcclusion';
 import {
     BRANCH_KINDS,
     DEFAULT_BRANCH_FILTERS,
@@ -40,7 +38,7 @@ import {
 } from '../utils/branchTable';
 import ActionName from './ActionName';
 import ColumnPicker, { type PickOption } from './ColumnPicker';
-import DetachableTabHost from './DetachableTabHost';
+import FloatingWindow, { WindowToggleButton, type FloatingShell } from './FloatingWindow';
 import { Glyph } from './Glyph';
 
 interface BranchTablePanelProps {
@@ -85,9 +83,6 @@ const TIPS = {
     crossBorder: 'Only the branches whose two ends are in different countries (interconnections)',
     locate: 'Click the row: zoom the action\'s diagram on it',
     sld: 'Click: open its single-line diagram, after the action',
-    detach: 'Open the table in a window of its own — beside the app, or on another screen',
-    attach: 'Bring the table back into the app, floating over the diagrams',
-    drag: 'Drag to move the table; its bottom-right corner resizes it',
     type: 'Kind of branch',
     eitherEnd: 'An end\'s filter (substation, region, country) keeps a branch when either end matches it, whichever end\'s column it is set under — end 1 / end 2 is only the branch\'s own orientation',
     text: 'Words the column must all contain (its id too) — accents aside',
@@ -122,31 +117,6 @@ const kvLabel = (r: BranchTableRow): string => {
     const kv = [...new Set(endVoltages(r).map(v => String(Math.round(v))))];
     return kv.length ? kv.join('/') : '?';
 };
-
-/** The floating table's place and size (CSS px) — its size only at first:
- *  the operator resizes it from its corner. */
-interface Geometry { x: number; y: number; w: number; h: number }
-
-/** Over the diagrams, along the bottom of the window: the action feed (the
- *  sidebar, a quarter of the width) and the top of the diagram stay in
- *  sight. */
-const defaultGeometry = (): Geometry => {
-    const vw = window.innerWidth || 1280;
-    const vh = window.innerHeight || 800;
-    const x = Math.round(vw * 0.25) + 12;
-    const w = Math.max(480, vw - x - 12);
-    const h = Math.max(260, Math.round(vh * 0.44));
-    return { x: Math.min(x, Math.max(0, vw - w)), y: Math.max(0, vh - h - 12), w, h };
-};
-
-/** Some of the title bar always stays on screen, to drag it back. */
-const clampPlace = (x: number, y: number, w: number): { x: number; y: number } => ({
-    x: Math.min(Math.max(x, 120 - w), (window.innerWidth || 1280) - 120),
-    y: Math.min(Math.max(y, 0), (window.innerHeight || 800) - 40),
-});
-
-const isControl = (el: EventTarget | null): boolean =>
-    el instanceof Element && !!el.closest('button, input, select, label, a, [role="listbox"]');
 
 /** A change of state the action makes on the branch, as a chip. */
 const statusChip = (r: BranchTableRow, inContingency: boolean): { label: string; tip: string; fg: string; bg: string } | null => {
@@ -186,12 +156,13 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
     const [attempt, setAttempt] = useState(0);
     const [sort, setSort] = useState<BranchSort>(DEFAULT_BRANCH_SORT);
     const [located, setLocated] = useState<string | null>(null);
-    const [geometry, setGeometry] = useState<Geometry | null>(null);
+    // Its own window (followed for the rows' measure; closing it closes the table).
+    const [detached, setDetached] = useState(false);
     // Each opening starts on the largest loading changes, where the panel
     // was left; a closed table keeps no grid-sized table in memory.
     if (!isOpen && sort !== DEFAULT_BRANCH_SORT) setSort(DEFAULT_BRANCH_SORT);
     if (!isOpen && load.status !== 'loading') setLoad({ status: 'loading' });
-    if (isOpen && geometry == null) setGeometry(defaultGeometry());
+    if (!isOpen && detached) setDetached(false);
 
     // Read on opening, on each new action on view, and again when the
     // action is re-simulated (its details change): the rows on screen stay
@@ -237,13 +208,6 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
         return () => clearTimeout(timer);
     }, [filters, isOpen, actionId]);
 
-    // A window of its own: closing it from the window manager closes the table.
-    const popup = useDetachedWindow({ name: 'costudy4grid_branch_table', title: 'Flows & loadings', onClosedByUser: onClose });
-    const detached = popup.mountNode != null;
-    const { attach } = popup;
-    useEffect(() => {
-        if (actionId == null) attach();
-    }, [actionId, attach]);
 
     // The rows on screen: this action's — or, while the next action's are
     // on the way, the last ones, dimmed.
@@ -328,48 +292,27 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
     const first = Math.max(0, Math.floor(view.top / rowH) - OVERSCAN);
     const last = Math.min(visibleRows.length, Math.ceil((view.top + viewHeight) / rowH) + OVERSCAN);
 
-    // ---- Moving the floating panel by its title bar ------------------------
-    const frameRef = useRef<HTMLDivElement>(null);
-    const dragRef = useRef<{ dx: number; dy: number; w: number } | null>(null);
-
-    // While it floats, the diagrams' zoom on an element (a row clicked, a
-    // card's line) centres it in the part of the diagram the panel leaves
-    // in sight — not under the panel.
-    useLayoutEffect(() => {
-        const frame = frameRef.current;
-        if (!isOpen || detached || !frame) {
-            setDiagramOccluder(null);
-            return;
-        }
-        const publish = () => {
-            const r = frame.getBoundingClientRect();
-            setDiagramOccluder({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
-        };
-        publish();
-        bringToFront('table');
-        const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
-        observer?.observe(frame);
-        return () => {
-            observer?.disconnect();
-            setDiagramOccluder(null);
-        };
-    }, [isOpen, detached, geometry]);
-
-    if (actionId == null || geometry == null) return null;
-
-    const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-        if (detached || e.button !== 0 || isControl(e.target)) return;
-        const frame = frameRef.current?.getBoundingClientRect();
-        dragRef.current = { dx: e.clientX - geometry.x, dy: e.clientY - geometry.y, w: frame?.width ?? geometry.w };
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-    };
-    const drag = (e: React.PointerEvent<HTMLDivElement>) => {
-        const d = dragRef.current;
-        if (!d) return;
-        const place = clampPlace(e.clientX - d.dx, e.clientY - d.dy, d.w);
-        setGeometry(g => (g ? { ...g, ...place } : g));
-    };
-    const endDrag = () => { dragRef.current = null; };
+    // The frame — floating over the visualisation, or a window of its own
+    // beside the app (the free part of its screen, else the other screen):
+    // mounted closed too, so it reopens where it was left.
+    const frame = (render: (shell: FloatingShell) => React.ReactNode) => (
+        <FloatingWindow
+            open={actionId != null}
+            name="costudy4grid_branch_table"
+            title="Flows & loadings"
+            testId="branch-table-panel"
+            labelledBy="branch-table-title"
+            onClose={onClose}
+            onWindowChange={(isDetached, auto) => {
+                setDetached(isDetached);
+                interactionLogger.record(isDetached ? 'branch_table_detached' : 'branch_table_attached',
+                    auto ? { action_id: actionId, auto } : { action_id: actionId });
+            }}
+        >
+            {render}
+        </FloatingWindow>
+    );
+    if (actionId == null) return frame(() => null);
 
     const toTop = () => {
         setScrollEpoch(e => e + 1);
@@ -395,15 +338,6 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
     const locate = (branchId: string) => {
         setLocated(branchId);
         onLocate?.(branchId);
-    };
-
-    const toggleWindow = () => {
-        if (detached) {
-            attach();
-            interactionLogger.record('branch_table_attached', { action_id: actionId });
-        } else if (popup.detach()) {
-            interactionLogger.record('branch_table_detached', { action_id: actionId });
-        }
     };
 
     const exportCsv = () => {
@@ -622,19 +556,15 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
         : 'N-1 → after the action';
     const filtered = visibleRows.length !== allRows.length;
 
-    const content = (
+    const content = (shell: FloatingShell) => (
         <div data-testid="branch-table-content" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: colors.surface, color: colors.textPrimary }}>
             {/* Title bar — the handle that moves the floating panel. */}
             <div
                 data-testid="branch-table-titlebar"
-                onPointerDown={startDrag}
-                onPointerMove={drag}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                title={detached ? undefined : TIPS.drag}
+                {...shell.dragHandleProps}
                 style={{
                     padding: '8px 12px 8px 16px', borderBottom: `1px solid ${colors.borderSubtle}`, display: 'flex', alignItems: 'center',
-                    gap: '12px', background: colors.surfaceRaised, cursor: detached ? 'default' : 'move', userSelect: 'none',
+                    gap: '12px', background: colors.surfaceRaised, ...shell.dragHandleProps.style,
                 }}
             >
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -647,11 +577,7 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
                     </h2>
                     <div style={{ fontSize: text.xs, color: colors.textTertiary, marginTop: '2px' }}>{subtitle}</div>
                 </div>
-                <button type="button" data-testid="branch-table-window" onClick={toggleWindow}
-                    title={detached ? TIPS.attach : TIPS.detach} aria-label={detached ? 'Bring the table back into the app' : 'Open the table in its own window'}
-                    style={{ fontSize: text.xs, padding: '4px 10px', borderRadius: radius.sm, border: `1px solid ${colors.border}`, background: colors.surface, color: colors.textSecondary, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                    {detached ? '⇲ Back into the app' : '⧉ Own window'}
-                </button>
+                <WindowToggleButton shell={shell} testId="branch-table-window" />
                 <button type="button" data-testid="branch-table-close" onClick={onClose} aria-label="Close the table" title="Close the table"
                     style={{ border: 'none', background: 'none', fontSize: '22px', lineHeight: 1, cursor: 'pointer', color: colors.textTertiary }}>&times;</button>
             </div>
@@ -803,29 +729,7 @@ const BranchTablePanel: React.FC<BranchTablePanelProps> = ({
         </div>
     );
 
-    return (
-        <div
-            ref={frameRef}
-            data-testid="branch-table-panel"
-            data-detached={detached ? 'true' : 'false'}
-            role="dialog"
-            aria-modal={false}
-            aria-labelledby="branch-table-title"
-            className="branch-table-panel"
-            // Touched, it comes back above an SLD overlay opened meanwhile.
-            onPointerDownCapture={() => bringToFront('table')}
-            style={{
-                left: geometry.x, top: geometry.y, width: geometry.w, height: geometry.h,
-                // Detached: the content lives in its own window; the frame
-                // stays mounted (empty) so the content is never remounted.
-                display: detached ? 'none' : 'flex',
-            }}
-        >
-            <DetachableTabHost detachedMountNode={popup.mountNode} homeStyle={{ flex: 1, position: 'relative', minHeight: 0 }}>
-                {content}
-            </DetachableTabHost>
-        </div>
-    );
+    return frame(content);
 };
 
 export default BranchTablePanel;

@@ -18,7 +18,7 @@ import { useOverflowGraph } from '../hooks/useOverflowGraph';
 import { overflowReportsOf } from '../utils/svg/overflowGeo';
 import { sldStateActionId } from '../hooks/useSldOverlay';
 import { colors } from '../styles/tokens';
-import { SLD_ABOVE_TABLE_Z, bringToFront, sldAboveTable, subscribeOcclusion } from '../utils/diagramOcclusion';
+import { SLD, SLD_ABOVE_TABLE_Z, bringToFront, sldAboveTable, subscribeOcclusion } from '../utils/diagramOcclusion';
 import SldEditPanel from './SldEditPanel';
 import CopyIdButton from './CopyIdButton';
 import SldInjectionPopover from './SldInjectionPopover';
@@ -200,10 +200,10 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     const activeSvg = previewSvg ?? vlOverlay.svg;
     const activeMetadata = previewMetadata ?? vlOverlay.sldMetadata;
     const [overlayPos, setOverlayPos] = useState(inDetachedWindow ? OPEN_POS_DETACHED : OPEN_POS);
-    // In front of the floating Table when it opens (often from the Table
-    // itself) and whenever touched; the Table, clicked, comes back above.
+    // In front of the floating table windows when it opens (often from the
+    // Table itself) and whenever touched; a table, clicked, comes back above.
     const aboveTable = useSyncExternalStore(subscribeOcclusion, sldAboveTable);
-    useEffect(() => { bringToFront('sld'); }, [vlOverlay.vlName]);
+    useEffect(() => { bringToFront(SLD); }, [vlOverlay.vlName]);
     const [overlayTransform, setOverlayTransform] = useState({ scale: 1, tx: 0, ty: 0 });
     // Keep the latest transform readable inside layout effects that depend
     // only on the SVG identity (so they don't re-run on every pan frame).
@@ -966,7 +966,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         <div
             data-testid="sld-overlay"
             data-vl-name={vlOverlay.vlName}
-            onPointerDownCapture={() => bringToFront('sld')}
+            onPointerDownCapture={() => bringToFront(SLD)}
             style={{
                 position: 'absolute', top: overlayPos.y + 'px', left: overlayPos.x + 'px',
                 width: overlaySize ? overlaySize.w + 'px' : '440px',
@@ -975,7 +975,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                 background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: '8px',
                 // Detached: over the tab's controls (100), Inspect list (200) and
                 // pin cards (300), under the window's floating header (400).
-                // Main window: above the floating Table while it was touched last.
+                // Main window: above the floating table windows while touched last.
                 boxShadow: '0 4px 24px rgba(0,0,0,0.22)', zIndex: inDetachedWindow ? 350 : aboveTable ? SLD_ABOVE_TABLE_Z : 45,
                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
                 resize: 'both', boxSizing: 'border-box',

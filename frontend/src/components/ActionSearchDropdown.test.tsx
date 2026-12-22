@@ -157,32 +157,19 @@ describe('ActionSearchDropdown', () => {
             expect(screen.queryByTestId('manual-selection-backdrop')).not.toBeInTheDocument();
         });
 
-        it('renders a wide centered overlay with backdrop when wide=true', () => {
-            render(<ActionSearchDropdown {...defaultProps} wide />);
+        it('renders a table window — floating, not modal, no backdrop — when wide=true', () => {
+            render(<ActionSearchDropdown {...defaultProps} wide onClose={vi.fn()} />);
             expect(screen.queryByTestId('manual-selection-dropdown')).not.toBeInTheDocument();
+            const frame = screen.getByTestId('manual-selection-window');
+            expect(frame).toHaveClass('floating-window');
+            expect(frame.getAttribute('aria-modal')).toBe('false');
+            expect(screen.queryByTestId('manual-selection-backdrop')).not.toBeInTheDocument();
+            // The score tables fill the window, which moves, resizes or opens on its own.
             const wide = screen.getByTestId('manual-selection-wide');
-            expect(wide).toBeInTheDocument();
-            // Mirrors the Combine Actions modal layout: centered, fixed,
-            // 80vw wide so the score table has room for its columns.
-            const styleAttr = wide.getAttribute('style') || '';
-            expect(styleAttr).toContain('position: fixed');
-            expect(styleAttr).toContain('width: 80vw');
-            expect(screen.getByTestId('manual-selection-backdrop')).toBeInTheDocument();
-        });
-
-        it('anchors the wide overlay to a fixed viewport top (no vertical re-centering as content grows)', () => {
-            // Operators picking a chip that filters the score table down
-            // to zero rows (or back up) used to see the modal hop
-            // vertically: ``top: 50% / translate(-50%, -50%)`` re-centers
-            // on the body's new height. The fix anchors the top of the
-            // modal to a fixed viewport offset so the title + filter
-            // header stay at the same screen height regardless of the
-            // table's row count.
-            render(<ActionSearchDropdown {...defaultProps} wide />);
-            const styleAttr = screen.getByTestId('manual-selection-wide').getAttribute('style') || '';
-            expect(styleAttr).toContain('top: 7.5vh');
-            expect(styleAttr).toContain('translateX(-50%)');
-            expect(styleAttr).not.toContain('translate(-50%, -50%)');
+            expect(frame).toContainElement(wide);
+            expect(wide.style.position).toBe('absolute');
+            expect(screen.getByTestId('manual-selection-titlebar')).toHaveTextContent('Manual Selection');
+            expect(screen.getByTestId('manual-selection-window-toggle')).toHaveTextContent('Own window');
         });
 
         it('still renders the score table inside the wide overlay', () => {
