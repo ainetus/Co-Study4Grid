@@ -7,6 +7,23 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Performance — overflow graphs build faster, the first of a study above all
+
+- **The first graph of a study takes 30 to 40 % less time**: 5.7 → 3.6 s on the
+  European 220-400 kV grid, 7.0 → 4.1 s on MATPOWER RTE, 1.2 → 0.75 s on
+  France 225/400 kV. The recommender parsed the network file twice more to read
+  the voltage levels' kV and names; the app now hands them over from the
+  network it holds (`services/analysis/voltage_level_tables.py`). On the
+  multi-player Space, where each study starts a process, every study gains it.
+- **The next ones too**: 4.1 → 3.7 s and 5.0 → 4.1 s on the two large grids.
+  Once loaded, a study leaves the view of Python's garbage collector, which
+  walked its several hundred thousand objects three or four times per graph
+  (`services/study_gc.py`, undone by `reset()`). The rest of an analysis gains
+  too: 1.2 s of collector pauses less on the European grid.
+- Same graphs on the 27 contingencies compared over five grids, same memory.
+  See `docs/performance/overflow-graph-step-audit-2026-12.md`, which also lists
+  what is left to gain in the libraries.
+
 ### Fixes — Combine Actions fills its window
 
 - The Computed Pairs table and the Explore Pairs list take the window's

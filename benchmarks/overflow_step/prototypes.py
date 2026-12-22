@@ -4,18 +4,18 @@
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 
-"""Prototypes of the gains proposed for the overflow-graph step, one function per gain.
+"""Prototypes of the gains still to ship for the overflow-graph step, one function per gain.
 
-Each one monkeypatches the installed libraries (``expert_op4grid_recommender``
-0.3.4.post2, ``expertop4grid`` 0.3.4); none is imported by the app. They are the
-evidence behind ``docs/performance/overflow-graph-step-audit-2026-12.md`` and a
-starting point for the changes, which belong in the libraries' own code.
-``bench_overflow_graph.py --compare`` times them and checks that the graphs
-they build are the original ones.
+Each one monkeypatches the installed libraries (written for
+``expert_op4grid_recommender`` 0.3.4.post2 and ``expertop4grid`` 0.3.4, checked
+up to 0.3.6 of both); none is imported by the app. They are the evidence behind
+``docs/performance/overflow-graph-step-audit-2026-12.md`` and a starting point
+for the changes, which belong in the libraries' own code. The two gains that
+belong to the app (G1, G4) ship there. ``bench_overflow_graph.py --compare``
+times the others and checks that the graphs they build are the original ones.
 """
 from __future__ import annotations
 
-import gc
 import html as html_escape
 import itertools
 import json
@@ -30,28 +30,6 @@ import pandas as pd
 
 
 # ---------------------------------------------------------------- recommender
-def vl_tables() -> None:
-    """Voltage levels (kV, names) read from the network in memory.
-
-    Today: ``visualization.get_zone_voltage_levels`` and ``…_level_names`` each
-    parse the network file again, at the first graph of the process.
-    """
-    import expert_op4grid_recommender.graph_analysis.visualization as viz
-
-    from expert_backend.services.network_service import network_service
-
-    def volts(_env_path):
-        df = network_service.network.get_voltage_levels(attributes=["nominal_v"])
-        return dict(zip(df.index, df.nominal_v))
-
-    def names(_env_path):
-        df = network_service.network.get_voltage_levels(attributes=["name"])
-        return {str(i): str(n) for i, n in zip(df.index, df["name"])
-                if n is not None and str(n) and str(n) != "nan" and str(n) != str(i)}
-    viz.get_zone_voltage_levels = volts
-    viz.get_zone_voltage_level_names = names
-
-
 def single_lf() -> None:
     """The state after the cut solved once.
 
@@ -428,27 +406,6 @@ def no_layout() -> None:
     printer.Printer.display_geo = display_geo
 
 
-# -------------------------------------------------------------- Co-Study4Grid
-def gc_freeze() -> None:
-    """What the loaded study keeps alive leaves the collector's view.
-
-    Today each full collection walks those millions of objects, several times
-    per graph. The app would do it at the end of ``/api/config`` (and
-    ``gc.unfreeze()`` before the next one); here, before the first analysis and
-    outside the time measured.
-    """
-    from expert_backend.services.recommender_service import RecommenderService
-    step1_today = RecommenderService.run_analysis_step1
-
-    def run_analysis_step1(self, *args, **kwargs):
-        if not getattr(self, "_frozen", False):
-            gc.collect()
-            gc.freeze()
-            self._frozen = True
-        return step1_today(self, *args, **kwargs)
-    RecommenderService.run_analysis_step1 = run_analysis_step1
-
-
 def extra_lf() -> None:
     """Not a gain, a control: one unrelated load flow more per graph, to see what the solver's last digits change."""
     from expert_op4grid_recommender.backends import PypowsyblBackend
@@ -466,8 +423,7 @@ def extra_lf() -> None:
     PypowsyblBackend.check_simu_overloads = check
 
 
-GAINS = ("vl_tables", "null_flow", "single_lf", "gc_freeze", "loops", "colour_views", "style_drawn", "antennas",
-         "flow_arrays", "one_dot")
+GAINS = ("null_flow", "single_lf", "loops", "colour_views", "style_drawn", "antennas", "flow_arrays", "one_dot")
 SETS = {
     "all": GAINS,  # the file keeps its drawing
     "all_no_layout": GAINS[:-1] + ("no_layout",),

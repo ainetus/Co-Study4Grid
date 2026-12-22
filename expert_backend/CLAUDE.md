@@ -98,7 +98,11 @@ expert_backend/
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
 │   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
 │   │   │                          #   card (`disco_` ids, origin overflow_analysis)
-│   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
+│   │   ├── pdf_watcher.py         # - overflow PDF glob + mtime filter
+│   │   └── voltage_level_tables.py # - the overflow graph's voltage levels (kV,
+│   │                              #   names) read from the loaded network, not from
+│   │                              #   the file parsed twice more: update_config
+│   │                              #   fills the recommender's own two caches
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,
@@ -122,6 +126,9 @@ expert_backend/
 │   │                              # @with_network_lock_stream decorators over
 │   │                              # the variant-switching entry points. See the
 │   │                              # "Concurrency ownership" section below.
+│   ├── study_gc.py                # freeze_study (end of /api/config) /
+│   │                              # unfreeze_study (reset()): the loaded study
+│   │                              # kept out of the garbage collector's way
 │   ├── api_errors.py              # D2 (2026-07) — unified {detail, code} error
 │   │                              # envelope: AppHTTPException + the three
 │   │                              # FastAPI exception handlers installed by
@@ -504,6 +511,11 @@ follow-ups in
      `_cached_env_context` — saves ~4-8 s per
      `/api/run-analysis-step1` call.
 
+  It also hands the recommender the voltage levels of the loaded network
+  (`share_voltage_levels`), which the first overflow graph would otherwise
+  read by parsing the file twice more. That fills two private caches of the
+  library: `test_voltage_level_tables.py` fails if a release moves them.
+
 - **Context-tab snapshot**: between `network_service.load_network()` and
   `recommender_service.update_config()`, `/api/config` calls
   `context_map_service.capture(network, layout_path, network_path)` (after a
@@ -528,6 +540,14 @@ follow-ups in
   Add it here too — otherwise it WILL leak across studies (see the
   `_layout_cache` regression fixed on
   `claude/fix-grid-layout-reset-8TYEV`).
+
+- **Garbage collector**: `/api/config` ends with `freeze_study()`
+  (`services/study_gc.py`): the study leaves the collector's view, which
+  would walk its several hundred thousand objects at every full collection.
+  `reset()` starts with `unfreeze_study()`: what is frozen and holds itself
+  in a cycle, the network included, is not freed before that. So whatever a
+  study replaces along the way (an analysis, a diagram) belongs after the
+  load, as it does today.
 
 - **Drain order matters**: `reset()` calls
   `_drain_pending_base_nad_prefetch()` FIRST so a still-running

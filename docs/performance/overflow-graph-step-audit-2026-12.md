@@ -1,16 +1,19 @@
 # Overflow-graph step — performance audit (2026-12)
 
-**Status:** audit and measured prototypes; nothing here ships yet. The
-prototypes patch the installed libraries at run time
-([`benchmarks/overflow_step/prototypes.py`](../../benchmarks/overflow_step/prototypes.py));
-the changes belong in ExpertOp4Grid, Expert_op4grid_recommender and the app.
+**Status:** audit and measured prototypes. The app's own part, lot 1 (§6),
+ships: G1 and G4. The other gains belong in ExpertOp4Grid and
+Expert_op4grid_recommender; their prototypes patch the installed libraries at
+run time
+([`benchmarks/overflow_step/prototypes.py`](../../benchmarks/overflow_step/prototypes.py)).
 **Scope:** the *Overflow analysis* stage of Analyze & Suggest
 (`overflow_graph_time`), from the start of step 2 to its `pdf` event. Step 1,
 action prediction and assessment are other stages
 ([`history/analyze-suggest-2vcpu.md`](history/analyze-suggest-2vcpu.md)).
-**Versions:** `expert_op4grid_recommender` 0.3.4.post2 (the pin, "the
-recommender" below), `expertop4grid` 0.3.4 (imported as `alphaDeesp`),
-`pypowsybl` 1.18.0.
+**Versions:** `expert_op4grid_recommender` 0.3.4.post2 ("the recommender"
+below), `expertop4grid` 0.3.4 (imported as `alphaDeesp`), `pypowsybl` 1.18.0.
+Checked again on 0.3.5 and 0.3.6 of both, out since: on this path only the
+null-flow step changed, the frozen contingency below is still there, and the
+prototypes still give the same graphs (§5). Lot 1 was measured on 0.3.5.
 
 ## TL;DR
 
@@ -28,9 +31,9 @@ recommender" below), `expertop4grid` 0.3.4 (imported as `alphaDeesp`),
   instead of parsing the network file twice more, build only the null-flow
   components that matter, solve the state after the cut once, and stop copying
   the graph to filter it by colour.
-- **Without waiting for a library release**, two changes in the app alone take
-  the European grid from 7.5 to 4.1 s for the first graph, and from 5.3 to
-  4.2 s for the next ones (§6).
+- **Shipped, without waiting for a library release**: two changes in the app
+  alone take 2.1 s off the first graph on the European grid and 0.5 s off the
+  next ones; 2.8 and 0.9 s on MATPOWER RTE (§6).
 
 | Grid (voltage levels / branches) | First graph | Next graphs | Islanded pocket |
 |---|---|---|---|
@@ -109,10 +112,10 @@ prototype.
 | | Change | Where | Size | Europe 220–400 kV | MATPOWER RTE |
 |---|---|---|---|---|---|
 | | *As installed* | | | 7.5 / 5.3 s | 9.0 / 6.2 s |
-| **G1** | Read the voltage levels from memory | recommender, or the app | 10 | 5.6 / 5.3 s | 5.9 / 6.5 s |
+| **G1** | Read the voltage levels from memory | the app (shipped), then the recommender | 10 | 5.6 / 5.3 s | 5.9 / 6.5 s |
 | **G2** | Null-flow lines: build only the components that matter | ExpertOp4Grid | 50 | 3.4 / 3.5 s | 4.5 / 3.9 s |
 | **G3** | Solve the state after the cut once | recommender | 45 | 2.3 / 2.4 s | 3.2 / 2.8 s |
-| **G4** | Keep the study out of the garbage collector's way | app | 10 | 2.0 / 2.4 s | 2.4 / 2.3 s |
+| **G4** | Keep the study out of the garbage collector's way | the app (shipped) | 10 | 2.0 / 2.4 s | 2.4 / 2.3 s |
 | **G5** | Filter by colour without copying the graph | ExpertOp4Grid | 30 | 1.4 / 1.7 s | 2.0 / 1.8 s |
 | **G6** | Style what is drawn, plain adjacency sets, flows read once | recommender | 100 | 1.3 / 1.2 s | 1.4 / 1.4 s |
 | **G7** | One `dot` run instead of three | ExpertOp4Grid | 20 | 1.2 / 1.1 s | 1.4 / 1.3 s |
@@ -167,10 +170,18 @@ read two columns that the loaded network holds. The result is cached per
 process, so the first graph pays: **−1.9 s** on the European grid, −3.1 s on
 MATPOWER RTE, −0.3 s on France 225/400 kV.
 
-Fix: `env.network_manager.network.get_voltage_levels(attributes=["name",
-"nominal_v"])`, a few milliseconds. Before a release, the app can fill the two
-module caches (`_zone_voltage_levels_cache`, `_zone_voltage_level_names_cache`,
-keyed by path and modification time) itself at the end of `/api/config`.
+**Shipped in the app** (`services/analysis/voltage_level_tables.py`): when a
+study loads, `/api/config` fills the two module caches
+(`_zone_voltage_levels_cache`, `_zone_voltage_level_names_cache`, keyed by path
+and modification time) from the network it has just read. That takes 2 to 12 ms,
+and gives the tables the library would read in the file, order included, on the
+six networks tried. The caches are private to the library: should a release
+keep them another way, the app logs it, the library reads the file as before,
+and `test_voltage_level_tables.py` fails.
+
+At its source, the fix is
+`env.network_manager.network.get_voltage_levels(attributes=["name",
+"nominal_v"])`.
 
 ### G2 — Null-flow lines: build only the components that matter
 
@@ -205,17 +216,37 @@ little longer would save that one too; it is not counted here.
 
 ### G4 — Keep the study out of the garbage collector's way
 
-A loaded study keeps 345,000 Python objects alive on the European grid, and
-every full collection walks them all, 0.17 s each time: 1.0 to 1.1 s per graph.
-`gc.freeze()` at the end of `/api/config` takes them out of its view, with
-`gc.unfreeze()` in `RecommenderService.reset()` for a desktop process that
-loads another study. It costs one collection when the study loads.
+A loaded study keeps 361,000 Python objects alive on the European grid. Every
+full collection walks them all, 0.2 to 0.3 s each time, three or four times per
+graph.
 
-Today it is worth **−1.1 to −1.5 s** on the European grid (§6, first lot). Its
-gain shrinks as the other changes allocate less: at most −0.3 s there once G2
-and G3 are in, −0.5 to −0.8 s on MATPOWER RTE. It should help every other stage
-that allocates, action prediction and assessment included; that was not
-measured.
+**Shipped in the app** (`services/study_gc.py`): `/api/config` ends with
+`gc.freeze()`, which takes the study out of the collector's view.
+`RecommenderService.reset()` undoes it, for a desktop process that loads another
+study.
+
+Freezing alone gives about half of what this audit first announced (−1.1 to
+−1.5 s, part of it noise). Python runs a full collection each time the objects
+in view have grown by a quarter; with the study out of view that is soon
+reached, twelve times per graph. So the app also raises the first threshold,
+from 700 to 10,000 new objects. On the European grid, median of the five
+contingencies:
+
+| Per graph | Time in the collector | Full collections |
+|---|---|---|
+| Before | 1.24 s | 4 |
+| Study frozen | 0.73 s | 12 |
+| Study frozen, threshold at 10,000 | **0.37 s** | 1 |
+
+The rest of step 2 gains too: over a complete analysis (one CPU, assessment in
+series) the collector takes 0.5 s instead of 1.7 s on the European grid, 0.1 s
+instead of 0.35 s on France 225/400 kV. The peak memory stays within the noise:
+over complete analyses, five studies loaded in a row in one process — each
+network freed when the next one loads — and series of 12 and 36 contingency
+diagrams. The study loads in the same time, the collection included.
+
+The gain shrinks as the other changes allocate less: at most −0.3 s on the
+European grid once G2 and G3 are in, −0.5 to −0.8 s on MATPOWER RTE.
 
 ### G5 — Filter by colour without copying the graph
 
@@ -296,6 +327,13 @@ same graph; the third draws one idle line with another arrow. A control that
 only solves one more load flow beforehand (`extra_lf`) gives the same
 differences on the same three graphs, and on one more.
 
+- **Lot 1 as shipped**, on 0.3.5: 27 contingencies over the five grids, before
+  and after, 27 identical graphs; and 5 complete analyses on two grids, the
+  same actions with the same figures.
+- **The other prototypes on 0.3.5 and 0.3.6**: 20 contingencies, four per grid.
+  The 16 outside THT are identical. On THT, three differ by the last digits of
+  the solver only, and one draws idle lines with another arrow, as above; the
+  control gives that one too.
 - **Complete analyses** (step 1 to the last suggestion): the same actions in
   the same order on the 8 contingencies compared, two of them on THT. One
   combined pair of THT differs, one the library already flags as unreliable.
@@ -311,16 +349,32 @@ differences on the same three graphs, and on one more.
 
 | Lot | Changes | Where | Europe 220–400 kV | MATPOWER RTE |
 |---|---|---|---|---|
-| | *Today* | | 7.5 / 5.3 s | 9.0 / 6.2 s |
+| | *As audited* | | 7.5 / 5.3 s | 9.0 / 6.2 s |
 | 0 | G0 | ExpertOp4Grid, one line | 34 min → 4.5 s on the frozen contingency | |
-| 1 | G1 by filling the caches, G4 | app only, no release needed | 4.1 / 4.2 s | 5.5 / 4.9 s |
+| 1, **shipped** | G1 by filling the caches, G4 | app only, no release needed | 4.1 / 4.2 s | 5.5 / 4.9 s |
 | 2 | G2, G5, G7 (one `dot`) | ExpertOp4Grid | 2.5 / 2.2 s | 2.8 / 2.8 s |
 | 3 | G3, G6, G1 at its source | recommender | 1.2 / 1.1 s | 1.4 / 1.3 s |
 | 4 | G7 without a layout, iframe on demand | ExpertOp4Grid, app | 1.1 / 1.0 s | 1.5 / 1.4 s |
 
-Lots 0 and 1 depend on nothing. Lots 2 and 3 are independent of each other; the
-app takes them with a bump of `recommender-pin.txt`. Lot 4 mostly helps the
-graphs with hundreds of lines.
+Lot 0 depends on nothing. Lots 2 and 3 are independent of each other; the app
+takes them with a bump of `recommender-pin.txt`. Lot 4 mostly helps the graphs
+with hundreds of lines.
+
+**Lot 1 as shipped**, on 0.3.5: best of three processes per contingency, then
+the median one. They ran one at a time on an idle machine; the audit's ran two
+side by side, hence its longer times.
+
+| Grid | First graph | Next graphs |
+|---|---|---|
+| France 225/400 kV | 1.2 → **0.75 s** | 0.9 → **0.8 s** |
+| France THT, RTE7000 | 1.7 → **1.1 s** | 1.3 → **1.2 s** |
+| Europe 380/400 kV | 1.9 → **1.35 s** | 1.6 → **1.2 s** |
+| Europe 220–400 kV | 5.7 → **3.6 s** | 4.1 → **3.7 s** |
+| France, MATPOWER RTE | 7.0 → **4.1 s** | 5.0 → **4.1 s** |
+
+On MATPOWER RTE that is the gain the prototypes promised (41 % off the first
+graph, 18 % off the next ones). On the European grid it is less: 37 % instead
+of 45, and 12 % instead of 21, G4 having been overestimated.
 
 What is left is one load flow (0.5 to 0.7 s) and 0.5 to 0.8 s of everything
 else. Over a whole step 2 (one CPU, assessment in series), the gains take the
@@ -336,12 +390,13 @@ pip install -r recommender-pin.txt             # the backend's environment, plus
 
 python benchmarks/bench_overflow_graph.py --grid eur --cpus 0,1             # call tree, libraries as installed
 python benchmarks/bench_overflow_graph.py --grid eur --cpus 0,1 --compare   # against the prototypes: times and graphs
-python benchmarks/bench_overflow_graph.py --grid eur --no-tree --prototypes vl_tables,gc_freeze
+python benchmarks/bench_overflow_graph.py --grid eur --no-tree --prototypes null_flow,single_lf
 python benchmarks/bench_overflow_graph.py --grid eur380 --contingencies way_178441344-400 --prototypes loops
 ```
 
 The prototypes are one function each in `benchmarks/overflow_step/prototypes.py`:
-`loops` (G0), `vl_tables` (G1), `null_flow` (G2), `single_lf` (G3), `gc_freeze`
-(G4), `colour_views` (G5), `antennas`, `style_drawn`, `flow_arrays` (G6),
-`one_dot`, `no_layout` (G7). They patch the versions named at the top; another
-version may move what they patch.
+`loops` (G0), `null_flow` (G2), `single_lf` (G3), `colour_views` (G5),
+`antennas`, `style_drawn`, `flow_arrays` (G6), `one_dot`, `no_layout` (G7). G1
+and G4 left the file when they shipped: the bench now has them in both of its
+runs. The others patch the versions named at the top; a later one may move what
+they patch.

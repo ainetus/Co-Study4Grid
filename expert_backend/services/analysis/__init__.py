@@ -16,4 +16,6 @@ concern becomes independently testable:
 - :mod:`mw_start_scoring` — MW-at-start computation per action type
 - :mod:`analysis_runner` — legacy AC→DC fallback runner with PDF
   polling (streams NDJSON events)
+- :mod:`voltage_level_tables` — the overflow graph's voltage levels,
+  read from the network in memory
 """

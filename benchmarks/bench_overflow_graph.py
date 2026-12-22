@@ -15,7 +15,7 @@ graph building, rendering, collector pauses. Backs
 
     python benchmarks/bench_overflow_graph.py --grid eur                 # call tree, libraries as installed
     python benchmarks/bench_overflow_graph.py --grid eur --compare       # libraries vs prototypes, graph by graph
-    python benchmarks/bench_overflow_graph.py --grid eur --prototypes vl_tables,null_flow
+    python benchmarks/bench_overflow_graph.py --grid eur --prototypes null_flow,single_lf
 
 ``--compare`` runs both versions in processes of their own over the same
 contingencies, prints the two times and says whether the graphs are the same

@@ -102,10 +102,15 @@ Co-Study4Grid/
 │   │   │                          # end substations — contingency list, SLD
 │   │   │                          # feeders, Context tab; a stretch between two
 │   │   │                          # taps by its corridor (Tronçon A — B)
+│   │   ├── study_gc.py            # The loaded study kept out of the garbage
+│   │   │                          # collector's way (frozen at the end of
+│   │   │                          # /api/config, until reset())
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
-│   │   │                          # disconnected: a step-2 card)
+│   │   │                          # disconnected: a step-2 card),
+│   │   │                          # voltage_level_tables (the overflow graph's
+│   │   │                          # voltage levels, from the network in memory)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
 │   │                              # branch_table (an action card's Table: every

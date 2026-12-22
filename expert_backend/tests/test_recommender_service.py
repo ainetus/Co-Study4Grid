@@ -569,7 +569,9 @@ class TestUpdateConfigSharesNetworkWithGrid2op:
 
         with patch(
             "expert_op4grid_recommender.environment_pypowsybl.setup_environment_configs_pypowsybl"
-        ) as mock_setup, patch.object(
+        ) as mock_setup, patch(
+            "expert_backend.services.recommender_service.share_voltage_levels"
+        ) as mock_share, patch.object(
             service, "prefetch_base_nad_async"
         ):
             mock_setup.return_value = (
@@ -597,6 +599,9 @@ class TestUpdateConfigSharesNetworkWithGrid2op:
             # expert_op4grid_recommender >= 0.2.0.post3.
             # See docs/performance/history/skip-initial-obs.md.
             assert call_kwargs.get("skip_initial_obs") is True
+            # The overflow graph's voltage levels come from that Network too,
+            # not from the file parsed twice more at the first graph.
+            mock_share.assert_called_once_with(preloaded, Path("/tmp/net.xiidm"))
 
 
 

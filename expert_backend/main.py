@@ -44,6 +44,7 @@ from expert_backend.services.overflow_labels import overflow_node_names, relabel
 from expert_backend.services.overflow_relayout import relayout_for_network
 from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.recommender_service import recommender_service
+from expert_backend.services.study_gc import freeze_study
 
 # Importing `expert_backend.recommenders` registers ExpertRecommender,
 # RandomRecommender and RandomOverflowRecommender at import time (pure
@@ -434,6 +435,9 @@ def update_config(config: ConfigRequest) -> dict:
             if is_open_coupling: n_open_coupling += 1
             if is_close_coupling: n_close_coupling += 1
             if is_pst_action: n_pst += 1
+
+        # Last, once everything the study keeps is in memory.
+        freeze_study()
 
         return {
             "status": "success",
