@@ -161,15 +161,15 @@ _CONFIG_DEFAULTS = {
 }
 
 
-@pytest.fixture(autouse=True)
-def reset_config():
-    """Snapshot and restore the expert_op4grid_recommender.config state after each test."""
+def _config_snapshot():
+    """The state of expert_op4grid_recommender.config: all its attributes that don't start with __."""
     from expert_op4grid_recommender import config
 
-    # Snapshot all attributes that don't start with __
-    snapshot = {k: v for k, v in vars(config).items() if not k.startswith("__")}
+    return {k: v for k, v in vars(config).items() if not k.startswith("__")}
 
-    yield
+
+def _restore_config(snapshot):
+    from expert_op4grid_recommender import config
 
     # Restore from snapshot
     for k, v in snapshot.items():
@@ -190,6 +190,38 @@ def reset_config():
     for k, v in _CONFIG_DEFAULTS.items():
         if k not in config_dict:
             setattr(config, k, v)
+
+
+@pytest.fixture(autouse=True)
+def reset_config():
+    """Snapshot and restore the expert_op4grid_recommender.config state after each test."""
+    snapshot = _config_snapshot()
+    yield
+    _restore_config(snapshot)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def restore_study_state():
+    """Unload the study a test file has loaded, so that no other file relies on it.
+
+    ``reset_config`` cannot do it: a module- or class-scoped fixture that loads a study
+    has set the config before that snapshot, and filled the service singletons. A test of
+    another file that forgets to provide its network would then find this one, pass in the
+    full suite, and fail when its file runs alone.
+    """
+    from expert_backend.services.context_map import context_map_service
+    from expert_backend.services.network_service import network_service
+    from expert_backend.services.recommender_service import recommender_service
+
+    config_state = _config_snapshot()
+    network_state = dict(vars(network_service))
+    yield
+    # Under the lock, as in /api/config: no NAD prefetch is still on the network.
+    with recommender_service.network_lock():
+        recommender_service.reset()
+        context_map_service.reset()
+        vars(network_service).update(network_state)
+    _restore_config(config_state)
 
 
 @pytest.fixture
