@@ -462,8 +462,11 @@ previous ones. Those of the code as written follow.
 The app takes the recommender from `recommender-pin.txt`, and any ExpertOp4Grid
 from the lower bound in `pyproject.toml` (0.3.5): raise both to 0.3.6.post1 once
 the two versions are on PyPI, for lots 0, 2 and 3. Each library works with the
-other's 0.3.5 and 0.3.6, so either can come first. Lot 4 mostly helps the graphs
-with hundreds of lines.
+other's 0.3.5 and 0.3.6, so either can come first. ExpertOp4Grid's reaches the
+app at the first build that follows its release, next to the recommender 0.3.5
+still pinned. The 28 complete analyses were run on that pair too: the same
+scores and actions as before it, or, on THT, those of one of the former code's
+runs (§5). Lot 4 mostly helps the graphs with hundreds of lines.
 
 **Lot 1 as shipped**, on 0.3.5: best of three processes per contingency, then
 the median one. They ran one at a time on an idle machine; the audit's ran two
