@@ -224,6 +224,29 @@ def restore_study_state():
     _restore_config(config_state)
 
 
+@pytest.fixture(scope="module")
+def load_study():
+    """Load a study into the service singletons, in the sequence of ``POST /api/config``.
+
+    ``load_study(settings)`` takes the settings of ``update_config``. The study stays for
+    the whole test file, and ``restore_study_state`` unloads it afterwards.
+    """
+    from expert_backend.services.network_service import network_service
+    from expert_backend.services.recommender_service import recommender_service
+
+    def load(settings):
+        # update_config draws the base NAD in a thread that switches the variants of this
+        # same network. The lock keeps it out until the study is set up. Waiting for it
+        # then leaves the network to the tests, which also read it without the lock.
+        with recommender_service.network_lock():
+            recommender_service.reset()
+            network_service.load_network(settings.network_path)
+            recommender_service.update_config(settings)
+        recommender_service.get_prefetched_base_nad()
+
+    return load
+
+
 @pytest.fixture
 def stub_network_variants():
     """Give ``RecommenderService`` a stand-in network, with its N and contingency variants.

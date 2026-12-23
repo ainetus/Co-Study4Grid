@@ -39,6 +39,7 @@ Configuration in `frontend/vite.config.ts` (Vitest plugin).
 - Provides fixtures: `mock_network` (pypowsybl network with lines/transformers/VLs), `mock_network_service`, `recommender_service_instance`
 - `reset_config` (autouse) — snapshots and restores `expert_op4grid_recommender.config` after each test
 - `restore_study_state` (autouse, once per file) — unloads the study a file has loaded: `network_service`, `recommender_service`, `context_map_service` and the config are back as the file found them
+- `load_study` — loads a study into the service singletons, in the sequence of `POST /api/config`
 - `stub_network_variants` — a stand-in network, with its N and contingency variants
 
 ### Where a Test Gets Its Network
@@ -46,7 +47,7 @@ Configuration in `frontend/vite.config.ts` (Vitest plugin).
 Every test file passes when it runs alone, and the full suite gives it nothing more: `restore_study_state` has unloaded what the files before it loaded. Without a study, `RecommenderService._get_base_network()` reads `config.ENV_PATH`, the recommender's sample grid, which its PyPI package does not ship, and fails with `FileNotFoundError: Network file not found`. So each test provides its own network:
 
 - **A mocked simulation** (`_get_simulation_env` replaced) requests `stub_network_variants` too: `simulate_manual_action` positions the base network on the N and contingency variants before it simulates (`test_configurable_mw.py`, `test_dynamic_actions.py`).
-- **A real study** is loaded once per file, by a module-scoped fixture (`test_combined_actions_integration.py`) or by a `POST /api/config` through the `TestClient` (`test_demo_scenario_small_grid.py`).
+- **A real study** is loaded once per file, by a module-scoped fixture that calls `load_study(settings)` (`test_combined_actions_integration.py`) or by a `POST /api/config` through the `TestClient` (`test_demo_scenario_small_grid.py`). `load_study` holds the network lock as the route does, then waits for the base-NAD prefetch: that thread switches the variants of the network the tests read.
 - **The recommender called directly** needs `config.ENV_NAME`, `ENV_FOLDER`, `ENV_PATH` and `ACTION_FILE_PATH`, set together (`test_environment_detection.py`).
 
 ### Test Files by Domain
