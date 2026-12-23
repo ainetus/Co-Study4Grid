@@ -17,8 +17,6 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import CombinedActionsModal from './CombinedActionsModal';
 import ActionComparisonModal from './ActionComparisonModal';
-import BranchTablePanel from './BranchTablePanel';
-import { useBranchTable } from '../hooks/useBranchTable';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import ActionSearchDropdown from './ActionSearchDropdown';
@@ -138,6 +136,8 @@ interface ActionFeedProps {
     manuallyAddedIds: Set<string>;
     /** Open a voltage level's SLD (on `forceTab`, else the tab in view). */
     onVlDoubleClick?: (actionId: string, vlName: string, forceTab?: SldTab) => void;
+    /** A card's Table button (`useStateTable`). No button without it. */
+    onOpenTable?: (actionId: string) => void;
     combinedActions: Record<string, CombinedAction> | null;
     onUpdateCombinedEstimation?: (pairId: string, estimation: { estimated_max_rho: number; estimated_max_rho_line: string }) => void;
     /** Resolve an element/VL ID to its human-readable display name. Falls back to the ID. */
@@ -234,6 +234,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     monitoringFactor,
     manuallyAddedIds,
     onVlDoubleClick,
+    onOpenTable,
     combinedActions,
     onUpdateCombinedEstimation,
     displayName = (id: string) => id,
@@ -276,8 +277,6 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     const [searchQuery, setSearchQuery] = useState('');
     const [combineModalOpen, setCombineModalOpen] = useState(false);
     const [compareModalOpen, setCompareModalOpen] = useState(false);
-    // The floating Table: the action it shows follows the card on view.
-    const branchTable = useBranchTable({ actions, selectedActionId, onActionSelect, onAssetClick, onVlDoubleClick });
     const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
     const [loadingActions, setLoadingActions] = useState(false);
     const [simulating, setSimulating] = useState<string | null>(null);
@@ -899,7 +898,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     displayName={displayName}
                     availableModels={availableModels}
                     alsoSuggestedBy={actionTwins?.alsoSuggestedBy.get(id)}
-                    onOpenTable={branchTable.openTable}
+                    onOpenTable={onOpenTable}
                 />
             );
         });
@@ -1421,9 +1420,6 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 onActionReject={onActionReject}
                 reveal={revealBar}
             />
-
-            <BranchTablePanel {...branchTable.panel} actionScores={actionScores}
-                displayName={displayName} monitoringFactor={monitoringFactor} />
         </div>
     );
 };

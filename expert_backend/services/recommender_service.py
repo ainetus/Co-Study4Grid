@@ -13,6 +13,8 @@ modules.  Business logic lives in mixin classes:
 - DiagramMixin   (diagram_mixin.py)  — NAD/SLD generation, flow deltas
 - AnalysisMixin  (analysis_mixin.py) — contingency analysis, action enrichment
 - SimulationMixin(simulation_mixin.py) — manual simulation, superposition
+- StateTableMixin (state_table_mixin.py) — the tabs' tables: every branch /
+  every injection of N, N-1 or after an action
 - ModelSelectionMixin (model_selection_mixin.py) — active recommender
   model + overflow-graph toggle (consumed by the pluggable-recommender
   registry in ``expert_backend/recommenders/``)
@@ -54,6 +56,7 @@ from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
 from expert_backend.services.analysis.voltage_level_tables import share_voltage_levels
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
+from expert_backend.services.state_table_mixin import StateTableMixin
 from expert_backend.services.study_gc import unfreeze_study
 
 logger = logging.getLogger(__name__)
@@ -67,13 +70,14 @@ logger = logging.getLogger(__name__)
 MAX_CONTINGENCY_VARIANTS = 8
 
 
-class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSelectionMixin):
+class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTableMixin, ModelSelectionMixin):
     """Central service for grid contingency analysis and remedial action recommendation.
 
     Inherits domain logic from:
     - DiagramMixin:        diagram generation and flow analysis
     - AnalysisMixin:       contingency analysis and action enrichment
     - SimulationMixin:     manual action simulation and superposition
+    - StateTableMixin:     the tables of N, N-1 and an action's state
     - ModelSelectionMixin: active recommender model + overflow-graph toggle
       (explicit composition — formerly grafted at import time by
       ``expert_backend/recommenders/_service_integration.py``)
@@ -105,8 +109,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
         self._cached_env_context = None
         # N-state PST tap positions captured at network load time
         self._initial_pst_taps = None  # dict: pst_name -> {tap, low_tap, high_tap}
-        # LF status cache keyed by N-1 variant id (populated when
-        # `_get_n1_variant` runs the AC LF on a fresh variant).
+        # LF status cache keyed by variant id, N's included (populated when
+        # `_get_n_variant` / `_get_contingency_variant` run the AC LF on a
+        # fresh variant).
         # `get_n1_diagram` can read this instead of re-running AC LF
         # for the sole purpose of getting the status — saves ~600 ms
         # per N-1 diagram on the PyPSA-EUR France grid (cold path) and
@@ -784,10 +789,23 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
             try:
                 n.set_working_variant(variant_id)
                 params = create_olf_rte_parameter()
-                self._run_ac_with_fallback(n, params)
+                self._keep_lf_status(variant_id, self._run_ac_with_fallback(n, params))
             finally:
                 n.set_working_variant(original_variant)
         return variant_id
+
+    def _keep_lf_status(self, variant_id: str, results) -> None:
+        """Remember how a variant's load flow ended (`_lf_status_by_variant`),
+        so nothing re-runs it only to know (`_lf_status_for_variant`)."""
+        try:
+            converged = any(r.status.name == 'CONVERGED' for r in results)
+            status_name = results[0].status.name if results else "UNKNOWN"
+            self._lf_status_by_variant[variant_id] = {
+                "converged": converged,
+                "lf_status": status_name,
+            }
+        except Exception as e:
+            logger.debug(f"Could not cache LF status for {variant_id}: {e}")
 
     def _apply_contingency_element(self, n, contingency: str) -> bool:
         """Disconnect ``contingency`` (a line or 2-winding transformer) on
@@ -915,16 +933,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, ModelSele
                 for elt in norm:
                     self._apply_contingency_element(n, elt)
                 params = create_olf_rte_parameter()
-                results = self._run_ac_with_fallback(n, params)
-                try:
-                    converged = any(r.status.name == 'CONVERGED' for r in results)
-                    status_name = results[0].status.name if results else "UNKNOWN"
-                    self._lf_status_by_variant[variant_id] = {
-                        "converged": converged,
-                        "lf_status": status_name,
-                    }
-                except Exception as e:
-                    logger.debug(f"Could not cache LF status for {variant_id}: {e}")
+                self._keep_lf_status(variant_id, self._run_ac_with_fallback(n, params))
             finally:
                 n.set_working_variant(original_variant)
         self._touch_contingency_variant(n, variant_id)

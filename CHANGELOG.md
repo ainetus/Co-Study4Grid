@@ -7,6 +7,77 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — a Table on each tab: the flows and the injections of its state
+
+- **▤ on the tabs**: the action card's Table opens from the tabs too — the
+  same pictogram, beside the name of every tab but *Overflow Analysis &
+  Actions* — on the tab's own state: **Network (N)** on its own,
+  **Contingency (N-1)** beside N, **Remedial action** beside the contingency
+  (the card's table), **Context** on the situation as loaded. One window for
+  all of them: another tab's ▤ moves it to that state, the same one closes it.
+- **From one state to another, in the table's title**: `Context | Network (N) |
+  Contingency (N-1) | Remedial action`, the one on view raised over its tab's
+  accent. Pressing a state reads its table and brings its tab into view. The
+  row last clicked stays marked, and in sight as each state opens; the view it
+  was clicked in stays too. In a window of its own, the window's title names
+  the state.
+- **A row clicked again frames its element again** — in another state, after a
+  pan, on an action's diagram still being drawn — where only another element
+  used to move the view. Clicked on the Context tab, it is framed on the
+  network state opened next as well.
+- **The element inspected is outlined in blue**, in every state and whatever it
+  was picked from — a row, a name in the sidebar or on a card, a voltage
+  level's disk, the Inspect field — until the field reads something else
+  (*Unzoom* empties it). It used to be faded instead: pypowsybl's own styles
+  name a `.nad-highlight` at 20 % opacity, the class the app gave it.
+- **Injections**, a second view beside *Flows*: every production, battery,
+  load and exchange, its MW before, after and their change, its status (*Lost*,
+  *Back in service*, *Disconnected*, *Off voltage*), its set point, Pmin / Pmax
+  and share of Pmax, its type in the Context map's colours (`≈` when estimated
+  from the matched power plants), its substation, voltage, region and country.
+  One click keeps the production, the consumption or the exchanges, and the
+  toolbar sums them up: `production 67,582 → 66,282 MW · consumption 69,415 MW`.
+- **Context**: the situation's injections, whose totals are the map's, and its
+  **Consigned lines** — the 400 / 225 kV circuits it takes out, with their
+  voltage, ends, rating (MVA, A) and the circuits left between the same two
+  substations. A row frames its element on the map and marks it in blue, named
+  by a card, until its ✕.
+- **Everything the Table had, in each view**: a filter under each header, end
+  filters on either end, cross-border only, sort, CSV, its own window. A row
+  shows its element on the tab's diagram (an injection: its voltage level), a
+  substation opens its single-line diagram in that state. The filters stay
+  from one state to the next, so N, N-1 and an action read through the same
+  look at the grid.
+- `POST /api/state-table` replaces `/api/action-branch-table`, and the
+  `state_table_*` log events the `branch_table_*` ones. The N state's load-flow
+  outcome is kept like the contingencies' (its table says when it did not
+  converge). See `docs/features/state-tables.md`.
+
+### Features — the reconnection loop of a null-flow line, on a click
+
+A null-flow path carries no report until its open line is reconnected, so
+the overflow graph draws it at its width floor, like every other
+zero-report line: on a full-France case (overload on `CHAV5L42MERLA`), the
+corridor that reconnecting `CHAV5L41HERBI` turns into a loop was there,
+hairline-thin, among 22 others. expertop4grid 0.3.6 (ainetus/ExpertOp4Grid#84)
+tags each line of such a path with the open lines whose reconnection makes
+it a loop (`reconnection_loops`).
+
+- **Geo view**: `/api/overflow-graph` lists `reconnection_loops` on each
+  line. A click on a line carrying it (a 14 px transparent stroke over it)
+  lights the loop — a dashed open line its own, any other line every loop
+  it is on — whatever the layers and the report threshold, and dims the
+  rest; a chip names it, with **✕ Show all**. Show all, Esc, the line
+  again or a click on empty space let it go. Logged as
+  `overflow_loop_selected` / `overflow_loop_cleared`.
+- **Hierarchical view** (the viewer's own click, from 0.3.6): the selection
+  chip and *Clear selection* follow a selected loop, the line clicked again
+  lets it go, and the hint offers the click when the graph has such lines.
+  Any selection now wins over *Dim reports under N MW*, and a folded
+  passive chain follows it (lit with one of its lines, dimmed otherwise).
+- Line widths are unchanged. Graphs drawn before 0.3.6 carry no tag:
+  nothing to click, nothing else changes.
+
 ### Performance — overflow graphs build faster, the first of a study above all
 
 - **The first graph of a study takes 30 to 40 % less time**: 5.7 → 3.6 s on the
@@ -53,7 +124,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   star and the cross — the outcome summary stays in one piece), opens every
   branch of the network with its active flow and its loading in N-1 and
   after the action, and their changes — the largest loading changes first,
-  whatever their sign (`POST /api/action-branch-table`).
+  whatever their sign (`POST /api/state-table`).
 - **A floating panel, the network in sight**: no backdrop, the diagrams and
   the feed stay live behind it; moved by its title bar, resized from its
   corner, or moved into **a window of its own** (another screen) and back.
@@ -86,7 +157,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   loadings tinted by severity, changes with a data bar, a state chip
   (*opened*, *closed*, *open one end*, *contingency*); only the rows in sight
   are drawn, so a European grid scrolls like a regional one. **Export CSV**
-  saves the rows shown. See `docs/features/action-card.md` § The Table.
+  saves the rows shown. See `docs/features/state-tables.md`.
 
 ### Fixes — no two lines read alike
 

@@ -25,6 +25,9 @@ expert_backend/
 │                              # install_context_map_routes(app). No network lock:
 │                              # served from the snapshot taken at /api/config.
 │                              # See docs/features/context-tab.md
+├── state_table_api.py         # POST /api/state-table — the Table of each tab —,
+│                              # registered via install_state_table_routes(app).
+│                              # See docs/features/state-tables.md
 ├── game_api.py                # Game Mode routes (log-solution / lever-stats /
 │                              # player-sessions / session-record),
 │                              # registered via install_game_routes(app[, prefix]) —
@@ -48,7 +51,7 @@ expert_backend/
 │   │                              # _extract_network_zip), branch / VL / nominal-
 │   │                              # voltage queries
 │   ├── recommender_service.py     # RecommenderService singleton — orchestrates
-│   │                              # analysis. Composes the three mixins below.
+│   │                              # analysis. Composes the five mixins below.
 │   ├── diagram_mixin.py           # NAD/SLD orchestrator — delegates pure
 │   │                              # numerics to services/diagram/ helpers
 │   ├── diagram/                   # PR #104 decomposition (ex-diagram_mixin):
@@ -121,6 +124,32 @@ expert_backend/
 │   │                              # RecommenderService (explicit composition);
 │   │                              # update_config / reset call
 │   │                              # _apply_model_settings / _reset_model_settings
+│   ├── state_table_mixin.py       # The Table of the N / N-1 / action states:
+│   │                              # get_state_table positions the variants (N, the
+│   │                              # contingency's, the action's) under the network
+│   │                              # lock and restores them; state_tables/ builds
+│   │                              # the rows
+│   ├── state_tables/              # The rows of the tabs' tables, pure:
+│   │   ├── places.py              # - TableMeta: display names, nominal voltages,
+│   │   │                          #   RTE region / country of a voltage level (the
+│   │   │                          #   Context tab's zoning), types of the plants
+│   │   │                          #   matched onto untyped generators
+│   │   ├── branch_rows.py         # - Flows: every branch of a state (lines, 2WT,
+│   │   │                          #   PST, 3WT, tie / boundary lines, HVDC), its flow
+│   │   │                          #   at end 1 and its loading, + their changes
+│   │   ├── injection_rows.py      # - Injections: every generator, battery, load and
+│   │   │                          #   exchange, its MW, status, set point, limits; what
+│   │   │                          #   a connected one without a flow means per state
+│   │   ├── consignation_rows.py   # - Consigned lines: the Context snapshot's, their
+│   │   │                          #   rating, the circuits left beside them
+│   │   └── context_tables.py      # - the Context tab's two tables, from its snapshot
+│   │                              #   (no variant, no lock). One-way: context_map
+│   │                              #   never imports this package
+│   ├── injections.py              # Generators, batteries and loads as one table
+│   │                              # (injection_frame / read_injections), in the
+│   │                              # operator's signs — a production and a consumption
+│   │                              # positive. Read by the state tables and by the
+│   │                              # Context snapshot; imports neither
 │   ├── service_lock.py            # D3 (2026-07) — concurrency ownership for
 │   │                              # the shared Network: @with_network_lock /
 │   │                              # @with_network_lock_stream decorators over
@@ -179,7 +208,8 @@ expert_backend/
 │   │                              # PORTED (no Carte-Front dependency):
 │   │   ├── snapshot.py            # - capture_snapshot: pypowsybl tables read once
 │   │   │                          #   at /api/config (regionCvg / genreCvg are
-│   │   │                          #   property columns), before the NAD prefetch
+│   │   │                          #   property columns), before the NAD prefetch;
+│   │   │                          #   keeps every injection for the tab's table
 │   │   ├── aggregate.py           # - mesh (RTE regions, else countries), production
 │   │   │                          #   by type, consumption, inter-zone transfers
 │   │   ├── nuclear.py             # - nuclear units layer (plants at real coords,
@@ -315,9 +345,9 @@ module-level singletons**: `network_service` (raw pypowsybl Network +
 metadata queries) and `recommender_service` (everything that needs
 analysis state — base network, action dictionary, observation cache,
 last-result, NAD prefetch, layout cache, …). `RecommenderService`
-inherits from four mixins (`DiagramMixin`, `AnalysisMixin`,
-`SimulationMixin`, `ModelSelectionMixin`) each owning a slice of
-behaviour but operating on the same `self`. The composition is
+inherits from five mixins (`DiagramMixin`, `AnalysisMixin`,
+`SimulationMixin`, `StateTableMixin`, `ModelSelectionMixin`) each owning a
+slice of behaviour but operating on the same `self`. The composition is
 intentional: state lifecycle (`__init__`, `reset`, `update_config`)
 stays in `recommender_service.py` and the mixins reach into it through
 `self`. Treat the mixins as one class split across files for
@@ -591,6 +621,13 @@ Diagram & topology:
   Each also carries `branch_loading` (and, N-1 / action, `loading_deltas`)
   for the SLD's Loading % view — read grid-wide like the NAD's, narrowed to
   the voltage level's branches (`_keep_sld_branches`).
+- `POST /api/state-table` — the Table of a tab, or of an action card
+  (`state_table_api.py`): every branch (`flows`) or every injection
+  (`injections`) of N, of the contingency beside N, of an action beside its
+  contingency (`StateTableMixin.get_state_table`, network lock); the
+  situation's `injections` / `consignations` for the Context tab
+  (`services/state_tables/context_tables.py`, from its snapshot, no lock). See
+  `docs/features/state-tables.md`.
 - `POST /api/sld-topology-preview` — re-renders the VL SLD with the
   user's staged switch overrides applied on a throwaway variant
   (topological-colouring, NO load flow). Response carries
@@ -735,9 +772,10 @@ service itself.
 clean N-state baseline (NEVER from the current working variant — that
 could inherit modifications from a prior action simulation). They run
 the AC load flow with `_run_ac_with_fallback`, which retries in slow
-mode if `PYPOWSYBL_FAST_MODE` is on and AC fails. Variant cache is on
-`self._lf_status_by_variant` so `get_n1_diagram` reuses the LF status
-without re-running.
+mode if `PYPOWSYBL_FAST_MODE` is on and AC fails. How each variant's load
+flow ended — N's included — is kept in `self._lf_status_by_variant`
+(`_keep_lf_status`), so `get_n1_diagram` and the state tables read it
+(`_lf_status_for_variant`) without re-running the load flow.
 
 `_ensure_n_state_ready()` and `_ensure_n1_state_ready()` are guards
 called at the entry of analysis / simulation endpoints. They join any
