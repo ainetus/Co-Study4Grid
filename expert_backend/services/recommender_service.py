@@ -53,7 +53,6 @@ from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.diagram_mixin import DiagramMixin
 from expert_backend.services.analysis_mixin import AnalysisMixin
 from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
-from expert_backend.services.analysis.voltage_level_tables import share_voltage_levels
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
 from expert_backend.services.state_table_mixin import StateTableMixin
@@ -540,10 +539,6 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # /api/network-diagram XHR wait drops from ~2 s to ~0-1 s on large
         # grids. See docs/performance/history/nad-prefetch-earlier-spawn.md.
         self.prefetch_base_nad_async()
-
-        # The first overflow graph would parse the network file twice more for
-        # the voltage levels this Network already holds.
-        share_voltage_levels(self._base_network, config.ENV_PATH)
 
         # Load and cache the action dictionary immediately if path changed or not loaded
         new_action_path = Path(settings.action_file_path)

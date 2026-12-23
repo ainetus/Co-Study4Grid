@@ -5,7 +5,7 @@
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 
-"""Where the time of the "Overflow analysis" stage goes, and what the proposed gains save.
+"""Where the time of the "Overflow analysis" stage goes, and what is left to gain.
 
 Drives the app's own path — ``POST /api/config``, step 1, then step 2 up to its
 ``pdf`` event, which is what ``overflow_graph_time`` measures — over the N-1
@@ -15,7 +15,6 @@ graph building, rendering, collector pauses. Backs
 
     python benchmarks/bench_overflow_graph.py --grid eur                 # call tree, libraries as installed
     python benchmarks/bench_overflow_graph.py --grid eur --compare       # libraries vs prototypes, graph by graph
-    python benchmarks/bench_overflow_graph.py --grid eur --prototypes null_flow,single_lf
 
 ``--compare`` runs both versions in processes of their own over the same
 contingencies, prints the two times and says whether the graphs are the same
@@ -54,8 +53,6 @@ GRIDS = {
     "tht": "data/rte7000_tht/grids/grid_e4e81e29",
     "mat": "data/rte_matpower/grids/grid_6be3a179",
 }
-# 34 minutes up to ExpertOp4Grid 0.3.6 (175,609 loop paths): only when asked for by name.
-STUCK = "way_178441344-400"
 
 
 def copy_bundle(folder: Path, target: Path) -> dict[str, str]:
@@ -80,7 +77,7 @@ def contingencies(folder: Path, args: argparse.Namespace) -> list[str]:
         ids = [c["tripped_line"] for c in json.loads(own.read_text())["contingencies"]]
     else:
         ids = [s["contingencyElementId"] for s in json.loads(game.read_text())["scenarios"] if s["gridId"] == folder.name]
-    ids = [i for i in dict.fromkeys(ids) if i != STUCK]
+    ids = list(dict.fromkeys(ids))
     return ids[::max(1, len(ids) // args.n)][:args.n]
 
 
@@ -185,7 +182,7 @@ def main() -> None:
     parser.add_argument("--contingencies", default="", help="comma-separated ids; default: --n of the bundle's own list")
     parser.add_argument("--n", type=int, default=4)
     parser.add_argument("--reps", type=int, default=1, help="graphs per contingency")
-    parser.add_argument("--prototypes", default="", help="names from overflow_step/prototypes.py, or all / all_no_layout")
+    parser.add_argument("--prototypes", default="", help="names from overflow_step/prototypes.py, or all")
     parser.add_argument("--compare", action="store_true", help="libraries as installed vs --prototypes (default: all)")
     parser.add_argument("--cpus", default="", help="pin the run, e.g. 0,1")
     parser.add_argument("--min-ms", type=float, default=20.0, help="shortest call shown in the tree")

@@ -101,11 +101,7 @@ expert_backend/
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
 │   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
 │   │   │                          #   card (`disco_` ids, origin overflow_analysis)
-│   │   ├── pdf_watcher.py         # - overflow PDF glob + mtime filter
-│   │   └── voltage_level_tables.py # - the overflow graph's voltage levels (kV,
-│   │                              #   names) read from the loaded network, not from
-│   │                              #   the file parsed twice more: update_config
-│   │                              #   fills the recommender's own two caches
+│   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,
@@ -540,13 +536,6 @@ follow-ups in
   4. Pre-builds a `SimulationEnvironment` cached on
      `_cached_env_context` — saves ~4-8 s per
      `/api/run-analysis-step1` call.
-
-  It also hands the recommender the voltage levels of the loaded network
-  (`share_voltage_levels`), which the first overflow graph would otherwise
-  read by parsing the file twice more. That fills two private caches of the
-  library: `test_voltage_level_tables.py` fails if a release moves them. The
-  recommender does without from 0.3.6.post1: delete the helper once the pin
-  asks for that version.
 
 - **Context-tab snapshot**: between `network_service.load_network()` and
   `recommender_service.update_config()`, `/api/config` calls

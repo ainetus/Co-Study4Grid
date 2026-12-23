@@ -119,9 +119,7 @@ Co-Study4Grid/
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
-│   │   │                          # disconnected: a step-2 card),
-│   │   │                          # voltage_level_tables (the overflow graph's
-│   │   │                          # voltage levels, from the network in memory)
+│   │   │                          # disconnected: a step-2 card)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
 │   │                              # obs_prewarm (post-contingency obs cache prewarm

@@ -33,7 +33,7 @@ TARGETS = [
     (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.__init__", "OverflowSimulator.__init__"),
     (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.compute_flow_changes_and_rho",
      "compute_flow_changes_and_rho"),
-    (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.solve_cut", "solve_cut"),  # after 0.3.6
+    (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.solve_cut", "solve_cut"),
     (f"{RECO}.pypowsybl_backend.observation:PypowsyblObservation.__init__", "Observation.__init__"),
     (f"{RECO}.pypowsybl_backend.observation:PypowsyblObservation.sub_topology", "Observation.sub_topology"),
     (f"{RECO}.pypowsybl_backend.network_manager:NetworkManager.create_variant", "create_variant"),
@@ -61,7 +61,7 @@ TARGETS = [
     (f"{GRAPHS}.structured_overload_graph:Structured_Overload_Distribution_Graph.get_dispatch_edges_nodes",
      "get_dispatch_edges_nodes"),
     ("alphaDeesp.core.printer:Printer.display_geo", "Printer.display_geo"),
-    ("alphaDeesp.core.printer:execute_command", "dot, for the PDF"),  # and the viewer, after 0.3.6
+    ("alphaDeesp.core.printer:execute_command", "dot"),
     ("alphaDeesp.core.printer:build_interactive_html", "build_interactive_html"),
     ("networkx:relabel_nodes", "networkx.relabel_nodes"),
 ]
