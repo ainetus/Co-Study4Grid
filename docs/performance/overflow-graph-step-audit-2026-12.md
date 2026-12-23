@@ -213,10 +213,17 @@ at most is left there.
 
 On the three other grids it saves 0.1 to 0.3 s per analysis.
 
-The peak memory stays within the noise: over complete analyses, five studies
-loaded in a row in one process — each network freed when the next one loads —
-and series of 12 and 36 contingency diagrams. The study loads in the same time,
-the collection included.
+The memory stays the same but for the noise:
+
+| Peak of a session | With 0.3.6.post1 | With the study frozen too | The Space reserves |
+|---|---|---|---|
+| Six analyses on France 225/400 kV (4 runs each) | 1.39 ± 0.05 GB | 1.43 ± 0.05 GB | 1.8 GB |
+| Three on Europe 220–400 kV (9 and 8 runs) | 3.3 ± 0.3 GB | 3.4 ± 0.3 GB | 5.8 GB |
+
+A full collection at the end of a session gives nothing back. In a process that
+loads five studies in a row, each network is freed when the next one loads. The
+collection adds 0.15 s to the load of France 225/400 kV; on the European grid it
+is lost in the noise.
 
 ### G5 — Filter by colour without copying the graph
 
