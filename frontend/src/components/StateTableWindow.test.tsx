@@ -10,10 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     BRANCH_ALONE, INJECTION_ALONE, branchRow, consignationRow, injectionRow, loadRow, stateTable,
 } from '../test/stateTables';
+import type { TableStates } from '../hooks/useStateTable';
 import type { ActionDetail } from '../types';
 import type { BranchTableRow } from '../utils/branchTable';
 import { interactionLogger } from '../utils/interactionLogger';
-import type { LocatedRow, StateTable, StateTableRequest, TableState, TableTarget } from '../utils/stateTables';
+import { TABLE_STATES, type LocatedRow, type MarkedElement, type StateTable, type StateTableRequest, type TableState, type TableTarget } from '../utils/stateTables';
 import StateTableWindow from './StateTableWindow';
 
 const getStateTable = vi.fn<(request: StateTableRequest) => Promise<StateTable>>();
@@ -64,9 +65,14 @@ const withFlows = (rows: BranchTableRow[], patch: Partial<StateTable> = {}) =>
 const on = (state: TableState, actionId: string | null = state === 'action' ? 'act_1' : null): TableTarget => ({ state, actionId });
 const ACTION = on('action');
 const CONTINGENCY = ['CONT'];
+const ALL_STATES: TableStates = {
+    shown: TABLE_STATES, available: { context: true, n: true, contingency: true, action: true }, onSelect: () => {},
+};
 
 interface HarnessProps {
     target?: TableTarget | null;
+    states?: TableStates;
+    marked?: MarkedElement | null;
     contingency?: string[];
     details?: ActionDetail | null;
     studyGeneration?: number;
@@ -75,10 +81,10 @@ interface HarnessProps {
     onClose?: () => void;
 }
 const Harness = ({
-    target = ACTION, contingency = CONTINGENCY, details = null, studyGeneration = 1,
+    target = ACTION, states = ALL_STATES, marked = null, contingency = CONTINGENCY, details = null, studyGeneration = 1,
     onLocate = vi.fn(), onOpenSld = vi.fn(), onClose = vi.fn(),
 }: HarnessProps) => (
-    <StateTableWindow target={target} contingency={contingency} details={details} studyGeneration={studyGeneration}
+    <StateTableWindow target={target} states={states} marked={marked} contingency={contingency} details={details} studyGeneration={studyGeneration}
         displayName={id => (id === 'CONT' ? 'Contingency line' : id)} monitoringFactor={0.95}
         onClose={onClose} onLocate={onLocate} onOpenSld={onOpenSld} />
 );
@@ -142,12 +148,12 @@ describe('StateTableWindow', () => {
     it('names each state, what it is read beside, and its views — the state\'s first one shown', async () => {
         const { rerender } = await renderReady({ target: on('context') }, 'injection');
         const shown = () => ({
-            title: screen.getByRole('heading', { level: 2 }).textContent,
+            title: within(screen.getByTestId('state-table-states')).getByRole('button', { pressed: true }).textContent,
             subtitle: cell('state-table-subtitle'),
             views: screen.getAllByRole('tab').map(t => `${t.textContent}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`),
         });
         expect(shown()).toEqual({
-            title: 'Situation', subtitle: 'As the network file gives it, before any load flow', views: ['Injections*', 'Consigned lines'],
+            title: 'Context', subtitle: 'The situation as the network file gives it, before any load flow', views: ['Injections*', 'Consigned lines'],
         });
         rerender(<Harness target={on('n')} />);
         await screen.findByTestId('branch-table');
@@ -161,8 +167,29 @@ describe('StateTableWindow', () => {
         });
         rerender(<Harness target={ACTION} />);
         await waitFor(() => expect(screen.queryByTestId('state-table-updating')).toBeNull());
-        expect(shown()).toMatchObject({ subtitle: 'N-1 (Contingency line) → after the action', views: ['Flows*', 'Injections'] });
+        expect(shown()).toEqual({
+            title: 'Remedial action', subtitle: 'N-1 (Contingency line) → after the action', views: ['Flows*', 'Injections'],
+        });
         expect(cell('state-table-action')).toContain('act_1');
+        // The state on view names the window.
+        expect(screen.getByRole('dialog', { name: 'Remedial action' })).toBeTruthy();
+    });
+
+    it('goes to another state from its title, those with nothing to read apart', async () => {
+        const onSelect = vi.fn();
+        const available = { context: true, n: true, contingency: true, action: false };
+        const { rerender } = await renderReady({ target: on('contingency'), states: { ...ALL_STATES, available, onSelect } });
+        const states = () => within(screen.getByTestId('state-table-states')).getAllByRole('button');
+        expect(states().map(b => b.textContent)).toEqual(['Context', 'Network (N)', 'Contingency (N-1)', 'Remedial action']);
+        fireEvent.click(screen.getByText('Network (N)'));
+        expect(onSelect.mock.calls).toEqual([['n']]);
+        const action = screen.getByRole('button', { name: 'Remedial action' });
+        expect(action).toBeDisabled();
+        expect(action.title).toMatch(/^Select an action/);
+        // No situation map for this network: no Context to go to.
+        rerender(<Harness target={on('contingency')} contingency={['CONT', 'BIG']} states={{ ...ALL_STATES, shown: ['n', 'contingency', 'action'] }} />);
+        expect(states().map(b => b.textContent)).toEqual(['Network (N)', 'Contingency (N-2)', 'Remedial action']);
+        expect(screen.getByRole('button', { name: 'Remedial action' })).toBeEnabled();
     });
 
     it('asks for the elements of the contingency for its own state only — a list, even empty', async () => {
@@ -216,6 +243,26 @@ describe('StateTableWindow', () => {
             await screen.findByTestId('injection-table');
         });
 
+        it('stay on the one the operator worked in: a row clicked, a filter, a sort', async () => {
+            const { rerender } = await renderReady({ target: on('context') }, 'injection');
+            // Untouched, the situation's first view gives way to N's first.
+            rerender(<Harness target={on('n')} />);
+            await screen.findByTestId('branch-table');
+            for (const work of [
+                () => fireEvent.click(screen.getByTestId('injection-row-CIVAUX')),
+                () => type('injection-table-filter-name', 'civaux'),
+                () => fireEvent.click(screen.getByTestId('injection-table-sort-name')),
+            ]) {
+                rerender(<Harness target={null} />);
+                rerender(<Harness target={on('context')} />);
+                await screen.findByTestId('injection-table');
+                work();
+                rerender(<Harness target={on('contingency')} />);
+                await screen.findByTestId('injection-table-filter-p_delta');
+                expect(screen.queryByTestId('branch-table')).toBeNull();
+            }
+        });
+
         it('keep their own filters from one state to the next, and from one opening to the next', async () => {
             const { rerender } = await renderReady({ target: on('n') });
             type('branch-table-filter-name', 'big');
@@ -245,6 +292,36 @@ describe('StateTableWindow', () => {
     });
 
     describe('another state', () => {
+        it('opens on the marked element — each state sorts it elsewhere — unless asked for its first rows', async () => {
+            const sizes = [
+                vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(330),
+                vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+                    return { width: 0, height: this.tagName === 'THEAD' ? 90 : 30 } as DOMRect;
+                }),
+            ];
+            const many = Array.from({ length: 100 }, (_, i) => row(`L${i}`, { loading_after: i, loading_delta: i }));
+            withFlows(many);
+            const scrolled = () => screen.getByTestId('branch-table-body').scrollTop;
+            const { rerender } = await renderReady({ target: on('contingency'), marked: { id: 'L98', inSight: true } });
+            const shows = async (target: TableTarget, marked: MarkedElement | null) => {
+                rerender(<Harness target={target} marked={marked} />);
+                await waitFor(() => expect(screen.queryByTestId('state-table-updating')).toBeNull());
+            };
+            // On the first screen: nothing moves.
+            expect(scrolled()).toBe(0);
+            expect(screen.getByTestId('branch-row-L98')).toHaveClass('selected');
+
+            // The second most loaded in N-1, the 50th row in N: the middle of the 240 px of rows.
+            withFlows(many.map(r => (r.id === 'L98' ? { ...r, loading_after: 49.5, loading_delta: 49.5 } : r)));
+            await shows(on('n'), { id: 'L98', inSight: true });
+            expect(screen.getByTestId('branch-row-L98')).toHaveClass('selected');
+            expect(scrolled()).toBe(49.5 * 30 - 120);
+
+            await shows(ACTION, { id: 'L98', inSight: false });
+            expect(scrolled()).toBe(0);
+            sizes.forEach(size => size.mockRestore());
+        });
+
         it('keeps the last rows, dimmed, until the new ones arrive', async () => {
             const { rerender } = await renderReady();
             let resolve: (d: StateTable) => void = () => {};
@@ -312,6 +389,7 @@ describe('StateTableWindow', () => {
         await renderReady({ target: on('n') });
         fireEvent.click(screen.getByTestId('state-table-window'));
         expect(open).toHaveBeenCalledWith('', 'costudy4grid_state_table', expect.any(String));
+        expect(popupDoc.title).toBe('Co-Study4Grid — Network (N) — table');
         expect(popupDoc.querySelector('[data-testid="branch-table"]')).not.toBeNull();
         expect(screen.getByTestId('state-table-panel').style.display).toBe('none');
         const back = popupDoc.querySelector<HTMLButtonElement>('[data-testid="state-table-window"]')!;
@@ -547,9 +625,10 @@ describe('the flows of a state', () => {
     it('show the branch of a row clicked on the state\'s diagram, and stay open', async () => {
         const onLocate = vi.fn();
         const onClose = vi.fn();
-        await renderReady({ onLocate, onClose });
+        const { rerender } = await renderReady({ onLocate, onClose });
         fireEvent.click(screen.getByTestId('branch-row-BIG-kind'));
         expect(onLocate).toHaveBeenCalledWith(expect.objectContaining({ id: 'BIG', name: 'BIG name' }));
+        rerender(<Harness marked={{ id: 'BIG', inSight: true }} onLocate={onLocate} onClose={onClose} />);
         expect(screen.getByTestId('branch-row-BIG')).toHaveClass('selected');
         // The name's button (the keyboard's way in) is the same click.
         fireEvent.click(screen.getByTestId('branch-row-DROP-name'));

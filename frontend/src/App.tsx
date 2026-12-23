@@ -699,12 +699,9 @@ function App() {
     const tab = diagrams.activeTab;
     if (tab === 'overflow') return;
     interactionLogger.record('asset_clicked', { action_id: '', asset_name: assetName, tab });
-    // Update inspectQuery (so the inspect overlay, if open, reflects
-    // the focus) AND call zoomToElement directly — the auto-zoom effect
-    // skips no-op query changes, whereas we want re-clicking the same
-    // line to re-center the view.
+    // The Inspect field says it, and the view frames it — again when the
+    // same line is clicked again.
     diagrams.setInspectQueryForTab(tab, assetName);
-    diagrams.zoomToElement(assetName, tab);
   }, [diagrams]);
 
   const saveParams = useMemo(() => ({
@@ -1406,10 +1403,10 @@ function App() {
 
   // The table window of the network states: the ▤ of a tab, of an action card.
   const stateTable = useStateTable({
-    actions: feedActions, selectedActionId, activeTab, detachedTabs,
-    hasContext: !!contextMap.data, hasN: !!nDiagram?.svg, hasContingency: selectedContingency.length > 0,
+    actions: feedActions, selectedActionId, contingency: selectedContingency, activeTab, detachedTabs,
+    hasContextTab: contextMap.available !== false, hasContext: !!contextMap.data, hasN: !!nDiagram?.svg,
     onTabChange: handleTabChange, onActionSelect: wrappedActionSelect, onAssetClick: wrappedAssetClick,
-    onLocateOnMap: contextMap.locate, onVlOpen: handleVlDoubleClick,
+    onLocateOnMap: contextMap.locate, onInspect: diagrams.setInspectQueryForTab, onVlOpen: handleVlDoubleClick,
   });
 
   return (
@@ -1677,7 +1674,8 @@ function App() {
             onToggleVoltageLevelNames={handleToggleVoltageLevelNames}
           />
           <StateTableWindow
-            target={stateTable.target} details={stateTable.details} contingency={selectedContingency}
+            target={stateTable.target} states={stateTable.states} marked={stateTable.marked}
+            details={stateTable.details} contingency={selectedContingency}
             actionScores={result?.action_scores} displayName={displayName} monitoringFactor={monitoringFactor}
             studyGeneration={settings.studyGeneration}
             onClose={stateTable.onClose} onLocate={stateTable.onLocate} onOpenSld={stateTable.onOpenSld}

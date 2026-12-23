@@ -146,7 +146,8 @@ Co-Study4Grid/
 │       │                          # SLD's values in the diagrams' view) /
 │       │                          # useContingencyFetch (svgPatch fast-
 │       │                          # path + full fallback) / useDiagramHighlights (per-tab
-│       │                          # highlight pipeline + Flow/Impacts view-mode state) /
+│       │                          # highlight pipeline, the inspected element's outline
+│       │                          # included, + Flow/Impacts view-mode state) /
 │       │                          # useOverflowIframe (PR #116 — iframe lifecycle, layer
 │       │                          # toggles, postMessage bridge, pin overlay payload) /
 │       │                          # useOverflowGraph (the graph as data: the Geo
@@ -165,8 +166,9 @@ Co-Study4Grid/
 │       │                          # double-click: the action rings, the Context
 │       │                          # legend's choice of the units to show) /
 │       │                          # useStateTable (the tabs' tables: which state is
-│       │                          # open, the action following the card on view, what
-│       │                          # a row's click does) / useDetachedWindow (one
+│       │                          # open, the action following the card on view, the
+│       │                          # element marked from one state to the next, what a
+│       │                          # row's click does) / useDetachedWindow (one
 │       │                          # element in a window of its own — the tables') /
 │       │                          # useSidebarNotices (the header pill's notices)
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
@@ -184,7 +186,8 @@ Co-Study4Grid/
 │       │                          # VisualizationTabBar (Context | N | Contingency |
 │       │                          # Overflow Analysis & Actions | Remedial action, the
 │       │                          # attention glow, each tab's ▤ Table), StateTableWindow
-│       │                          # (that table: FlowsTable / InjectionsTable /
+│       │                          # (that table: StateSwitcher — the states, in its
+│       │                          # title —, FlowsTable / InjectionsTable /
 │       │                          # ConsignationsTable over DataTable, the generic
 │       │                          # filtered, windowed table), OverflowGeoView +
 │       │                          # OverflowGeoLayersPanel (the Overflow Analysis &
@@ -346,7 +349,7 @@ Co-Study4Grid/
 | `docs/features/sld-diagram-feeder-labels.md` | SLD feeders relabelled by far-end VL name (+ parallel index); generators / loads / busbars / switches / the title by display name (ids on hover / copy); overload-halo friendly-name↔IIDM-id bridge; the charging-current annotation explaining the "after" loading of a line opened at one end |
 | `docs/features/loading-view-and-flow-labels.md` | NAD views MW / Loading % × Flows / Impacts (none on N): per-end `branch_loading` against each end's limit, `loading_deltas`, the colour scale, readable CSS-px flow labels (`BranchLabelLayer`: mid-branch zoomed out, per end zoomed in, voltage-coloured outline), the `Values` switch under the view toggles, branch hover tooltip; the SLD overlay in the same view (each branch feeder's end loading, its change in Impacts) |
 | `docs/features/vl-name-labels.md` | Readable voltage-level names on a large NAD (≥ 500 VLs): `VlLabelLayer` sets 11 px CSS-px names under the disks by rank (contingency / overload ends first, then kV, then branch count), none over another, hidden during gestures; a click opens the SLD (found by position: the layer takes no pointer events); the underline instead of a pointer cursor (a cursor flip costs ~85 ms on the European grid); performance |
-| `docs/features/state-tables.md` | The Table (▤) of every tab but Overflow Analysis & Actions, and of an action card: every branch's flow and loading, every production and consumption, in N, N → N-1 or N-1 → after the action; the situation's injections and consigned lines on the Context tab; one window (`StateTableWindow`), a filter under each header, what a click on a row / a substation does, `POST /api/state-table`, how a column is added |
+| `docs/features/state-tables.md` | The Table (▤) of every tab but Overflow Analysis & Actions, and of an action card: every branch's flow and loading, every production and consumption, in N, N → N-1 or N-1 → after the action; the situation's injections and consigned lines on the Context tab; one window (`StateTableWindow`) that goes from one state to the next in its title (`StateSwitcher`), a filter under each header, what a click on a row / a substation does, the element inspected outlined in every state, `POST /api/state-table`, how a column is added |
 | `docs/features/table-windows.md` | The table windows (the state tables, Manual Selection once scored, Combine Actions): beside the app — the free part of its screen, else the other screen (*Tables beside the app*), else floating non-modal over the visualisation's full height (`FloatingWindow`) |
 | `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy; the same titles name the actions of the Manual Selection and Combine Actions tables; the Compare Actions table (right of the *Remedial Actions* title) lists the feed's cards with the contingency's overload still the most loaded and the max loading, selects / rejects each one and reveals more suggestions |
 | `docs/features/multi-player-space.md` | Several Game Mode players on one HuggingFace Space: the multi-player gateway (one backend process per player, fresh at each study load, `/s/<session id>/` routing), seats by memory, the start screen's seats line, the reload of a study whose seat ended, routes / errors / settings / tests. Design record + measurements: `docs/architecture/multi-player-space-design.md` |
@@ -533,7 +536,7 @@ guards the reductions documented in
   - `App.tsx` (~1400 lines) is the **state orchestration hub** — it wires all hooks together and handles cross-hook logic (e.g., `handleApplySettings`). It should NOT contain large JSX blocks.
   - **Presentational components** live in `components/` and `components/modals/`. They receive data and callbacks via typed props; all business logic stays in `App.tsx` or in hooks.
   - `hooks/useContingencyFetch.ts` owns the N-1 diagram fetch pipeline (svgPatch fast-path + `/api/contingency-diagram` fallback + contingency-change confirm routing).
-  - `hooks/useDiagramHighlights.ts` owns the per-tab SVG highlight pipeline (overload halos, contingency highlight, action targets, delta visuals) + per-tab Flow/Impacts view-mode state.
+  - `hooks/useDiagramHighlights.ts` owns the per-tab SVG highlight pipeline (overload halos, contingency highlight, action targets, the inspected element's outline, delta visuals) + per-tab Flow/Impacts view-mode state.
   - `hooks/useOverflowIframe.ts` (PR #116, 0.7.0) owns the interactive overflow viewer — iframe lifecycle, layer-toggle state, postMessage bridge to the host, the action-pin overlay payload and its pin gestures (`overflowPinActions`). The Geo / Hierarchical switch (`useOverflowLayout`, **Geo by default**) is a view change: Geo is `components/OverflowGeoView.tsx` — the actions pinned on the N-1 NAD (the former Remedial action overview: `useOverviewPins`, `usePinPopover`) and the overflow graph drawn over it (`useOverflowGeoGraph`), shown from the moment the N-1 diagram exists.
   - **Tabs** (`components/VisualizationTabBar.tsx`): Context | Network (N) | Contingency (N-1) | **Overflow Analysis & Actions** (`'overflow'`) | **Remedial action** (`'action'`, focused on the selected action; an empty state without one). A simulation that lands while the operator is on Overflow Analysis & Actions selects the action without leaving it and makes the Remedial action tab glow (`useDiagrams.actionAttention`, the `.tab-attention` the N-1 tab gets) until visited; a click on an action card still opens it. See `docs/features/action-overview-diagram.md` § Where it lives. Each tab but Overflow Analysis & Actions has its state's **Table** (▤, the action card's pictogram): `hooks/useStateTable.ts` + `components/StateTableWindow.tsx`, `docs/features/state-tables.md`.
   - `hooks/useSldTopologyEdit.ts` (0.8.0) owns the interactive SLD edit flow — `editMode` (implicit while the SLD is open — no toggle button; read-only on close), staged `pendingStates` (switch toggles) + `pendingInjections` (load / generator active-power retunes), `toggle` / `removeSwitch(es)` / `setInjection` / `removeInjection` / `focusedSwitchId` — that turns clicked breakers AND injection retunes into one manual action card (`SldInjectionPopover` is the active-power editor bubble). See [`docs/features/sld-topology-edit.md`](docs/features/sld-topology-edit.md).

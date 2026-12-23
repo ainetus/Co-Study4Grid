@@ -15,12 +15,14 @@ const details = (maxRho = 0.8): ActionDetail => ({
 });
 
 const spies = {
-    onTabChange: vi.fn(), onActionSelect: vi.fn(), onAssetClick: vi.fn(), onLocateOnMap: vi.fn(), onVlOpen: vi.fn(),
+    onTabChange: vi.fn(), onActionSelect: vi.fn(), onAssetClick: vi.fn(), onLocateOnMap: vi.fn(), onInspect: vi.fn(),
+    onVlOpen: vi.fn(),
 };
 type Args = Parameters<typeof useStateTable>[0];
+const CONTINGENCY = ['CONT'];
 const args = (over: Partial<Args> = {}): Args => ({
-    actions: { act_a: details(), act_b: details() }, selectedActionId: null,
-    hasContext: true, hasN: true, hasContingency: true,
+    actions: { act_a: details(), act_b: details() }, selectedActionId: null, contingency: CONTINGENCY,
+    hasContextTab: true, hasContext: true, hasN: true,
     activeTab: 'n' as TabId, detachedTabs: {}, ...spies, ...over,
 });
 const setup = (over: Partial<Args> = {}) => renderHook((a: Args) => useStateTable(a), { initialProps: args(over) });
@@ -34,7 +36,7 @@ describe('useStateTable', () => {
         rerender(args({ selectedActionId: 'act_a' }));
         expect(result.current.tabs.available.action).toBe(true);
         // An action selected before its simulation has no result yet.
-        rerender(args({ selectedActionId: 'not_simulated', hasContext: false, hasN: false, hasContingency: false }));
+        rerender(args({ selectedActionId: 'not_simulated', hasContext: false, hasN: false, contingency: [] }));
         expect(result.current.tabs.available).toEqual({ context: false, n: false, contingency: false, action: false });
     });
 
@@ -82,10 +84,13 @@ describe('useStateTable', () => {
             act(() => result.current.openAction('act_a'));
             expect(result.current.target).toEqual({ state: 'action', actionId: 'act_a' });
             expect(spies.onActionSelect).toHaveBeenCalledWith('act_a');
-            rerender(args({ selectedActionId: 'act_a' }));
+            // Viewing it opened its tab; the operator then went to another.
+            expect(spies.onTabChange).not.toHaveBeenCalled();
+            rerender(args({ selectedActionId: 'act_a', activeTab: 'contingency' }));
             act(() => result.current.openAction('act_a'));
             expect(result.current.target).toEqual({ state: 'action', actionId: 'act_a' });
             expect(spies.onActionSelect).toHaveBeenCalledTimes(1);
+            expect(spies.onTabChange).toHaveBeenCalledWith('action');
         });
 
         it('follows the card on view, keeps the last one without any, and closes when its action leaves the feed', () => {
@@ -115,9 +120,60 @@ describe('useStateTable', () => {
         });
     });
 
+    describe('the window\'s own switcher', () => {
+        it('goes to another state and brings its tab into view, without ever closing', () => {
+            const { result, rerender } = setup({ activeTab: 'contingency' });
+            act(() => result.current.tabs.onToggle('contingency'));
+            act(() => result.current.states.onSelect('n'));
+            expect(result.current.target).toEqual({ state: 'n', actionId: null });
+            expect(result.current.tabs.open).toBe('n');
+            expect(spies.onTabChange.mock.calls).toEqual([['n']]);
+            rerender(args({ activeTab: 'n' }));
+            act(() => result.current.states.onSelect('context'));
+            // The operator left the map; the state on view brings it back.
+            act(() => result.current.states.onSelect('context'));
+            expect(result.current.target?.state).toBe('context');
+            expect(spies.onTabChange.mock.calls).toEqual([['n'], ['context'], ['context']]);
+        });
+
+        it('leaves out the Context a network has no map for, and tells what is not there to read', () => {
+            const { result, rerender } = setup({ hasContext: false, contingency: [] });
+            expect(result.current.states.shown).toEqual(['context', 'n', 'contingency', 'action']);
+            expect(result.current.states.available).toEqual({ context: false, n: true, contingency: false, action: false });
+            rerender(args({ hasContextTab: false, hasContext: false }));
+            expect(result.current.states.shown).toEqual(['n', 'contingency', 'action']);
+        });
+
+        it('goes back to the action on view, else to the last one read, viewed again — while the feed has it', () => {
+            const { result, rerender } = setup({ selectedActionId: 'act_a', activeTab: 'action' });
+            act(() => result.current.openAction('act_a'));
+            act(() => result.current.states.onSelect('n'));
+            rerender(args({ selectedActionId: null }));
+            // No card on view: the tab has no table of its own to offer.
+            expect(result.current.tabs.available.action).toBe(false);
+            expect(result.current.states.available.action).toBe(true);
+            act(() => result.current.states.onSelect('action'));
+            expect(result.current.target).toEqual({ state: 'action', actionId: 'act_a' });
+            expect(spies.onActionSelect).toHaveBeenLastCalledWith('act_a');
+
+            act(() => result.current.states.onSelect('n'));
+            rerender(args({ selectedActionId: 'act_b' }));
+            act(() => result.current.states.onSelect('action'));
+            expect(result.current.target).toEqual({ state: 'action', actionId: 'act_b' });
+            expect(spies.onActionSelect).toHaveBeenCalledTimes(1);
+            expect(spies.onTabChange).toHaveBeenLastCalledWith('action');
+
+            act(() => result.current.states.onSelect('n'));
+            rerender(args({ actions: {} }));
+            expect(result.current.states.available.action).toBe(false);
+            act(() => result.current.states.onSelect('action'));
+            expect(result.current.target?.state).toBe('n');
+        });
+    });
+
     it('closes when its state goes, or from its own ✕', () => {
         const { result, rerender } = setup();
-        for (const [state, gone] of [['context', { hasContext: false }], ['n', { hasN: false }], ['contingency', { hasContingency: false }]] as const) {
+        for (const [state, gone] of [['context', { hasContext: false }], ['n', { hasN: false }], ['contingency', { contingency: [] }]] as const) {
             rerender(args());
             act(() => result.current.tabs.onToggle(state));
             expect(result.current.target?.state).toBe(state);
@@ -146,16 +202,48 @@ describe('useStateTable', () => {
             act(() => result.current.onLocate(branch));
             expect(spies.onAssetClick).toHaveBeenLastCalledWith('act_a', 'LINE', 'action');
             expect(spies.onLocateOnMap).not.toHaveBeenCalled();
+            expect(spies.onInspect).not.toHaveBeenCalled();
         });
 
-        it('shows it on the Context map, brought back into view, for the situation', () => {
+        it('shows it on the Context map, brought back into view, for the situation — then on the network state opened next', () => {
             const { result, rerender } = setup({ activeTab: 'context' });
             act(() => result.current.tabs.onToggle('context'));
             rerender(args({ activeTab: 'n' }));
             act(() => result.current.onLocate(unit));
             expect(spies.onTabChange).toHaveBeenCalledWith('context');
             expect(spies.onLocateOnMap).toHaveBeenCalledWith(unit);
+            expect(spies.onInspect).toHaveBeenLastCalledWith('context', 'GEN_VL');
+            act(() => result.current.onLocate(branch));
+            expect(spies.onInspect).toHaveBeenLastCalledWith('context', 'LINE');
             expect(spies.onAssetClick).not.toHaveBeenCalled();
+        });
+
+        it('stays marked in every state, in sight as the switcher opens them', () => {
+            const { result } = setup({ selectedActionId: 'act_a' });
+            act(() => result.current.tabs.onToggle('contingency'));
+            expect(result.current.marked).toBeNull();
+            act(() => result.current.onLocate(branch));
+            for (const state of ['n', 'action', 'context'] as const) {
+                act(() => result.current.states.onSelect(state));
+                expect(result.current.marked).toEqual({ id: 'LINE', inSight: true });
+            }
+            // From a card, an action's table opens on what the action does.
+            act(() => result.current.openAction('act_b'));
+            expect(result.current.marked).toEqual({ id: 'LINE', inSight: false });
+            act(() => result.current.states.onSelect('n'));
+            expect(result.current.marked).toEqual({ id: 'LINE', inSight: true });
+        });
+
+        it('is forgotten with the contingency, and as the window closes', () => {
+            const { result, rerender } = setup();
+            act(() => result.current.tabs.onToggle('n'));
+            act(() => result.current.onLocate(branch));
+            rerender(args({ contingency: ['LINE'] }));
+            expect(result.current.target?.state).toBe('n');
+            expect(result.current.marked).toBeNull();
+            act(() => result.current.onLocate(branch));
+            act(() => result.current.onClose());
+            expect(result.current.marked).toBeNull();
         });
 
         it('opens a substation\'s SLD in its state — in N for the situation', () => {

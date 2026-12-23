@@ -130,7 +130,10 @@ frontend/
     │   │                           # Overflow Analysis & Actions
     │   ├── useDiagramHighlights.ts # Per-tab SVG highlight pipeline
     │   │                           # (overload halos, contingency highlight,
-    │   │                           # action targets, delta / loading visuals)
+    │   │                           # action targets, delta / loading visuals,
+    │   │                           # the outline of the inspected element —
+    │   │                           # useDiagrams.inspectedElement — in every
+    │   │                           # state)
     │   │                           # + the per-tab Flow/Impacts view-mode and
     │   │                           # MW / Loading % metric state
     │   ├── useOverflowIframe.ts    # Interactive overflow viewer: iframe
@@ -160,11 +163,14 @@ frontend/
     │   │                           # window shows (`tabs` for the tab bar,
     │   │                           # `openAction` for the cards), the action
     │   │                           # following the card on view, closing when its
-    │   │                           # state goes; what a row's click and a
-    │   │                           # substation's do on that state's tab
-    │   │                           # (docs/features/state-tables.md)
+    │   │                           # state goes; `states` for the switcher in its
+    │   │                           # title; `marked`, the element last clicked,
+    │   │                           # from one state to the next; what a row's
+    │   │                           # click and a substation's do on that state's
+    │   │                           # tab (docs/features/state-tables.md)
     │   ├── useDetachedWindow.ts    # One element in a browser window of its own
-    │   │                           # (the table windows')
+    │   │                           # (the table windows'), its title kept up to
+    │   │                           # date
     │   ├── useSidebarNotices.tsx   # The header pill's notices (`NoticesPanel`)
     │   │                           # and their dismissals: action dictionary,
     │   │                           # monitoring coverage, recommender thresholds,
@@ -331,8 +337,11 @@ frontend/
     │   │                           # /api/state-table — the last rows dimmed until
     │   │                           # the next state's land —, keeps each view's
     │   │                           # filters from one state and one opening to the
-    │   │                           # next, logs `state_table_*`
+    │   │                           # next, and the view worked in from one state to
+    │   │                           # the next, logs `state_table_*`
     │   │                           # (docs/features/state-tables.md)
+    │   ├── StateSwitcher.tsx       # Its title: the state on view among those it
+    │   │                           # goes to, named as their tabs
     │   ├── FlowsTable.tsx,         # Its three views, each a `TableSpec`
     │   ├── InjectionsTable.tsx,    # (utils/branchTable, injectionTable,
     │   ├── ConsignationsTable.tsx  # consignationTable) + its cells
@@ -427,7 +436,8 @@ frontend/
         │   │                          #   the click layer asks first)
         │   ├── actionPinData.ts       # - deltaVisuals: flow-delta colouring
         │   ├── actionPinRender.ts     # - actionPin{Data,Render}: overview pin layer
-        │   ├── highlights.ts          # - highlights: contingency / overload halos
+        │   ├── highlights.ts          # - highlights: contingency / overload halos,
+        │   │                          #   the inspected element's outline
         │   ├── edgeInfoDeclutter.ts   # - flow-value de-collision (slide along edge;
         │   │                          #   load-time pass invoked by svgBoost §6)
         │   ├── canvasProxy.ts         # - canvas gesture proxy: grouped Path2D copy
@@ -807,7 +817,11 @@ deep zoom). App.css binds `stroke-width: var(--nad-halo-w, 24px)` on the
 three halo classes (thin default if JS hasn't set it) — the contingency
 halo at 1.7 × that width and inserted first in `#nad-background-layer`, so
 an overload on its twin circuit leaves a yellow band around the orange
-(`docs/features/context-tab.md`). The var is only
+(`docs/features/context-tab.md`). The inspected element's outline
+(`.nad-inspected`: a blue rim at 0.75 × that width, a core in the diagram's
+background at 0.42 ×, inserted last) sits inside them; never name a class
+`.nad-highlight`, which pypowsybl's own `<style>` fades to 20 % opacity after
+App.css. The var is only
 written when the rounded px value changes, so it's free during a pan and
 re-evaluated on each settle. Guarded by the
 `nad_overload_halo_zoom_adaptive` Layer-4 invariant +
@@ -851,9 +865,9 @@ Modes:
   grouped `Path2D`s: one per resolved style (computed fill / stroke / width
   / dash) × 8×8 grid cell, in DOM paint order, `vector-effect:
   non-scaling-stroke` emulated by dividing the line width by the scale, the
-  overload / action / contingency halos drawn at the width
-  `computeHaloWidthPx` gives the live `--nad-halo-w` for the frame's zoom
-  (× 1.7 for the contingency halo, as App.css),
+  overload / action / contingency halos and the inspected element's outline
+  drawn at the width `computeHaloWidthPx` gives the live `--nad-halo-w` for the
+  frame's zoom (each times its factor in App.css: 1.7 for the contingency halo),
   plus an overview cache bitmap (2× the panel, ≤ 8 MP) blitted when zoomed
   out. During a gesture `usePanZoom` only redraws that canvas, stacked over
   the SVG — no `.svg-interacting` toggle, no viewBox write. The gesture

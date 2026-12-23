@@ -22,6 +22,7 @@ import DiagramLabelToggles from './DiagramLabelToggles';
 import ZoomControls from './ZoomControls';
 import InspectSearchField from './InspectSearchField';
 import { filterInspectables } from '../utils/inspectables';
+import { stateLabel } from '../utils/stateTables';
 import DetachedPlaceholder from './DetachedPlaceholder';
 import VisualizationTabBar, { ACTION_TAB_LABEL, OVERFLOW_TAB_LABEL } from './VisualizationTabBar';
 import ContextMapView from './ContextMapView';
@@ -461,11 +462,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     // Tab label adapts to the size of the applied contingency: N-1 for
     // a single disconnected element, N-2 / N-K for multi-element
     // studies, and a bare "Contingency" while no element is committed.
-    const contingencyTabLabel = useMemo(() => {
-        const k = selectedContingency.length;
-        if (k <= 0) return 'Contingency';
-        return `Contingency (N-${k})`;
-    }, [selectedContingency]);
+    const contingencyTabLabel = stateLabel('contingency', selectedContingency);
 
     // Overflow Analysis & Actions shows Geo unless asked for the
     // hierarchical graph — which needs an analysis' overflow file.

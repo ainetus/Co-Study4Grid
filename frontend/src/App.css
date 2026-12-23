@@ -210,16 +210,6 @@ This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface t
 
 /* ===== Highlight styles ===== */
 
-.nad-highlight {
-    stroke: var(--color-danger) !important;
-    stroke-width: 4px !important;
-    opacity: 1;
-}
-
-circle.nad-highlight {
-    fill: var(--color-danger) !important;
-}
-
 /* ===== Overflow Analysis tab — Geo view (OverflowGeoView) =====
    The overflow graph drawn over the dimmed N-1 NAD
    (utils/svg/overflowGeoRender.ts). Strokes keep their screen width
@@ -407,6 +397,38 @@ circle.nad-highlight {
    halo instead of one hiding the other. */
 .nad-contingency-highlight path, .nad-contingency-highlight line, .nad-contingency-highlight polyline, .nad-contingency-highlight rect, .nad-contingency-highlight polygon {
     stroke-width: calc(var(--nad-halo-w, 24px) * 1.7) !important;
+}
+
+/* The element the operator inspects (`applyInspectedOutline`): a blue stroke,
+   then one of the diagram's background inside it, both under the element,
+   which keeps its own colour. Narrower than the halos above and drawn over
+   them, so that an overload or the contingency still shows around it. Not
+   `.nad-highlight`: pypowsybl's stylesheet, inside the SVG, has a rule of
+   that name (opacity 0.2). */
+.nad-inspected :is(path, line, polyline, rect, polygon, circle) {
+    stroke: var(--color-brand) !important;
+    stroke-width: calc(var(--nad-halo-w, 24px) * 0.75) !important;
+    stroke-opacity: 1 !important;
+    stroke-dasharray: none !important;
+    fill: none !important;
+    stroke-linecap: round !important;
+    stroke-linejoin: round !important;
+    vector-effect: non-scaling-stroke !important;
+}
+.nad-inspected--core :is(path, line, polyline, rect, polygon, circle) {
+    stroke: var(--color-diagram-surface) !important;
+    stroke-width: calc(var(--nad-halo-w, 24px) * 0.42) !important;
+}
+/* A voltage level's disk, a transformer's windings: a ring, clear of the lines
+   and the labels that crowd there. */
+.nad-inspected circle {
+    stroke-width: 40px !important;
+}
+.nad-inspected--core circle {
+    stroke-width: 28px !important;
+}
+.nad-inspected :is(text, foreignObject) {
+    display: none !important;
 }
 
 /* For nodes (circles and rects), add a screen-space stroke to create a glowing
@@ -1096,6 +1118,43 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     color: var(--color-brand-strong);
     border-color: var(--color-brand);
 }
+/* The states of the state window, in its title bar: the one on view reads as
+   its tab does — bold, raised, over the tab's accent (inline). */
+.state-table__states {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+}
+.state-table__state {
+    padding: 3px 10px 2px;
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--color-text-secondary);
+    background: none;
+    border: 1px solid var(--color-border);
+    border-bottom-width: 3px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.state-table__state:hover:enabled {
+    color: var(--color-brand-strong);
+}
+.state-table__state:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 1px;
+}
+.state-table__state:disabled {
+    color: var(--color-text-tertiary);
+    font-style: italic;
+    cursor: default;
+}
+.state-table__state[aria-pressed='true'] {
+    font-weight: 700;
+    color: var(--color-text-primary);
+    background: var(--color-surface);
+}
 /* The state window's views (Flows, Injections, Consigned lines): tabs under
    its title bar, the one shown underlined in the brand colour. */
 .state-table__views {
@@ -1234,7 +1293,12 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
 }
 
 /* The table's rows: single-line, of a fixed height — the body draws only
-   the rows in sight. */
+   the rows in sight. Its borders are its cells' own: collapsed ones stay
+   behind when the header sticks, and the rows show through the gaps. */
+.action-table.data-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
 .data-table thead {
     position: sticky;
     top: 0;

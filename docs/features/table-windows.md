@@ -35,7 +35,9 @@ the app's window whole:
    (`useDetachedWindow.place`). Refused, or in a browser without the API, it
    opens in a window on the app's screen, for the operator to drag across.
 
-Closing that window closes the table.
+Closing that window closes the table. Its title names what it shows, and
+follows a state table from one state to the next (`Co-Study4Grid — Contingency
+(N-1) — table`).
 
 Whatever the window's size, the table inside takes its whole height —
 Combine's Computed Pairs table and Explore Pairs list included (the list

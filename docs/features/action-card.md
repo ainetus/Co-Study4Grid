@@ -344,12 +344,13 @@ max-loading row: wrapping under a full row, it cut the outcome summary in
 two, so it moved up to the card's actions.)
 
 It is the table of the **Remedial action** tab, opened from the card on the
-card's own action — which it also views (unless it already is), so the table
-and the diagram beside it show the same state. While open it follows the card
-on view: clicking another card shows that action's table. The Context,
-Network (N) and Contingency (N-1) tabs have theirs in the same window. Its
-columns, its filters, what a click on a row or on a substation does, and the
-backend behind it: [`state-tables.md`](state-tables.md).
+card's own action — which it also views, bringing its tab back when another is
+on view, so the table and the diagram beside it show the same state. While open
+it follows the card on view: clicking another card shows that action's table.
+The Context, Network (N) and Contingency (N-1) tabs have theirs in the same
+window, one press away in its title. Its columns, its filters, what a click on
+a row or on a substation does, and the backend behind it:
+[`state-tables.md`](state-tables.md).
 
 ## Design principles applied
 

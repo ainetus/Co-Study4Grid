@@ -12,6 +12,7 @@
  * `consignationTable`.
  */
 
+import { colors } from '../styles/tokens';
 import type { TabId } from '../types';
 import type { BranchTableRow } from './branchTable';
 import type { ConsignationRow } from './consignationTable';
@@ -19,6 +20,17 @@ import type { InjectionRow } from './injectionTable';
 
 /** A network state with tables: every tab but Overflow Analysis & Actions. */
 export type TableState = Exclude<TabId, 'overflow'>;
+
+/** The states, in their tabs' order. */
+export const TABLE_STATES: readonly TableState[] = ['context', 'n', 'contingency', 'action'];
+
+/** Their tabs' names and accents, in the tab bar and in the table window. */
+export const STATE_LABELS: Record<TableState, string> = {
+    context: 'Context', n: 'Network (N)', contingency: 'Contingency', action: 'Remedial action',
+};
+export const STATE_ACCENTS: Record<TableState, string> = {
+    context: colors.accent, n: colors.brand, contingency: colors.danger, action: 'var(--signal-action-target)',
+};
 
 /** The rows of each view. */
 export interface ViewRows {
@@ -46,9 +58,9 @@ export const VIEW_LABELS: Record<TableView, { label: string; tip: string }> = {
 /** What a click on a row, on a substation's name does on each state's tab. */
 export const STATE_TIPS: Record<TableState, { locate: string; sld: string }> = {
     context: { locate: 'Click the row: show it on the map', sld: 'Click: open its single-line diagram, in N' },
-    n: { locate: 'Click the row: zoom the diagram on it', sld: 'Click: open its single-line diagram, in N' },
-    contingency: { locate: 'Click the row: zoom the diagram on it', sld: 'Click: open its single-line diagram, after the contingency' },
-    action: { locate: 'Click the row: zoom the action\'s diagram on it', sld: 'Click: open its single-line diagram, after the action' },
+    n: { locate: 'Click the row: zoom the N diagram on it', sld: 'Click: open its single-line diagram, in N' },
+    contingency: { locate: 'Click the row: zoom the diagram after the contingency on it', sld: 'Click: open its single-line diagram, after the contingency' },
+    action: { locate: 'Click the row: zoom the diagram after the action on it', sld: 'Click: open its single-line diagram, after the action' },
 };
 
 /** The state the table is open on — the action's, of one action. */
@@ -100,6 +112,13 @@ export interface LocatedRow {
     vl?: string;
 }
 
+/** The element whose row was clicked last. */
+export interface MarkedElement {
+    id: string;
+    /** The tables open with its row in sight, not on their first rows. */
+    inSight: boolean;
+}
+
 /** How a table names the two states it compares, in its headers, and in its CSV. */
 export interface StateNames {
     /** The *before* column; null when the state has nothing to compare with. */
@@ -112,6 +131,11 @@ export interface StateNames {
 
 /** `N-1` — or `N-2`… for a contingency on several elements, as its tab says. */
 export const contingencyName = (contingency: readonly string[]): string => `N-${contingency.length || 1}`;
+
+/** A state as its tab names it — the contingency's says how many elements it
+ *  takes out, once there is one: `Contingency (N-2)`. */
+export const stateLabel = (state: TableState, contingency: readonly string[]): string =>
+    (state === 'contingency' && contingency.length > 0 ? `${STATE_LABELS[state]} (${contingencyName(contingency)})` : STATE_LABELS[state]);
 
 export const stateNames = ({ state, contingency }: Pick<StateTableData<unknown>, 'state' | 'contingency'>): StateNames => {
     const n1 = contingencyName(contingency);

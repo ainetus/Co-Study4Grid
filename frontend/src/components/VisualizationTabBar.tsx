@@ -9,13 +9,13 @@ import type { ActionOverviewFilters, TabId } from '../types';
 import type { DetachedTabsMap } from '../hooks/useDetachedTabs';
 import type { TabTables } from '../hooks/useStateTable';
 import { colors } from '../styles/tokens';
-import type { TableState } from '../utils/stateTables';
+import { STATE_ACCENTS, STATE_LABELS, type TableState } from '../utils/stateTables';
 import ActionFilterRings from './ActionFilterRings';
 import { Glyph } from './Glyph';
 
 /** The tab bar's labels, in one place (the detached windows' headers use them too). */
 export const OVERFLOW_TAB_LABEL = 'Overflow Analysis & Actions';
-export const ACTION_TAB_LABEL = 'Remedial action';
+export const ACTION_TAB_LABEL = STATE_LABELS.action;
 
 interface VisualizationTabBarProps {
     activeTab: TabId;
@@ -134,13 +134,13 @@ export default function VisualizationTabBar({
     const tabs: TabDef[] = [
         // Leftmost: the situation map, served from the snapshot taken at
         // load — it shows up well before the N NAD.
-        { id: 'context', label: 'Context', accentColor: colors.accent, placeholder: 'Load a study to see its situation map.' },
-        { id: 'n', label: 'Network (N)', accentColor: colors.brand, placeholder: 'Configure a network path in Settings to load the base-case diagram.' },
-        { id: 'contingency', label: contingencyTabLabel, accentColor: colors.danger, placeholder: 'Trigger a contingency from the dropdown to view the post-contingency state.' },
+        { id: 'context', label: STATE_LABELS.context, accentColor: STATE_ACCENTS.context, placeholder: 'Load a study to see its situation map.' },
+        { id: 'n', label: STATE_LABELS.n, accentColor: STATE_ACCENTS.n, placeholder: 'Configure a network path in Settings to load the base-case diagram.' },
+        { id: 'contingency', label: contingencyTabLabel, accentColor: STATE_ACCENTS.contingency, placeholder: 'Trigger a contingency from the dropdown to view the post-contingency state.' },
         { id: 'overflow', label: OVERFLOW_TAB_LABEL, accentColor: colors.success, placeholder: 'Trigger a contingency to see its overflow analysis and the remedial actions on its network.' },
         // Focused on one action: its id as a chip whose ✕ closes it (inside
         // the label so it does not collide with the diagram's top-right controls).
-        { id: 'action', label: actionChip || ACTION_TAB_LABEL, accentColor: 'var(--signal-action-target)', placeholder: `Select an action — a card in the action feed, or a pin on ${OVERFLOW_TAB_LABEL} — to see the network after it.` },
+        { id: 'action', label: actionChip || ACTION_TAB_LABEL, accentColor: STATE_ACCENTS.action, placeholder: `Select an action — a card in the action feed, or a pin on ${OVERFLOW_TAB_LABEL} — to see the network after it.` },
     ];
     return (
         <div style={{ display: 'flex', alignItems: 'center', borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>

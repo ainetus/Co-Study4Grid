@@ -20,20 +20,30 @@ own action ([`action-card.md`](action-card.md#the-table--every-flow-and-every-in
 
 **One window for every state.** A tab's ▤ opens it on that tab's state and
 brings the tab into view (unless the tab has a window of its own); pressed
-again, it closes it. ▤ on another tab moves the open window to that tab's
-state. The pictogram is lit on the tab whose table is open. It shows on a tab
-once the tab has something to read: a study, a contingency, a selected action.
+again, it closes it. The pictogram is lit on the tab whose table is open. It
+shows on a tab once the tab has something to read: a study, a contingency, a
+selected action.
+
+**Its title says the state, and goes to the others.** `Context | Network (N) |
+Contingency (N-1) | Remedial action`, named as the tabs: the state on view is
+raised, in the app's blue, over its tab's accent; under the title, what it is
+compared with (`N → N-1 (BATZEL61REICH)`). Pressing a state reads its table
+and brings its tab into view, so that the rows, the diagram beside them and
+what a click does are always of one state — ▤ on another tab does the same. A
+state with nothing to read yet is greyed, and its tooltip says what it waits
+for. *Remedial action* goes back to the action whose table was read last when
+no card is on view. A network without a Context map has no *Context*.
 
 It is a [table window](table-windows.md): in a browser window of its own
-beside the app, else floating, non-modal, over the network visualisation. Its
-title says the state and, under it, what it is compared with (`N → N-1
-(BATZEL61REICH)`); the two views are tabs under the title.
+beside the app — whose title then names the state too, for the taskbar —, else
+floating, non-modal, over the network visualisation. The two views are tabs
+under the title.
 
 **It stays until the operator closes it** (its ✕, or its own window closed) —
 not Escape, not a click elsewhere. It closes by itself only when its state
 goes: another study, the contingency cleared, the action out of the feed.
-Clicking on another tab leaves it on its state: the operator can read N's
-table beside the N-1 diagram.
+Clicking on another tab leaves it on its state — its title still says which:
+the operator can read N's table beside the N-1 diagram.
 
 - On an **action**, it follows the card on view: another card shows that
   action's table. With no card on view it keeps the last action. An action
@@ -45,13 +55,16 @@ table beside the N-1 diagram.
 **The filters outlive the window**: each view keeps its own from one state to
 the next and from one opening to the next, so that going from N to N-1 to an
 action keeps the same look at the grid. Another study starts them anew. The
-sort and the view picked last as long as the window is open.
+sort lasts as long as the window is open. So does the view the operator picked
+or worked in (a row clicked, a filter, a sort): it stays from one state to the
+next where the state has it, so that a production clicked on the Context tab is
+looked for among N's *Injections*, not its *Flows*.
 
 ## What a click does
 
 | State | A row | A substation's name |
 |---|---|---|
-| Context | shows the element on the map ([below](#on-the-context-map)) | opens its single-line diagram, in N |
+| Context | shows the element on the map ([below](#on-the-context-map)), then on the network state opened next | opens its single-line diagram, in N |
 | Network (N) | zooms the N diagram on it | opens it in N |
 | Contingency (N-1) | zooms the N-1 diagram on it | opens it after the contingency |
 | Remedial action | zooms the action's diagram on it | opens it after the action |
@@ -61,6 +74,28 @@ injection: a click on one zooms on its voltage level. The name is a button
 too, the keyboard's way in. While the table floats, the element is framed in
 the part of the diagram it leaves in sight (`utils/diagramOcclusion.ts`); the
 SLD comes in front of the table, and a click on the table brings it back.
+
+**Each click frames the element again**, the one already inspected included:
+after a pan, in another state, and on an action's diagram as soon as it is
+drawn (`useDiagrams.setInspectQueryForTab`: a request, served once).
+
+**The element is followed from one state to the next.**
+
+- In the tables, its row stays marked, and in sight as another state opens —
+  each sorts it elsewhere. A card's ▤ asks what its action does: that table
+  opens on the largest changes, the row marked wherever it is. Another
+  contingency, or the window closed, forgets it.
+- On the diagrams, it is **outlined in blue** in every state, for as long as
+  the Inspect field reads it: *Unzoom*, the field emptied or another element
+  take the outline off. That holds for every way to inspect one: a row, a name
+  in the sidebar or on a card, a voltage level's disk, the field itself.
+
+The outline (`applyInspectedOutline` in `utils/svg/highlights.ts`, drawn last
+by `useDiagramHighlights`) is two strokes beneath the element: a blue rim and a
+core in the diagram's background, so that the element keeps its voltage,
+loading or impact colour. It is narrower than an overload's halo and than the
+contingency's, which still show around it; around a voltage level or a
+transformer's windings it is a ring. The legend names it *Inspected element*.
 
 ## Flows — every branch
 
@@ -199,11 +234,12 @@ reloaded session) asks to open its card first, with **Retry**.
 
 A row of the Context tab's table frames its element on the map and marks it in
 the app's blue — a band along a line, a ring around a place — with a card
-*From the table: <name>* under the summary. The mark stays until its ✕ or
-another row, also once the table is closed. It is drawn under the consigned
-lines and the studied elements, so that a consigned line keeps its own colours
-on its band. Without a georeference the mark links the zones the element
-touches, or rings its zone, as the contingency's does.
+*From the table: <name>* under the summary. The network state opened next is
+framed on it too. The mark stays until its ✕ or another row, also once the
+table is closed. It is drawn under the consigned lines and the studied
+elements, so that a consigned line keeps its own colours on its band. Without a
+georeference the mark links the zones the element touches, or rings its zone,
+as the contingency's does.
 
 ## Contract
 
@@ -246,8 +282,8 @@ diagram has computed yet adds its load flow (0.1–0.6 s).
 | Side | Files |
 |---|---|
 | Backend | `state_table_api.py` (the route), `services/state_table_mixin.py` (positions the variants), `services/state_tables/` — `places.py` (names, voltage, region, country), `branch_rows.py`, `injection_rows.py`, `consignation_rows.py`, `context_tables.py` (the Context tab's two, from its snapshot) —, `services/injections.py` (generators, batteries and loads as one table, in the operator's signs; shared with the Context snapshot) |
-| Frontend | `hooks/useStateTable.ts` (which state is open, what a click does), `components/StateTableWindow.tsx` (the window: reading, views, filters, logging), `FlowsTable.tsx`, `InjectionsTable.tsx`, `ConsignationsTable.tsx` over `DataTable.tsx` / `DataTableCells.tsx` / `ColumnPicker.tsx`; `utils/stateTables.ts` (states, views, names), `dataTable.ts` (filters, sort, CSV — pure), `placeColumns.ts`, `branchTable.ts`, `injectionTable.ts`, `consignationTable.ts` (each view's columns) |
-| Tests | `test_state_tables.py`, `test_state_table_api.py`; `StateTableWindow.test.tsx`, `VisualizationTabBar.test.tsx`, `App.stateTables.test.tsx`, `useStateTable.test.ts`, `dataTable.test.ts`, `stateTables.test.ts`, `branchTable.test.ts`, `injectionTable.test.ts`, `consignationTable.test.ts`, the *action card's Table* block of `ActionFeed.test.tsx`, the *located* specs of `useContextMap.test.ts` / `ContextMapView.test.tsx`; row factories in `src/test/stateTables.ts` |
+| Frontend | `hooks/useStateTable.ts` (which state is open, the element marked, what a click does), `components/StateTableWindow.tsx` (the window: reading, views, filters, logging), `StateSwitcher.tsx` (the states, in its title), `FlowsTable.tsx`, `InjectionsTable.tsx`, `ConsignationsTable.tsx` over `DataTable.tsx` / `DataTableCells.tsx` / `ColumnPicker.tsx`; `utils/stateTables.ts` (states, views, names), `dataTable.ts` (filters, sort, CSV — pure), `placeColumns.ts`, `branchTable.ts`, `injectionTable.ts`, `consignationTable.ts` (each view's columns); the element on the diagrams: `useDiagrams.ts` (`inspectedElement`), `useDiagramHighlights.ts`, `utils/svg/highlights.ts` |
+| Tests | `test_state_tables.py`, `test_state_table_api.py`; `StateTableWindow.test.tsx`, `VisualizationTabBar.test.tsx`, `App.stateTables.test.tsx`, `useStateTable.test.ts`, `dataTable.test.ts`, `stateTables.test.ts`, `branchTable.test.ts`, `injectionTable.test.ts`, `consignationTable.test.ts`, the *action card's Table* block of `ActionFeed.test.tsx`, the *located* specs of `useContextMap.test.ts` / `ContextMapView.test.tsx`; the element on the diagrams: the *framed on its tab* block of `useDiagrams.test.ts`, the *outline* block of `useDiagramHighlights.test.ts`, `highlights.test.ts`; row factories in `src/test/stateTables.ts` |
 
 A view's columns are declared once, in its `TableSpec` (header, width, sort
 value, filter, CSV); `DataTable` draws any of them. To add a column: a field in

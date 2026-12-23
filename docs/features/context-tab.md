@@ -259,10 +259,11 @@ Columns, filters and export: [`state-tables.md`](state-tables.md).
 
 A click on a row frames its element on the map and marks it, named by a *From
 the table: …* card under the contingency's; the mark stays until its ✕ or
-another row. The map stays on it when the contingency's overloads come in, as
-after any move of the operator's; the next contingency is framed as usual. The
-element's position comes from `POST /api/context-map/elements`, like the
-contingency's (`useContextMap.locate`).
+another row. The network state opened next is framed on the element too. The
+map stays on it when the contingency's overloads come in, as after any move of
+the operator's; the next contingency is framed as usual. The element's position
+comes from `POST /api/context-map/elements`, like the contingency's
+(`useContextMap.locate`).
 
 ## Nuclear units
 

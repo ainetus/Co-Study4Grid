@@ -15,6 +15,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   **Contingency (N-1)** beside N, **Remedial action** beside the contingency
   (the card's table), **Context** on the situation as loaded. One window for
   all of them: another tab's ▤ moves it to that state, the same one closes it.
+- **From one state to another, in the table's title**: `Context | Network (N) |
+  Contingency (N-1) | Remedial action`, the one on view raised over its tab's
+  accent. Pressing a state reads its table and brings its tab into view. The
+  row last clicked stays marked, and in sight as each state opens; the view it
+  was clicked in stays too. In a window of its own, the window's title names
+  the state.
+- **A row clicked again frames its element again** — in another state, after a
+  pan, on an action's diagram still being drawn — where only another element
+  used to move the view. Clicked on the Context tab, it is framed on the
+  network state opened next as well.
+- **The element inspected is outlined in blue**, in every state and whatever it
+  was picked from — a row, a name in the sidebar or on a card, a voltage
+  level's disk, the Inspect field — until the field reads something else
+  (*Unzoom* empties it). It used to be faded instead: pypowsybl's own styles
+  name a `.nad-highlight` at 20 % opacity, the class the app gave it.
 - **Injections**, a second view beside *Flows*: every production, battery,
   load and exchange, its MW before, after and their change, its status (*Lost*,
   *Back in service*, *Disconnected*, *Off voltage*), its set point, Pmin / Pmax

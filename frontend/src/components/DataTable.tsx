@@ -22,7 +22,7 @@ import {
     type TableSort,
     type TableSpec,
 } from '../utils/dataTable';
-import type { LocatedRow } from '../utils/stateTables';
+import type { LocatedRow, MarkedElement } from '../utils/stateTables';
 import ColumnPicker from './ColumnPicker';
 
 /** What the state window hands to each of its tables. */
@@ -33,6 +33,8 @@ export interface StateTableProps {
     sort: TableSort | null;
     onSortChange: (next: TableSort) => void;
     onExport: (csv: string, nRows: number) => void;
+    /** The element whose row was clicked last. */
+    marked: MarkedElement | null;
     /** Show a row's element on its tab's diagram. */
     onLocate: (row: LocatedRow) => void;
     /** What a click on a row does, in its tooltip. */
@@ -93,7 +95,7 @@ const groupsOf = <Row,>(columns: readonly DataColumn<Row>[]): DataColumn<Row>[][
  */
 function DataTable<Row extends { id: string }>({
     name, nouns, rows, table, summary, cell, emptyText, exportTip,
-    filters, onFiltersChange, sort: pickedSort, onSortChange, onExport, onLocate, locateTip, dimmed, detached,
+    filters, onFiltersChange, sort: pickedSort, onSortChange, onExport, marked, onLocate, locateTip, dimmed, detached,
 }: DataTableProps<Row>) {
     const sort = shownSort(table, pickedSort);
     const { key: sortKey, dir: sortDir } = sort;
@@ -107,8 +109,6 @@ function DataTable<Row extends { id: string }>({
         [rows, table, filters.options],
     );
     const shownSummary = useMemo(() => summary(visibleRows), [summary, visibleRows]);
-    const [located, setLocated] = useState<string | null>(null);
-
     // ---- Windowed body ------------------------------------------------
     const bodyRef = useRef<HTMLDivElement>(null);
     // `rowH`: the rows' drawn height, read off the first one — the spacers
@@ -135,6 +135,18 @@ function DataTable<Row extends { id: string }>({
             observer?.disconnect();
         };
     }, [readView, detached, isEmpty]);
+    // The marked row, when the table opens on it: brought into sight if it
+    // is further down than the first screen.
+    const [opensAt] = useState(() => (marked?.inSight ? visibleRows.findIndex(row => row.id === marked.id) : -1));
+    useLayoutEffect(() => {
+        const el = bodyRef.current;
+        const line = el?.querySelector('tr[data-table-row]')?.getBoundingClientRect().height;
+        if (!el || !line || opensAt < 0) return;
+        const room = el.clientHeight - (el.querySelector('thead')?.getBoundingClientRect().height ?? 0);
+        if ((opensAt + 1) * line <= room) return;
+        el.scrollTop = (opensAt + 0.5) * line - room / 2;
+        readView();
+    }, [opensAt, readView]);
     const { rowH } = view;
     const viewHeight = view.height || 600; // jsdom measures nothing
     const first = Math.max(0, Math.floor(view.top / rowH) - OVERSCAN);
@@ -161,11 +173,6 @@ function DataTable<Row extends { id: string }>({
             ? { key: column.key, dir: sortDir === 'asc' ? 'desc' : 'asc' }
             : { key: column.key, dir: firstSortDir(column) });
     };
-    const locate = (row: Row) => {
-        setLocated(row.id);
-        onLocate(row);
-    };
-
     const { choice, columns } = table;
     const groups = groupsOf(columns);
     const nFilters = activeFilterCount(table, filters);
@@ -337,8 +344,8 @@ function DataTable<Row extends { id: string }>({
                                 data-testid={`${name}-row-${row.id}`}
                                 data-table-row
                                 aria-rowindex={first + i + 4}
-                                className={`data-table__row${row.id === located ? ' selected' : ''}`}
-                                onClick={() => locate(row)}
+                                className={`data-table__row${row.id === marked?.id ? ' selected' : ''}`}
+                                onClick={() => onLocate(row)}
                                 title={locateTip}
                                 style={{ height: ROW_H }}
                             >

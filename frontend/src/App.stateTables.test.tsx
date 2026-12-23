@@ -112,6 +112,18 @@ describe('App — the table window', () => {
         expect(mockApi.getStateTable).toHaveBeenLastCalledWith({ state: 'contingency', view: 'flows', contingency: ['BRANCH_A'], actionId: null });
         expect(panel().dataset.activeTab).toBe('contingency');
 
+        // From the window's title to N and back: the tab comes along. No
+        // Context for this network; no action to read yet.
+        const states = within(screen.getByTestId('state-table-states'));
+        expect(states.getAllByRole('button').map(b => `${b.textContent}${(b as HTMLButtonElement).disabled ? ' (off)' : ''}`))
+            .toEqual(['Network (N)', 'Contingency (N-1)', 'Remedial action (off)']);
+        fireEvent.click(states.getByText('Network (N)'));
+        await waitFor(() => expect(mockApi.getStateTable).toHaveBeenLastCalledWith({ state: 'n', view: 'flows', contingency: [], actionId: null }));
+        expect(panel().dataset.activeTab).toBe('n');
+        fireEvent.click(states.getByText('Contingency (N-1)'));
+        await waitFor(() => expect(screen.getByTestId('state-table-subtitle')).toHaveTextContent('N → N-1 (Line A)'));
+        expect(panel().dataset.activeTab).toBe('contingency');
+
         // The contingency cleared, its table has nothing left to show.
         await userEvent.click(screen.getByTestId('sidebar-summary-clear'));
         await waitFor(() => expect(screen.queryByTestId('state-table-panel')).toBeNull());
@@ -141,5 +153,13 @@ describe('App — the table window', () => {
         expect(mockApi.getStateTable).toHaveBeenLastCalledWith({ state: 'action', view: 'flows', contingency: [], actionId: 'ACT1' });
         await waitFor(() => expect(mockApi.getActionVariantDiagram).toHaveBeenCalledWith('ACT1'));
         expect(offered()).toEqual(['n', 'contingency', 'action']);
+
+        // To N, then to the action again: its table, on its tab.
+        fireEvent.click(screen.getByTestId('state-table-state-n'));
+        expect(panel().dataset.activeTab).toBe('n');
+        fireEvent.click(screen.getByTestId('state-table-state-action'));
+        expect(panel().dataset.activeTab).toBe('action');
+        await waitFor(() => expect(mockApi.getStateTable).toHaveBeenLastCalledWith({ state: 'action', view: 'flows', contingency: [], actionId: 'ACT1' }));
+        expect(mockApi.getActionVariantDiagram).toHaveBeenCalledTimes(1);
     });
 });

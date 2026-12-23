@@ -7,14 +7,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import type { TableStates } from '../hooks/useStateTable';
 import { colors, radius, text } from '../styles/tokens';
 import type { ActionDetail } from '../types';
 import { apiErrorMessage, hasErrorCode } from '../utils/apiError';
 import { NO_FILTERS, type TableFilters, type TableSort } from '../utils/dataTable';
 import { interactionLogger } from '../utils/interactionLogger';
 import {
-    STATE_TIPS, STATE_VIEWS, VIEW_LABELS, contingencyName, csvFileName, viewOf,
-    type LocatedRow, type StateTable, type TableState, type TableTarget, type TableView,
+    STATE_TIPS, STATE_VIEWS, VIEW_LABELS, contingencyName, csvFileName, stateLabel, viewOf,
+    type LocatedRow, type MarkedElement, type StateTable, type TableState, type TableTarget, type TableView,
 } from '../utils/stateTables';
 import ActionName from './ActionName';
 import ConsignationsTable from './ConsignationsTable';
@@ -23,10 +24,15 @@ import FloatingWindow, { WindowToggleButton, type FloatingShell } from './Floati
 import FlowsTable from './FlowsTable';
 import { Glyph } from './Glyph';
 import InjectionsTable from './InjectionsTable';
+import StateSwitcher from './StateSwitcher';
 
 interface StateTableWindowProps {
     /** The state whose tables are open; null: closed. */
     target: TableTarget | null;
+    /** The states it goes to, from its title bar. */
+    states: TableStates;
+    /** The element whose row was clicked last, in whichever state. */
+    marked: MarkedElement | null;
     /** The committed contingency (ids) — the N-1 state's. */
     contingency: readonly string[];
     /** The target action, as last simulated: read again when it changes. */
@@ -50,12 +56,13 @@ interface Load {
 
 /** What one opening holds — a closed window keeps no grid-sized table. */
 interface Opening {
-    /** The view the operator picked; null: the state's first. */
+    /** The view the operator picked, or worked in — clicked a row, filtered, sorted; null: the state's first. */
     view: TableView | null;
     loads: Partial<Record<TableView, Load>>;
     sorts: Partial<Record<TableView, TableSort>>;
 }
 
+const TITLE_ID = 'state-table-title';
 const CLOSED: Opening = { view: null, loads: {}, sorts: {} };
 const NO_ELEMENTS: readonly string[] = [];
 
@@ -73,14 +80,14 @@ const downloadCsv = (name: string, csv: string) => {
     URL.revokeObjectURL(url);
 };
 
-/** The state in the title bar: its name, and what it is read beside. */
-const titleOf = (state: TableState, contingency: readonly string[], displayName: (id: string) => string): { title: string; subtitle: string } => {
+/** What a state's table reads, and what it is read beside. */
+const subtitleOf = (state: TableState, contingency: readonly string[], displayName: (id: string) => string): string => {
     const n1 = `${contingencyName(contingency)}${contingency.length ? ` (${contingency.map(displayName).join(' + ')})` : ''}`;
     switch (state) {
-        case 'context': return { title: 'Situation', subtitle: 'As the network file gives it, before any load flow' };
-        case 'n': return { title: 'Network (N)', subtitle: 'The reference state, before any contingency' };
-        case 'contingency': return { title: `Contingency (${contingencyName(contingency)})`, subtitle: `N → ${n1}` };
-        case 'action': return { title: 'Remedial action', subtitle: `${n1} → after the action` };
+        case 'context': return 'The situation as the network file gives it, before any load flow';
+        case 'n': return 'The reference state, before any contingency';
+        case 'contingency': return `N → ${n1}`;
+        case 'action': return `${n1} → after the action`;
     }
 };
 
@@ -91,17 +98,19 @@ const DIVERGED: Record<TableState, string> = {
 /**
  * The table window of the network states: one window for the Context, N,
  * Contingency and Remedial action tabs, opened by the ▤ of each tab — or an
- * action card's. Its views are tabs: *Flows* and *Injections* of a state,
+ * action card's. Its title says which state it shows and goes to the others
+ * (`StateSwitcher`). Its views are tabs: *Flows* and *Injections* of a state,
  * *Injections* and *Consigned lines* of the situation. It floats over the
  * diagrams (moved by its title bar, resized from its corner) or stands in a
  * window of its own; the operator closes it.
  *
  * Each view keeps its filters from one state to the next, and from one
  * opening to the next: going from N to N-1 to an action, the operator keeps
- * the same look at the grid.
+ * the same look at the grid — the view they work in where the state has it,
+ * and the element last clicked marked.
  */
 const StateTableWindow: React.FC<StateTableWindowProps> = ({
-    target, contingency, details, actionScores, displayName, monitoringFactor, studyGeneration, onClose, onLocate, onOpenSld,
+    target, states, marked, contingency, details, actionScores, displayName, monitoringFactor, studyGeneration, onClose, onLocate, onOpenSld,
 }) => {
     const [opening, setOpening] = useState<Opening>(CLOSED);
     const [filters, setFilters] = useState<Partial<Record<TableView, TableFilters>>>({});
@@ -189,21 +198,29 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
 
     const content = (shell: FloatingShell) => {
         if (!state || !view) return null;
-        const { title, subtitle } = titleOf(state, table?.state === state ? table.contingency : contingency, displayName);
+        const subtitle = subtitleOf(state, table?.state === state ? table.contingency : contingency, displayName);
+        const keepView = () => setOpening(o => (o.view === view ? o : { ...o, view }));
         const shared: StateTableProps = {
             filters: viewFilters,
-            onFiltersChange: next => setFilters(f => ({ ...f, [view]: next })),
+            onFiltersChange: next => {
+                keepView();
+                setFilters(f => ({ ...f, [view]: next }));
+            },
             sort: opening.sorts[view] ?? null,
             onSortChange: next => {
                 interactionLogger.record('state_table_sorted', { state, view, action_id: actionId, column: next.key, direction: next.dir });
-                setOpening(o => ({ ...o, sorts: { ...o.sorts, [view]: next } }));
+                setOpening(o => ({ ...o, view, sorts: { ...o.sorts, [view]: next } }));
             },
             onExport: (csv, nRows) => {
                 if (!table) return;
                 downloadCsv(csvFileName(table), csv);
                 interactionLogger.record('state_table_exported', { state, view, action_id: actionId, n_rows: nRows });
             },
-            onLocate,
+            marked,
+            onLocate: row => {
+                keepView();
+                onLocate(row);
+            },
             onOpenSld,
             locateTip: STATE_TIPS[state].locate,
             sldTip: STATE_TIPS[state].sld,
@@ -222,16 +239,18 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
                     }}
                 >
                     <div style={{ flex: 1, minWidth: 0 }}>
-                        <h2 id="state-table-title" style={{ margin: 0, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <Glyph kind="ranked" size={16} />
-                            {title}
+                            <StateSwitcher states={states} state={state} contingency={contingency} titleId={TITLE_ID} />
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '0 10px', marginTop: '4px', fontSize: text.xs, color: colors.textTertiary }}>
                             {state === 'action' && actionId && (
-                                <span style={{ fontWeight: 500, color: colors.textSecondary, fontSize: text.sm }}>
+                                <span style={{ fontWeight: 600, color: colors.textSecondary, fontSize: text.sm }}>
                                     <ActionName id={actionId} displayName={displayName} details={details} actionScores={actionScores} testId="state-table-action" />
                                 </span>
                             )}
-                        </h2>
-                        <div data-testid="state-table-subtitle" style={{ fontSize: text.xs, color: colors.textTertiary, marginTop: '2px' }}>{subtitle}</div>
+                            <span data-testid="state-table-subtitle">{subtitle}</span>
+                        </div>
                     </div>
                     <WindowToggleButton shell={shell} testId="state-table-window" />
                     <button type="button" data-testid="state-table-close" onClick={onClose} aria-label="Close the table" title="Close the table"
@@ -278,7 +297,8 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
                     </div>
                 )}
 
-                {/* Keyed by the state it reads: another one starts at the top. */}
+                {/* Keyed by the state it reads: another one starts at the top,
+                    or on the marked element. */}
                 {table?.view === 'flows' && <FlowsTable key={table.state} data={table} monitoringFactor={monitoringFactor} {...shared} />}
                 {table?.view === 'injections' && <InjectionsTable key={table.state} data={table} {...shared} />}
                 {table?.view === 'consignations' && <ConsignationsTable key={table.state} data={table} {...shared} />}
@@ -291,9 +311,9 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
         <FloatingWindow
             open={target != null}
             name="costudy4grid_state_table"
-            title="Flows & injections"
+            title={state ? `${stateLabel(state, contingency)} — table` : 'Table'}
             testId="state-table-panel"
-            labelledBy="state-table-title"
+            labelledBy={TITLE_ID}
             onClose={onClose}
             onWindowChange={(detached, auto) => {
                 if (detached) interactionLogger.record('state_table_detached', { state, view, action_id: actionId, auto });

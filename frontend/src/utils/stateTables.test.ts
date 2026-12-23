@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { stateTable } from '../test/stateTables';
-import { STATE_VIEWS, contingencyName, countryLabel, csvFileName, stateNames, viewOf } from './stateTables';
+import { STATE_VIEWS, TABLE_STATES, contingencyName, countryLabel, csvFileName, stateLabel, stateNames, viewOf } from './stateTables';
 
 describe('the views of a state', () => {
     it('are the injections and the consigned lines of the situation, the flows and the injections of the others', () => {
@@ -31,6 +31,11 @@ describe('the names of the states', () => {
         expect(contingencyName([])).toBe('N-1');
         expect(stateNames({ state: 'contingency', contingency: ['A', 'B'] })).toMatchObject({ before: 'N', after: 'N-2' });
         expect(stateNames({ state: 'action', contingency: ['A'] })).toMatchObject({ before: 'N-1', after: 'After' });
+    });
+
+    it('are their tabs\'', () => {
+        expect(TABLE_STATES.map(state => stateLabel(state, ['A', 'B']))).toEqual(['Context', 'Network (N)', 'Contingency (N-2)', 'Remedial action']);
+        expect(stateLabel('contingency', [])).toBe('Contingency');
     });
 
     it('have none before a state on its own', () => {
