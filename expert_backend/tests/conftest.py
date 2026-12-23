@@ -19,7 +19,7 @@ can run against the real implementations.
 
 import sys
 import importlib
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # ---------------------------------------------------------------------------
 # Mock heavy domain packages that are not available in test environments.
@@ -190,6 +190,26 @@ def reset_config():
     for k, v in _CONFIG_DEFAULTS.items():
         if k not in config_dict:
             setattr(config, k, v)
+
+
+@pytest.fixture
+def stub_network_variants():
+    """Give ``RecommenderService`` a stand-in network, with its N and contingency variants.
+
+    For the tests that mock ``_get_simulation_env``: ``simulate_manual_action`` also
+    positions the base network on these variants. Without a study, that network would be
+    read from ``config.ENV_PATH``, the recommender's sample grid, which its PyPI package
+    does not ship.
+    """
+    from expert_backend.services.recommender_service import RecommenderService
+
+    with patch.multiple(
+        RecommenderService,
+        _get_base_network=MagicMock(),
+        _get_n_variant=MagicMock(return_value="N_state_cached"),
+        _get_contingency_variant=MagicMock(return_value="contingency_state"),
+    ):
+        yield
 
 
 @pytest.fixture
