@@ -15,12 +15,17 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def mock_services():
-    """Patch both singleton services before importing the app."""
+    """Patch both singleton services before importing the app.
+
+    ``freeze_study`` too: only the real service's ``reset()`` undoes it.
+    """
     with patch(
         "expert_backend.main.network_service"
     ) as mock_ns, patch(
         "expert_backend.main.recommender_service"
-    ) as mock_rs:
+    ) as mock_rs, patch(
+        "expert_backend.main.freeze_study"
+    ):
         yield mock_ns, mock_rs
 
 
@@ -1724,6 +1729,35 @@ class TestConfigLoad:
         assert response.status_code == 200
         context_map.capture.assert_called_once_with(
             mock_ns.network, None, "/n", vl_names=mock_ns.voltage_level_namer.return_value)
+
+    def test_the_study_is_frozen_once_everything_is_loaded(self, client, mock_services):
+        from expert_backend import main
+
+        mock_ns, mock_rs = mock_services
+        mock_rs._dict_action = {}
+        mock_rs.get_active_model_name.return_value = "expert"
+        mock_rs.get_compute_overflow_graph.return_value = True
+        mock_ns.get_disconnectable_elements.return_value = []
+        mock_ns.get_monitored_elements.return_value = []
+        steps = []
+        mock_rs.reset.side_effect = lambda: steps.append("reset")
+        mock_ns.load_network.side_effect = lambda _path: steps.append("load")
+        mock_rs.update_config.side_effect = lambda _config: steps.append("update_config")
+        main.freeze_study.side_effect = lambda: steps.append("freeze")
+        with patch("expert_backend.main.context_map_service"):
+            response = client.post("/api/config", json={"network_path": "/n", "action_file_path": "/a"})
+        assert response.status_code == 200
+        assert steps == ["reset", "load", "update_config", "freeze"]
+
+    def test_a_failed_load_freezes_nothing(self, client, mock_services):
+        from expert_backend import main
+
+        mock_ns, _ = mock_services
+        mock_ns.load_network.side_effect = FileNotFoundError("/n")
+        with patch("expert_backend.main.context_map_service"):
+            response = client.post("/api/config", json={"network_path": "/n", "action_file_path": "/a"})
+        assert response.status_code == 400
+        main.freeze_study.assert_not_called()
 
 
 class TestStudyMutationBusyGate:

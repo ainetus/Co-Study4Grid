@@ -56,6 +56,7 @@ from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
 from expert_backend.services.state_table_mixin import StateTableMixin
+from expert_backend.services.study_gc import unfreeze_study
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +181,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
 
     def reset(self) -> None:
         """Clear all cached analysis state. Called when loading a new study."""
+        # The garbage collector sees the previous study again, to free it once
+        # the fields below let go of it (`/api/config` froze it when loaded).
+        unfreeze_study()
         # Model selection goes back to the defaults FIRST — same ordering
         # as the rest of this method (state cleared before the caller
         # loads the next study's configuration).

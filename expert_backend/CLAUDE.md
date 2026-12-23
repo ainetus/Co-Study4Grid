@@ -151,6 +151,9 @@ expert_backend/
 │   │                              # @with_network_lock_stream decorators over
 │   │                              # the variant-switching entry points. See the
 │   │                              # "Concurrency ownership" section below.
+│   ├── study_gc.py                # freeze_study (end of /api/config) /
+│   │                              # unfreeze_study (reset()): the loaded study
+│   │                              # kept out of the garbage collector's way
 │   ├── api_errors.py              # D2 (2026-07) — unified {detail, code} error
 │   │                              # envelope: AppHTTPException + the three
 │   │                              # FastAPI exception handlers installed by
@@ -558,6 +561,14 @@ follow-ups in
   Add it here too — otherwise it WILL leak across studies (see the
   `_layout_cache` regression fixed on
   `claude/fix-grid-layout-reset-8TYEV`).
+
+- **Garbage collector**: `/api/config` ends with `freeze_study()`
+  (`services/study_gc.py`): the study leaves the collector's view, which
+  would walk its several hundred thousand objects at every full collection.
+  `reset()` starts with `unfreeze_study()`: what is frozen and holds itself
+  in a cycle, the network included, is not freed before that. So whatever a
+  study replaces along the way (an analysis, a diagram) belongs after the
+  load, as it does today.
 
 - **Drain order matters**: `reset()` calls
   `_drain_pending_base_nad_prefetch()` FIRST so a still-running

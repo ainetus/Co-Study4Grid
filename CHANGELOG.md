@@ -78,6 +78,27 @@ it a loop (`reconnection_loops`).
 - Line widths are unchanged. Graphs drawn before 0.3.6 carry no tag:
   nothing to click, nothing else changes.
 
+### Performance — the overflow graph takes 3 to 7 times less time
+
+- **The *Overflow analysis* stage of Analyze & Suggest**: 8.6 → 1.4 s for the
+  first graph of a study on the European 220-400 kV grid, 6.1 → 1.25 s for the
+  next ones; 1.9 → 0.4 s and 1.4 → 0.35 s on France 225/400 kV. Nearly all of it
+  comes from `expert_op4grid_recommender` and ExpertOp4Grid 0.3.6.post1, which
+  did the same work twice, or on every branch of the grid when fewer than 150
+  are drawn. Same graphs, same suggestions.
+- **No contingency freezes the backend for half an hour any more**: the overflow
+  graph of `way_178441344-400`, on the 380/400 kV grid, took 34 minutes, during
+  which the backend answered nothing. Its complete analysis now takes 10 to 14 s.
+- **A study always gives the same graph**: on the RTE grids (France THT), of two
+  equally short paths the one drawn depended on the process, and with it, at
+  times, the suggestions.
+- **The study is kept out of the way of Python's garbage collector**
+  (`services/study_gc.py`), which walked its several hundred thousand objects at
+  every full collection: 0.5 to 0.7 s less per complete analysis on the two large
+  grids.
+- See `docs/performance/overflow-graph-step-audit-2026-12.md`; its benchmark is
+  `benchmarks/bench_overflow_graph.py`.
+
 ### Fixes — Combine Actions fills its window
 
 - The Computed Pairs table and the Explore Pairs list take the window's
