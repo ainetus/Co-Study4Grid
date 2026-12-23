@@ -36,6 +36,7 @@ from expert_backend.services.gzip_response import (  # moved out for the size ce
 )
 from expert_backend.context_map_api import install_context_map_routes
 from expert_backend.overflow_graph_api import install_overflow_graph_routes
+from expert_backend.state_table_api import install_state_table_routes
 from expert_backend.game_api import install_game_routes
 from expert_backend.services.context_map import context_map_service
 from expert_backend.services.network_service import network_service
@@ -80,6 +81,8 @@ _STUDY_BUSY_DETAIL = (
 
 # Context tab routes (GET /api/context-map, POST /api/context-map/elements).
 install_context_map_routes(app)
+# The tabs' tables (POST /api/state-table).
+install_state_table_routes(app)
 
 # --- User config file management ---
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -852,18 +855,6 @@ def get_action_variant_diagram(request: ActionVariantRequest, http_request: Requ
     except Exception as e:
         logger.exception("API boundary error")
         raise HTTPException(status_code=400, detail=str(e))
-
-@app.post("/api/action-branch-table")
-def get_action_branch_table(request: ActionVariantRequest, http_request: Request) -> Response:
-    """Every branch's flow and loading before (N-1) and after the action —
-    the action card's *Table*. Same ``ACTION_RESULT_UNAVAILABLE`` as the
-    action diagram when the backend holds no simulated state for it."""
-    try:
-        table = recommender_service.get_action_branch_table(request.action_id)
-    except ActionResultUnavailableError as e:
-        logger.info("action-branch-table: %s", e)
-        raise AppHTTPException(status_code=400, detail=str(e), code=CODE_ACTION_RESULT_UNAVAILABLE)
-    return _maybe_gzip_json(table, http_request)
 
 @app.post("/api/contingency-diagram-patch")
 def get_contingency_diagram_patch(request: AnalysisRequest, http_request: Request) -> Response:

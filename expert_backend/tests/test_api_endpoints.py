@@ -309,30 +309,6 @@ class TestGetN1Diagram:
         assert response.status_code == 422
 
 
-class TestGetActionBranchTable:
-    def test_returns_the_table(self, client, mock_services):
-        _, mock_rs = mock_services
-        mock_rs.get_action_branch_table.return_value = {
-            "action_id": "act_1", "contingency": ["L_CONT"], "zone_mesh": "country",
-            "countries": {"FR": "France"}, "lf_converged": True, "lf_status": "CONVERGED",
-            "non_convergence": None,
-            "rows": [{"id": "L1", "p_before": 10.0, "p_after": 12.0, "p_delta": 2.0}],
-        }
-        response = client.post("/api/action-branch-table", json={"action_id": "act_1"})
-        assert response.status_code == 200
-        assert response.json()["rows"][0]["p_delta"] == 2.0
-        mock_rs.get_action_branch_table.assert_called_once_with("act_1")
-
-    def test_no_simulated_state_is_tagged_for_the_client(self, client, mock_services):
-        from expert_backend.services.diagram_mixin import ActionResultUnavailableError
-
-        _, mock_rs = mock_services
-        mock_rs.get_action_branch_table.side_effect = ActionResultUnavailableError("no obs")
-        response = client.post("/api/action-branch-table", json={"action_id": "act_1"})
-        assert response.status_code == 400
-        assert response.json()["code"] == "ACTION_RESULT_UNAVAILABLE"
-
-
 # ------------------------------------------------------------------
 # SVG DOM recycling — patch endpoints
 # ------------------------------------------------------------------

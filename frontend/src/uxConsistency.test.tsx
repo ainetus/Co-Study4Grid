@@ -264,6 +264,20 @@ describe('UX consistency — overload-halo width is zoom-adaptive (smooth, no ti
         );
     });
 
+    it("outlines the inspected element inside those halos, under a class pypowsybl does not style", () => {
+        const css = readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+        const share = (selector: string) => Number(css.match(
+            new RegExp(`\\${selector} :is\\([^{]*{[^}]*stroke-width:\\s*calc\\(var\\(--nad-halo-w,\\s*24px\\)\\s*\\*\\s*([\\d.]+)\\)`, 's'),
+        )?.[1]);
+        // The blue stroke leaves some of an overload's halo (1 x) in sight, and
+        // the background stroke inside it some of the blue.
+        expect(share('.nad-inspected')).toBeLessThan(0.9);
+        expect(share('.nad-inspected--core')).toBeLessThan(share('.nad-inspected') - 0.2);
+        // The stylesheet pypowsybl puts in each NAD comes after App.css:
+        // `.nad-highlight { opacity: 0.2; }` faded the element meant to stand out.
+        expect(css).not.toMatch(/\.nad-highlight\s*[{,]/);
+    });
+
     it('drives the var continuously from the zoom ratio (no tier-stepped width) in usePanZoom', () => {
         const hook = readFileSync(resolve(__dirname, 'hooks/usePanZoom.ts'), 'utf-8');
         // usePanZoom writes --nad-halo-w from a continuous ratio function, not a
