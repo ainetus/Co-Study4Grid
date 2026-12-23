@@ -78,22 +78,26 @@ it a loop (`reconnection_loops`).
 - Line widths are unchanged. Graphs drawn before 0.3.6 carry no tag:
   nothing to click, nothing else changes.
 
-### Performance — overflow graphs build faster, the first of a study above all
+### Performance — the overflow graph takes 3 to 7 times less time
 
-- **The first graph of a study takes 30 to 40 % less time**: 5.7 → 3.6 s on the
-  European 220-400 kV grid, 7.0 → 4.1 s on MATPOWER RTE, 1.2 → 0.75 s on
-  France 225/400 kV. The recommender parsed the network file twice more to read
-  the voltage levels' kV and names; the app now hands them over from the
-  network it holds (`services/analysis/voltage_level_tables.py`). On the
-  multi-player Space, where each study starts a process, every study gains it.
-- **The next ones too**: 4.1 → 3.7 s and 5.0 → 4.1 s on the two large grids.
-  Once loaded, a study leaves the view of Python's garbage collector, which
-  walked its several hundred thousand objects three or four times per graph
-  (`services/study_gc.py`, undone by `reset()`). The rest of an analysis gains
-  too: 1.2 s of collector pauses less on the European grid.
-- Same graphs on the 27 contingencies compared over five grids, same memory.
-  See `docs/performance/overflow-graph-step-audit-2026-12.md`, which also lists
-  what is left to gain in the libraries.
+- **The *Overflow analysis* stage of Analyze & Suggest**: 8.6 → 1.4 s for the
+  first graph of a study on the European 220-400 kV grid, 6.1 → 1.25 s for the
+  next ones; 1.9 → 0.4 s and 1.4 → 0.35 s on France 225/400 kV. Nearly all of it
+  comes from `expert_op4grid_recommender` and ExpertOp4Grid 0.3.6.post1, which
+  did the same work twice, or on every branch of the grid when fewer than 150
+  are drawn. Same graphs, same suggestions.
+- **No contingency freezes the backend for half an hour any more**: the overflow
+  graph of `way_178441344-400`, on the 380/400 kV grid, took 34 minutes, during
+  which the backend answered nothing. Its complete analysis now takes 10 to 14 s.
+- **A study always gives the same graph**: on the RTE grids (France THT), of two
+  equally short paths the one drawn depended on the process, and with it, at
+  times, the suggestions.
+- **The study is kept out of the way of Python's garbage collector**
+  (`services/study_gc.py`), which walked its several hundred thousand objects at
+  every full collection: 0.5 to 0.7 s less per complete analysis on the two large
+  grids.
+- See `docs/performance/overflow-graph-step-audit-2026-12.md`; its benchmark is
+  `benchmarks/bench_overflow_graph.py`.
 
 ### Fixes — Combine Actions fills its window
 

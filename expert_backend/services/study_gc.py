@@ -8,8 +8,7 @@
 
 A study is several hundred thousand Python objects (361,000 on the European
 grid) that live until the next one is loaded. Every full collection walks them
-all, three or four times per overflow graph and 0.2 to 0.3 s each time, to free
-none of them.
+all, 0.2 to 0.3 s each time, to free none of them.
 
 See docs/performance/overflow-graph-step-audit-2026-12.md (G4).
 """
@@ -19,8 +18,9 @@ import gc
 
 _PYTHON_DEFAULTS = gc.get_threshold()
 # With the study out of view little is left in it, and Python runs a full
-# collection each time that grows by a quarter: twelve per overflow graph with
-# its own first threshold (700 new objects), one at most with this one.
+# collection each time that grows by a quarter: on the European grid, five or
+# six per analysis with its own first threshold (700 new objects), one at most
+# with this one.
 _WITH_A_STUDY = (10_000, 10, 10)
 
 
