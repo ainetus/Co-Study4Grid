@@ -514,7 +514,9 @@ follow-ups in
   It also hands the recommender the voltage levels of the loaded network
   (`share_voltage_levels`), which the first overflow graph would otherwise
   read by parsing the file twice more. That fills two private caches of the
-  library: `test_voltage_level_tables.py` fails if a release moves them.
+  library: `test_voltage_level_tables.py` fails if a release moves them. The
+  recommender does without from 0.3.6.post1: delete the helper once the pin
+  asks for that version.
 
 - **Context-tab snapshot**: between `network_service.load_network()` and
   `recommender_service.update_config()`, `/api/config` calls

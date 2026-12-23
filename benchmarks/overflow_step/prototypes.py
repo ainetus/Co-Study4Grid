@@ -4,7 +4,7 @@
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
 
-"""Prototypes of the gains still to ship for the overflow-graph step, one function per gain.
+"""Prototypes of the gains for the overflow-graph step, one function per gain.
 
 Each one monkeypatches the installed libraries (written for
 ``expert_op4grid_recommender`` 0.3.4.post2 and ``expertop4grid`` 0.3.4, checked
@@ -14,9 +14,9 @@ for the changes, which belong in the libraries' own code. The two gains that
 belong to the app (G1, G4) ship there. ``bench_overflow_graph.py --compare``
 times the others and checks that the graphs they build are the original ones.
 
-ExpertOp4Grid has its own (``IN_EXPERTOP4GRID``) from the release after 0.3.6:
-``install`` passes over them on such a version. Delete them once the app
-requires it.
+From 0.3.6.post1 the libraries have all of them but ``no_layout``
+(``IN_EXPERTOP4GRID``, ``IN_RECOMMENDER``): ``install`` passes over them on such
+a version. Delete them once the app requires it.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ import pandas as pd
 def single_lf() -> None:
     """The state after the cut solved once.
 
-    Today ``check_simu_overloads`` solves it to know that it converges, reads a
+    Up to 0.3.6 ``check_simu_overloads`` solves it to know that it converges, reads a
     whole observation and drops everything; ``compute_flow_changes_and_rho``
     then solves it again. Here the check solves it on the variant the graph
     reads. A check that does not converge takes today's DC fallback, unchanged.
@@ -170,8 +170,8 @@ def antennas() -> None:
 def style_drawn() -> None:
     """Colours, shapes and labels set on the drawn elements only.
 
-    Today they are set on every voltage level and line, then the gray ones —
-    97 % of the European grid — are dropped before the drawing.
+    Up to 0.3.6 they are set on every voltage level and line, then the gray
+    ones, 99 % of the European grid, are dropped before the drawing.
     """
     import expert_op4grid_recommender.pipeline as pipeline
     from alphaDeesp.core.graphs import overflow_renderer as renderer
@@ -429,6 +429,7 @@ def extra_lf() -> None:
 
 GAINS = ("null_flow", "single_lf", "loops", "colour_views", "style_drawn", "antennas", "flow_arrays", "one_dot")
 IN_EXPERTOP4GRID = ("null_flow", "loops", "colour_views", "one_dot")
+IN_RECOMMENDER = ("single_lf", "style_drawn", "antennas", "flow_arrays")
 SETS = {
     "all": GAINS,  # the file keeps its drawing
     "all_no_layout": GAINS[:-1] + ("no_layout",),
@@ -436,14 +437,18 @@ SETS = {
 
 
 def install(names: str) -> None:
-    """Install a comma-separated list of prototypes, or one of ``SETS``, but for those the library has."""
+    """Install a comma-separated list of prototypes, or one of ``SETS``, but for those the libraries have."""
     from alphaDeesp.core.graphs import graph_utils
-    in_library = IN_EXPERTOP4GRID if hasattr(graph_utils, "GraphSnapshot") else ()
+    from expert_op4grid_recommender.pypowsybl_backend import overflow_analysis
+    in_library = {
+        **dict.fromkeys(IN_EXPERTOP4GRID if hasattr(graph_utils, "GraphSnapshot") else (), "ExpertOp4Grid"),
+        **dict.fromkeys(IN_RECOMMENDER if hasattr(overflow_analysis, "SolvedCut") else (), "the recommender"),
+    }
     known = (*GAINS, "no_layout", "extra_lf")
     for name in SETS.get(names) or [n for n in names.split(",") if n]:
         if name not in known:
             raise SystemExit(f"no prototype {name!r}; there are {', '.join((*SETS, *known))}")
         if name in in_library:
-            print(f"({name}: already in this version of ExpertOp4Grid)")
+            print(f"({name}: already in this version of {in_library[name]})")
         else:
             globals()[name]()

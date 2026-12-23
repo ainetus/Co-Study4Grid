@@ -13,6 +13,9 @@ network file, parsed again every time (``get_zone_voltage_levels``,
 grid. It then keeps them in two module caches, per file. The app fills those
 caches when it loads a study, from the network it already holds.
 
+From 0.3.6.post1 the recommender reads the network in memory itself: delete this
+module once ``recommender-pin.txt`` asks for that version.
+
 See docs/performance/overflow-graph-step-audit-2026-12.md (G1).
 """
 from __future__ import annotations

@@ -54,7 +54,7 @@ GRIDS = {
     "tht": "data/rte7000_tht/grids/grid_e4e81e29",
     "mat": "data/rte_matpower/grids/grid_6be3a179",
 }
-# 34 minutes with the installed ExpertOp4Grid (175,609 loop paths): only when asked for by name.
+# 34 minutes up to ExpertOp4Grid 0.3.6 (175,609 loop paths): only when asked for by name.
 STUCK = "way_178441344-400"
 
 

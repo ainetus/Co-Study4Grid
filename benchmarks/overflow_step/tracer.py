@@ -33,6 +33,7 @@ TARGETS = [
     (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.__init__", "OverflowSimulator.__init__"),
     (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.compute_flow_changes_and_rho",
      "compute_flow_changes_and_rho"),
+    (f"{RECO}.pypowsybl_backend.overflow_analysis:OverflowSimulator.solve_cut", "solve_cut"),  # after 0.3.6
     (f"{RECO}.pypowsybl_backend.observation:PypowsyblObservation.__init__", "Observation.__init__"),
     (f"{RECO}.pypowsybl_backend.observation:PypowsyblObservation.sub_topology", "Observation.sub_topology"),
     (f"{RECO}.pypowsybl_backend.network_manager:NetworkManager.create_variant", "create_variant"),
