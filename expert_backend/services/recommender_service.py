@@ -1064,10 +1064,39 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
             logger.warning(f"[_ensure_contingency_state_ready] Could not position "
                            f"contingency variant for {norm!r}: {e}")
 
+    def _study_env(self):
+        """The SimulationEnvironment built with the study (``update_config``),
+        when one built now would answer the same; else ``None``.
+
+        Both sit on the shared network, with the default load-flow parameters
+        and the monitoring factor. They differ when the library read the
+        limits from a file beside the grid, and while the study's one is in
+        DC: an overflow graph that breaks the grid apart leaves it so until
+        the next step 1.
+        """
+        cached = self._cached_env_context or {}
+        env = cached.get("env")
+        nm = getattr(env, "network_manager", None)
+        if nm is None or nm.network is not self._get_base_network():
+            return None
+        if env._use_dc or env._dc_escalation_pending or nm._default_dc:
+            return None
+        if env._threshold != getattr(config, "MONITORING_FACTOR_THERMAL_LIMITS", 0.95):
+            return None
+        folder = Path(cached.get("path_chronic") or "")
+        if any((folder / name).exists() for name in ("thermal_limits.json", "limits.json")):
+            return None
+        return env
+
     def _get_simulation_env(self):
-        """Return a SimulationEnvironment instance, caching it."""
+        """Return a SimulationEnvironment instance: the study's own when it
+        serves (:meth:`_study_env`), else one built once — a pass over the
+        whole network and a load flow, 0.4 to 0.7 s on a national grid."""
         if self._simulation_env is not None:
             return self._simulation_env
+        study_env = self._study_env()
+        if study_env is not None:
+            return study_env
 
         from expert_op4grid_recommender.pypowsybl_backend.simulation_env import SimulationEnvironment
         
