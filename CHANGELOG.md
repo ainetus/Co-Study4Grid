@@ -18,15 +18,17 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - A card displayed during the analysis is a card: its diagram opens, it can be
   selected, rejected or re-simulated. What the operator does meanwhile stays
   when the analysis ends. *Cancel* keeps the cards displayed.
-- Needs `expert_op4grid_recommender`'s `iter_analysis_step2_discovery`, in the
-  release after 0.3.6.post1. With an older one, the suggestions still come all
-  together.
+- Changing the contingency abandons the analysis under way, whose result used
+  to arrive on the next one.
+- Comes from `expert_op4grid_recommender` 0.3.7
+  (`iter_analysis_step2_discovery`), now the pinned version. With an older one,
+  the suggestions still come all together.
 
 ### Performance — lighter action simulations, same results
 
 - The assessment of an action reads the columns it uses rather than whole
   tables of the network, and the switches of the grid are listed once per
-  study (in the recommender, same release as above).
+  study (in the recommender, 0.3.7).
 - The first cards of a study no longer wait for a second simulation
   environment, built like the study's own: that one serves.
 - A manual simulation looks up its own switches instead of the grid's, and

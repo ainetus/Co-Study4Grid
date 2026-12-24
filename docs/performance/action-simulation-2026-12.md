@@ -1,7 +1,7 @@
 # Action simulations — lighter, and shown as they come (2026-12)
 
 **Status:** in the app; the recommender's part, which the cards one by one
-need too, takes effect with the release after 0.3.6.post1.
+need too, comes with `expert_op4grid_recommender` 0.3.7.
 **Scope:** what follows the overflow graph in step 2 of Analyze & Suggest
 (prediction, assessment, cards), and `POST /api/simulate-manual-action`. The
 graph itself: [`overflow-graph-step-audit-2026-12.md`](overflow-graph-step-audit-2026-12.md).
