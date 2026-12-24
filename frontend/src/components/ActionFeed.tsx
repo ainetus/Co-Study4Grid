@@ -19,6 +19,7 @@ import CombinedActionsModal from './CombinedActionsModal';
 import ActionComparisonModal from './ActionComparisonModal';
 import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
+import AnalysisStatusSlot from './AnalysisStatusSlot';
 import ActionSearchDropdown from './ActionSearchDropdown';
 import SuggestionRevealBar, { type SuggestionRevealBarProps } from './SuggestionRevealBar';
 import { RepeatedSuggestionsNote, SelectedOverlapHint } from './ActionTwinNotes';
@@ -27,6 +28,7 @@ import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
 import { actionTitle, humanizeIds } from '../utils/actionLabels';
+import type { AssessmentProgress } from '../utils/suggestionMerge';
 import { buildComparisonRows } from '../utils/actionComparison';
 import type { ActionTwins } from '../utils/actionTwins';
 
@@ -132,6 +134,9 @@ interface ActionFeedProps {
     onManualActionAdded: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
     onActionResimulated: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
     analysisLoading: boolean;
+    /** The actions assessed so far by the analysis under way. Once displayed,
+     *  they are listed while the others are still simulated. */
+    assessment?: AssessmentProgress | null;
     monitoringFactor: number;
     manuallyAddedIds: Set<string>;
     /** Open a voltage level's SLD (on `forceTab`, else the tab in view). */
@@ -182,13 +187,6 @@ interface ActionFeedProps {
     onClearSuggested?: () => void;
 }
 
-/** Why "Show prioritized actions" is locked while a first guess is required. */
-const FIRST_GUESS_REQUIRED_HINT = 'Make a first guess to unlock the recommendations.';
-
-/** Subtitle of the "Show prioritized actions" button. */
-const foundLabel = (n: number): string =>
-    n === 0 ? 'No prioritized action found' : `${n} prioritized action${n === 1 ? '' : 's'} found`;
-
 /** The feed's header buttons (Compare, + Manual Selection, ++ Combine),
  *  brand-filled while what they open is open. */
 const headerButtonStyle = (active: boolean, disabled = false): React.CSSProperties => ({
@@ -231,6 +229,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     onManualActionAdded,
     onActionResimulated,
     analysisLoading,
+    assessment,
     monitoringFactor,
     manuallyAddedIds,
     onVlDoubleClick,
@@ -746,9 +745,9 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     }, [sortedActionEntries, selectedActionIds]);
 
     const prioritizedEntries = useMemo(() => {
-        if (analysisLoading) return [];
+        if (analysisLoading && !assessment?.displayed) return [];
         return sortedActionEntries.filter(([id]) => !selectedActionIds.has(id) && !rejectedActionIds.has(id));
-    }, [sortedActionEntries, selectedActionIds, rejectedActionIds, analysisLoading]);
+    }, [sortedActionEntries, selectedActionIds, rejectedActionIds, analysisLoading, assessment?.displayed]);
 
     // Inline contextual hint counter — "N actions hidden by the
     // overview filter" — surfaces when the user has tightened the
@@ -1183,68 +1182,15 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     filter before re-running an analysis. */}
                 {(analysisLoading || pendingAnalysisResult || (prioritizedEntries.length === 0 && overviewFilteredOutCount === 0)) && (
                     <div style={{ marginBottom: '10px' }}>
-                        {analysisLoading ? (
-                            <>
-                                <button disabled style={{
-                                    width: '100%', padding: '10px 16px',
-                                    background: colors.warningSoft, color: colors.warningText,
-                                    border: `1px solid ${colors.warningBorder}`, borderRadius: '8px',
-                                    cursor: 'not-allowed', fontSize: '14px', fontWeight: 700,
-                                    boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                                }}>
-                                    ⚙️ Analyzing…
-                                </button>
-                                {onCancelAnalysis && (
-                                    <button
-                                        data-testid="cancel-analysis"
-                                        onClick={onCancelAnalysis}
-                                        style={{
-                                            width: '100%', marginTop: '6px', padding: '8px 16px',
-                                            background: 'transparent', color: colors.danger,
-                                            border: `1px solid ${colors.danger}`, borderRadius: '8px',
-                                            cursor: 'pointer', fontSize: '13px', fontWeight: 600,
-                                        }}
-                                    >
-                                        ✕ Cancel
-                                    </button>
-                                )}
-                            </>
-                        ) : pendingAnalysisResult ? (
-                            <>
-                                <button
-                                    data-testid="display-prioritized-actions"
-                                    onClick={onDisplayPrioritizedActions}
-                                    disabled={displayLocked}
-                                    title={displayLocked ? FIRST_GUESS_REQUIRED_HINT : undefined}
-                                    style={{
-                                        width: '100%', padding: '10px 16px',
-                                        background: displayLocked ? colors.disabled : colors.success,
-                                        color: colors.textOnBrand, border: 'none', borderRadius: '8px',
-                                        cursor: displayLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: 700,
-                                        boxShadow: displayLocked ? 'none' : '0 2px 8px rgba(39,174,96,0.3)', transition: 'transform 0.1s',
-                                    }}
-                                    onMouseEnter={(e) => { if (!displayLocked) (e.target as HTMLButtonElement).style.transform = 'scale(1.02)'; }}
-                                    onMouseLeave={(e) => (e.target as HTMLButtonElement).style.transform = 'scale(1)'}
-                                >
-                                    {displayLocked ? '🔒' : '📊'} Show prioritized actions
-                                </button>
-                                {displayLocked && (
-                                    <p
-                                        data-testid="first-guess-required-hint"
-                                        style={{ color: colors.warningText, fontSize: '13px', fontWeight: 600, margin: '6px 0 0 0', textAlign: 'center' }}
-                                    >
-                                        {FIRST_GUESS_REQUIRED_HINT}
-                                    </p>
-                                )}
-                                {/* How many were found, as an informative subtitle: the
-                                    feed no longer lists them all at once ("Show N more"). */}
-                                <p
-                                    data-testid="prioritized-actions-found"
-                                    style={{ color: colors.textTertiary, fontStyle: 'italic', fontSize: '13px', margin: '6px 0 0 0', textAlign: 'center' }}
-                                >
-                                    {foundLabel(Object.keys(pendingAnalysisResult.actions || {}).length)}
-                                </p>
-                            </>
+                        {analysisLoading || pendingAnalysisResult ? (
+                            <AnalysisStatusSlot
+                                analysisLoading={analysisLoading}
+                                assessment={assessment}
+                                nFound={Object.keys(pendingAnalysisResult?.actions || {}).length}
+                                displayLocked={displayLocked}
+                                onDisplayPrioritizedActions={onDisplayPrioritizedActions}
+                                onCancelAnalysis={onCancelAnalysis}
+                            />
                         ) : (
                             <>
                                 {branches && additionalLinesToCut && onToggleAdditionalLineToCut && (

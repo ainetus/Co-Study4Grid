@@ -7,6 +7,32 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the suggested actions as they are assessed
+
+- **"Show prioritized actions" from the first assessed action**, instead of
+  after the last one: the feed says how far the analysis is (*Analyzing…
+  4/15 actions assessed*), and once displayed, the next actions join the feed
+  and the network's pins on their own. The feed keeps its order — lowest max
+  loading first — so **the ranking may change until the last one**, and it says
+  so. The final suggestions are the same as before.
+- A card displayed during the analysis is a card: its diagram opens, it can be
+  selected, rejected or re-simulated. What the operator does meanwhile stays
+  when the analysis ends. *Cancel* keeps the cards displayed.
+- Needs `expert_op4grid_recommender`'s `iter_analysis_step2_discovery`, in the
+  release after 0.3.6.post1. With an older one, the suggestions still come all
+  together.
+
+### Performance — lighter action simulations, same results
+
+- The assessment of an action reads the columns it uses rather than whole
+  tables of the network, and the switches of the grid are listed once per
+  study (in the recommender, same release as above).
+- The first cards of a study no longer wait for a second simulation
+  environment, built like the study's own: that one serves.
+- A manual simulation looks up its own switches instead of the grid's, and
+  finds the lines open at one end without a pass over every branch.
+- See [`docs/performance/action-simulation-2026-12.md`](docs/performance/action-simulation-2026-12.md).
+
 ### Features — a Table on each tab: the flows and the injections of its state
 
 - **▤ on the tabs**: the action card's Table opens from the tabs too — the

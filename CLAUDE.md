@@ -117,6 +117,9 @@ Co-Study4Grid/
 │   │   │                          # collector's way (frozen at the end of
 │   │   │                          # /api/config, until reset())
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
+│   │   │                          # action_cards (the card of one action),
+│   │   │                          # step2_actions (a card per action as it is
+│   │   │                          # assessed: `stream_actions`),
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
 │   │   │                          # disconnected: a step-2 card)
@@ -177,6 +180,9 @@ Co-Study4Grid/
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
+│       │                          # AnalysisStatusSlot (the feed during an
+│       │                          # analysis: actions assessed, "Show
+│       │                          # prioritized actions" from the first one),
 │       │                          # ActionSearchDropdown (editable Δ MW column
 │       │                          # for redispatch in score table),
 │       │                          # ActionName (an action's card title in the
@@ -250,6 +256,8 @@ Co-Study4Grid/
 │       │                          # See docs/features/game-mode-codabench.md
 │       └── utils/                 # svgUtils (barrel re-exporting utils/svg/*),
 │                                  # svgPatch (DOM-recycling patch applier),
+│                                  # suggestionMerge (suggestions joining the displayed
+│                                  # ones, one by one or together),
 │                                  # overloadHighlights, sessionUtils, interactionLogger,
 │                                  # popoverPlacement, mergeAnalysisResult, actionTypes
 │                                  # (classifyActionType + DEFAULT_ACTION_OVERVIEW_FILTERS),
@@ -475,7 +483,7 @@ guards the reductions documented in
 | GET  | `/api/voltage-level-substations` | Map voltage level IDs to their parent substation IDs (used by the SLD overlay and overflow pin pipeline) |
 | POST | `/api/run-analysis` | Run full N-1 contingency analysis (streaming NDJSON, legacy) |
 | POST | `/api/run-analysis-step1` | Two-step analysis Part 1: detect overloads |
-| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`) |
+| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`). `stream_actions: true` (the frontend's) adds an `action` event per action as it is assessed — its card, how many are done — before the same `result` event |
 | GET  | `/api/network-diagram` | Get N-state network SVG diagram (NAD), with `branch_loading` (each branch's loading at each end, % of that end's permanent limit) |
 | POST | `/api/contingency-diagram` | Get post-contingency N-1 diagram with flow deltas, `branch_loading` and `loading_deltas` (vs N) |
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |

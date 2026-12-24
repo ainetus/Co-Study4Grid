@@ -631,7 +631,11 @@ Analysis:
   model-swap fast path. Its results do not replace the actions already
   simulated on the contingency in `_last_result` (each entry records its
   `contingency`): a first guess keeps its variant diagrams, NAD and SLD
-  (`_with_earlier_simulations`).
+  (`_with_earlier_simulations`). With `stream_actions`, an `action` event per
+  action comes before `result`, as soon as it is assessed
+  (`analysis/step2_actions.py`): the action joins `_last_result` first, since
+  a click on its card asks for its diagram. The network lock is free between
+  two events.
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active
