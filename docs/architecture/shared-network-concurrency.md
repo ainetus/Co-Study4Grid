@@ -83,6 +83,11 @@ streaming mutation acquires it on the request thread and releases it —
 in the generator's `finally` — from whatever threadpool thread finishes
 the stream.
 
+With `stream_actions`, step 2 yields once per simulated action, so the lock is
+released as often: a diagram, a table or a manual simulation asked for during
+the analysis is served between two actions instead of after the last one. The
+library leaves the network on its base variant at each of these points.
+
 Read-only diagram/SLD requests are NOT gated: they only need the
 network lock (serialize), not the busy gate (refuse).
 

@@ -361,7 +361,7 @@ shipped two mirror-drift bugs.
 **Mixin → helper-package decomposition (PR #104 / #106).** Each
 mixin is now a **thin orchestrator** that delegates stateless pure
 numerics to sibling packages: `services/diagram/` (7 modules),
-`services/analysis/` (4 modules), and `services/simulation_helpers.py`
+`services/analysis/` (8 modules), and `services/simulation_helpers.py`
 (14 free functions). The split keeps the mixins manageable while
 preserving `@patch` compatibility — helpers that need service
 collaborators (`get_virtual_line_flow`, `run_analysis`, …) accept
@@ -631,7 +631,11 @@ Analysis:
   model-swap fast path. Its results do not replace the actions already
   simulated on the contingency in `_last_result` (each entry records its
   `contingency`): a first guess keeps its variant diagrams, NAD and SLD
-  (`_with_earlier_simulations`).
+  (`_with_earlier_simulations`). With `stream_actions`, an `action` event per
+  action comes before `result`, as soon as it is assessed
+  (`services/analysis/step2_actions.py`): the action joins `_last_result`
+  first, since a click on its card asks for its diagram. The network lock is
+  free between two events.
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active

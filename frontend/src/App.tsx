@@ -187,7 +187,7 @@ function App() {
 
   const analysis = useAnalysis();
   const {
-    result, setResult, pendingAnalysisResult, analysisLoading,
+    result, setResult, pendingAnalysisResult, analysisLoading, assessment,
     selectedOverloads, monitorDeselected,
     additionalLinesToCut, committedAdditionalLinesToCut,
   } = analysis;
@@ -230,6 +230,7 @@ function App() {
   const suggestionReveal = useSuggestionReveal({
     actions: feedActions, actionScores: result?.action_scores, overviewFilters, monitoringFactor,
     selectedActionIds, rejectedActionIds, analysisLoading, step: settings.nInitialSuggestions, selectedActionId,
+    liveDisplay: assessment?.displayed,
   });
   const { scrollTarget, previewAction: handlePinPreview } = suggestionReveal;
 
@@ -326,6 +327,7 @@ function App() {
 
   // Clear all contingency-related analysis state (preserves network/config)
   const clearContingencyState = useCallback(() => {
+    analysis.abandonAnalysis();
     analysis.setResult(null);
     analysis.setPendingAnalysisResult(null);
     analysis.setSelectedOverloads(new Set());
@@ -462,8 +464,8 @@ function App() {
   // postMessage. The toggle is gated on Step 2 having delivered at
   // least one action — the iframe overlay is otherwise useless.
   const overflowPinsAvailable = useMemo(
-    () => !analysisLoading && !!result?.actions && Object.keys(result.actions).length > 0,
-    [analysisLoading, result?.actions],
+    () => (!analysisLoading || !!assessment?.displayed) && !!result?.actions && Object.keys(result.actions).length > 0,
+    [analysisLoading, assessment?.displayed, result?.actions],
   );
   // The pins' hover text names the action as its card does.
   const overflowPinTitles = useMemo(() => pinTitles(displayName), [displayName]);
@@ -1519,6 +1521,7 @@ function App() {
             onManualActionAdded={wrappedManualActionAdded}
             onActionResimulated={wrappedActionResimulated}
             analysisLoading={analysisLoading}
+            assessment={assessment}
             monitoringFactor={monitoringFactor}
             onVlDoubleClick={handleVlDoubleClick}
             onOpenTable={stateTable.openAction}

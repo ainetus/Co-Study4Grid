@@ -302,6 +302,8 @@ class AnalysisStep2Request(BaseModel):
     all_overloads: list[str] = []
     monitor_deselected: bool = False
     additional_lines_to_cut: list[str] = []
+    # An ``action`` event per prioritized action, once assessed, before ``result``
+    stream_actions: bool = False
 
 class FocusedDiagramRequest(BaseModel):
     element_id: str
@@ -800,6 +802,7 @@ async def run_analysis_step2(request: AnalysisStep2Request) -> StreamingResponse
                 all_overloads=request.all_overloads,
                 monitor_deselected=request.monitor_deselected,
                 additional_lines_to_cut=request.additional_lines_to_cut,
+                stream_actions=request.stream_actions,
             ):
                 if event.get("pdf_path"):
                     filename = os.path.basename(event["pdf_path"])
