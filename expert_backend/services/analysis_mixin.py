@@ -22,10 +22,11 @@ their dependencies as arguments (observations, network_service,
 pst_tap_info callable).
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 import logging
 import os
 import time
+from typing import TYPE_CHECKING, Any
 
 from expert_op4grid_recommender import config
 from expert_op4grid_recommender import main as _recommender_main
@@ -39,7 +40,7 @@ from expert_op4grid_recommender.main import (
 
 # The discovery one assessed action at a time; ``None`` on a recommender
 # without it (0.3.6.post1 and before), which hands them all over at the end.
-iter_analysis_step2_discovery = getattr(_recommender_main, "iter_analysis_step2_discovery", None)
+iter_analysis_step2_discovery: Any = getattr(_recommender_main, "iter_analysis_step2_discovery", None)
 
 # Re-exported so legacy tests can still patch
 # ``expert_backend.services.analysis_mixin.get_virtual_line_flow``
@@ -81,7 +82,6 @@ from expert_backend.services.analysis.step2_actions import (
     stream_assessed_actions,
     with_earlier_simulations,
 )
-from typing import TYPE_CHECKING, Any
 
 from expert_backend.services.antenna_aggregates import (
     antenna_aggregate_descriptions,
@@ -760,7 +760,9 @@ class AnalysisMixin(_Base):
     def _discovery_params() -> dict:
         return {"n_prioritized_actions": config.N_PRIORITIZED_ACTIONS}
 
-    def _stream_step2_discovery(self, context: dict, recommender, enriched: dict) -> Iterator[Any]:
+    def _stream_step2_discovery(
+        self, context: dict, recommender, enriched: dict,
+    ) -> Generator[dict, None, tuple[dict, float, float, float]]:
         """:meth:`_run_step2_discovery`, yielding an ``action`` event per
         prioritized action (``analysis/step2_actions.py``). Returns its triple,
         and the time spent on the cards collected in ``enriched``."""
