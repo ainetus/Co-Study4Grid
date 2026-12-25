@@ -82,6 +82,16 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   branch of the network: drawn 50 ms sooner on the European grid.
 - See [`docs/performance/overflow-graph-step-audit-2026-12.md`](docs/performance/overflow-graph-step-audit-2026-12.md).
 
+### Performance — Unzoom and Inspect, two to three times faster on a large grid
+
+- *Unzoom*, *Inspect* and the end of a zoom that crosses half of the network no
+  longer restyle the whole diagram for the width of a few halos. On the European
+  grid: *Unzoom* 148 ms to 51 ms, *Inspect* 197 ms to 67 ms, the end of the zoom
+  202 ms to 105 ms. The picture is the same.
+- The gestures themselves were measured again and left as they are: about 60
+  images per second, with or without a graphics card. See
+  [`docs/performance/canvas-gesture-proxy.md`](docs/performance/canvas-gesture-proxy.md) § 7.
+
 ### Performance — a click on an action card, faster on a large grid
 
 - The new diagram is drawn once, in the view the operator had. It was drawn

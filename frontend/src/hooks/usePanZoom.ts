@@ -297,7 +297,9 @@ export const usePanZoom = (
             }
             // Zoom-adaptive halo width: thin when zoomed in, growing toward a
             // prominent marker when zoomed out (smooth, no tier snap). Cheap —
-            // only writes the var when the rounded px value actually changes.
+            // only writes the var when the rounded px value actually changes,
+            // and App.css hands it down to the halos alone (`@property`):
+            // inherited, it restyled the whole diagram.
             const haloW = computeHaloWidthPx(vb, orig);
             if (haloW !== currentHaloWRef.current && container.style) {
                 currentHaloWRef.current = haloW;

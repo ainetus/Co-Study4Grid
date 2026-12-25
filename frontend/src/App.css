@@ -383,6 +383,24 @@ This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface t
    var overrides their base `stroke-width`. It defaults thin if JS hasn't set
    the var yet. `non-scaling-stroke` is re-asserted here as a guard against a
    pypowsybl build flipping equipment paths back to `vector-effect: none`. */
+@property --nad-halo-w {
+    syntax: '*';
+    inherits: false;
+}
+/* The width is written on the container, above the whole diagram. A custom
+   property goes down to every element by default, so each change restyled the
+   ~100k of a large grid (120 ms on the European one, at the end of a zoom, on
+   Unzoom and on Inspect) for the few halos that read it. It is registered as
+   not inherited, and handed down to those alone: root, halo layers
+   (utils/svg/highlights.ts, utils/svg/actionPinRender.ts), halos. A new layer
+   of halos must join this list, or its halos keep the default width. */
+.svg-container > svg,
+#nad-background-layer,
+.nad-overview-highlight-layer,
+.nad-highlight-clone,
+.nad-highlight-clone :is(g, path, line, polyline, rect, polygon, circle) {
+    --nad-halo-w: inherit;
+}
 .nad-overloaded path, .nad-overloaded line, .nad-overloaded polyline, .nad-overloaded rect, .nad-overloaded polygon,
 .nad-action-target path, .nad-action-target line, .nad-action-target polyline, .nad-action-target rect, .nad-action-target polygon,
 .nad-contingency-highlight path, .nad-contingency-highlight line, .nad-contingency-highlight polyline, .nad-contingency-highlight rect, .nad-contingency-highlight polygon {
