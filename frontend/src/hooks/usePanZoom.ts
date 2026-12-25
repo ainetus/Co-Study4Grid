@@ -394,8 +394,11 @@ export const usePanZoom = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialViewBox]);
 
-    // Sync from initialViewBox (diagram load or programmatic reset)
-    useEffect(() => {
+    // Sync from initialViewBox (diagram load or programmatic reset). BEFORE
+    // paint, as the views its callers restore over it: from a passive effect,
+    // the browser first draws the new diagram whole, then again as framed —
+    // over a second for nothing on a large grid.
+    useLayoutEffect(() => {
         if (initialViewBox) {
             // Store the full-extent viewBox for zoom tier calculation.
             // Only update on diagram load (when initialViewBox object identity changes),

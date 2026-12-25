@@ -57,6 +57,16 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   (`iter_analysis_step2_discovery`). With an older one, the suggestions still
   come all together.
 
+### Performance — a click on an action card, faster on a large grid
+
+- The new diagram is drawn once, in the view the operator had. It was drawn
+  whole first, then again as framed.
+- The answer is no longer converted twice before it is sent, and only the
+  columns shown are read. The N-1 diagram and the tables gain from it too.
+- On the European grid: 1.3 s to 1.0 s for the first card (2.4 s to 1.1 s when
+  the N-1 tab had not been opened), 1.0 s to 0.7 s for the next ones. Same
+  values, same view.
+
 ### Performance — lighter action simulations, same results
 
 - The assessment of an action reads the columns it uses rather than whole
