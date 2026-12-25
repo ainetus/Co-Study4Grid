@@ -98,6 +98,9 @@ Co-Study4Grid/
 │   │   │                          # snapshot). See docs/features/state-tables.md
 │   │   ├── injections.py          # Generators, batteries and loads as one table, in
 │   │   │                          # the operator's signs (state tables + Context snapshot)
+│   │   ├── parallel_simulation/   # Processes beside the server that simulate the
+│   │   │                          # suggested actions with it, same results —
+│   │   │                          # docs/performance/parallel-action-simulation.md
 │   │   ├── gzip_response.py       # Per-endpoint gzip helpers (_maybe_gzip_*)
 │   │   ├── game_solutions.py      # Game Mode shared solution base (per-context
 │   │   │                          # JSON records, novelty/bonus + usage

@@ -209,6 +209,10 @@ request carries `stream_actions: true` (the frontend's does):
 3. `{type:"result", prioritized_actions, action_scores, …}` emitted at
    the end, the same with or without `stream_actions`.
 
+On the larger grids, processes beside the server simulate some of the actions;
+events and results are the same
+([`parallel-action-simulation.md`](../performance/parallel-action-simulation.md)).
+
 Inside `analysis_runner`:
 
 1. **Signature check**: `_last_step2_signature` = hash of
@@ -292,7 +296,7 @@ flows below:
 | **AC fast (default)** | `dc=False, fast=True, init=PREVIOUS_VALUES` | every `obs.simulate(...)` triggered by step 1 / step 2 / `simulate-manual-action` / `compute-superposition` while the UI setting `pypowsybl_fast_mode` is on (default). | quickest AC; ignores tap / shunt re-regulation. |
 | **AC slow** | `dc=False, fast=False, init=PREVIOUS_VALUES` | (a) UI setting `pypowsybl_fast_mode=false` propagates through `config.PYPOWSYBL_FAST_MODE` to `actual_fast_mode=False`; (b) automatic retry by the lib when fast didn't converge. | full physics; ~2× slower; converges more cases. |
 | **AC + DC seed** | `dc=False, init=DC_VALUES` | implicit retry inside the lib's `_run_ac_with_init_fallback` whenever the initial `PREVIOUS_VALUES` attempt raises OR returns a non-`CONVERGED` status (`FAILED` "Unrealistic state", `MAX_ITERATION_REACHED`). Not directly exposed to the UI. | robust to topology perturbations; +1 internal DC LF. |
-| **DC LF** | `dc=True` | only used internally by the lib for screening (`use_dc=True` flag of `run_analysis_step2_discovery`) and by the recommender models that declare a DC scoring path. Never the path picked by the regular analysis endpoints. | linear, no reactive, ignores tap ratios; converges almost always; **not** suitable for thermal-overload arbitration close to limits. |
+| **DC LF** | `dc=True` | only used by the lib, for the overflow graph of step 2 when the grid does not converge in AC once the overloads are cut (`use_dc` in the context). The study is back in AC after the graph: the actions are scored, assessed and simulated in AC. | linear, no reactive, ignores tap ratios; converges almost always; **not** suitable for thermal-overload arbitration close to limits. |
 | **Initial LF** | `dc=False, init=DC_VALUES` (forced) | inside `SimulationEnvironment._ensure_valid_state` — called once at network load and again on `reset()`. | avoids the spurious "Voltage magnitude is undefined" warning + retry on cold load. |
 
 What `fast=True` actually disables (mirrors lib doc § 3.3):

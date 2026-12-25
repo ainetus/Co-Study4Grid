@@ -17,9 +17,13 @@ them over mocks so that integration-style tests (TestRecommenderSimulationRealDa
 can run against the real implementations.
 """
 
+import os
 import sys
 import importlib
 from unittest.mock import MagicMock
+
+# No simulation process beside a test: those that want some ask for them.
+os.environ["COSTUDY4GRID_SIMULATION_HELPERS"] = "0"
 
 # ---------------------------------------------------------------------------
 # Mock heavy domain packages that are not available in test environments.
@@ -47,6 +51,7 @@ _MOCK_MODULES = [
     "expert_op4grid_recommender.utils.simulation",
     "expert_op4grid_recommender.environment",
     "expert_op4grid_recommender.pypowsybl_backend",
+    "expert_op4grid_recommender.pypowsybl_backend.branch_switching",
     "expert_op4grid_recommender.pypowsybl_backend.simulation_env",
     "expert_op4grid_recommender.utils.superposition",
 ]

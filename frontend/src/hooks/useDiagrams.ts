@@ -880,7 +880,8 @@ export function useDiagrams(
   // Without the detached branch, switching actions inside a detached
   // popup would lose the user's zoom every time (see
   // handleActionSelect for the capture side of the same pattern).
-  useEffect(() => {
+  // Before paint, like that reset: the diagram is drawn once, as framed.
+  useLayoutEffect(() => {
     const isActionDetached = !!detachedTabsRef.current?.['action'];
     const captured = actionSyncSourceRef.current;
     if (actionDiagram && captured && (activeTab === 'action' || isActionDetached)) {
@@ -1159,8 +1160,9 @@ export function useDiagrams(
     }
   }, [voltageRange, nDiagram, n1Diagram, actionDiagram, nMetaIndex, n1MetaIndex, actionMetaIndex, nominalVoltageMap, uniqueVoltages, activeTab, applyVoltageFilter]);
 
-  // Auto-zoom to selected element via viewBox
-  useEffect(() => {
+  // Auto-zoom to selected element via viewBox — before paint, after the view
+  // restored above: a new diagram is drawn once, on its target.
+  useLayoutEffect(() => {
     // The tab the element was asked for on, else the main window's: this is
     // how the focus works inside a detached popup, whose tab isn't activeTab.
     const pending = inspectRequest !== servedRequestRef.current && inspectRequest?.query === inspectQuery ? inspectRequest : null;

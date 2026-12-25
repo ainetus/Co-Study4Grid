@@ -109,6 +109,43 @@ def test_a_card_on_screen_has_its_observation(svc):
     assert svc._require_action("disco_A")
 
 
+@pytest.mark.parametrize("stream", [True, False])
+def test_the_network_is_reserved_up_to_each_event(svc, stream):
+    """The graph and the actions are simulated on the study's own network. A
+    diagram asked for meanwhile switches it to another variant: it waits for
+    the next event, or the action is judged on that diagram's state."""
+    svc._compute_overflow_graph = True
+    entries = {"disco_A": _entry(0.9), "disco_B": _entry(0.8)}
+    reserved = {}
+
+    def spy(phase, result):
+        def run(*args, **kwargs):
+            reserved.setdefault(phase, []).append(svc._network_lock._is_owned())
+            return result(*args, **kwargs)
+        return run
+
+    def steps(*args, **kwargs):
+        actions = _steps(entries)(*args, **kwargs)
+        while True:
+            reserved.setdefault("action", []).append(svc._network_lock._is_owned())
+            try:
+                yield next(actions)
+            except StopIteration as end:
+                return end.value
+
+    svc._get_latest_pdf_path = MagicMock(return_value=None)
+    svc._simulate_overflow_cut = spy("cut", lambda *a: (None, None))
+    with patch(f"{MODULE}.run_analysis_step2_graph", spy("graph", lambda context: context)), \
+         patch(f"{MODULE}.iter_analysis_step2_discovery", steps), \
+         patch(f"{MODULE}.run_analysis_step2_discovery", spy("action", lambda *a, **k: _discovery(entries))):
+        for event in svc.run_analysis_step2(**ARGS, stream_actions=stream):
+            assert event["type"] != "error", event
+            assert not svc._network_lock._is_owned()
+
+    # Streamed: each action, then the end of the discovery.
+    assert reserved == {"graph": [True], "action": [True] * (3 if stream else 1), "cut": [True]}
+
+
 def test_an_action_simulated_between_two_cards_is_kept(svc):
     entries = {"disco_A": _entry(0.9), "disco_B": _entry(0.8)}
     with patch(f"{MODULE}.iter_analysis_step2_discovery", _steps(entries)):

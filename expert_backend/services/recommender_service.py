@@ -38,6 +38,7 @@ from expert_op4grid_recommender.main import (
     Backend, run_analysis, run_analysis_step1, run_analysis_step2,
     run_analysis_step2_graph, run_analysis_step2_discovery,
 )
+from expert_op4grid_recommender.pypowsybl_backend.branch_switching import open_branches
 from expert_op4grid_recommender.utils.make_env_utils import create_olf_rte_parameter
 from expert_op4grid_recommender.utils.superposition import (
     compute_combined_pair_superposition,
@@ -55,6 +56,9 @@ from expert_backend.services.analysis_mixin import AnalysisMixin
 from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
+from expert_backend.services.network_service import elements_with_permanent_limit
+from expert_backend.services.parallel_simulation import SimulationHelpers
+from expert_backend.services.service_lock import with_network_lock
 from expert_backend.services.state_table_mixin import StateTableMixin
 from expert_backend.services.study_gc import unfreeze_study
 
@@ -106,6 +110,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         self._cached_obs_n1_elements: tuple[str, ...] | None = None
         # Pre-built SimulationEnvironment reused across contingency analyses
         self._cached_env_context = None
+        # The processes that simulate actions beside this one
+        self._simulation_helpers = SimulationHelpers()
         # N-state PST tap positions captured at network load time
         self._initial_pst_taps = None  # dict: pst_name -> {tap, low_tap, high_tap}
         # LF status cache keyed by variant id, N's included (populated when
@@ -184,6 +190,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # The garbage collector sees the previous study again, to free it once
         # the fields below let go of it (`/api/config` froze it when loaded).
         unfreeze_study()
+        self._simulation_helpers.stop()
         # Model selection goes back to the defaults FIRST — same ordering
         # as the rest of this method (state cleared before the caller
         # loads the next study's configuration).
@@ -450,6 +457,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         """Return saved computed pairs from session restore, or None."""
         return self._saved_computed_pairs
 
+    @with_network_lock
     def update_config(self, settings) -> None:
         # Capture the model selection FIRST so any downstream logging in
         # this method sees the resolved values (ModelSelectionMixin).
@@ -531,13 +539,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # Kick off the base-NAD prefetch worker here — at the earliest point
         # where all the config globals the worker depends on are set
         # (ENV_PATH, LAYOUT_FILE_PATH, IGNORE_LINES_MONITORING, MONITORING_FACTOR_*).
-        # The worker runs in parallel with THE REST of update_config (action
-        # dict load + enrich_actions_lazy ≈ 2 s, then env setup ≈ 2 s), giving
-        # it ~4 s of parallel runtime instead of ~2 s when spawned later.
-        # NAD compute is ~6 s → by the time /api/config returns, the worker
-        # is ~2 s from done instead of ~4 s, so the subsequent
-        # /api/network-diagram XHR wait drops from ~2 s to ~0-1 s on large
-        # grids. See docs/performance/history/nad-prefetch-earlier-spawn.md.
+        # It waits for the network lock, which this method holds: the rest of
+        # the method works on the same Network, on its base state.
         self.prefetch_base_nad_async()
 
         # Load and cache the action dictionary immediately if path changed or not loaded
@@ -604,11 +607,6 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         if hasattr(config, "VERIFY_SUPERPOSITION_MAX_RHO"):
             config.VERIFY_SUPERPOSITION_MAX_RHO = False
 
-        # (base-NAD prefetch was kicked off earlier — right after the
-        # monitoring config block — so it has more parallel runtime with
-        # the enrich + env-setup work below. See docstring above in
-        # `update_config` for the rationale.)
-
         # Pre-build SimulationEnvironment so run_analysis_step1 can reuse it
         # (avoids ~4s network load + AC/DC LF + ~3.8s detect_non_reconnectable_lines on every call)
         #
@@ -641,6 +639,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
                 'lines_we_care_about': lines_we_care_about,
             }
             logger.info("[RecommenderService] SimulationEnvironment pre-built and cached.")
+            self._simulation_helpers.open_study(settings, branches=len(env.name_line))
         except Exception as e:
             logger.warning(f"[RecommenderService] Warning: Failed to pre-build SimulationEnvironment: {e}")
             self._cached_env_context = None
@@ -806,56 +805,45 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         """Disconnect ``contingency`` (a line or 2-winding transformer) on
         the current working variant of ``n``.
 
-        ``pypowsybl.network.disconnect()`` silently returns ``False``
-        (without raising) when the equipment's terminals don't expose
-        the disconnectors the high-level API expects — which happens on
-        small test grids and some RTE xiidm exports. Simply catching
-        exceptions therefore misses the failure and leaves the
-        contingency variant identical to N, which then looks like "no
-        overloads anywhere" on the diagram even though the analysis
-        pipeline correctly finds them (it uses grid2op, which
-        disconnects at the line level, not at the pypowsybl switch
-        level).
+        ``pypowsybl.network.disconnect()`` returns ``False``, without
+        raising, when one end has no breaker it may operate: a tap, a
+        foreign substation, a breaker marked fictitious — common on the
+        detailed RTE grids. The variant would stay identical to N, and the
+        diagram would show no overload while the analysis finds some.
 
-        Fall back to ``update_lines`` / ``update_2_windings_transformers``
-        with ``connected1=False, connected2=False`` — that directly sets
-        the terminal connection flags regardless of the breaker model.
-        Returns True when the line is effectively disconnected after the
-        call, False when both paths failed (logged as a warning).
+        The library then opens the ends that have a breaker or, when neither
+        has one, the switches next to the branch: the same rule as the N-1
+        state of the analysis.
+        Returns True when the branch is out of service after the call; the
+        failures are logged.
         """
         try:
-            ok = n.disconnect(contingency)
+            if n.disconnect(contingency):
+                return True
         except Exception as e:
             logger.warning("n.disconnect(%s) raised: %s", contingency, e)
-            ok = False
-        if ok:
-            return True
-        # Fall back to direct terminal-connection updates. We try lines
-        # first (most common case) and only fall back to transformers
-        # if the update reports no match.
-        is_line = contingency in n.get_lines().index
-        is_tfo = (not is_line) and contingency in n.get_2_windings_transformers().index
+        # Lines first (most common case), then transformers.
+        is_line = contingency in n.get_lines(attributes=[]).index
+        if not is_line and contingency not in n.get_2_windings_transformers(attributes=[]).index:
+            logger.warning(
+                "Cannot disconnect %r: not found as line or 2-winding "
+                "transformer.",
+                contingency,
+            )
+            return False
         try:
-            if is_line:
-                n.update_lines(id=contingency, connected1=False, connected2=False)
-            elif is_tfo:
-                n.update_2_windings_transformers(id=contingency, connected1=False, connected2=False)
-            else:
-                logger.warning(
-                    "Cannot disconnect %r: not found as line or 2-winding "
-                    "transformer.",
-                    contingency,
-                )
-                return False
-            return True
+            still_closed = open_branches(n, **{"lines" if is_line else "trafos": [contingency]})
         except Exception as e:
             logger.warning(
-                "Fallback update_* failed for %s: %s — contingency variant "
+                "Opening %s failed: %s — contingency variant "
                 "will not reflect the disconnection and overload detection "
                 "will be wrong.",
                 contingency, e,
             )
             return False
+        if still_closed:
+            logger.warning("%s has no switch to open it: the contingency variant keeps it in service.", contingency)
+        return not still_closed
 
     @staticmethod
     def _normalize_contingency_elements(elements) -> list[str]:
@@ -1070,9 +1058,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
 
         Both sit on the shared network, with the default load-flow parameters
         and the monitoring factor. They differ when the library read the
-        limits from a file beside the grid, and while the study's one is in
-        DC: an overflow graph that breaks the grid apart leaves it so until
-        the next step 1.
+        limits from a file beside the grid, or while the study's one is in DC:
+        the time of an overflow graph on a grid that the cut of the overloads
+        breaks apart.
         """
         cached = self._cached_env_context or {}
         env = cached.get("env")
@@ -1112,18 +1100,12 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
 
     def _get_monitoring_parameters(self, obs) -> tuple:
         """Get monitoring parameters (lines_we_care_about, branches_with_limits)."""
-        # 1. Identify branches with permanent limits in pypowsybl
+        # 1. The branches with a permanent limit. The observation judges the
+        # others against a placeholder (9999 A): their loading means nothing.
         try:
-            n_grid = obs._network_manager.network
-            limits = n_grid.get_operational_limits()
-            if not limits.empty:
-                # Filter for permanent thermal limits (type=CURRENT, duration=-1)
-                perm_limits = limits[(limits['type'] == 'CURRENT') & (limits['acceptable_duration'] == -1)]
-                branches_with_limits = set(perm_limits['element_id'].unique())
-            else:
-                branches_with_limits = set()
-        except Exception as e:
-            logger.warning(f"Warning: Failed to identify branches with limits: {e}")
+            branches_with_limits = elements_with_permanent_limit(obs._network_manager.network)
+        except Exception:
+            logger.exception("Branches with a permanent limit not identified: every branch kept")
             branches_with_limits = set(obs.name_line)
 
         # 2. Prefer using lines_we_care_about from active analysis context (respects user selection in Suggestions Feed)

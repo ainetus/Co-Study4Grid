@@ -823,7 +823,12 @@ background at 0.42 ×, inserted last) sits inside them; never name a class
 `.nad-highlight`, which pypowsybl's own `<style>` fades to 20 % opacity after
 App.css. The var is only
 written when the rounded px value changes, so it's free during a pan and
-re-evaluated on each settle. Guarded by the
+re-evaluated on each settle. **It is registered as not inherited** (`@property`
+in App.css) and handed down (`--nad-halo-w: inherit`) to the root, the two halo
+layers (`#nad-background-layer`, `.nad-overview-highlight-layer`) and the
+`.nad-highlight-clone`s alone — inherited, each write restyled the ~100k
+elements of a large grid (120 ms, on Unzoom, Inspect and the end of a zoom). A
+new halo layer must join that list. Guarded by the
 `nad_overload_halo_zoom_adaptive` Layer-4 invariant +
 `uxConsistency.test.tsx`.
 

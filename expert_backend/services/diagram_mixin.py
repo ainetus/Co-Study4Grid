@@ -342,6 +342,7 @@ class DiagramMixin(_Base):
         )
         if prewarmed is not None:
             self._cached_obs_n1, self._cached_obs_n1_id, self._cached_obs_n1_elements = prewarmed
+            self._simulation_helpers.follow(disconnected_elements)
 
     @with_network_lock
     def get_action_variant_diagram(self, action_id, voltage_level_ids=None, depth=0, mode="network"):
