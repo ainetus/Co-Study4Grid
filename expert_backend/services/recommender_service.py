@@ -39,6 +39,7 @@ from expert_op4grid_recommender.main import (
     run_analysis_step2_graph, run_analysis_step2_discovery,
 )
 from expert_op4grid_recommender.pypowsybl_backend.branch_switching import open_branches
+from expert_op4grid_recommender.pypowsybl_backend.loop_flows import complete_loop_flows
 from expert_op4grid_recommender.utils.make_env_utils import create_olf_rte_parameter
 from expert_op4grid_recommender.utils.superposition import (
     compute_combined_pair_superposition,
@@ -660,6 +661,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         provider["maxOuterLoopIterations"] = "100"
         params.provider_parameters = provider
 
+        converged = lf.ComponentStatus.CONVERGED
+        results = None
         is_fast_mode = getattr(config, 'PYPOWSYBL_FAST_MODE', True)
         if is_fast_mode:
             fast_params = lf.Parameters.from_json(params.to_json())
@@ -678,12 +681,15 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
             fast_params.provider_parameters = fast_provider
             try:
                 results = lf.run_ac(network, parameters=fast_params)
-                if results and results[0].status == lf.ComponentStatus.CONVERGED:
-                    return results
             except Exception as e:
                 logger.warning(f"Warning: Fast mode AC load flow failed ({e}). Retrying in slow mode...")
-                
-        return lf.run_ac(network, parameters=params)
+
+        if not results or results[0].status != converged:
+            results = lf.run_ac(network, parameters=params)
+        if results and results[0].status == converged:
+            # A transformer short-circuited by a coupler, which gets no flow
+            complete_loop_flows(network)
+        return results
 
     def _get_base_network(self):
         """Return the base pypowsybl network, caching it on the service.

@@ -128,7 +128,10 @@ Differences of a few percent are within the noise.
     of a voltage level that a phase shifter ties: the phase shifter is then
     short-circuited and carries a loop current of twice its limit. The load flow
     of one action leaves out a branch whose two ends are on one node, and the
-    app reads 0 %.
+    app read 0 %. Since `expert_op4grid_recommender` 0.3.8.post1 it computes
+    that current, and the verdict is the same. What is left, 1 point on the
+    phase shifter and 5.4 on the line next to it, is the reactive power the loop
+    consumes, which the load flow of one action does not get.
   - **To build it**: a redispatch has to be given relative to the unit's output
     in N-1 and stopped at its limits. The first measurement let a unit go below
     zero, hence 1.5 point on its line; stopped at zero, both agree.

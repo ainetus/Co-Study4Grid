@@ -52,6 +52,7 @@ _MOCK_MODULES = [
     "expert_op4grid_recommender.environment",
     "expert_op4grid_recommender.pypowsybl_backend",
     "expert_op4grid_recommender.pypowsybl_backend.branch_switching",
+    "expert_op4grid_recommender.pypowsybl_backend.loop_flows",
     "expert_op4grid_recommender.pypowsybl_backend.simulation_env",
     "expert_op4grid_recommender.utils.superposition",
 ]
