@@ -9,6 +9,26 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ### Fixes — an action judged on its own state, and on lines that have a limit
 
+- **A line without a breaker stayed in service after its opening**, as an
+  action or as the contingency: pypowsybl only operates breakers, and none
+  marked fictitious since its 1.16. The app then showed the N state — no
+  overload, or a loading unchanged. The switches the line has are now opened,
+  on the N-1 diagram as in the analysis. A reconnection closes both ends, too.
+  - Only the detailed grids are concerned: 13 branches of the small test grid,
+    136 of the RTE 7000 one, where two contingencies of the Game Mode had
+    nothing to solve. No result changes elsewhere.
+  - Needs `expert_op4grid_recommender` 0.3.8, now the pinned version.
+- **Loadings at 0 % after some analyses.** When the grid does not converge once
+  the overloads are cut, the overflow graph is computed in DC, and the study
+  stayed in DC after it, where no current is known. An action simulated
+  afterwards showed 0 %, as did the card of the lines the graph cut, and the
+  analysis suggested no load shedding, curtailment or redispatching. The study
+  is now back in AC as soon as the graph is drawn.
+  - One contingency out of ten on the two grids where it was measured (RTE 7000
+    and MATPOWER RTE). The graph does not change, nor the loadings of the
+    actions suggested before and after.
+  - The analysis is shorter there: 10.8 s to 7.5 s on MATPOWER RTE, with four
+    more suggestions.
 - **A diagram opened during an analysis could change its result** — the
   loadings on the cards, or the suggestions themselves when it was opened while
   the overflow graph was computed: the analysis did not reserve the study's
@@ -34,8 +54,8 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Changing the contingency abandons the analysis under way, whose result used
   to arrive on the next one.
 - Comes from `expert_op4grid_recommender` 0.3.7
-  (`iter_analysis_step2_discovery`), now the pinned version. With an older one,
-  the suggestions still come all together.
+  (`iter_analysis_step2_discovery`). With an older one, the suggestions still
+  come all together.
 
 ### Performance — lighter action simulations, same results
 

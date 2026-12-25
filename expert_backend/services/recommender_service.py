@@ -38,6 +38,7 @@ from expert_op4grid_recommender.main import (
     Backend, run_analysis, run_analysis_step1, run_analysis_step2,
     run_analysis_step2_graph, run_analysis_step2_discovery,
 )
+from expert_op4grid_recommender.pypowsybl_backend.branch_switching import open_branches
 from expert_op4grid_recommender.utils.make_env_utils import create_olf_rte_parameter
 from expert_op4grid_recommender.utils.superposition import (
     compute_combined_pair_superposition,
@@ -799,56 +800,45 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         """Disconnect ``contingency`` (a line or 2-winding transformer) on
         the current working variant of ``n``.
 
-        ``pypowsybl.network.disconnect()`` silently returns ``False``
-        (without raising) when the equipment's terminals don't expose
-        the disconnectors the high-level API expects — which happens on
-        small test grids and some RTE xiidm exports. Simply catching
-        exceptions therefore misses the failure and leaves the
-        contingency variant identical to N, which then looks like "no
-        overloads anywhere" on the diagram even though the analysis
-        pipeline correctly finds them (it uses grid2op, which
-        disconnects at the line level, not at the pypowsybl switch
-        level).
+        ``pypowsybl.network.disconnect()`` returns ``False``, without
+        raising, when one end has no breaker it may operate: a tap, a
+        foreign substation, a breaker marked fictitious — common on the
+        detailed RTE grids. The variant would stay identical to N, and the
+        diagram would show no overload while the analysis finds some.
 
-        Fall back to ``update_lines`` / ``update_2_windings_transformers``
-        with ``connected1=False, connected2=False`` — that directly sets
-        the terminal connection flags regardless of the breaker model.
-        Returns True when the line is effectively disconnected after the
-        call, False when both paths failed (logged as a warning).
+        The library then opens the ends that have a breaker or, when neither
+        has one, the switches next to the branch: the same rule as the N-1
+        state of the analysis.
+        Returns True when the branch is out of service after the call; the
+        failures are logged.
         """
         try:
-            ok = n.disconnect(contingency)
+            if n.disconnect(contingency):
+                return True
         except Exception as e:
             logger.warning("n.disconnect(%s) raised: %s", contingency, e)
-            ok = False
-        if ok:
-            return True
-        # Fall back to direct terminal-connection updates. We try lines
-        # first (most common case) and only fall back to transformers
-        # if the update reports no match.
-        is_line = contingency in n.get_lines().index
-        is_tfo = (not is_line) and contingency in n.get_2_windings_transformers().index
+        # Lines first (most common case), then transformers.
+        is_line = contingency in n.get_lines(attributes=[]).index
+        if not is_line and contingency not in n.get_2_windings_transformers(attributes=[]).index:
+            logger.warning(
+                "Cannot disconnect %r: not found as line or 2-winding "
+                "transformer.",
+                contingency,
+            )
+            return False
         try:
-            if is_line:
-                n.update_lines(id=contingency, connected1=False, connected2=False)
-            elif is_tfo:
-                n.update_2_windings_transformers(id=contingency, connected1=False, connected2=False)
-            else:
-                logger.warning(
-                    "Cannot disconnect %r: not found as line or 2-winding "
-                    "transformer.",
-                    contingency,
-                )
-                return False
-            return True
+            still_closed = open_branches(n, **{"lines" if is_line else "trafos": [contingency]})
         except Exception as e:
             logger.warning(
-                "Fallback update_* failed for %s: %s — contingency variant "
+                "Opening %s failed: %s — contingency variant "
                 "will not reflect the disconnection and overload detection "
                 "will be wrong.",
                 contingency, e,
             )
             return False
+        if still_closed:
+            logger.warning("%s has no switch to open it: the contingency variant keeps it in service.", contingency)
+        return not still_closed
 
     @staticmethod
     def _normalize_contingency_elements(elements) -> list[str]:
@@ -1063,9 +1053,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
 
         Both sit on the shared network, with the default load-flow parameters
         and the monitoring factor. They differ when the library read the
-        limits from a file beside the grid, and while the study's one is in
-        DC: an overflow graph that breaks the grid apart leaves it so until
-        the next step 1.
+        limits from a file beside the grid, or while the study's one is in DC:
+        the time of an overflow graph on a grid that the cut of the overloads
+        breaks apart.
         """
         cached = self._cached_env_context or {}
         env = cached.get("env")
