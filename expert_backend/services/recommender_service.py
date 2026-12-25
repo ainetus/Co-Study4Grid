@@ -55,6 +55,8 @@ from expert_backend.services.analysis_mixin import AnalysisMixin
 from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
+from expert_backend.services.network_service import elements_with_permanent_limit
+from expert_backend.services.service_lock import with_network_lock
 from expert_backend.services.state_table_mixin import StateTableMixin
 from expert_backend.services.study_gc import unfreeze_study
 
@@ -450,6 +452,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         """Return saved computed pairs from session restore, or None."""
         return self._saved_computed_pairs
 
+    @with_network_lock
     def update_config(self, settings) -> None:
         # Capture the model selection FIRST so any downstream logging in
         # this method sees the resolved values (ModelSelectionMixin).
@@ -531,13 +534,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # Kick off the base-NAD prefetch worker here — at the earliest point
         # where all the config globals the worker depends on are set
         # (ENV_PATH, LAYOUT_FILE_PATH, IGNORE_LINES_MONITORING, MONITORING_FACTOR_*).
-        # The worker runs in parallel with THE REST of update_config (action
-        # dict load + enrich_actions_lazy ≈ 2 s, then env setup ≈ 2 s), giving
-        # it ~4 s of parallel runtime instead of ~2 s when spawned later.
-        # NAD compute is ~6 s → by the time /api/config returns, the worker
-        # is ~2 s from done instead of ~4 s, so the subsequent
-        # /api/network-diagram XHR wait drops from ~2 s to ~0-1 s on large
-        # grids. See docs/performance/history/nad-prefetch-earlier-spawn.md.
+        # It waits for the network lock, which this method holds: the rest of
+        # the method works on the same Network, on its base state.
         self.prefetch_base_nad_async()
 
         # Load and cache the action dictionary immediately if path changed or not loaded
@@ -603,11 +601,6 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # older recommender installs (before commit 1f980169) stay happy.
         if hasattr(config, "VERIFY_SUPERPOSITION_MAX_RHO"):
             config.VERIFY_SUPERPOSITION_MAX_RHO = False
-
-        # (base-NAD prefetch was kicked off earlier — right after the
-        # monitoring config block — so it has more parallel runtime with
-        # the enrich + env-setup work below. See docstring above in
-        # `update_config` for the rationale.)
 
         # Pre-build SimulationEnvironment so run_analysis_step1 can reuse it
         # (avoids ~4s network load + AC/DC LF + ~3.8s detect_non_reconnectable_lines on every call)
@@ -1112,18 +1105,12 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
 
     def _get_monitoring_parameters(self, obs) -> tuple:
         """Get monitoring parameters (lines_we_care_about, branches_with_limits)."""
-        # 1. Identify branches with permanent limits in pypowsybl
+        # 1. The branches with a permanent limit. The observation judges the
+        # others against a placeholder (9999 A): their loading means nothing.
         try:
-            n_grid = obs._network_manager.network
-            limits = n_grid.get_operational_limits()
-            if not limits.empty:
-                # Filter for permanent thermal limits (type=CURRENT, duration=-1)
-                perm_limits = limits[(limits['type'] == 'CURRENT') & (limits['acceptable_duration'] == -1)]
-                branches_with_limits = set(perm_limits['element_id'].unique())
-            else:
-                branches_with_limits = set()
-        except Exception as e:
-            logger.warning(f"Warning: Failed to identify branches with limits: {e}")
+            branches_with_limits = elements_with_permanent_limit(obs._network_manager.network)
+        except Exception:
+            logger.exception("Branches with a permanent limit not identified: every branch kept")
             branches_with_limits = set(obs.name_line)
 
         # 2. Prefer using lines_we_care_about from active analysis context (respects user selection in Suggestions Feed)

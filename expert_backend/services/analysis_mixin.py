@@ -502,6 +502,7 @@ class AnalysisMixin(_Base):
             and os.path.exists(cached_pdf)
         )
 
+    @with_network_lock_stream
     def run_analysis_step2(
         self,
         selected_overloads: list[str],
@@ -543,8 +544,9 @@ class AnalysisMixin(_Base):
 
         No ``_ensure_*_state_ready`` guard here: step2 inherits the
         ``_analysis_context`` positioned by step1 (observations,
-        monitored lines, …).  The NAD prefetch worker was already drained
-        by step1 earlier in the same session.
+        monitored lines, …). Those observations are variants of the study's
+        shared Network, hence the network lock: held up to each event, free
+        between two, where a diagram asked for meanwhile is served.
         """
         # Lazy import: the registry package pulls in the concrete model
         # classes from ``expert_op4grid_recommender``, which mock-only

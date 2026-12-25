@@ -7,6 +7,19 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — an action judged on its own state, and on lines that have a limit
+
+- **A diagram opened during an analysis could change its result** — the
+  loadings on the cards, or the suggestions themselves when it was opened while
+  the overflow graph was computed: the analysis did not reserve the study's
+  network, which the diagram switched to another state. It now does, up to
+  each card; the diagram is drawn between two.
+- **An action's max loading could be read on a branch without a limit** (a
+  generator's transformer, for instance), against a placeholder. It happened
+  to the actions simulated before the analysis and to the combined pairs.
+  These branches are now left out, as in the analysis.
+- See [`docs/architecture/shared-network-concurrency.md`](docs/architecture/shared-network-concurrency.md).
+
 ### Features — the suggested actions as they are assessed
 
 - **"Show prioritized actions" from the first assessed action**, instead of

@@ -411,7 +411,9 @@ player behind the gateway, see "Multi-player gateway" below). Three primitives i
    `@with_network_lock_stream` (holds the lock per resumption, not
    across `yield`s — and acquires/releases inside one `__next__` so
    Starlette's per-`next()` threadpool hopping is safe). **Any new
-   method that switches variants MUST wear one of these.**
+   method that switches variants MUST wear one of these** — the analysis
+   too: its observations are variants of the shared Network.
+   `test_service_concurrency.py` checks every method a route calls.
    `/api/config` additionally wraps its `reset → load → update`
    sequence in `recommender_service.network_lock()`.
 2. **Study-mutation busy gate** (`try_begin_study_mutation` /
@@ -635,7 +637,7 @@ Analysis:
   action comes before `result`, as soon as it is assessed
   (`services/analysis/step2_actions.py`): the action joins `_last_result`
   first, since a click on its card asks for its diagram. The network lock is
-  free between two events.
+  held up to each event, free between two.
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active

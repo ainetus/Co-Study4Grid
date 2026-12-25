@@ -102,6 +102,9 @@ def analysis_results(scenario_data):
     config.PYPOWSYBL_FAST_MODE = False
 
     recommender_service.update_config(Settings(network_path, action_file_path))
+    # The N diagram is drawn in the background, on the same network. The app's
+    # entry points wait for it; the internal methods called below do not.
+    recommender_service.get_prefetched_base_nad()
 
     # Run analysis once for the contingency
     iterator = recommender_service.run_analysis(contingency)
