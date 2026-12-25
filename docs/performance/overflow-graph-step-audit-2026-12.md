@@ -335,18 +335,26 @@ The step now reads the ends by name:
 drawing, since the app lays it out again from the model. It changes little on a
 small graph and took the 452-line one from 0.64 to 0.38 s. On 3 contingencies,
 up to 452 lines, the Hierarchical view draws every element at the same place;
-the Geo data hold the same lines, a few of them listed in another order.
+the Geo data hold the same lines, a few of them listed in another order. Left
+out: the median graph would gain 0.07 s on the European grid, and the file kept
+with a saved session would open empty outside the app.
 
-**The Hierarchical view laid out on demand.** Its iframe is mounted even while
-the Geo view is shown (`VisualizationPanel.tsx`, `display: none`), so the
-browser asks for that second layout after every analysis: two more `dot` runs,
-0.05 to 0.25 s of server time (0.7 s for the 452 lines), taken while action
-prediction runs. Mounting it the first time the operator opens that view removes
-them.
+Two others are in since the audit, for the same drawings:
 
-**Beyond this stage**, the assessment of the actions takes the longest: 16 of the
+- **The Hierarchical view laid out on demand.** Its iframe was mounted even while
+  the Geo view was shown, so the browser asked for that second layout after every
+  analysis: two more `dot` runs, 0.05 to 0.25 s of server time (0.7 s for the 452
+  lines), taken while action prediction ran. It is now mounted the first time the
+  operator opens that view on a graph (`useOverflowIframe.ts`), which takes 0.1 to
+  0.2 s.
+- **The graph's lines read alone.** To lay the graph on the N-1 diagram, the Geo
+  view read the position of every branch of the network: 60 ms on the European
+  grid, for the 200 lines of a large graph (`readBranchGeometry`).
+
+**Beyond this stage**, the assessment of the actions took the longest: 16 of the
 23 s of a complete analysis on the European grid, 20 of the 31 s on MATPOWER
-RTE, the actions being assessed one after the other as on the Space.
+RTE, one action after the other. Several are now simulated at a time, except on
+the Space ([`parallel-action-simulation.md`](parallel-action-simulation.md)).
 
 ## 6. Looked at and left out
 
@@ -362,12 +370,13 @@ RTE, the actions being assessed one after the other as on the Space.
 - **Limiting the length of the loop paths**: drops real loops; the library
   leaves it off for that reason.
 
-One item is measured but not prototyped: **a load flow that diverges is run four
-times** before DC takes over (`NetworkManager.run_load_flow`: two starting
-points, in fast then in slow mode), 0.4 s on France THT and 2.2 s on MATPOWER
-RTE. It happens on 4 of the 59 THT contingencies tried and 6 of the 60
-MATPOWER RTE ones. Whether the slow mode ever recovers a case the fast one
-loses is worth counting before cutting it.
+**A load flow that diverges is run four times** before DC takes over
+(`NetworkManager.run_load_flow`: two starting points, in fast then in slow mode),
+0.4 s on France THT and 2.2 s on MATPOWER RTE. Counted since on 229 cuts of the
+first and 196 of the second: 41 do not converge, and the slow mode recovers none
+of them, for 0.07 s and 0.5 s each. It stays, for a case of another grid that its
+settings cite. The second starting point recovers 3 cuts and 13 contingencies of
+France THT.
 
 ## 7. Reproducing
 

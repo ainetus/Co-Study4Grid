@@ -155,7 +155,8 @@ export function useOverflowGeoGraph(
             return;
         }
         if (!visible) return;
-        const routed = routeOverflowGraph(graph, readBranchGeometry(container, n1MetaIndex), n1MetaIndex);
+        const lines = new Set(graph.edges.flatMap(e => (e.line ? [e.line] : [])));
+        const routed = routeOverflowGraph(graph, readBranchGeometry(container, n1MetaIndex, lines), n1MetaIndex);
         // A disk as drawn: large grids boost them with a transform, which
         // the `r` attribute does not tell.
         const idMap = getIdMap(container);

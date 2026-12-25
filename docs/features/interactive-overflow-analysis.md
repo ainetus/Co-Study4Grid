@@ -358,10 +358,11 @@ the state tabs (`components/OverflowGeoView.tsx`):
   the Remedial action tab glowing until visited. Logged as the overview
   was (`overview_*`), the SLD double-click as the iframe's
   (`overflow_pin_double_clicked`).
-- **Switching** (`useOverflowLayout`) is a view change, no server call:
-  the iframe stays mounted (hidden) so the hierarchical view keeps its
-  state. Geo needs the N-1 diagram (the button says so when it is
-  missing), no `grid_layout.json`.
+- **Switching** (`useOverflowLayout`) is a view change. The iframe is
+  mounted the first time its view is opened on a graph — the server lays
+  it out then, not after each analysis — and kept, hidden, so the
+  hierarchical view keeps its state. Geo needs the N-1 diagram (the
+  button says so when it is missing), no `grid_layout.json`.
 
 ---
 

@@ -73,6 +73,15 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Needs `expert_op4grid_recommender` 0.3.8.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md).
 
+### Performance — the overflow graph laid out once per analysis
+
+- The *Hierarchical* view is asked of the server when it is first opened (0.1 to
+  0.2 s), no longer after each analysis: 0.05 to 0.25 s of computing time given
+  back to the simulation of the actions.
+- The *Geo* view reads the position of the graph's lines, no longer of every
+  branch of the network: drawn 50 ms sooner on the European grid.
+- See [`docs/performance/overflow-graph-step-audit-2026-12.md`](docs/performance/overflow-graph-step-audit-2026-12.md).
+
 ### Performance — a click on an action card, faster on a large grid
 
 - The new diagram is drawn once, in the view the operator had. It was drawn
