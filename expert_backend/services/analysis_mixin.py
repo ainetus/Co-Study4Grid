@@ -88,6 +88,7 @@ from expert_backend.services.antenna_aggregates import (
     antenna_aggregate_setpoints,
     is_antenna_aggregate_params,
 )
+from expert_backend.services.parallel_simulation import solve_variants_in_background
 from expert_backend.services.sanitize import sanitize_for_json
 from expert_backend.services.service_lock import (
     with_network_lock,
@@ -427,6 +428,7 @@ class AnalysisMixin(_Base):
                 run_analysis_step1(**step1_kwargs)
             )
             self._last_disconnected_elements = list(norm)
+            self._simulation_helpers.follow(self._last_disconnected_elements)
             # Stash the wall-clock so step 2 can forward it to the result
             # event — the React UI shows the full breakdown including
             # this contingency-simulation slice.
@@ -658,6 +660,7 @@ class AnalysisMixin(_Base):
             # helpers below for the details).
             streamed: dict = {}
             _stream_enrichment = 0.0
+            self._simulation_helpers.take_part(context, self._last_disconnected_elements)
             if stream_actions and iter_analysis_step2_discovery is not None:
                 results, action_prediction_time, assessment_time, _stream_enrichment = (
                     yield from self._stream_step2_discovery(context, recommender, streamed)
@@ -721,6 +724,7 @@ class AnalysisMixin(_Base):
                 # int, "n_actions": int}). None on older recommender releases.
                 "reassessment_parallelism": results.get("reassessment_parallelism"),
             })
+            solve_variants_in_background(self)
         except Exception as e:
             logger.exception("Backend Error in Analysis Resolution")
             yield {"type": "error", "message": f"Backend Error in Analysis Resolution: {str(e)}"}

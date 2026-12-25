@@ -102,6 +102,23 @@ expert_backend/
 │   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
 │   │   │                          #   card (`disco_` ids, origin overflow_analysis)
 │   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
+│   ├── parallel_simulation/       # The suggested actions simulated several at a time,
+│   │   │                          # by processes beside the server that hold the same
+│   │   │                          # study (`context["simulate_actions"]` of the
+│   │   │                          # recommender) — same results, see
+│   │   │                          # docs/performance/parallel-action-simulation.md
+│   │   ├── helpers.py             # - SimulationHelpers: started at the first
+│   │   │                          #   contingency, shares the actions out, takes back
+│   │   │                          #   what a process cannot do; stopped by reset()
+│   │   ├── channel.py             # - one process seen from the server (pickles on
+│   │   │                          #   its standard input / output)
+│   │   ├── helper_process.py      # - what it runs: load the study, follow the
+│   │   │                          #   contingency, simulate
+│   │   ├── helper_count.py        # - how many: processors, memory, grid, or
+│   │   │                          #   COSTUDY4GRID_SIMULATION_HELPERS (0 for a player
+│   │   │                          #   of the gateway, and in the tests)
+│   │   └── variants.py            # - their states solved on the server's network after
+│   │                              #   the result event, for the diagrams
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,

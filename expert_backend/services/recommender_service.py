@@ -57,6 +57,7 @@ from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
 from expert_backend.services.network_service import elements_with_permanent_limit
+from expert_backend.services.parallel_simulation import SimulationHelpers
 from expert_backend.services.service_lock import with_network_lock
 from expert_backend.services.state_table_mixin import StateTableMixin
 from expert_backend.services.study_gc import unfreeze_study
@@ -109,6 +110,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         self._cached_obs_n1_elements: tuple[str, ...] | None = None
         # Pre-built SimulationEnvironment reused across contingency analyses
         self._cached_env_context = None
+        # The processes that simulate actions beside this one
+        self._simulation_helpers = SimulationHelpers()
         # N-state PST tap positions captured at network load time
         self._initial_pst_taps = None  # dict: pst_name -> {tap, low_tap, high_tap}
         # LF status cache keyed by variant id, N's included (populated when
@@ -187,6 +190,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # The garbage collector sees the previous study again, to free it once
         # the fields below let go of it (`/api/config` froze it when loaded).
         unfreeze_study()
+        self._simulation_helpers.stop()
         # Model selection goes back to the defaults FIRST — same ordering
         # as the rest of this method (state cleared before the caller
         # loads the next study's configuration).
@@ -635,6 +639,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
                 'lines_we_care_about': lines_we_care_about,
             }
             logger.info("[RecommenderService] SimulationEnvironment pre-built and cached.")
+            self._simulation_helpers.open_study(settings, branches=len(env.name_line))
         except Exception as e:
             logger.warning(f"[RecommenderService] Warning: Failed to pre-build SimulationEnvironment: {e}")
             self._cached_env_context = None

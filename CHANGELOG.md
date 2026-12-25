@@ -57,6 +57,22 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   (`iter_analysis_step2_discovery`). With an older one, the suggestions still
   come all together.
 
+### Performance — the suggested actions simulated several at a time
+
+- Up to three processes beside the backend simulate the suggested actions with
+  it, on the grids of 1,000 branches and more. **Step 2 takes 1.7 to 2.5 times
+  less**, with the same results: 8.7 s to 4.6 s on the European grid, 19 s to
+  7.6 s on the detailed French one. The first card takes up to 0.3 s more.
+- They start with the first contingency of a study and are ready 3 to 8 s
+  later: an analysis started before then gains less, or takes up to 0.4 s
+  more. They take **0.5 to 1 GB each**, within a quarter of the machine's memory.
+  `COSTUDY4GRID_SIMULATION_HELPERS=0` does without; so does the multi-player
+  Space.
+- A card clicked within seconds of the end of the analysis can take one
+  simulation longer to open.
+- Needs `expert_op4grid_recommender` 0.3.8.
+- See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md).
+
 ### Performance — a click on an action card, faster on a large grid
 
 - The new diagram is drawn once, in the view the operator had. It was drawn

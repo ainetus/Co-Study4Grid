@@ -209,6 +209,10 @@ request carries `stream_actions: true` (the frontend's does):
 3. `{type:"result", prioritized_actions, action_scores, …}` emitted at
    the end, the same with or without `stream_actions`.
 
+On the larger grids, processes beside the server simulate some of the actions;
+events and results are the same
+([`parallel-action-simulation.md`](../performance/parallel-action-simulation.md)).
+
 Inside `analysis_runner`:
 
 1. **Signature check**: `_last_step2_signature` = hash of

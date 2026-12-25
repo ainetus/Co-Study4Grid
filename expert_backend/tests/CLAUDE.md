@@ -135,6 +135,7 @@ package `__init__` imports the concrete model classes) and
 #### Performance & Regression
 | File | Description |
 |------|-------------|
+| `test_parallel_simulation.py` | **Simulation helpers** (`services/parallel_simulation`): with fake helpers, the actions in order whoever simulates them, the first one left to the server, helpers not ready / unable / dead / silent / in another N-1 state, the contingency on screen followed, an analysis closed early, idle and end-of-study stops; a real process (answers, errors, ends with its input); how many to start; the variants solved in the background; and step 2 on the small grid, the same with and without (real recommender only). |
 | `test_performance_budgets.py` | Benchmarks for large observations (2000+ lines) |
 | `test_recommender_regressions.py` | MW calculation and curtailment robustness |
 | `test_recommender_non_convergence.py` | Power flow convergence failure handling |

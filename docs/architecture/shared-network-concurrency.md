@@ -95,6 +95,12 @@ meanwhile waits for its end.
 Read-only diagram/SLD requests are NOT gated: they only need the
 network lock (serialize), not the busy gate (refuse).
 
+After step 2, a background thread solves on the shared Network the actions that
+other processes simulated
+([`parallel-action-simulation.md`](../performance/parallel-action-simulation.md)).
+It takes the network lock for one action at a time and leaves it free for 50 ms
+in between, so a request waits for one load flow at most. It outlives neither
+the analysis nor the study: an action no longer in the last result is skipped.
 
 ### 3. Bounded variant + observation lifecycle
 
