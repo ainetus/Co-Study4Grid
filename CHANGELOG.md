@@ -17,7 +17,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   - Only the detailed grids are concerned: 13 branches of the small test grid,
     136 of the RTE 7000 one, where two contingencies of the Game Mode had
     nothing to solve. No result changes elsewhere.
-  - Needs `expert_op4grid_recommender` 0.3.8, now the pinned version.
+  - Needs `expert_op4grid_recommender` 0.3.8.
+- **A phase shifter showed 0 % when an action short-circuited it.** Merging the
+  two nodes of a voltage level puts both ends of a phase shifter that ties them
+  on one node. The load flow leaves it out then, and the action seemed to relieve
+  it. It carries a loop current instead, often beyond its limit, which the card,
+  the diagrams, the tables and the combined pairs now show: 203 % instead of 0 %
+  on the case that showed it, 109 % before the action.
+  - Only the grids with a phase shifter, or another transformer, inside a voltage
+    level are concerned: MATPOWER RTE and the full French one. No other result
+    changes.
+  - The reactive power the loop consumes is not returned to the load flow. The
+    loading of the phase shifter is right within 0.4 point up to its limit, and
+    at most 5 % too high up to three times it; the lines next to it can be off by
+    2 points in the first case, 30 in the second.
+  - Needs `expert_op4grid_recommender` 0.3.8.post1, now the pinned version.
 - **Loadings at 0 % after some analyses.** When the grid does not converge once
   the overloads are cut, the overflow graph is computed in DC, and the study
   stayed in DC after it, where no current is known. An action simulated

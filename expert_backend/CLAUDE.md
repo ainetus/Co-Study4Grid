@@ -784,10 +784,13 @@ service itself.
 clean N-state baseline (NEVER from the current working variant — that
 could inherit modifications from a prior action simulation). They run
 the AC load flow with `_run_ac_with_fallback`, which retries in slow
-mode if `PYPOWSYBL_FAST_MODE` is on and AC fails. How each variant's load
-flow ended — N's included — is kept in `self._lf_status_by_variant`
-(`_keep_lf_status`), so `get_n1_diagram` and the state tables read it
-(`_lf_status_for_variant`) without re-running the load flow.
+mode if `PYPOWSYBL_FAST_MODE` is on and AC fails, then gives its flow to a
+transformer with both ends on one node (the recommender's
+`complete_loop_flows`: the load flow leaves it out, which reads as 0 %).
+How each variant's load flow ended — N's included — is kept in
+`self._lf_status_by_variant` (`_keep_lf_status`), so `get_n1_diagram` and
+the state tables read it (`_lf_status_for_variant`) without re-running the
+load flow.
 
 `_ensure_n_state_ready()` and `_ensure_n1_state_ready()` are guards
 called at the entry of analysis / simulation endpoints. They join any
