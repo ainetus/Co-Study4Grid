@@ -41,7 +41,9 @@ expert_backend/
 │   ├── workers.py             # - one expert_backend.main process on a Unix socket
 │   ├── worker.py              # - that process's entry point (oom_score_adj)
 │   ├── capacity.py            # - memory budget + per-grid reservation
-│   └── proxy.py               # - streaming pass-through (NDJSON, gzip)
+│   ├── proxy.py               # - streaming pass-through (NDJSON, gzip)
+│   └── prepare.py             # - run while the image is built: the N diagrams of
+│                              #   the game's grids (game_grids.json)
 ├── test_backend.py            # Ad-hoc integration script (not part of pytest)
 ├── services/
 │   ├── __init__.py
@@ -89,6 +91,8 @@ expert_backend/
 │   │   │                          #   ends, branches without a flow, voltage
 │   │   │                          #   flags, border / tie / HVDC lines; and
 │   │   │                          #   the VLs to redraw (other buses)
+│   │   ├── kept_diagram.py        # - the N diagram kept on disk from one player's
+│   │   │                          #   process to the next (online Space)
 │   │   └── action_patch.py        # - /api/action-variant-diagram-patch
 │   │                              #   pipeline (PR #108): snapshot capture,
 │   │                              #   the VLs to redraw as focused-NAD
@@ -273,7 +277,8 @@ expert_backend/
 │   │   └── resources/europe_countries.geojson  # Natural Earth outlines
 │   ├── gzip_response.py           # Per-endpoint gzip helpers (moved out of
 │   │                              # main.py for the size ceiling; re-imported there
-│   │                              # as _maybe_gzip_json / _maybe_gzip_svg_text)
+│   │                              # as _maybe_gzip_json / _maybe_gzip_svg_text);
+│   │                              # CompressedDiagram, a body kept as it is sent
 │   ├── game_solutions.py          # Game Mode solution capitalisation store —
 │   │                              # shared per-(network, contingency) JSON base
 │   │                              # (novelty/bonus + usage frequencies) behind
@@ -337,10 +342,10 @@ expert_backend/
 │   │                              # switch_names (node-breaker bay walk),
 │   │                              # manual_action_names (describe_manual_action).
 │   │                              # See docs/features/sld-diagram-feeder-labels.md § 4
-│   ├── atomic_io.py               # write_json_atomic: temp file + os.replace,
-│                                  # for data files several players' worker
-│                                  # processes read (the auto-generated disco_
-│                                  # action file)
+│   ├── atomic_io.py               # write_json_atomic / write_bytes_atomic: temp
+│                                  # file + os.replace, for files several players'
+│                                  # worker processes read (the auto-generated
+│                                  # disco_ action file, the kept N diagrams)
 │   └── sanitize.py                # NumPy → native-Python recursive coercion
 │                                  # (`sanitize_for_json`)
 ├── recommenders/               # Pluggable recommendation-model subsystem:
@@ -509,10 +514,17 @@ design, measurements and the options it was chosen over:
   worker's one player. Any NEW per-study state still belongs on the
   service and in `reset()`. Data files several workers read must be
   written atomically (`services/atomic_io.write_json_atomic`).
+- **The N diagram of a grid is drawn once** for all the players, when
+  `COSTUDY4GRID_KEPT_DIAGRAMS_DIR` names a folder (the `Dockerfile` does):
+  `services/diagram/kept_diagram.py`, under a key made of the files, the settings
+  and the code. `gateway/prepare.py` draws those of the game while the image is
+  built. **Nothing else is kept or calculated ahead**: *Analyze & Suggest* always
+  runs for real, its model and settings being meant to change.
 - Tests: `tests/test_gateway.py` (stub workers in process + a live gateway
   with real worker processes), `tests/test_gateway_failures.py` (workers that
   never start, die mid-request or ignore SIGTERM; draining, housekeeping,
-  entry points), `tests/test_gateway_support.py`; real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
+  entry points), `tests/test_gateway_support.py`, `tests/test_gateway_prepare.py`;
+  real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
   --session-prefix` (exit 0).
 
 ## API error contract (D2, 2026-07)
@@ -854,7 +866,8 @@ after `LAYOUT_FILE_PATH` is set. It:
 1. Pre-warms `self._base_network` in the main thread (so the worker
    sees an O(1) attribute access — no lazy-init race).
 2. Spawns a daemon thread named `NADPrefetch` that calls
-   `self.get_network_diagram()`.
+   `base_diagram(self)`: `self.get_network_diagram()`, read back when it is kept
+   on disk (the online Space, "Multi-player gateway" above).
 3. Stores the result on `_prefetched_base_nad`, errors on
    `_prefetched_base_nad_error`, completion on
    `_prefetched_base_nad_event`.

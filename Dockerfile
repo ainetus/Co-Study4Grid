@@ -103,7 +103,8 @@ ENV COSTUDY4GRID_FRONTEND_DIST=/home/user/app/frontend/dist \
     EXPERT_OP4GRID_REASSESSMENT_PARALLEL=0 \
     PORT=7860 \
     COSTUDY4GRID_LOCKDOWN=1 \
-    MALLOC_ARENA_MAX=2
+    MALLOC_ARENA_MAX=2 \
+    COSTUDY4GRID_KEPT_DIAGRAMS_DIR=/home/user/app/kept_diagrams
 # COSTUDY4GRID_LOCKDOWN=1 (D7): this is a public, anonymous-visitor
 # deployment, so the desktop-era filesystem RPCs (custom config path,
 # session save/list/load, native file picker) are disabled — see the
@@ -111,6 +112,14 @@ ENV COSTUDY4GRID_FRONTEND_DIST=/home/user/app/frontend/dist \
 # MALLOC_ARENA_MAX=2: a backend process's memory grows with every study it plays
 # and is not handed back; fewer malloc arenas cut that growth by ~60 %
 # (docs/architecture/multi-player-space-design.md §2).
+# COSTUDY4GRID_KEPT_DIAGRAMS_DIR: the N diagram of a grid is drawn once for all the
+# players, instead of at each study load (services/diagram/kept_diagram.py). Nothing
+# else is kept: an analysis is always calculated.
+
+# The N diagrams of the game's grids are in that folder when the Space starts (under
+# a minute of build, 14 MB). One that fails is drawn for its first player and never
+# breaks the image. The progress is on the error output.
+RUN python -m expert_backend.gateway.prepare > /dev/null || true
 
 EXPOSE 7860
 

@@ -11,6 +11,8 @@ import {
   DIFFICULTY_TIERS,
   DEFAULT_DIFFICULTY,
   DEFAULT_SESSION_STUDIES,
+  MATPOWER_TIERS,
+  RTE7000_TIERS,
   difficultyTier,
 } from './presets';
 
@@ -93,6 +95,22 @@ describe('game difficulty presets', () => {
         expect(s.layoutPath).toBe(tier.layoutPath);
       }
     }
+  });
+});
+
+// The image of the Space draws the grids of the game before its players open them
+// (expert_backend/gateway/prepare.py), from its own list: a grid it does not know
+// is not wrong, only slower for whoever opens it first.
+describe('expert_backend/gateway/game_grids.json — what the Space draws ahead', () => {
+  it('has every grid of the game', () => {
+    const drawn: unknown[] = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../expert_backend/gateway/game_grids.json'), 'utf-8'),
+    );
+    const grids = new Map([...DIFFICULTY_TIERS, ...RTE7000_TIERS, ...MATPOWER_TIERS].flatMap((t) => t.studies).map((s) => [
+      s.networkPath,
+      { network_path: s.networkPath, action_file_path: s.actionFilePath, layout_path: s.layoutPath ?? '' },
+    ]));
+    expect(new Set(drawn)).toEqual(new Set(grids.values()));
   });
 });
 

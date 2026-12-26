@@ -55,6 +55,7 @@ from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.diagram_mixin import DiagramMixin
 from expert_backend.services.analysis_mixin import AnalysisMixin
 from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
+from expert_backend.services.diagram.kept_diagram import base_diagram
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
 from expert_backend.services.network_service import elements_with_permanent_limit
@@ -395,7 +396,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
                             "superseded before compute; discarding worker."
                         )
                         return
-                    diagram = self.get_network_diagram()
+                    diagram = base_diagram(self)
                     if getattr(self, "_prefetch_generation", my_generation) == my_generation:
                         self._prefetched_base_nad = diagram
                     else:

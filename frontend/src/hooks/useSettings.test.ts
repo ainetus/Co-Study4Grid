@@ -6,6 +6,8 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSettings } from './useSettings';
 import { tablesBesideApp } from '../utils/screens';
@@ -452,5 +454,23 @@ describe('useSettings — production sites on the Context map', () => {
         act(() => { result.current.setContextSiteMinMw(50); });
         act(() => { result.current.handleCloseSettings(); });
         expect(result.current.contextSiteMinMw).toBe(200);
+    });
+});
+
+// The image of the Space draws the grids of the game with these settings as they
+// are written (expert_backend/gateway/prepare.py), the backend's defaults standing
+// for what they leave out. The page has to send the same, or these diagrams are
+// never found.
+describe('useSettings — the bundled settings, as a game study sends them', () => {
+    it('sends config.default.json unchanged, and the defaults of the backend', () => {
+        const bundled = JSON.parse(readFileSync(resolve(__dirname, '../../../config.default.json'), 'utf-8'));
+        const { result } = renderHook(() => useSettings());
+
+        const { allowed_action_types, model, compute_overflow_graph, ...sent } =
+            result.current.configRequestFromUserConfig(bundled);
+
+        expect({ allowed_action_types, model, compute_overflow_graph })
+            .toEqual({ allowed_action_types: [], model: 'expert', compute_overflow_graph: true });
+        expect(bundled).toMatchObject(sent);
     });
 });

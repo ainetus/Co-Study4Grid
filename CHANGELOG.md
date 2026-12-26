@@ -174,6 +174,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Needs `expert_op4grid_recommender` 0.3.8.post3.
 - See [`docs/performance/analysis-wait-2026-12.md`](docs/performance/analysis-wait-2026-12.md).
 
+### Performance — the N diagram drawn once for all the players, on the online Space
+
+- A player of the Space works in a process of their own, fresh at each study: the N
+  diagram of the same few grids was drawn again each time. It is now kept on disk
+  and read back, and those of the game are drawn while the image is built. The
+  network shows 1.0 to 1.3 s sooner on the pan-European and MATPOWER grids, on the
+  machine above, 0.6 s on France THT.
+- Any difference — a file, a setting, a version — draws it again. **Nothing else is
+  kept or calculated ahead**: the analyses always run. Nothing changes on a desktop.
+- `COSTUDY4GRID_KEPT_DIAGRAMS_DIR`. See
+  [`docs/features/multi-player-space.md`](docs/features/multi-player-space.md).
+
 ### Performance — a study loaded and drawn sooner
 
 - The load and its N diagram, on a laptop: 2.8 s to 2.4 s on the European grid,

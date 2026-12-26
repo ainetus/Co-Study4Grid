@@ -1166,6 +1166,10 @@ exactly as before.
   reload's `game_study_started` carries `reload_reason: 'session_expired'`.
   Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
 
+  A grid added to `presets.ts`, or another default in what the page sends to
+  `/api/config`, concerns the N diagrams drawn in the image: `presets.test.ts` and
+  `useSettings.test.ts` say what to change.
+
 When you touch the workspace, do NOT special-case game mode inside
 components — route it through `gameBridge` so the bare app stays oblivious.
 Full contract: [`docs/features/game-mode-codabench.md`](../docs/features/game-mode-codabench.md).

@@ -14,6 +14,10 @@ slower there:
 The diagram is drawn while the load ends: what is counted for it is what is left to
 wait then, more of it when the load is shorter.
 
+On the Space, the N diagram of a grid is also [drawn once for all the
+players](../../features/multi-player-space.md#how-it-works): it is then sent in 10 to
+30 ms.
+
 ## What changed
 
 In the app:

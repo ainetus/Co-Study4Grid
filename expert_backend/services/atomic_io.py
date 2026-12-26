@@ -22,11 +22,16 @@ from typing import Any
 
 def write_json_atomic(path: str | Path, data: Any, indent: int = 2) -> None:
     """Write ``data`` as JSON to ``path``; readers see the old or the new file, never a mix."""
+    write_bytes_atomic(path, json.dumps(data, indent=indent).encode("utf-8"))
+
+
+def write_bytes_atomic(path: str | Path, content: bytes) -> None:
+    """Write ``content`` to ``path``; readers see the old or the new file, never a mix."""
     target = Path(path)
     fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=indent)
+        with os.fdopen(fd, "wb") as f:
+            f.write(content)
         os.replace(tmp, target)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)

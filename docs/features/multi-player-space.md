@@ -87,6 +87,19 @@ France 2025), **2** on the pan-European grid (Medium), or a mix (e.g. 1 European
   The housekeeping sweep runs every 30 s. A request from an ended seat gets
   `410 SESSION_EXPIRED`. Stateless `GET /api/models` is still answered, by a
   warm worker.
+- **The N diagram of a grid is drawn once** for all the workers
+  (`services/diagram/kept_diagram.py`): it is kept on disk, under a key made of the
+  files of the grid, the settings and the code, and read back in 10 to 30 ms.
+  `gateway/prepare.py` draws those of the game (`gateway/game_grids.json`) while the
+  image is built: 25 s and 14 MB for 12 grids. On two processors, the diagram of a
+  study comes 1.0 to 1.3 s sooner on the pan-European and MATPOWER grids, 0.6 s on
+  France THT.
+  - **Nothing else is kept, nor calculated ahead**: *Analyze & Suggest* runs for
+    real at each click, whoever asked the same before.
+  - A grid added to `frontend/src/game/presets.ts` goes in `game_grids.json` too
+    (`presets.test.ts` fails otherwise), and `useSettings.test.ts` fails when the
+    page no longer sends the settings of `config.default.json`: the diagrams would
+    be drawn for nothing.
 - **Workers raise their own `oom_score_adj`** (`gateway/worker.py`). Under
   memory pressure the kernel kills one player's worker, never the gateway.
 
@@ -167,6 +180,7 @@ Gateway errors carry `Cache-Control: no-store`: browsers may cache a 404 or a
 | `COSTUDY4GRID_PLAYER_RESERVATION_MB` | from the network file size | one fixed reservation for every player |
 | `COSTUDY4GRID_GATEWAY_RUN_DIR` | a fresh `/tmp/cs4g-*`, removed on stop | worker sockets and overflow folders (keep the path short: Unix sockets are limited to 108 bytes) |
 | `COSTUDY4GRID_FRONTEND_DIST` | `frontend/dist` | the SPA the gateway serves |
+| `COSTUDY4GRID_KEPT_DIAGRAMS_DIR` | unset; set in the `Dockerfile` | the folder of the N diagrams the workers share (200 at most, 0.5 to 1 MB each); only the app may write in it |
 
 Each worker also gets `COSTUDY4GRID_LOCKDOWN=1`, its own
 `COSTUDY4GRID_OVERFLOW_DIR`, and, unless set, `MALLOC_ARENA_MAX=2`,
@@ -215,6 +229,8 @@ Local dev and the desktop app never use the gateway.
     seats; settings, run directory, SPA mount, entry points.
   - `test_gateway_support.py`: budget detection, reservations, the
     per-worker overflow folder, atomic writes, `oom_score_adj`.
+  - `test_kept_diagram.py`, `test_gateway_prepare.py`: the N diagram kept, and
+    those drawn in the image.
 - **Frontend**
   - `utils/playerSession.test.ts`: session id, keep-alive, expiry signal.
   - `api.multiSession.test.ts`: the session prefix, the seats call, and the
