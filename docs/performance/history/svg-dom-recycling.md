@@ -141,7 +141,7 @@ contingencies, 40 actions of every kind), the first version did not:
 | The far end of the border lines jumped when their substation was redrawn | RTE grids | [placed by the layout completion](../../data/grid-layout-coordinate-scale.md) |
 
 `services/diagram/state_drawing.py` reads all of it off the state's variant, in
-2 to 20 ms, and says which voltage levels to redraw: other buses, a branch moved
+2 to 15 ms, and says which voltage levels to redraw: other buses, a branch moved
 to another bus, a branch put back in service. The patch costs the page 2 to 4 ms
 more on the European grid. What still differs is not a value: a flow label the
 boost slid along its line sits up to 200 units away from where the full diagram
@@ -150,6 +150,36 @@ keep the N drawing.
 
 `expert_backend/tests/test_state_drawing.py` holds the reading, and the arrow
 shapes `svgPatch.ts` writes, against the real pypowsybl's drawings.
+
+### Each state read once (2026-12)
+
+A patch sets a state beside another: a contingency beside N, an action beside the
+contingency. Both were read for every patch, from the same tables. Now:
+
+- **N and the last contingency are kept** by the service
+  (`services/diagram/state_values.py`): their drawing, flows, injections and loadings.
+  Nothing writes on a contingency's variant once solved. N is read just after its
+  diagram is sent, so that the first contingency does not wait for it.
+- **The current limits are read once per study**, for the overloads as for the
+  loadings.
+- **The bus names of the branches**, the slowest columns of the drawing, are read only
+  where a voltage level has several buses.
+
+The server's answer, load flow aside, in milliseconds on a laptop: before the patch
+carried the table above, then with it, then now.
+
+| Grid (branches) | First contingency | The next ones | Action |
+|---|---|---|---|
+| Pan-European (7,853) | 306 → 366 → **265** | 288 → 320 → **265** | 273 → 326 → **208** |
+| France THT (2,482) | 108 → 132 → **93** | 108 → 122 → **93** | 84 → 97 → **68** |
+| French 225/400 kV (1,990) | 79 → 95 → **67** | 77 → 82 → **67** | 67 → 81 → **57** |
+
+Studies of five grids played whole with the old code and the new one — both steps,
+cards, tables, single line and centred diagrams, actions by hand, pairs, two elements
+out, a session taken back —: 312 answers, 700 MB of JSON, the same values. One node
+merging of France THT has other last digits (1e-10) from one run to the next, with the
+old code as well. The kept values weigh 25 MB on the pan-European grid, 8 MB on France
+THT.
 
 ## Frontend
 

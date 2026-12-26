@@ -27,6 +27,7 @@ is.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,7 +38,7 @@ from expert_backend.services.diagram.layout_completion import BOUNDARY_GETTERS, 
 
 logger = logging.getLogger(__name__)
 
-_BRANCH = ["connected1", "connected2", "bus1_id", "bus2_id", "voltage_level1_id", "voltage_level2_id", "p1", "p2"]
+_BRANCH = ["connected1", "connected2", "voltage_level1_id", "voltage_level2_id", "p1", "p2"]
 _LINE_END = ["voltage_level_id", "bus_id", "connected", "p"]
 
 
@@ -75,10 +76,8 @@ def read_state_drawing(network: Any) -> StateDrawing:
     counts = {str(vl): int(n) for vl, n in buses["voltage_level_id"].value_counts().items()}
     over, under = _voltage_alerts(network, buses)
     state = StateDrawing(over_voltage=over, under_voltage=under, bus_counts=counts)
-    _read_two_ended(pd.concat([
-        network.get_lines(attributes=_BRANCH)[_BRANCH],
-        network.get_2_windings_transformers(attributes=_BRANCH)[_BRANCH],
-    ]), state)
+    _read_two_ended(network.get_lines, state)
+    _read_two_ended(network.get_2_windings_transformers, state)
     _read_other_lines(network, state)
     return state
 
@@ -114,19 +113,28 @@ def _voltage_alerts(network: Any, buses: pd.DataFrame) -> tuple[list[str], list[
         return buses.index[v > high].tolist(), buses.index[v < low].tolist()
 
 
-def _read_two_ended(branches: pd.DataFrame, state: StateDrawing) -> None:
-    """Lines and 2-winding transformers, column by column."""
+def _read_two_ended(get_branches: Callable[..., pd.DataFrame], state: StateDrawing) -> None:
+    """The lines, or the 2-winding transformers, column by column."""
+    branches = get_branches(attributes=_BRANCH)[_BRANCH]
     connected = {end: branches[f"connected{end}"].to_numpy(dtype=bool) for end in (1, 2)}
     opened = ~(connected[1] & connected[2])
     for branch, c1, c2 in zip(branches.index[opened], connected[1][opened], connected[2][opened]):
         state.open_ends[str(branch)] = _open_ends(c1, c2)
     dead = (branches["p1"].isna() & branches["p2"].isna()).to_numpy()
     state.without_flow.update(zip(branches.index[dead].astype(str), branches["voltage_level1_id"][dead]))
+
     several = [vl for vl, n in state.bus_counts.items() if n > 1]
-    for end in (1, 2):
-        vls = branches[f"voltage_level{end}_id"]
-        rows = connected[end] & vls.isin(several).to_numpy(dtype=bool)
-        for branch, vl, bus in zip(branches.index[rows], vls[rows], branches[f"bus{end}_id"][rows]):
+    ends = {end: connected[end] & branches[f"voltage_level{end}_id"].isin(several).to_numpy(dtype=bool)
+            for end in (1, 2)}
+    concerned = branches.index[ends[1] | ends[2]]
+    if concerned.empty:
+        return
+    # The names of the buses are the slowest columns to read, and a synthetic
+    # grid has no voltage level with several: only those that are looked at.
+    buses = get_branches(id=concerned.tolist(), attributes=["bus1_id", "bus2_id"])
+    for end, rows in ends.items():
+        at = branches.index[rows]
+        for branch, vl, bus in zip(at, branches.loc[at, f"voltage_level{end}_id"], buses.loc[at, f"bus{end}_id"]):
             state.bus_of[(str(branch), end)] = (str(vl), str(bus))
 
 

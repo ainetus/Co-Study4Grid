@@ -45,6 +45,7 @@ class RecommenderState:
     _generator: Any
     _initial_pst_taps: Any
     _is_running: Any
+    _kept_states: Any
     _last_action_path: Any
     _last_disconnected_elements: Any
     _last_result: Any
@@ -53,7 +54,7 @@ class RecommenderState:
     _last_step2_signature: Any
     _layout_cache: Any
     _lf_status_by_variant: Any
-    _n_drawing_cache: Any
+    _limits_cache: Any
     _n_state_currents: Any
     _overflow_layout_cache: Any
     _prefetched_base_nad: Any
@@ -61,7 +62,6 @@ class RecommenderState:
     _prefetched_base_nad_event: Any
     _prefetched_base_nad_thread: Any
     _saved_computed_pairs: Any
-    _side_limits_cache: Any
     _simulation_env: Any
     _simulation_helpers: Any
     # --- concurrency ownership (D3, set in RecommenderService.__init__) ---

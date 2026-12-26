@@ -55,11 +55,12 @@ from expert_backend.services.diagram.nad_params import default_nad_parameters
 from expert_backend.services.diagram.nad_render import generate_diagram
 from expert_backend.services.diagram.obs_prewarm import build_prewarmed_obs
 from expert_backend.services.diagram.overloads import (
+    CurrentLimits,
     get_branch_loading,
-    side_limits,
     get_element_max_currents,
     get_n_state_loading,
     get_overloaded_lines,
+    read_current_limits,
 )
 from expert_backend.services.diagram.sld_render import (
     build_feeder_labels,
@@ -67,11 +68,8 @@ from expert_backend.services.diagram.sld_render import (
     extract_vl_injections,
     extract_vl_switch_states,
 )
-from expert_backend.services.diagram.state_drawing import (
-    StateDrawing,
-    read_state_drawing,
-    voltage_levels_to_redraw,
-)
+from expert_backend.services.diagram.state_drawing import StateDrawing, voltage_levels_to_redraw
+from expert_backend.services.diagram.state_values import StateValues
 from expert_backend.services.equipment_names import switch_names
 from typing import TYPE_CHECKING
 
@@ -169,12 +167,14 @@ class DiagramMixin(_Base):
             with_rho=with_rho,
             monitoring_factor=getattr(config, "MONITORING_FACTOR_THERMAL_LIMITS", 0.95),
             worsening_threshold=getattr(config, "PRE_EXISTING_OVERLOAD_WORSENING_THRESHOLD", 0.02),
+            limits=self._limits_for(network).by_element,
         )
 
     def _get_n_state_loading(self, network, element_ids):
         """N-state loading of ``element_ids`` (from the currents cached with
         the N diagram), parallel to them — ``None`` where unknown."""
-        return get_n_state_loading(network, element_ids, getattr(self, "_n_state_currents", None))
+        return get_n_state_loading(network, element_ids, getattr(self, "_n_state_currents", None),
+                                   limits=self._limits_for(network).by_element)
 
     def _get_network_flows(self, network):
         return get_network_flows(network)
@@ -183,52 +183,60 @@ class DiagramMixin(_Base):
         return get_branch_loading(network, self._side_limits_for(network))
 
     def _side_limits_for(self, network) -> dict[str, dict[str, float]]:
-        """The network's current limits by side, read once per network object:
-        they do not change with the variant, and reading them is most of a
-        branch-loading pass. A study reload brings a new network object."""
-        cached = getattr(self, "_side_limits_cache", None)
+        return self._limits_for(network).by_side
+
+    def _limits_for(self, network) -> CurrentLimits:
+        """The network's current limits, read once per network object: they do
+        not change with the variant, and reading them is most of an overload
+        scan. A study reload brings a new network object."""
+        cached = getattr(self, "_limits_cache", None)
         if cached is not None and cached[0]() is network:
             return cached[1]
-        limits = side_limits(network)
-        self._side_limits_cache = (weakref.ref(network), limits)
+        limits = read_current_limits(network)
+        self._limits_cache = (weakref.ref(network), limits)
         return limits
 
-    def _n_state_drawing(self) -> StateDrawing:
-        """The N state's part in the drawing (``diagram/state_drawing.py``):
-        what the diagram every patch derives from shows. Read once per
-        network object, as the N state does not change."""
+    # ------------------------------------------------------------------
+    # The states a diagram is compared with (``diagram/state_values.py``)
+    # ------------------------------------------------------------------
+
+    def _n_state(self) -> StateValues:
+        """The values of the N state."""
+        return self._kept_state("n", self._get_n_variant())
+
+    def _contingency_state(self, disconnected_elements) -> StateValues:
+        """The values of a contingency's state, solved here if it is not yet."""
+        return self._kept_state("contingency", self._get_contingency_variant(disconnected_elements))
+
+    def _kept_state(self, kind: str, variant_id: str) -> StateValues:
+        """The state of ``variant_id``, the only one of its ``kind`` that is kept."""
         n = self._get_base_network()
-        cached = getattr(self, "_n_drawing_cache", None)
-        if cached is not None and cached[0]() is n:
-            return cached[1]
-        original_variant = n.get_working_variant_id()
-        n.set_working_variant(self._get_n_variant())
+        kept: dict[str, StateValues] = getattr(self, "_kept_states", None) or {}
+        state = kept.get(kind)
+        if state is None or state.network is not n or state.variant_id != variant_id:
+            state = StateValues(self, n, variant_id)
+            self._kept_states = {**kept, kind: state}
+        return state
+
+    @with_network_lock
+    def read_n_state(self) -> None:
+        """Read what the diagram of the first contingency is compared with: for
+        the time after the N diagram is sent, when the server has nothing to do."""
+        if self._base_network is None:
+            return
         try:
-            drawing = read_state_drawing(n)
-        finally:
-            n.set_working_variant(original_variant)
-        self._n_drawing_cache = (weakref.ref(n), drawing)
-        return drawing
+            state = self._n_state()
+            for part in ("drawing", "flows", "assets", "loading"):
+                getattr(state, part)
+        except Exception as e:
+            logger.warning("Warning: the N state could not be read ahead: %s", e)
 
     def _get_asset_flows(self, network):
         return get_asset_flows(network)
 
     def _get_contingency_flows(self, disconnected_elements) -> dict:
-        """Branch flows of the network in the contingency state using a cached variant."""
-        n = self._get_base_network()
-        var_id = self._get_contingency_variant(disconnected_elements)
-        original_variant = n.get_working_variant_id()
-
-        # try/finally so an exception in get_network_flows cannot leave the
-        # shared Network stuck on the contingency variant — that would
-        # silently corrupt every subsequent read on the shared handle
-        # (network_service, grid2op backend). See D3 / grid2op-shared-network.md.
-        n.set_working_variant(var_id)
-        try:
-            flows = get_network_flows(n)
-        finally:
-            n.set_working_variant(original_variant)
-        return flows
+        """Branch flows of the network in the contingency state."""
+        return self._contingency_state(disconnected_elements).flows
 
     # ------------------------------------------------------------------
     # Delta helpers — thin wrappers so existing tests that reference
@@ -320,8 +328,9 @@ class DiagramMixin(_Base):
             diagram["lf_converged"] = converged
             diagram["lf_status"] = lf_status
 
-            self._attach_flow_deltas_vs_base(diagram, n, voltage_level_ids=None)
-            self._attach_loading_vs_base(diagram, n)
+            state = self._contingency_state(norm)
+            self._attach_flow_deltas_vs_base(diagram, state, voltage_level_ids=None)
+            self._attach_loading_vs_base(diagram, state)
 
             # Exclude pre-existing overloads (already overloaded in N) unless worsened.
             names, rhos = self._get_overloaded_lines(
@@ -464,13 +473,13 @@ class DiagramMixin(_Base):
             # The open ends (the branches out of service before the
             # contingency included), the voltage flags, and the substations
             # it changed the buses of.
+            state = self._contingency_state(norm)
             drawing = StateDrawing()
             try:
-                drawing = read_state_drawing(n)
-                n_drawing = self._n_state_drawing()
+                drawing = state.drawing
                 payload.update(drawing.patch_fields())
                 payload["vl_subtrees"] = redraw_voltage_levels(
-                    n, voltage_levels_to_redraw(drawing, n_drawing),
+                    n, voltage_levels_to_redraw(drawing, self._n_state().drawing),
                     generate_diagram=self._generate_diagram,
                 )
             except Exception as e:
@@ -479,18 +488,8 @@ class DiagramMixin(_Base):
                 payload.update(patchable=False, reason="vl_topology_changed")
 
             try:
-                cont_flows = self._get_network_flows(n)
-                cont_assets = self._get_asset_flows(n)
-
-                n_base = self._get_base_network()
-                original_variant_base = n_base.get_working_variant_id()
-                n_variant_id_base = self._get_n_variant()
-                n_base.set_working_variant(n_variant_id_base)
-
-                base_flows = self._get_network_flows(n_base)
-                base_assets = self._get_asset_flows(n_base)
-
-                deltas = self._compute_deltas(cont_flows, base_flows)
+                cont_flows, n_state = state.flows, self._n_state()
+                deltas = self._compute_deltas(cont_flows, n_state.flows)
                 payload["absolute_flows"] = {
                     "p1": {**cont_flows["p1"], **drawing.p1},
                     "p2": {**cont_flows["p2"], **drawing.p2},
@@ -501,9 +500,7 @@ class DiagramMixin(_Base):
                 }
                 payload["flow_deltas"] = deltas["flow_deltas"]
                 payload["reactive_flow_deltas"] = deltas["reactive_flow_deltas"]
-                payload["asset_deltas"] = self._compute_asset_deltas(cont_assets, base_assets)
-
-                n_base.set_working_variant(original_variant_base)
+                payload["asset_deltas"] = self._compute_asset_deltas(state.assets, n_state.assets)
             except Exception as e:
                 logger.warning(f"Warning: Failed to compute contingency patch flow deltas: {e}")
                 payload["absolute_flows"] = {}
@@ -511,7 +508,7 @@ class DiagramMixin(_Base):
                 payload["reactive_flow_deltas"] = {}
                 payload["asset_deltas"] = {}
 
-            self._attach_loading_vs_base(payload, n)
+            self._attach_loading_vs_base(payload, state)
 
             n_state_currents = getattr(self, '_n_state_currents', None)
             names, rhos = self._get_overloaded_lines(
@@ -611,7 +608,6 @@ class DiagramMixin(_Base):
             switch_states = extract_vl_switch_states(n, voltage_level_id)
             injections = extract_vl_injections(n, voltage_level_id)
             feeder_labels, switch_labels = self._sld_labels(n, voltage_level_id, injections)
-            loading = self._safe_branch_loading(n)
         finally:
             n.set_working_variant(original_variant)
         result = {
@@ -623,9 +619,11 @@ class DiagramMixin(_Base):
             "feeder_labels": feeder_labels,
             "switch_labels": switch_labels,
         }
-        if loading is not None:
-            result["branch_loading"] = loading
+        try:
+            result["branch_loading"] = self._n_state().loading
             self._keep_sld_branches(result)
+        except Exception as e:
+            logger.warning("Warning: Failed to compute branch loading: %s", e)
         return result
 
     @with_network_lock
@@ -652,11 +650,10 @@ class DiagramMixin(_Base):
                 "feeder_labels": feeder_labels,
                 "switch_labels": switch_labels,
             }
-            # Loading first: `_attach_flow_deltas_vs_base` leaves the network
-            # on N if it fails half-way, this one restores it in a finally.
-            self._attach_loading_vs_base(result, n)
+            state = self._contingency_state(norm)
+            self._attach_loading_vs_base(result, state)
             self._keep_sld_branches(result)
-            self._attach_flow_deltas_vs_base(result, n, voltage_level_ids=[voltage_level_id])
+            self._attach_flow_deltas_vs_base(result, state, voltage_level_ids=[voltage_level_id])
             return result
         finally:
             n.set_working_variant(original_variant)
@@ -943,48 +940,20 @@ class DiagramMixin(_Base):
         return converged, lf_status
 
     def _snapshot_contingency_state(self, disconnected_elements) -> tuple[dict, dict]:
-        """Fetch ``(branch_flows, asset_flows)`` in the contingency state.
+        """``(branch_flows, asset_flows)`` of the contingency state: what the
+        diagrams of an action compare its own with."""
+        return (self._get_contingency_flows(disconnected_elements),
+                self._contingency_state(disconnected_elements).assets)
 
-        Positions the base network on the contingency variant, reads
-        both snapshots, restores the original variant. Used by the
-        action-variant diagram to produce deltas against the
-        contingency state.
-        """
-        cont_flows = self._get_contingency_flows(disconnected_elements)
-        cont_network = self._get_base_network()
-        original_variant = cont_network.get_working_variant_id()
-        cont_network.set_working_variant(self._get_contingency_variant(disconnected_elements))
+    def _attach_flow_deltas_vs_base(self, diagram: dict, state: StateValues, voltage_level_ids) -> None:
+        """Populate ``flow_deltas`` / ``reactive_flow_deltas`` / ``asset_deltas``
+        (contingency ``state`` vs N) on ``diagram``."""
         try:
-            cont_assets = get_asset_flows(cont_network)
-        finally:
-            cont_network.set_working_variant(original_variant)
-        return cont_flows, cont_assets
-
-    def _attach_flow_deltas_vs_base(self, diagram: dict, n_contingency_network, voltage_level_ids) -> None:
-        """Populate ``flow_deltas`` / ``reactive_flow_deltas`` / ``asset_deltas`` on ``diagram``.
-
-        ``n_contingency_network`` MUST already be positioned on the
-        contingency variant. The function snapshots the flows, then
-        positions the base network on N, takes another snapshot, and
-        restores the original variant.
-        """
-        try:
-            # IMPORTANT: flows must be read while the contingency variant
-            # is still active on the caller's network object.
-            n1_flows = get_network_flows(n_contingency_network)
-            n1_assets = get_asset_flows(n_contingency_network)
-
-            n_base = self._get_base_network()
-            original_variant_base = n_base.get_working_variant_id()
-            n_base.set_working_variant(self._get_n_variant())
-            base_flows = get_network_flows(n_base)
-            base_assets = get_asset_flows(n_base)
-
-            deltas = compute_deltas(n1_flows, base_flows, voltage_level_ids=voltage_level_ids)
+            n_state = self._n_state()
+            deltas = compute_deltas(state.flows, n_state.flows, voltage_level_ids=voltage_level_ids)
             diagram["flow_deltas"] = deltas["flow_deltas"]
             diagram["reactive_flow_deltas"] = deltas["reactive_flow_deltas"]
-            diagram["asset_deltas"] = compute_asset_deltas(n1_assets, base_assets)
-            n_base.set_working_variant(original_variant_base)
+            diagram["asset_deltas"] = compute_asset_deltas(state.assets, n_state.assets)
         except Exception as e:
             logger.warning("Warning: Failed to compute flow deltas: %s", e)
             diagram["flow_deltas"] = {}
@@ -1001,31 +970,15 @@ class DiagramMixin(_Base):
             logger.warning("Warning: Failed to compute branch loading: %s", e)
             return None
 
-    def _attach_loading_vs_base(self, diagram: dict, n_contingency_network) -> None:
-        """Populate ``branch_loading`` (contingency state) and ``loading_deltas``
-        (vs N) on ``diagram`` — the Loading view of the N-1 tab.
-
-        Same variant discipline as :meth:`_attach_flow_deltas_vs_base`:
-        ``n_contingency_network`` MUST be on the contingency variant; the
-        base network visits N and is restored.
-        """
-        n1_loading = self._safe_branch_loading(n_contingency_network)
-        if n1_loading is None:
-            return
-        diagram["branch_loading"] = n1_loading
+    def _attach_loading_vs_base(self, diagram: dict, state: StateValues) -> None:
+        """Populate ``branch_loading`` (contingency ``state``) and
+        ``loading_deltas`` (vs N) on ``diagram`` — the Loading view of the N-1
+        tab. What cannot be read is left out, as in :meth:`_safe_branch_loading`."""
         try:
-            n_base = self._get_base_network()
-            original_variant_base = n_base.get_working_variant_id()
-            n_base.set_working_variant(self._get_n_variant())
-            try:
-                base_loading = self._safe_branch_loading(n_base)
-            finally:
-                n_base.set_working_variant(original_variant_base)
+            diagram["branch_loading"] = state.loading
+            diagram["loading_deltas"] = compute_loading_deltas(state.loading, self._n_state().loading)
         except Exception as e:
-            logger.warning("Warning: Failed to compute loading deltas: %s", e)
-            return
-        if base_loading is not None:
-            diagram["loading_deltas"] = compute_loading_deltas(n1_loading, base_loading)
+            logger.warning("Warning: Failed to compute branch loading: %s", e)
 
     def _attach_action_loading(self, diagram: dict, action_loading: dict | None) -> None:
         """Populate ``branch_loading`` (post-action state, read beforehand by the
@@ -1034,18 +987,10 @@ class DiagramMixin(_Base):
             return
         diagram["branch_loading"] = action_loading
         try:
-            cont_network = self._get_base_network()
-            original_variant = cont_network.get_working_variant_id()
-            cont_network.set_working_variant(self._get_contingency_variant(self._last_disconnected_elements))
-            try:
-                cont_loading = self._safe_branch_loading(cont_network)
-            finally:
-                cont_network.set_working_variant(original_variant)
+            before = self._contingency_state(self._last_disconnected_elements).loading
+            diagram["loading_deltas"] = compute_loading_deltas(action_loading, before)
         except Exception as e:
             logger.warning("Warning: Failed to compute loading deltas: %s", e)
-            return
-        if cont_loading is not None:
-            diagram["loading_deltas"] = compute_loading_deltas(action_loading, cont_loading)
 
     @staticmethod
     def _attach_convergence_from_obs(diagram: dict, obs) -> None:

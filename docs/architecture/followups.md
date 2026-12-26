@@ -140,51 +140,18 @@ partial implementation couldn't be guarded by a test and would rot.
 
 ## FU-3 — Memoize the per-study N-state flow / asset snapshot (QW12)
 
-**Status:** open · **Area:** backend / perf · **Opened:** 2026-07-09
+**Status:** landed (2026-12) · **Area:** backend / perf · **Opened:** 2026-07-09
 
-### Context
+The flows and injections of N were read again for every contingency, and those of
+the contingency for every action, with their loadings and their part in the drawing.
+`services/diagram/state_values.py` reads each of them once; the service keeps the
+values of N and of the last contingency (`_kept_states`, cleared by `reset()`), and
+the current limits (`_limits_cache`). The figures are in
+[`svg-dom-recycling.md`](../performance/history/svg-dom-recycling.md).
 
-`DiagramMixin.get_contingency_diagram_patch` (≈ line 396–402) and
-`_attach_flow_deltas_vs_base` (≈ line 859–863) both re-derive the **N-state**
-base flow / asset snapshot the same way: pin the base network on
-`self._get_n_variant()`, then call `get_network_flows()` + `get_asset_flows()`
-and restore the variant. The N-state variant is a clean, immutable baseline for
-the duration of a study (remedial actions run on separate variants), so this
-snapshot is invariant per study and is recomputed on every contingency-patch and
-action-variant delta call.
-
-### What's deferred (and why)
-
-Caching the snapshot on the service (`self._n_state_flows` / `self._n_state_assets`,
-cleared in `reset()` alongside `_n_state_currents`) is the natural fix, but
-`recommender_service.py` is at **exactly its 1150-line module ceiling** — adding
-the two init + two reset lines cleanly would breach the code-quality gate, and
-squeezing them in with semicolon-joined one-liners degrades the hub file the gate
-protects. It is `do_with_care`: a missed invalidation would silently corrupt flow
-deltas across studies (the class of bug `docs/features/state-reset-and-confirmation-dialogs.md`
-exists to prevent), so it should not be rushed under ceiling pressure. The load
-flow itself is already cached per variant, so the win is bounded to the repeated
-DataFrame extraction (~100–400 ms/call on the 5 k-VL grid) — real but modest.
-
-### Suggested approach
-
-1. First reclaim ceiling headroom in `recommender_service.py` (extract a small
-   cohesive block, e.g. the config-globals push, into a helper) so the two cache
-   fields fit within 1150 without hacks.
-2. Add `_n_state_flows` / `_n_state_assets` to `__init__` **and** `reset()`
-   (same group as `_n_state_currents`), plus the reset-completeness sweep in
-   `test_reset_completeness.py` will then require them automatically.
-3. Add a `_get_n_state_flow_snapshot()` helper on `DiagramMixin` that lazily
-   computes + memoizes both, and route both call sites through it.
-4. Document the new caches in `docs/features/state-reset-and-confirmation-dialogs.md`.
-
-### References
-
-- `expert_backend/services/diagram_mixin.py` (`get_contingency_diagram_patch`,
-  `_attach_flow_deltas_vs_base`, `_get_network_flows` / `_get_asset_flows`)
-- `expert_backend/services/recommender_service.py` (`__init__` / `reset`,
-  `_n_state_currents` — the QW17 sibling cache to group with)
-- `expert_backend/tests/test_reset_completeness.py` (the sweep that will guard it)
+The risk this entry named — stale values — comes down to one rule: nothing writes on
+the N variant nor on a contingency's once solved. `test_state_values.py` plays a
+study and compares the kept values with the network's.
 
 ---
 

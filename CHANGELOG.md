@@ -174,6 +174,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Needs `expert_op4grid_recommender` 0.3.8.post3.
 - See [`docs/performance/analysis-wait-2026-12.md`](docs/performance/analysis-wait-2026-12.md).
 
+### Performance — the diagrams of a contingency and of an action, sooner on screen
+
+- Each one is compared with another state of the network, N or the contingency,
+  which the server read again every time, with the limits of the branches. It now
+  reads each state once. Its time on a laptop, load flow aside:
+
+  | | First contingency of a study | Action |
+  |---|---|---|
+  | Pan-European grid | 0.37 → 0.27 s | 0.33 → 0.21 s |
+  | France THT | 0.13 → 0.09 s | 0.10 → 0.07 s |
+  | French 225/400 kV | 0.10 → 0.07 s | 0.08 → 0.06 s |
+
+- No result changes, and a study does not take longer to open.
+- See [`docs/performance/history/svg-dom-recycling.md`](docs/performance/history/svg-dom-recycling.md).
+
 ### Performance — the N diagram drawn once for all the players, on the online Space
 
 - A player of the Space works in a process of their own, fresh at each study: the N

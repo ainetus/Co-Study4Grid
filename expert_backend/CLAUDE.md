@@ -78,7 +78,7 @@ expert_backend/
 │   │   │                          #   see docs/features/sld-topology-edit.md)
 │   │   ├── overloads.py           # - overload filtering, element-currents,
 │   │   │                          #   branch loading per end against each
-│   │   │                          #   end's own limit (side_limits,
+│   │   │                          #   end's own limit (read_current_limits,
 │   │   │                          #   get_branch_loading — the Loading view)
 │   │   ├── flows.py               # - branch + asset flow extractors (vectorised)
 │   │   ├── deltas.py              # - terminal-aware flow-delta math (pure)
@@ -91,6 +91,8 @@ expert_backend/
 │   │   │                          #   ends, branches without a flow, voltage
 │   │   │                          #   flags, border / tie / HVDC lines; and
 │   │   │                          #   the VLs to redraw (other buses)
+│   │   ├── state_values.py        # - what the diagrams read of N and of the
+│   │   │                          #   contingency, each part once (StateValues)
 │   │   ├── kept_diagram.py        # - the N diagram kept on disk from one player's
 │   │   │                          #   process to the next (online Space)
 │   │   └── action_patch.py        # - /api/action-variant-diagram-patch
@@ -598,7 +600,7 @@ follow-ups in
   `_analysis_context`, `_saved_computed_pairs`, `_cached_obs_n*`,
   `_cached_env_context`, `_initial_pst_taps`,
   `_lf_status_by_variant`, `_layout_cache`, `_completed_layout_cache`,
-  `_n_drawing_cache`,
+  `_limits_cache`, `_kept_states` (empty dict),
   `_prefetched_base_nad*`, `_overflow_layout_mode` (back to
   `"hierarchical"`), `_overflow_layout_cache` (empty dict),
   `_last_step2_context`, `_last_step2_signature`. Adding a new instance-level cache?
@@ -906,7 +908,7 @@ no prefetch was ever started (e.g. tests bypassing `update_config`).
    on the failure — see "API error contract" above. Never `str(e)` an
    unexpected error into the client detail.
 
-## Loading view data (`branch_loading`, `_side_limits_cache`)
+## Loading view data (`branch_loading`, `_limits_cache`)
 
 Every NAD response carries `branch_loading` — `{branch: [end1 %, end2 %]}`,
 each end's current against that end's permanent limit (a line's single-side
@@ -914,13 +916,28 @@ limit holds for both ends; a transformer's unlimited side is `null`) — and,
 from the N-1 / action diagrams, `loading_deltas` (the larger end's change vs
 N / vs N-1, categorised like the flow deltas). Reading the limits costs
 ~0.2 s on the RTE grid; they do not change with the variant, so
-`DiagramMixin._side_limits_for` caches them per network object
-(`_side_limits_cache`, a weak reference + the table; cleared by `reset()`).
-The action patch snapshots the action variant's loading with its flows,
-before the variant switch. The three SLD endpoints carry the same tables
+`DiagramMixin._limits_for` keeps them per network object (`_limits_cache`, a
+weak reference + `CurrentLimits`: by side for the loadings, by element for the
+overload scan; cleared by `reset()`). The three SLD endpoints carry the same tables
 for the voltage level's branches (the SLD overlay follows the Loading view).
 See
 [`docs/features/loading-view-and-flow-labels.md`](../docs/features/loading-view-and-flow-labels.md).
+
+## The states a diagram is compared with (`_kept_states`)
+
+A contingency's diagram sets its values beside N's, an action's beside the
+contingency's. `StateValues` (`services/diagram/state_values.py`) holds what is
+read of such a state — `drawing`, `flows`, `assets`, `loading` —, each part once,
+on the state's own variant whatever the working one. The service keeps the one of
+N and the one of the last contingency: read them through `_n_state()` and
+`_contingency_state(elements)`, never by switching variants yourself.
+
+- **Nothing may write on the N variant nor on a contingency's once solved**: clone
+  it, as every simulation does. `test_state_values.py` plays a study and checks.
+- N is read just after its diagram is sent (`read_n_state`, a background task of
+  `/api/network-diagram`): the first contingency, the only one of a Game Mode
+  study, does not wait for it.
+- An action's state is read for its own diagrams only, and not kept.
 
 ## Adding a new per-study cache
 

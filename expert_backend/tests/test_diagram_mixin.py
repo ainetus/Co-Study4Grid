@@ -410,7 +410,7 @@ class TestLoadingAttachment:
     def test_contingency_loading_and_deltas_vs_n(self):
         mixin, network = self._mixin()
         diagram: dict = {}
-        mixin._attach_loading_vs_base(diagram, network)
+        mixin._attach_loading_vs_base(diagram, mixin._contingency_state(["L1"]))
         assert diagram["branch_loading"] == {"L1": [0.0, 0.0], "L2": [110.0, None]}
         assert diagram["loading_deltas"]["L1"] == {"delta": -50.0, "category": "negative"}
         assert diagram["loading_deltas"]["L2"] == {"delta": 30.0, "category": "positive"}
@@ -433,11 +433,11 @@ class TestLoadingAttachment:
             raise RuntimeError("no limits")
         mixin._get_branch_loading = boom
         diagram: dict = {}
-        mixin._attach_loading_vs_base(diagram, network)
+        mixin._attach_loading_vs_base(diagram, mixin._contingency_state(["L1"]))
         assert "branch_loading" not in diagram and "loading_deltas" not in diagram
 
 
-class TestSideLimitsCache:
+class TestLimitsCache:
     """The current limits are read once per network object (they do not change
     with the variant); a new network — a study reload — reads them again."""
 
@@ -461,6 +461,16 @@ class TestSideLimitsCache:
         other = self._network()
         mixin._get_branch_loading(other)
         assert other.get_operational_limits.call_count == 1
+
+    def test_the_overloads_are_found_with_the_same_ones(self):
+        mixin = DiagramMixin()
+        mixin._n_state_currents = {"L1": 99.0}
+        network = self._network()
+        network.get_lines.return_value = pd.DataFrame({"i1": [150.0], "i2": [140.0]}, index=["L1"])
+        assert mixin._get_branch_loading(network) == {"L1": [150.0, 140.0]}
+        assert mixin._get_overloaded_lines(network, with_rho=True) == (["L1"], [1.5])
+        assert mixin._get_n_state_loading(network, ["L1", "L2"]) == [0.99, None]
+        assert network.get_operational_limits.call_count == 1
 
 
 class TestDiagramPayloadsCarryLoading:
