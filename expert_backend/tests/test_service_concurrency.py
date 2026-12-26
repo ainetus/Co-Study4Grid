@@ -59,11 +59,15 @@ def test_network_lock_is_reentrant():
 def test_study_gate_rejects_second_concurrent_mutation():
     svc = RecommenderService()
     assert svc.try_begin_study_mutation("first") is True
-    # A second claim while the first is in flight is rejected.
+    # A second claim while the first is in flight is rejected, and not counted:
+    # the background work of the first goes on.
+    begun = svc._study_mutations
     assert svc.try_begin_study_mutation("second") is False
+    assert svc._study_mutations == begun
     svc.end_study_mutation()
     # After release, the gate is claimable again.
     assert svc.try_begin_study_mutation("third") is True
+    assert svc._study_mutations == begun + 1
     svc.end_study_mutation()
 
 

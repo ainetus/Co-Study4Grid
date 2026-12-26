@@ -176,6 +176,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # A plain Lock (not RLock) so a streaming mutation can release
         # from whatever threadpool thread finishes the stream.
         self._study_gate = threading.Lock()
+        # How many of them have begun: the work done in the background for the
+        # last one stops when the next one starts (parallel_simulation/variants.py).
+        self._study_mutations = 0
         # Monotonic counter invalidating in-flight NAD-prefetch workers.
         # Bumped by reset() and by every new prefetch; a worker whose
         # captured generation is stale discards its result instead of
@@ -276,7 +279,9 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         returned True.
         """
         acquired = self._study_gate.acquire(blocking=False)
-        if not acquired:
+        if acquired:
+            self._study_mutations += 1
+        else:
             logger.info("[study-gate] rejected %r: another study mutation in flight", label)
         return acquired
 

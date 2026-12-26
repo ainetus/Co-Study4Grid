@@ -28,7 +28,9 @@ Analyze & Suggest: one load flow per action, one after the other until now
 4. A helper returns the values of the state after the action (flows, loadings,
    voltages…). The diagrams of an action, though, read the server's network,
    where that state does not exist yet: the server solves it there after the
-   `result` event, one action at a time, leaving the network free in between.
+   `result` event, one action at a time, leaving the network free in between. It
+   stops as soon as the operator goes on to another analysis, contingency or
+   study; a card still on screen then has its state solved on the first click.
 
 An analysis that starts before the helpers are ready goes on without them, and
 they join in when they are.
@@ -86,6 +88,11 @@ contingency of the study, then a fraction of a second after the next ones.
 - **A card clicked within seconds of the end** of the analysis can wait for one
   simulation more: 0.3 → 0.5 to 1.2 s on Europe, 0.5 → 1.3 to 2.2 s on France.
   The analysis itself ended 4 to 11 s earlier.
+- **An analysis started within 5 to 15 s of the end of the previous one** used
+  to share the network with those states: 3.6 s on Europe (8 actions), 8.2 s on
+  the detailed French grid. They stop for it since 2026-12-25: 2.1 and 5.9 s, as
+  for an analysis on its own. It still waits for the state being solved, if any
+  (0.3 to 0.4 s).
 - **A machine already saturated by other programs**: four simulations share the
   processors left. On Europe, the first card then came after 4.6 s instead of
   1.6, and the last one no earlier.

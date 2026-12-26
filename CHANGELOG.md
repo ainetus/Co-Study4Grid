@@ -84,6 +84,9 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   Space.
 - A card clicked within seconds of the end of the analysis can take one
   simulation longer to open.
+- An analysis started within 5 to 15 s of the previous one no longer shares the
+  network with what the server prepares for the previous cards: 3.6 s to 2.1 s
+  on the European grid, 8.2 s to 5.9 s on the detailed French one.
 - Needs `expert_op4grid_recommender` 0.3.8.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md).
 

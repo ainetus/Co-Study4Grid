@@ -28,18 +28,32 @@ def _shown(service: Any) -> list[Any]:
     return [card.get("observation") for card in cards.values()]
 
 
+def _in_hand(service: Any) -> tuple[Any, Any]:
+    """What the operator is on: another value once an analysis or a study load
+    begins, or once the N-1 state of another contingency is asked for."""
+    return service._study_mutations, service._cached_obs_n1_elements
+
+
 def solve_variants_in_background(service: Any) -> threading.Thread | None:
     """Solve the variants the actions of ``service._last_result`` still lack, one
-    at a time: a request waits for one of them at most. Those an analysis or a
-    study has replaced meanwhile are left out."""
+    at a time: a request waits for one of them at most.
+
+    It stops once the operator goes on to something else, which it would slow
+    down. A card still on screen then has its variant solved by the first
+    diagram it is asked for.
+    """
     # ``has_variant``: the library's ``SolvedElsewhere``
     missing = [obs for obs in _shown(service) if getattr(obs, "has_variant", True) is False]
     if not missing:
         return None
+    in_hand = _in_hand(service)
 
     def solve() -> None:
         for obs in missing:
             with service.network_lock():
+                if _in_hand(service) != in_hand:
+                    return
+                # An action simulated again by hand has another state by now
                 if any(obs is shown for shown in _shown(service)):
                     try:
                         obs._variant_id  # solves it
