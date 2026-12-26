@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """The processes that simulate actions beside the server
 (``services/parallel_simulation``): the order and the results stay the ones of
-the server alone, whatever happens to a process."""
+the server alone, whatever happens to a process. And the actions in one run of
+the server instead: the same cards, within the tolerance of the load flow."""
 from __future__ import annotations
 
 import io
@@ -25,6 +26,8 @@ from expert_backend.services.parallel_simulation import helper_count as count_mo
 from expert_backend.services.parallel_simulation import helpers as helpers_module
 from expert_backend.services.parallel_simulation import solve_variants_in_background
 from expert_backend.services.parallel_simulation.channel import Helper, HelperError
+from expert_backend.services.parallel_simulation.grouped import ENV as GROUPED_ENV
+from expert_backend.services.parallel_simulation.grouped import grouped_simulation
 from expert_backend.services.parallel_simulation.helper_count import ENV, helper_count
 from expert_backend.services.parallel_simulation.helper_process import serve
 from expert_backend.services.parallel_simulation.helpers import SimulationHelpers
@@ -366,6 +369,7 @@ def small_grid(tmp_path, monkeypatch):
     )
     service = RecommenderService()
     monkeypatch.setattr(network_service, "network", None)
+    monkeypatch.delenv(GROUPED_ENV, raising=False)
 
     def load(helpers):
         monkeypatch.setenv(ENV, str(helpers))
@@ -435,6 +439,55 @@ def test_an_action_simulated_after_a_graph_in_dc_has_a_loading(small_grid):
     after = service.simulate_manual_action(*opening)
     assert after["max_rho"] == before["max_rho"] > 0.5
     assert after["rho_before"] == before["rho_before"]
+
+
+# --- All of them in one run of the server -----------------------------------------------
+
+
+@pytest.mark.parametrize("value, asked", [("1", True), (" True ", True), ("0", False), ("", False), (None, False)])
+def test_one_run_is_asked_for(value, asked):
+    assert grouped_simulation({} if value is None else {GROUPED_ENV: value}) is asked
+
+
+def test_one_run_instead_of_the_helpers(helpers, monkeypatch):
+    monkeypatch.setenv(GROUPED_ENV, "1")
+    helpers.open_study(SimpleNamespace(network_path="grid"), branches=5000)
+    context: dict = {}
+
+    helpers.follow(["LINE_A"])
+    helpers.take_part(context, ["LINE_A"])
+
+    assert context["simulate_actions"] is helpers_module.grouped_simulations
+    assert FakeHelper.made == []
+
+
+@needs_the_library
+def test_step_2_in_one_run_gives_the_same_cards(small_grid, monkeypatch, tmp_path):
+    grid = tmp_path / "grid" / "grid.xiidm"  # a grid whose tap changers regulate is simulated one by one
+    grid.write_text(grid.read_text().replace('regulating="true"', 'regulating="false"'))
+    alone, _ = _step_2(small_grid(helpers=0))
+    monkeypatch.setenv(GROUPED_ENV, "1")
+    service = small_grid(helpers=2)
+
+    grouped, states = _step_2(service)
+
+    assert not service._simulation_helpers._helpers
+    assert len(states) >= 10 and all(hasattr(state, "has_variant") for state in states.values())  # not vacuous
+    assert list(grouped["actions"]) == list(alone["actions"])
+    for action_id, card in grouped["actions"].items():
+        expected = alone["actions"][action_id]
+        assert card["max_rho"] == pytest.approx(expected["max_rho"], abs=0.002), action_id
+        for name in ("max_rho_line", "is_rho_reduction", "lines_overloaded_after", "non_convergence"):
+            assert card.get(name) == expected.get(name), (action_id, name)
+
+    # The diagrams read the values of the cards
+    _until(lambda: all(state.has_variant for state in states.values()), seconds=30)
+    action_id, state = next(iter(states.items()))
+    network = service._get_base_network()
+    network.set_working_variant(state._variant_id)
+    flows = network.get_lines(attributes=["p1"])["p1"].reindex(state.name_line).to_numpy()
+    lines = ~np.isnan(flows)
+    np.testing.assert_allclose(flows[lines], state.p_or[lines], atol=1e-9)
 
 
 # --- How many ---------------------------------------------------------------------------
@@ -525,6 +578,24 @@ def test_the_missing_variants_are_solved_one_at_a_time():
     assert solve_variants_in_background(SimpleNamespace(_last_result=None)) is None
     failing.has_variant = True
     assert solve_variants_in_background(service) is None  # nothing left
+
+
+def test_the_variants_are_solved_in_the_order_of_the_feed():
+    """The lowest max loading first, and the ones without a load flow last."""
+    service, order = _Service(), []
+
+    class Solved(_Solved):
+        _variant_id = property(lambda self: order.append(self.max_rho))
+
+    cards = {}
+    for max_rho in (0.97, 0.0, 0.81, 1.2):
+        cards[str(max_rho)] = {"observation": Solved(service), "max_rho": max_rho}
+        cards[str(max_rho)]["observation"].max_rho = max_rho
+    service._last_result = {"prioritized_actions": cards}
+
+    solve_variants_in_background(service).join(5)
+
+    assert order == [0.81, 0.97, 1.2, 0.0]
 
 
 def test_the_variants_of_a_replaced_analysis_are_left_out():

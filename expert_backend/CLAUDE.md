@@ -105,7 +105,7 @@ expert_backend/
 │   ├── parallel_simulation/       # The suggested actions simulated several at a time,
 │   │   │                          # by processes beside the server that hold the same
 │   │   │                          # study (`context["simulate_actions"]` of the
-│   │   │                          # recommender) — same results, see
+│   │   │                          # recommender) — same results —, or in one run, see
 │   │   │                          # docs/performance/parallel-action-simulation.md
 │   │   ├── helpers.py             # - SimulationHelpers: started at the first
 │   │   │                          #   contingency, shares the actions out, takes back
@@ -117,6 +117,10 @@ expert_backend/
 │   │   ├── helper_count.py        # - how many: processors, memory, grid, or
 │   │   │                          #   COSTUDY4GRID_SIMULATION_HELPERS (0 for a player
 │   │   │                          #   of the gateway, and in the tests)
+│   │   ├── grouped.py             # - COSTUDY4GRID_GROUPED_SIMULATION=1 (a player of
+│   │   │                          #   the gateway): the actions in one run of the
+│   │   │                          #   server instead (`grouped_simulations` of the
+│   │   │                          #   recommender), loadings within 0.1 point
 │   │   └── variants.py            # - their states solved on the server's network after
 │   │                              #   the result event, for the diagrams, until the
 │   │                              #   operator goes on to something else

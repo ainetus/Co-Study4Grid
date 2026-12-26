@@ -3,15 +3,17 @@
 # If a copy of the Mozilla Public License, version 2.0 was not distributed with this file,
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
-"""The state after an action simulated by a helper, solved on the server's network.
+"""The state after an action simulated by a helper, or with others in one run,
+solved on the server's network.
 
-Its card reads the values the helper sent back. Its diagrams read a variant of
-the server's network: solved on the first click, it would make that click wait
-for a simulation (0.3 s on the European grid, 1 s on the detailed French one).
+Its card reads the values that came back. Its diagrams read a variant of the
+server's network: solved on the first click, it would make that click wait for a
+simulation (0.3 s on the European grid, 1 s on the detailed French one).
 """
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from typing import Any
@@ -23,9 +25,10 @@ PAUSE_S = 0.05
 
 
 def _shown(service: Any) -> list[Any]:
-    """The observations of the actions the diagrams can be asked for."""
-    cards = (service._last_result or {}).get("prioritized_actions") or {}
-    return [card.get("observation") for card in cards.values()]
+    """The observations of the actions the diagrams can be asked for, in the order
+    of the feed: the lowest max loading first."""
+    cards = ((service._last_result or {}).get("prioritized_actions") or {}).values()
+    return [card.get("observation") for card in sorted(cards, key=lambda card: card.get("max_rho") or math.inf)]
 
 
 def _in_hand(service: Any) -> tuple[Any, Any]:

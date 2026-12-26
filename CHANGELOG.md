@@ -31,7 +31,7 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
     loading of the phase shifter is right within 0.4 point up to its limit, and
     at most 5 % too high up to three times it; the lines next to it can be off by
     2 points in the first case, 30 in the second.
-  - Needs `expert_op4grid_recommender` 0.3.8.post1, now the pinned version.
+  - Needs `expert_op4grid_recommender` 0.3.8.post1.
 - **Loadings at 0 % after some analyses.** When the grid does not converge once
   the overloads are cut, the overflow graph is computed in DC, and the study
   stayed in DC after it, where no current is known. An action simulated
@@ -89,6 +89,30 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   on the European grid, 8.2 s to 5.9 s on the detailed French one.
 - Needs `expert_op4grid_recommender` 0.3.8.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md).
+
+### Performance — the suggested actions in one run, on the online Space
+
+- A player of the Space has neither the memory nor the processors of the
+  processes above. Their suggested actions are now simulated in one security
+  analysis of pypowsybl: the network is handed over once instead of once per
+  action. For the same server on its own, Analyze & Suggest takes 2.3 s instead of
+  4.1 on the European grid with 8 actions, 3.2 s instead of 7.1 with 16, 0.8 s
+  instead of 1.2 on the French 225/400 kV grid. The Space is two to three times
+  slower.
+- **The cards come together, at the end of the run**, instead of one after the
+  other: the first one later than before, the last one sooner.
+- **The loadings move a little**: the run stops closer to the exact load flow.
+  On 1,566 cards of 15 networks, 0.055 point at most, and one card in a hundred
+  shows another tenth of a point. One action of them reads otherwise on whether it
+  relieves the overload, which it lowers by exactly the 1 point it takes. The
+  estimate of a combined pair moves more when it was hardly settled, as for two
+  openings on the same path (8 pairs of 8,972).
+- Nothing changes on a desktop, nor for a grid whose tap changers regulate (the
+  detailed French one). `COSTUDY4GRID_GROUPED_SIMULATION` decides otherwise.
+- After the analysis, the diagrams of the cards are prepared in the order of the
+  feed.
+- Needs `expert_op4grid_recommender` 0.3.8.post2, now the pinned version.
+- See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md) § 5.
 
 ### Performance — the overflow graph laid out once per analysis
 

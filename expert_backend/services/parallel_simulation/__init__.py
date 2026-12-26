@@ -11,6 +11,7 @@ it sends them; the results are the ones it would have computed itself.
 - ``helpers``: what the processes are given to do; ``channel``: one of them, seen from the server.
 - ``helper_process``: what one of them runs.
 - ``helper_count``: how many are worth starting on this machine and this grid.
+- ``grouped``: the actions in one run of the server instead, for the online Space.
 - ``variants``: the state of these actions, solved on the server's network too.
 
 See docs/performance/parallel-action-simulation.md.

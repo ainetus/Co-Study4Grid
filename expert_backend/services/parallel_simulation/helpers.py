@@ -23,8 +23,9 @@ from typing import Any
 
 import numpy as np
 
-from expert_op4grid_recommender.pypowsybl_backend import SolvedElsewhere
+from expert_op4grid_recommender.pypowsybl_backend import SolvedElsewhere, grouped_simulations
 from expert_backend.services.parallel_simulation.channel import Helper, HelperError
+from expert_backend.services.parallel_simulation.grouped import grouped_simulation
 from expert_backend.services.parallel_simulation.helper_count import helper_count
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ class SimulationHelpers:
         # Guards all of the below; the threads of the helpers wait on it.
         self._changed = threading.Condition()
         self._settings: Any = None
+        self._grouped = False
         self._count = 0
         self._helpers: dict[Helper, threading.Thread] = {}
         self._contingency: list[str] = []
@@ -104,7 +106,8 @@ class SimulationHelpers:
         grid of ``branches`` lines and transformers."""
         self.stop()
         self._settings = settings
-        self._count = helper_count(branches)
+        self._grouped = grouped_simulation()
+        self._count = 0 if self._grouped else helper_count(branches)
         if self._count:
             atexit.register(self.stop)  # Python must not end while a thread reads a pipe
 
@@ -135,7 +138,11 @@ class SimulationHelpers:
             self._changed.notify_all()
 
     def take_part(self, context: Any, contingency: list[str]) -> None:
-        """Have the helpers simulate actions of the discovery about to run on ``context``."""
+        """Have the helpers simulate actions of the discovery about to run on
+        ``context``, or the server simulate them all in one run (``grouped``)."""
+        if self._grouped:
+            context["simulate_actions"] = grouped_simulations
+            return
         self.follow(contingency)
         context["simulate_actions"] = functools.partial(self._simulate, context) if self._helpers else None
 

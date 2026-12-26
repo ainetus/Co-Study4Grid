@@ -41,6 +41,7 @@ def make_stub_app(name: str) -> FastAPI:
         return {"worker": name, "network": state["network"], "pid": os.getpid(),
                 "overflow_dir": os.environ.get("COSTUDY4GRID_OVERFLOW_DIR"),
                 "helpers": os.environ.get("COSTUDY4GRID_SIMULATION_HELPERS"),
+                "grouped": os.environ.get("COSTUDY4GRID_GROUPED_SIMULATION"),
                 "accept_encoding": request.headers.get("accept-encoding")}
 
     @app.get("/api/busy")
