@@ -26,7 +26,7 @@ scan dropped from ~1,170 ms to ~330 ms and the max-currents scan from
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -39,16 +39,27 @@ DEFAULT_MONITORING_FACTOR = 0.95
 DEFAULT_WORSENING_THRESHOLD = 0.02
 
 
-def _limit_dict(network: Any) -> dict[str, float]:
-    """Build ``{element_id: permanent_current_limit}`` for the network."""
+class CurrentLimits(NamedTuple):
+    """The permanent current limits of a network."""
+
+    #: ``{element_id: {side: limit}}`` — ``side`` is ``ONE`` / ``TWO``, or
+    #: ``""`` when the limits frame does not say.
+    by_side: dict[str, dict[str, float]]
+    #: ``{element_id: limit}``, the last one the network gives.
+    by_element: dict[str, float]
+
+
+def read_current_limits(network: Any) -> CurrentLimits:
     limits = network.get_operational_limits(attributes=["value"])
     if len(limits.index) == 0:
-        return {}
+        return CurrentLimits({}, {})
     limits = limits.reset_index()
-    current_limits = limits[
-        (limits["type"] == "CURRENT") & (limits["acceptable_duration"] == -1)
-    ]
-    return dict(zip(current_limits["element_id"], current_limits["value"]))
+    current = limits[(limits["type"] == "CURRENT") & (limits["acceptable_duration"] == -1)]
+    sides = current["side"].astype(str) if "side" in current.columns else [""] * len(current)
+    by_side: dict[str, dict[str, float]] = {}
+    for element_id, side, value in zip(current["element_id"], sides, current["value"]):
+        by_side.setdefault(element_id, {})[side] = float(value)
+    return CurrentLimits(by_side, dict(zip(current["element_id"], current["value"])))
 
 
 def get_element_max_currents(network: Any) -> dict[str, float]:
@@ -82,6 +93,7 @@ def get_overloaded_lines(
     with_rho: bool = False,
     monitoring_factor: float = DEFAULT_MONITORING_FACTOR,
     worsening_threshold: float = DEFAULT_WORSENING_THRESHOLD,
+    limits: dict[str, float] | None = None,
 ):
     """Return overloaded element IDs (and optionally their rho values).
 
@@ -103,9 +115,10 @@ def get_overloaded_lines(
          filtering out lines that belong to other issues.
 
     Returns a sanitised list by default; with ``with_rho=True`` returns
-    ``(names, rhos)`` parallel lists.
+    ``(names, rhos)`` parallel lists. ``limits`` is ``by_element`` of
+    :func:`read_current_limits`, when the caller keeps it.
     """
-    limit_dict = _limit_dict(network)
+    limit_dict = read_current_limits(network).by_element if limits is None else limits
 
     lines = network.get_lines(attributes=["i1", "i2"])
     trafos = network.get_2_windings_transformers(attributes=["i1", "i2"])
@@ -149,18 +162,8 @@ def get_overloaded_lines(
 
 
 def side_limits(network: Any) -> dict[str, dict[str, float]]:
-    """``{element_id: {side: permanent_current_limit}}`` — ``side`` is ``ONE``
-    / ``TWO``, or ``""`` when the limits frame does not say."""
-    limits = network.get_operational_limits(attributes=["value"])
-    if len(limits.index) == 0:
-        return {}
-    limits = limits.reset_index()
-    current = limits[(limits["type"] == "CURRENT") & (limits["acceptable_duration"] == -1)]
-    sides = current["side"].astype(str) if "side" in current.columns else [""] * len(current)
-    by_element: dict[str, dict[str, float]] = {}
-    for element_id, side, value in zip(current["element_id"], sides, current["value"]):
-        by_element.setdefault(element_id, {})[side] = float(value)
-    return by_element
+    """``by_side`` of :func:`read_current_limits`."""
+    return read_current_limits(network).by_side
 
 
 def _end_loading(current: float, limit: float | None) -> float | None:
@@ -223,13 +226,15 @@ def get_n_state_loading(
     network: Any,
     element_ids: list[str],
     n_state_currents: dict[str, float] | None,
+    limits: dict[str, float] | None = None,
 ) -> list[float | None]:
     """Loading (``max_i / permanent limit``) of each element in the N state,
     parallel to ``element_ids`` — the "before" of a contingency's overloads.
-    ``None`` where the N currents or the limit are unknown."""
+    ``None`` where the N currents or the limit are unknown. ``limits``: as for
+    :func:`get_overloaded_lines`."""
     if not n_state_currents:
         return [None] * len(element_ids)
-    limit_dict = _limit_dict(network)
+    limit_dict = read_current_limits(network).by_element if limits is None else limits
     loading: list[float | None] = []
     for element_id in element_ids:
         limit = limit_dict.get(element_id)

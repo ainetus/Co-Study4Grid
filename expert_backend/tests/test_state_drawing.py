@@ -44,7 +44,7 @@ class _FakeNetwork:
 
     def __init__(self, buses, lines=(), transformers=(), boundary=(), ties=(), hvdc=(), stations=(),
                  limits=None, vl_of=None, dead=()):
-        self._vl_of, self._dead = vl_of or {}, dead
+        self._vl_of, self._dead, self.reads = vl_of or {}, dead, []
         vls = {vl for vl, _ in buses.values()}
         self._tables = {
             "get_buses": (buses, ["voltage_level_id", "v_mag"]),
@@ -76,7 +76,13 @@ class _FakeNetwork:
         if getter not in self.__dict__.get("_tables", {}):
             raise AttributeError(getter)
         rows, columns = self._tables[getter]
-        return lambda attributes: pd.DataFrame.from_dict(rows, orient="index", columns=columns)[attributes]
+
+        def read(attributes, id=None):
+            self.reads.append((getter, tuple(attributes), id))
+            table = pd.DataFrame.from_dict(rows, orient="index", columns=columns)[attributes]
+            return table if id is None else table.loc[id]
+
+        return read
 
 
 BUSES = {"A_0": ("A", 400.0), "B_0": ("B", 400.0), "C_0": ("C", 225.0)}
@@ -121,14 +127,19 @@ class TestReadStateDrawing:
         assert state.patch_fields()["voltage_alerts"] == {"over": ["A_0"], "under": ["B_0"]}
 
     def test_the_bus_of_a_branch_is_read_where_there_are_several(self):
-        state = read_state_drawing(_FakeNetwork(
+        network = _FakeNetwork(
             {**BUSES, "A_1": ("A", 400.0)},
-            lines={"L1": ("A_0", "B_0"), "L2": ("B_0", "A_1"), "L3": (None, "B_0")},
+            lines={"L1": ("A_0", "B_0"), "L2": ("B_0", "A_1"), "L3": (None, "B_0"), "L4": ("B_0", "C_0")},
+            transformers={"T": ("B_0", "C_0")},
             boundary={"X": ("A", "A_1", 5.0)},
             vl_of={("L3", 1): "A"},
-        ))
+        )
+        state = read_state_drawing(network)
         assert state.bus_counts == {"A": 2, "B": 1, "C": 1}
         assert state.bus_of == {("L1", 1): ("A", "A_0"), ("L2", 2): ("A", "A_1"), ("X", 1): ("A", "A_1")}
+        # The slowest columns to read, only for the branches that end there.
+        assert [(getter, ids) for getter, columns, ids in network.reads if "bus1_id" in columns] == [
+            ("get_lines", ["L1", "L2"])]
 
     def test_a_pypowsybl_without_the_rarer_tables(self):
         network = _FakeNetwork(BUSES, lines={"L": ("A_0", "B_0")})

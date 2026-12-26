@@ -178,6 +178,14 @@ class TestGetNetworkDiagram:
 
         response = client.get("/api/network-diagram")
         assert response.status_code == 400
+        mock_rs.read_n_state.assert_not_called()
+
+    def test_n_is_read_once_the_diagram_is_sent(self, client, mock_services):
+        """The first contingency is compared with it, and does not wait for it."""
+        _, mock_rs = mock_services
+        mock_rs.get_prefetched_base_nad.return_value = {"svg": "<svg/>", "metadata": None}
+        assert client.get("/api/network-diagram?format=text").text.endswith("<svg/>")
+        mock_rs.read_n_state.assert_called_once_with()
 
     def test_uses_prefetched_nad_when_available(self, client, mock_services):
         """When `prefetch_base_nad_async` has populated the cache during

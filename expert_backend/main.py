@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Body, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -819,11 +819,12 @@ async def run_analysis_step2(request: AnalysisStep2Request) -> StreamingResponse
     return StreamingResponse(event_generator(), media_type="application/x-ndjson")
 
 @app.get("/api/network-diagram")
-def get_network_diagram(http_request: Request, format: str = Query("json")) -> Response:
+def get_network_diagram(http_request: Request, once_sent: BackgroundTasks, format: str = Query("json")) -> Response:
     try:
         diagram = recommender_service.get_prefetched_base_nad()
         if diagram is None:
             diagram = recommender_service.get_network_diagram()
+        once_sent.add_task(recommender_service.read_n_state)
         if format == "text":
             return _maybe_gzip_svg_text(diagram, http_request)
         return _maybe_gzip_json(diagram, http_request)

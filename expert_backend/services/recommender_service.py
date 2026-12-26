@@ -133,11 +133,10 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # NAD whose `fixed_positions` reference the previous grid's substations.
         self._layout_cache = None
         self._completed_layout_cache = None
-        # The current limits by side the Loading view divides each branch end by
-        # (`DiagramMixin._side_limits_for`): read once per network object.
-        self._side_limits_cache = None
-        # What the N diagram shows of the topology (`DiagramMixin._n_state_drawing`).
-        self._n_drawing_cache = None
+        # The current limits (`DiagramMixin._limits_for`), and the values of N and
+        # of the last contingency (`diagram/state_values.py`): read once.
+        self._limits_cache = None
+        self._kept_states: dict = {}
         # Pre-fetched base NAD (populated by `prefetch_base_nad_async` during
         # `update_config`, consumed by `/api/network-diagram`). See
         # docs/performance/history/nad-prefetch.md.
@@ -242,8 +241,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # `fixed_positions`, referencing substation IDs from the wrong grid.
         self._layout_cache = None
         self._completed_layout_cache = None
-        self._side_limits_cache = None
-        self._n_drawing_cache = None
+        self._limits_cache = None
+        self._kept_states = {}
 
         self._prefetched_base_nad = None
         self._prefetched_base_nad_error = None

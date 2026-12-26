@@ -155,10 +155,10 @@ order:
    grid's substation coordinates. `_completed_layout_cache` — that
    layout completed with positions for the voltage levels it misses
    (`services/diagram/layout_completion.py`) — is cleared with it, and
-   so is `_side_limits_cache`, the current limits by side the Loading
-   view divides each branch end by, and `_n_drawing_cache`, what the N
-   diagram shows of the topology (both already keyed by the network object,
-   so a new network re-reads them anyway).
+   so are `_limits_cache`, the current limits the loadings are divided by,
+   and `_kept_states`, the values of N and of the last contingency the
+   diagrams are compared with (`services/diagram/state_values.py`). Both are
+   already keyed by the network object, so a new network is read again anyway.
 5. NAD-prefetch state: `_prefetched_base_nad`,
    `_prefetched_base_nad_error`, `_prefetched_base_nad_event`,
    `_prefetched_base_nad_thread`.

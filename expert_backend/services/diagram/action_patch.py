@@ -19,13 +19,9 @@ drawn — also serves the contingency patch (``diagram_mixin.py``). It takes
 the single source of truth. What a state changes in the drawing is read by
 ``state_drawing.py``.
 
-Snapshot discipline: the orchestrator captures every action-variant
-attribute frame BEFORE switching the shared pypowsybl Network to the
-contingency variant — see the long block comment in
-``build_action_patch_payload``. ``action_network`` and the
-``cont_network`` we pull from ``service._get_base_network()`` may
-share the same singleton handle, so reading "live" data after a
-variant switch would poison the diff.
+The network stays on the action variant: the N and contingency states the
+action is compared with are ``StateValues``, which visit their own variant and
+come back.
 """
 from __future__ import annotations
 
@@ -214,10 +210,8 @@ def _extract_convergence_status(obs: Any) -> tuple:
 
 
 def _capture_action_snapshots(service: Any, action_network: Any) -> dict:
-    """Take every action-variant attribute frame we need to diff
-    against the contingency state. Must run BEFORE the shared
-    pypowsybl Network is switched to the contingency variant — see
-    the long block comment in ``build_action_patch_payload``.
+    """What the diagram shows of the action variant, on which ``action_network``
+    is positioned.
 
     Returns a dict with four keys (``drawing``, ``flows``, ``assets``,
     ``loading``); each entry is ``None`` when its underlying pypowsybl
@@ -231,10 +225,7 @@ def _capture_action_snapshots(service: Any, action_network: Any) -> dict:
             return None
 
     return {
-        # The open ends, the buses: plain dicts too.
         "drawing": _safe("drawing", lambda: read_state_drawing(action_network)),
-        # Flows / asset balances are extracted via the service helpers
-        # which return plain dicts — variant-independent once taken.
         "flows": _safe("flow", lambda: service._get_network_flows(action_network)),
         "assets": _safe("asset", lambda: service._get_asset_flows(action_network)),
         "loading": _safe("loading", lambda: service._get_branch_loading(action_network)),
@@ -306,149 +297,111 @@ def build_action_patch_payload(service: Any, action_id: str) -> dict:
 
     lf_converged, lf_status, non_convergence = _extract_convergence_status(obs)
 
-    # Snapshot every action-variant attribute frame BEFORE switching
-    # the shared pypowsybl Network to the contingency variant —
-    # ``action_network`` and ``cont_network`` may be the SAME object
-    # (singleton, see expert_backend/CLAUDE.md "Singletons & shared
-    # state"). Reading "live" data after a switch would poison the
-    # diff and return ``patchable: True`` for genuinely unpatchable
-    # actions (node-merging, coupling opens, …).
     snaps = _capture_action_snapshots(service, action_network)
+    contingency = service._contingency_state(service._last_disconnected_elements)
 
-    # Set up the contingency variant on the base network for topology
-    # comparison AND reference flows.
-    cont_network = service._get_base_network()
-    original_variant_cont = cont_network.get_working_variant_id()
-    cont_variant_id = service._get_contingency_variant(service._last_disconnected_elements)
-    cont_network.set_working_variant(cont_variant_id)
+    # Step 1: the substations whose buses — or whose branches' buses —
+    # are not the contingency's (node-merging / -splitting, coupling
+    # toggles, a branch moved to another busbar), and those of the
+    # branches the action closes back that were out of service in N.
+    # The client splices them, drawn on the ACTION variant, into the
+    # cloned base diagram. A state we could not read, or a substation
+    # we could not draw: the full NAD — correctness before speed.
+    try:
+        if snaps["drawing"] is None:
+            raise RuntimeError("action state not read")
+        to_redraw = voltage_levels_to_redraw(
+            snaps["drawing"], service._n_state().drawing, contingency.drawing,
+        )
+        vl_subtrees: dict | None = {}
+        if to_redraw:
+            vl_subtrees = redraw_voltage_levels(
+                action_network, to_redraw, generate_diagram=service._generate_diagram,
+            )
+    except Exception as e:
+        logger.warning(f"[RECO] Action '{action_id}': topology not compared ({e}).")
+        vl_subtrees = None
+    if vl_subtrees is None:
+        logger.info(
+            f"[RECO] Action '{action_id}' is not patchable (vl_topology_changed); "
+            f"frontend will fall back to full NAD."
+        )
+        return _unpatchable_response(action_id, lf_converged, lf_status, non_convergence)
+
+    # Step 2: build the patch payload (same shape as N-1 patch, but
+    # base_state is N-1 and deltas are vs N-1).
+    payload = {
+        "patchable": True,
+        "action_id": action_id,
+        "lf_converged": lf_converged,
+        "lf_status": lf_status,
+        "non_convergence": non_convergence,
+        # Every open branch end of the action variant (out of service
+        # already in N, N-1 contingency, disco_* — not the ones a
+        # reco_* closes), and the buses out of their voltage range.
+        **snaps["drawing"].patch_fields(),
+        # Per-VL subtrees to splice into the cloned base diagram
+        # (step 1). Empty for the actions that only toggle line
+        # breakers or flows. Rendered against the same
+        # ``fixed_positions`` as the main NAD, so the splice is
+        # geometrically correct.
+        "vl_subtrees": vl_subtrees,
+    }
 
     try:
-        # Step 1: the substations whose buses — or whose branches' buses —
-        # are not the contingency's (node-merging / -splitting, coupling
-        # toggles, a branch moved to another busbar), and those of the
-        # branches the action closes back that were out of service in N.
-        # The client splices them, drawn on the ACTION variant, into the
-        # cloned base diagram. A state we could not read, or a substation
-        # we could not draw: the full NAD — correctness before speed.
-        try:
-            if snaps["drawing"] is None:
-                raise RuntimeError("action state not read")
-            to_redraw = voltage_levels_to_redraw(
-                snaps["drawing"], service._n_state_drawing(), read_state_drawing(cont_network),
-            )
-            vl_subtrees: dict | None = {}
-            if to_redraw:
-                nm.set_working_variant(variant_id)
-                vl_subtrees = redraw_voltage_levels(
-                    action_network, to_redraw, generate_diagram=service._generate_diagram,
-                )
-                # Re-activate the contingency variant for the reference
-                # flows below.
-                cont_network.set_working_variant(cont_variant_id)
-        except Exception as e:
-            logger.warning(f"[RECO] Action '{action_id}': topology not compared ({e}).")
-            vl_subtrees = None
-        if vl_subtrees is None:
-            logger.info(
-                f"[RECO] Action '{action_id}' is not patchable (vl_topology_changed); "
-                f"frontend will fall back to full NAD."
-            )
-            return _unpatchable_response(action_id, lf_converged, lf_status, non_convergence)
-
-        # Step 2: build the patch payload (same shape as N-1 patch, but
-        # base_state is N-1 and deltas are vs N-1).
-        payload = {
-            "patchable": True,
-            "action_id": action_id,
-            "lf_converged": lf_converged,
-            "lf_status": lf_status,
-            "non_convergence": non_convergence,
-            # Every open branch end of the action variant (out of service
-            # already in N, N-1 contingency, disco_* — not the ones a
-            # reco_* closes), and the buses out of their voltage range.
-            **snaps["drawing"].patch_fields(),
-            # Per-VL subtrees to splice into the cloned base diagram
-            # (step 1). Empty for the actions that only toggle line
-            # breakers or flows. Rendered against the same
-            # ``fixed_positions`` as the main NAD, so the splice is
-            # geometrically correct.
-            "vl_subtrees": vl_subtrees,
+        action_flows = snaps["flows"] or {
+            "p1": {}, "p2": {}, "q1": {}, "q2": {}, "vl1": {}, "vl2": {},
         }
+        action_assets = snaps["assets"] or {}
 
-        try:
-            # Use the action-variant snapshots captured before the N-1
-            # variant switch. Reading live from ``action_network`` here
-            # would return N-1 data (same singleton handle).
-            action_flows = snaps["flows"] or {
-                "p1": {}, "p2": {}, "q1": {}, "q2": {}, "vl1": {}, "vl2": {},
-            }
-            action_assets = snaps["assets"] or {}
-
-            # Contingency flows + assets (reference for deltas).
-            cont_flows = service._get_network_flows(cont_network)
-            cont_assets = service._get_asset_flows(cont_network)
-
-            deltas = service._compute_deltas(action_flows, cont_flows)
-            payload["absolute_flows"] = {
-                "p1": {**action_flows["p1"], **snaps["drawing"].p1},
-                "p2": {**action_flows["p2"], **snaps["drawing"].p2},
-                "q1": action_flows["q1"],
-                "q2": action_flows["q2"],
-                "vl1": action_flows["vl1"],
-                "vl2": action_flows["vl2"],
-            }
-            payload["flow_deltas"] = deltas["flow_deltas"]
-            payload["reactive_flow_deltas"] = deltas["reactive_flow_deltas"]
-            payload["asset_deltas"] = service._compute_asset_deltas(action_assets, cont_assets)
-        except Exception as e:
-            logger.warning(f"Warning: Failed to compute action patch flow deltas: {e}")
-            payload["absolute_flows"] = {}
-            payload["flow_deltas"] = {}
-            payload["reactive_flow_deltas"] = {}
-            payload["asset_deltas"] = {}
-
-        # Loading view: the action variant's loading (snapshot) and its
-        # delta vs the contingency variant, still active here.
-        if snaps["loading"] is not None:
-            payload["branch_loading"] = snaps["loading"]
-            try:
-                payload["loading_deltas"] = compute_loading_deltas(
-                    snaps["loading"], service._get_branch_loading(cont_network),
-                )
-            except Exception as e:
-                logger.warning(f"Warning: Failed to compute action patch loading deltas: {e}")
-
-        # Overloads on the action variant. Filter against N-state to
-        # exclude pre-existing ones (same convention as
-        # get_contingency_diagram). Re-activate action variant for the
-        # scan since we were measuring flows on both variants.
-        try:
-            cont_network.set_working_variant(original_variant_cont)
-        except Exception as e:
-            logger.debug(f"contingency variant restore pre-overload scan failed: {e}")
-        try:
-            nm.set_working_variant(variant_id)
-            n_state_currents = getattr(service, '_n_state_currents', None)
-            names, rhos = service._get_overloaded_lines(
-                action_network,
-                n_state_currents=n_state_currents,
-                lines_we_care_about=service._get_lines_we_care_about(),
-                with_rho=True,
-            )
-            payload["lines_overloaded"] = names
-            payload["lines_overloaded_rho"] = rhos
-        except Exception as e:
-            logger.warning(f"Warning: Failed to compute action patch overloads: {e}")
-            payload["lines_overloaded"] = []
-            payload["lines_overloaded_rho"] = []
-
-        payload["meta"] = {
-            "base_state": "contingency",
-            "elapsed_ms": int((time.time() - t_start) * 1000),
+        deltas = service._compute_deltas(action_flows, contingency.flows)
+        payload["absolute_flows"] = {
+            "p1": {**action_flows["p1"], **snaps["drawing"].p1},
+            "p2": {**action_flows["p2"], **snaps["drawing"].p2},
+            "q1": action_flows["q1"],
+            "q2": action_flows["q2"],
+            "vl1": action_flows["vl1"],
+            "vl2": action_flows["vl2"],
         }
-        return sanitize_for_json(payload)
-    finally:
+        payload["flow_deltas"] = deltas["flow_deltas"]
+        payload["reactive_flow_deltas"] = deltas["reactive_flow_deltas"]
+        payload["asset_deltas"] = service._compute_asset_deltas(action_assets, contingency.assets)
+    except Exception as e:
+        logger.warning(f"Warning: Failed to compute action patch flow deltas: {e}")
+        payload["absolute_flows"] = {}
+        payload["flow_deltas"] = {}
+        payload["reactive_flow_deltas"] = {}
+        payload["asset_deltas"] = {}
+
+    # Loading view: the action variant's loading and its delta vs the
+    # contingency's.
+    if snaps["loading"] is not None:
+        payload["branch_loading"] = snaps["loading"]
         try:
-            cont_network.set_working_variant(original_variant_cont)
+            payload["loading_deltas"] = compute_loading_deltas(snaps["loading"], contingency.loading)
         except Exception as e:
-            logger.debug(f"Final contingency variant restore failed: {e}")
+            logger.warning(f"Warning: Failed to compute action patch loading deltas: {e}")
+
+    # Overloads on the action variant. Filter against N-state to
+    # exclude pre-existing ones (same convention as
+    # get_contingency_diagram).
+    try:
+        n_state_currents = getattr(service, '_n_state_currents', None)
+        names, rhos = service._get_overloaded_lines(
+            action_network,
+            n_state_currents=n_state_currents,
+            lines_we_care_about=service._get_lines_we_care_about(),
+            with_rho=True,
+        )
+        payload["lines_overloaded"] = names
+        payload["lines_overloaded_rho"] = rhos
+    except Exception as e:
+        logger.warning(f"Warning: Failed to compute action patch overloads: {e}")
+        payload["lines_overloaded"] = []
+        payload["lines_overloaded_rho"] = []
+
+    payload["meta"] = {
+        "base_state": "contingency",
+        "elapsed_ms": int((time.time() - t_start) * 1000),
+    }
+    return sanitize_for_json(payload)

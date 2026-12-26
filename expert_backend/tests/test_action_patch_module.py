@@ -37,6 +37,7 @@ from expert_backend.services.diagram.action_patch import (
     extract_vl_subtrees_with_edges,
 )
 from expert_backend.services.diagram.state_drawing import StateDrawing
+from expert_backend.services.diagram.state_values import StateValues
 
 
 def _network(lines=(), buses=("B1",)):
@@ -261,8 +262,8 @@ class TestBuildActionPatchPayload:
         service = MagicMock()
         service._last_result = {"prioritized_actions": {"A1": {"observation": observation}}}
         service._last_disconnected_elements = ["X"]
-        service._get_base_network.return_value = _network({"L1": (True, True)})
-        service._n_state_drawing.return_value = n_state or StateDrawing(bus_counts={"VL1": 1})
+        service._n_state.return_value.drawing = n_state or StateDrawing(bus_counts={"VL1": 1})
+        service._contingency_state.return_value = StateValues(service, _network({"L1": (True, True)}), "N-1")
         service._get_network_flows.return_value = {"p1": {}, "p2": {}, "q1": {}, "q2": {}, "vl1": {}, "vl2": {}}
         service._get_asset_flows.return_value = {}
         service._compute_deltas.return_value = {"flow_deltas": {}, "reactive_flow_deltas": {}}

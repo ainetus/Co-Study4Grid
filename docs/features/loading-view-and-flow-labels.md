@@ -281,8 +281,7 @@ Both fields are in:
 - the N-1 diagram, full and patch: `get_contingency_diagram`,
   `_build_contingency_patch_payload`, through `_attach_loading_vs_base`;
 - the action diagram, full and patch: `get_action_variant_diagram` through
-  `_attach_action_loading`, and `build_action_patch_payload`, whose action
-  loading is snapshotted before the variant switch like its flows;
+  `_attach_action_loading`, and `build_action_patch_payload`;
 - the N-1 and action SLDs (`get_contingency_sld`, `get_action_variant_sld`),
   through the same helpers. They are read grid-wide, so a branch's Impacts
   category is the NAD's, then narrowed to the voltage level's own branches
@@ -302,9 +301,10 @@ changed at all (its threshold is then 0).
   a meaningless figure.
 
 Reading the operational limits costs about 0.2 s on the RTE grid. The limits
-do not change with the variant, so `DiagramMixin._side_limits_for` caches
-them per network object (weak reference). A pass over the currents then
-costs about 20–40 ms.
+do not change with the variant, so `DiagramMixin._limits_for` keeps them per
+network object (weak reference). A pass over the currents then costs about
+20–40 ms, once for N and once for the contingency on screen
+(`services/diagram/state_values.py`).
 
 The frontend copies a patch's data fields onto the patched diagram through
 `utils/svgPatch.ts`'s `patchDiagramFields`, shared by the N-1 and action
