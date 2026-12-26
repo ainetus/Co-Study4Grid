@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import importlib
 import importlib.metadata
-import importlib.util
 import json
 import logging
 import os
@@ -105,7 +105,7 @@ def _code_digest() -> str:
     """The digest of the code that solves and draws, and of the versions below it."""
     digest = hashlib.sha256()
     for package in ("expert_backend", "expert_op4grid_recommender"):
-        for folder in importlib.util.find_spec(package).submodule_search_locations:
+        for folder in importlib.import_module(package).__path__:
             for file in sorted(Path(folder).rglob("*.py")):
                 digest.update(file.read_bytes())
     for package in ("pypowsybl", "numpy", "pandas"):
