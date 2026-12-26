@@ -128,8 +128,10 @@ class ProcessWorker(Worker):
         }
         env.setdefault("MALLOC_ARENA_MAX", "2")
         env.setdefault("EXPERT_OP4GRID_REASSESSMENT_PARALLEL", "0")
-        # A player is admitted on the memory of one process
+        # A player is admitted on the memory of one process: its actions are
+        # simulated in one run, without helpers
         env.setdefault("COSTUDY4GRID_SIMULATION_HELPERS", "0")
+        env.setdefault("COSTUDY4GRID_GROUPED_SIMULATION", "1")
         self.proc = subprocess.Popen(
             [python, "-m", module, "--uds", str(self.socket)],
             cwd=str(cwd), env=env, start_new_session=True,

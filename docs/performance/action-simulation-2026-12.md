@@ -96,46 +96,23 @@ Differences of a few percent are within the noise.
 
 ## 5. Faster, but the results would change
 
-- **Several actions in one security analysis.** Assessed again on 2026-12-25,
-  now that the app simulates several actions at a time
-  ([`parallel-action-simulation.md`](parallel-action-simulation.md)). Time of
-  the assessment, summed over the contingencies; for the batch, its load flows
-  alone, without reading their results:
-
-  | Grid (contingencies) | One by one | Three helpers | One batch | Batch against one by one |
-  |---|---|---|---|---|
-  | France 225/400 kV (4) | 3.9 s | 1.1 s | 0.5 s | within 0.3 point, 0 verdict of 40 |
-  | France THT, RTE7000 (4) | 8.7 s | 3.0 s | 1.4 s | within 0.24 point, 0 verdict of 61 |
-  | France, MATPOWER RTE (4) | 25.0 s | 10.0 s | 5.4 s | within 0.05 point but for one action, 1 verdict of 49 |
-  | Europe 220–400 kV (4) | 29.4 s | 9.6 s | 3.8 s | within 0.2 point, 0 verdict of 55 |
-  | France, RTE (1) | 15.5 s | 5.4 s | 4.1 s | 7.4 points on one line, 2 verdicts of 14 |
-
-  - *A verdict*: which branches are overloaded, and whether the action relieves
-    the contingency's overloads.
-  - **What is left to gain over three helpers**: 16 % (France, RTE) to 34 %
-    (Europe) of step 2 at most. The cards would all come together at the end
-    instead of one after the other, so the first one later than today. Where
-    there is no room for helpers, the online Space first, the assessment would
-    be 4 to 8 times shorter, for no memory.
-  - **The 7.4 points come from the on-load tap changers**, which the load flow
-    moves after the generators' voltages (today's setting): where they stop
-    depends on the state the computation starts from, and a batch does not start
-    from the same one. With the tap changers solved along with the generators
-    (`WITH_GENERATOR_VOLTAGE_CONTROL`), batch and one by one agree to 0.005
-    point, but the N state itself moves by up to 16 points on that grid. The
-    four others regulate no transformer.
-  - **On the one MATPOWER action, the batch is right.** It merges the two nodes
-    of a voltage level that a phase shifter ties: the phase shifter is then
-    short-circuited and carries a loop current of twice its limit. The load flow
-    of one action leaves out a branch whose two ends are on one node, and the
-    app read 0 %. Since `expert_op4grid_recommender` 0.3.8.post1 it computes
-    that current, and the verdict is the same. What is left, 1 point on the
-    phase shifter and 5.4 on the line next to it, is the reactive power the loop
-    consumes, which the load flow of one action does not get.
-  - **To build it**: a redispatch has to be given relative to the unit's output
-    in N-1 and stopped at its limits. The first measurement let a unit go below
-    zero, hence 1.5 point on its line; stopped at zero, both agree.
-  - It needs two decisions that are not technical: the tap changers' setting,
-    and a card that may differ by a few tenths of a point from the same action
-    simulated by hand.
+- **Several actions in one security analysis.** What the online Space does since,
+  having no room for helpers; the measurements are in
+  [`parallel-action-simulation.md`](parallel-action-simulation.md) § 5. A first
+  assessment, on 17 contingencies, had put it aside:
+  - **It read differences of 0.2 to 0.3 point on four of the five grids**. They
+    came from where the two calculations stop, not from the batch. Solved closer
+    to the exact load flow, for the same time, the batch is within 0.1 point of
+    one action at a time, and nearer to the exact load flow than it is.
+  - **The detailed French grid stays one action at a time**: a loading was 7.4
+    points off there, because of its on-load tap changers. The load flow moves them
+    after the generators' voltages (today's setting), and where they stop depends
+    on the state the computation starts from, which is not the same in a batch.
+    With the tap changers solved along with the generators
+    (`WITH_GENERATOR_VOLTAGE_CONTROL`), batch and one by one agree to 0.005 point,
+    but the N state itself moves by up to 16 points on that grid. A grid where
+    more than five tap changers or shunts regulate is refused; those of the Space
+    have one at most.
+  - **On a desktop, the helpers stay**: as fast, the first card sooner, and the
+    results to the last bit.
 - **Looser load-flow settings, or DC**: other loadings, by construction.

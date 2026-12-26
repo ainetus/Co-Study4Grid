@@ -170,10 +170,12 @@ Gateway errors carry `Cache-Control: no-store`: browsers may cache a 404 or a
 
 Each worker also gets `COSTUDY4GRID_LOCKDOWN=1`, its own
 `COSTUDY4GRID_OVERFLOW_DIR`, and, unless set, `MALLOC_ARENA_MAX=2`,
-`EXPERT_OP4GRID_REASSESSMENT_PARALLEL=0` and `COSTUDY4GRID_SIMULATION_HELPERS=0`:
-the processes that simulate actions beside a backend
-([`parallel-action-simulation.md`](../performance/parallel-action-simulation.md))
-are not in a player's memory reservation.
+`EXPERT_OP4GRID_REASSESSMENT_PARALLEL=0`, `COSTUDY4GRID_SIMULATION_HELPERS=0` and
+`COSTUDY4GRID_GROUPED_SIMULATION=1`: the processes that simulate actions beside a
+backend are not in a player's memory reservation, so the suggested actions of a
+player are simulated in one run of their own process
+([`parallel-action-simulation.md`](../performance/parallel-action-simulation.md)
+§ 5). Set the last one to `0` to have them simulated one by one.
 
 ## Running it
 

@@ -429,6 +429,7 @@ def test_live_streams_are_relayed_as_they_come(live_gateway):
         assert wa["pid"] != wb["pid"], "each player has their own process"
         assert wa["overflow_dir"] != wb["overflow_dir"], "and their own overflow-graph folder"
         assert wa["helpers"] == "0", "no other process out of their memory reservation"
+        assert wa["grouped"] == "1", "their actions simulated in one run instead"
 
         arrivals = []
         t0 = time.perf_counter()

@@ -1,6 +1,7 @@
 # Actions simulated several at a time (2026-12)
 
-**Status:** in the app; needs `expert_op4grid_recommender` 0.3.8.
+**Status:** in the app; needs `expert_op4grid_recommender` 0.3.8, and
+0.3.8.post2 for the actions in one run (§ 5).
 **Scope:** the assessment of the suggested actions, the longest stage of
 Analyze & Suggest: one load flow per action, one after the other until now
 ([`action-simulation-2026-12.md`](action-simulation-2026-12.md)).
@@ -15,6 +16,9 @@ Analyze & Suggest: one load flow per action, one after the other until now
   after ten minutes without work. Each one takes **0.5 to 1 GB**.
 - None on the small grids, on a machine short of memory or processors, nor on
   the multi-player Space. `COSTUDY4GRID_SIMULATION_HELPERS` decides otherwise.
+- **On the Space, all the actions in one run instead** (§ 5): Analyze & Suggest
+  takes 1.5 to 2.2 times less, for no other process. The loadings move by less
+  than 0.1 point.
 
 ## 1. Who does what
 
@@ -119,7 +123,74 @@ The multi-player gateway starts each player's backend with `0`, unless the
 variable is set: it admits the players on the memory of one process each, and the
 Space has two processors.
 
-## 5. When something goes wrong
+## 5. In one run, for the online Space
+
+The Space has two processors, and admits its players on the memory of one process
+each: no room for helpers. The gateway sets `COSTUDY4GRID_GROUPED_SIMULATION=1`
+for its players' processes, and the server then simulates the suggested actions in
+one security analysis of pypowsybl (`grouped_simulations` of the recommender):
+the network is handed over once instead of once per action, and each action starts
+from the N-1 state. How it works, and which actions it leaves to the usual
+simulation: `docs/architecture/simulation-pipeline.md` of the recommender, § 6.
+
+It is off everywhere else, because **the results move a little**: the run stops
+closer to the exact load flow than the simulation of one action, which leaves up
+to 1 MW between production and consumption. Every answer of the app was compared,
+one by one against one run, on 114 contingencies of 15 of the networks shipped
+with the app (France 225/400 kV, Europe and their real hours, THT, MATPOWER RTE):
+
+| | Compared | What moves |
+|---|---|---|
+| Max loading of a card | 1,566 | 0.055 point at most, 0.0002 in the middle; 15 cards show another tenth of a point |
+| Whether the action relieves the overloads | 1,566 | 1: the overloaded line goes down by 1.0000 or 0.9992 point, and the threshold is 1 |
+| Most loaded line | 1,566 | 3: circuits in series, equally loaded |
+| Overloads listed after the action | 1,566 | 3: these circuits (2), and a line at 95.000 %, the threshold (1) |
+| Estimated max loading of a pair | 8,972 | 8 by more than 0.1 point |
+| Whether the pair relieves the overloads | 8,972 | 2 |
+
+- **A pair that moves is one the estimate hardly settles.** Two openings on the
+  same path, each of which already cancels the flow of the other line (5 of the
+  8); coefficients of 1.5 to 2.9, which amplify the last digits (2); a line at the
+  2 % of worsening from which one already overloaded in N counts (1). One goes from
+  281 to 152 %, which is what its simulation gives. One by one, the same analysis
+  run again can move them too.
+- **An action whose load flow does not converge on its own** can converge in the
+  run: 2 of 2,134 on the detailed French grids. The card then shows a loading
+  instead of the failure.
+- **The same action simulated by hand** can read a few hundredths of a point
+  otherwise than on its card.
+- **The diagrams of a card show its values**: the state is solved on the server's
+  network after the `result` event, as those of the helpers (§ 1), then takes the
+  flows and the voltages of the run.
+
+### Times
+
+The server alone in both cases, on the machine of § 3 left to it alone this time;
+medians of 2 to 6 analyses.
+
+| Grid (actions) | Analyze & Suggest, one by one | In one run | First card |
+|---|---|---|---|
+| France 225/400 kV (16) | 1.2 s | 0.8 s | 0.3 → 0.65 s |
+| France 225/400 kV (10) | 0.8 s | 0.4 s | 0.2 → 0.4 s |
+| France THT, RTE7000 (16) | 2.0 s | 1.2 s | 0.5 → 1.0 s |
+| Europe 220–400 kV (8) | 4.1 s | 2.3 s | 1.5 → 2.2 s |
+| Europe 220–400 kV (16) | 7.1 s | 3.2 s | 1.7 → 2.6 s |
+| France, MATPOWER RTE (16) | 12.4 s | 6.9 s | 4.3 → 5.8 s |
+
+The Space is two to three times slower, depending on the day. An analysis on
+Europe took 9.5 to 14 s there with 8 actions, one by one, and 17 to 22 s with 16:
+a little over half of that is expected in one run.
+
+- **The cards come together, at the end of the run**: the first one later than one
+  by one, the last one sooner.
+- **Three actions or fewer are simulated one by one**: the run solves the N-1 state
+  again first, and would take as long.
+- **A card clicked as soon as the analysis ends** waits for its state to be solved:
+  0.6 to 0.95 s instead of 0.25 on Europe. They all are 2 to 5 s later, the first
+  card of the feed first.
+- **Memory**: 1.65 GB at most instead of 1.57 on Europe.
+
+## 6. When something goes wrong
 
 The server never needs a helper: what one cannot do comes back to it.
 
@@ -134,7 +205,7 @@ The server never needs a helper: what one cannot do comes back to it.
 The backend's log says how many actions the helpers simulated (`[helpers]` lines);
 the `result` event carries it too (`reassessment_parallelism`).
 
-## 6. Ruled out
+## 7. Ruled out
 
 - **Threads on the server's network**: it has one working variant for all of
   them. pypowsybl's option for one per thread only works from Python's main
@@ -146,5 +217,6 @@ the `result` event carries it too (`reassessment_parallelism`).
 - **`fork`**: the Java machine inside pypowsybl does not survive it.
 - **Handing the network over in binary** instead of loading the study: the N-1
   state then differs in its last digits, and so does what follows.
-- **Several actions in one security analysis**: other results, see
-  [`action-simulation-2026-12.md`](action-simulation-2026-12.md) § 5.
+- **Several actions in one security analysis, beside the helpers**: the same time
+  as three helpers at best, all the cards together at the end, and results that
+  move. Only worth it where there is no helper (§ 5).
