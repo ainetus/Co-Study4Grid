@@ -230,6 +230,11 @@ def compute_lines_overloaded_after(
     return computed
 
 
+def _names_of(obs: Any) -> list[str]:
+    """``obs.name_line`` as plain strings: every card reads them all."""
+    return list(map(str, np.asarray(obs.name_line).tolist()))
+
+
 def compute_lines_overloaded_after_rho(
     lines_overloaded_after: Iterable[str] | None,
     obs: Any,
@@ -253,7 +258,7 @@ def compute_lines_overloaded_after_rho(
     if obs is None:
         return unknown
     try:
-        index = {str(n): i for i, n in enumerate(obs.name_line)}
+        index = {n: i for i, n in enumerate(_names_of(obs))}
         rho = obs.rho
         out: list[float | None] = []
         for name in names:
@@ -334,9 +339,9 @@ def compute_loading_evolution(
         return None
     try:
         mf = float(monitoring_factor)
-        names = [str(n) for n in obs_after.name_line]
+        names = _names_of(obs_after)
         after = np.asarray(obs_after.rho, dtype=float).reshape(-1) * mf
-        names_before = [str(n) for n in obs_before.name_line]
+        names_before = _names_of(obs_before)
         before_all = np.asarray(obs_before.rho, dtype=float).reshape(-1) * mf
         if names_before == names:
             before = before_all
@@ -345,7 +350,9 @@ def compute_loading_evolution(
             before = np.array([before_all[index[n]] if n in index else np.nan for n in names])
         if not names or len(after) != len(names) or len(before) != len(names):
             return None
-        scope = np.ones(len(names), dtype=bool) if monitored is None else np.isin(names, list(monitored))
+        scope = np.ones(len(names), dtype=bool)
+        if monitored is not None:
+            scope = np.fromiter(map(frozenset(monitored).__contains__, names), dtype=bool, count=len(names))
         scope &= np.isfinite(before) & np.isfinite(after)
         status = getattr(obs_after, "line_status", None)
         in_service = np.ones(len(names), dtype=bool)

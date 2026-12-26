@@ -17,8 +17,12 @@ part by part like any combined action.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Generator, Iterable
+from contextlib import closing
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 OVERFLOW_CUT_ORIGIN = "overflow_analysis"
 DISCO_PREFIX = "disco_"
@@ -84,6 +88,41 @@ def ensure_disconnections(
     return added
 
 
+def simulate_with_the_others(context: dict, cut: Callable[[], tuple[str, Any] | None]) -> None:
+    """Have the cut simulated with the suggested actions, after them: in their
+    run it takes a tenth of the time it takes on its own.
+
+    ``context["simulate_actions"]`` is what simulates several actions at once
+    (``services/parallel_simulation``). Without it, or when the discovery
+    suggests nothing, the cut is simulated on its own afterwards. ``cut`` gives
+    its id and its action once the discovery is over: it completes the
+    dictionary the discovery reads. What the simulation gives is left in
+    ``context["overflow_cut"]``.
+    """
+    context.pop("overflow_cut", None)
+    simulate = context.get("simulate_actions")
+    if simulate is None:
+        return
+
+    def simulate_all(
+        actions: list[tuple[str, Any]], simulate_here: Callable[[Any], Any], start: Any, fast_mode: bool,
+    ) -> Generator[Any, None, None]:
+        more = cut()
+        if more is None or any(action_id == more[0] for action_id, _ in actions):
+            yield from simulate(actions, simulate_here, start, fast_mode)
+            return
+        with closing(simulate([*actions, more], simulate_here, start, fast_mode)) as outcomes:
+            for _ in actions:
+                yield next(outcomes)
+            # The last card is out
+            try:
+                context["overflow_cut"] = next(outcomes)
+            except Exception:
+                logger.warning("[Step 2] overflow analysis card %s simulated on its own", more[0], exc_info=True)
+
+    context["simulate_actions"] = simulate_all
+
+
 def as_suggestion(simulated: dict) -> dict:
     """A manual simulation's result as a step-2 card of the overflow analysis.
 
@@ -117,4 +156,5 @@ __all__ = [
     "ensure_disconnections",
     "overflow_cut_action_id",
     "overflow_cut_lines",
+    "simulate_with_the_others",
 ]

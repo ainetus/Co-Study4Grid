@@ -79,8 +79,8 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ### Features — the suggested actions as they are assessed
 
-- **"Show prioritized actions" from the first assessed action**, instead of
-  after the last one: the feed says how far the analysis is (*Analyzing…
+- **"Show prioritized actions" before the last assessed action**, instead of
+  after it: the feed says how far the analysis is (*Analyzing…
   4/15 actions assessed*), and once displayed, the next actions join the feed
   and the network's pins on their own. The feed keeps its order — lowest max
   loading first — so **the ranking may change until the last one**, and it says
@@ -151,6 +151,28 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 - Going back to one of the last six actions looked at asks the server for
   nothing.
 - See [`docs/architecture/followups.md`](docs/architecture/followups.md) § FU-4.
+
+### Performance — a shorter wait after Analyze & Suggest
+
+- **The suggestions are named as soon as they are found**, before they are
+  simulated: *Show prioritized actions* then lists them by the title of their card,
+  marked *simulating…*, and each card takes its place when it is ready. As before,
+  nothing is named until the operator asks for it.
+- **The analysis itself is shorter**, on the online Space above all. On a machine of
+  two processors as it has, but two to three times faster, after the click:
+
+  | | Suggestions named | First card | End |
+  |---|---|---|---|
+  | Pan-European grid | 1.3 s | 4.1 → 2.9 s | 4.8 → 3.4 s |
+  | France THT | 0.5 s | 1.6 → 1.2 s | 1.7 → 1.5 s |
+  | MATPOWER RTE | 1.6 s | 7.4 → 4.3 s | 8.7 → 4.7 s |
+  | French 225/400 kV | 0.3 s | 1.0 → 0.7 s | 1.1 → 0.9 s |
+
+- The results are the same. Where the actions are simulated in one run, the card of
+  the lines the overflow graph cut joins it: its loadings move by 0.006 point at
+  most.
+- Needs `expert_op4grid_recommender` 0.3.8.post3.
+- See [`docs/performance/analysis-wait-2026-12.md`](docs/performance/analysis-wait-2026-12.md).
 
 ### Performance — a study loaded and drawn sooner
 

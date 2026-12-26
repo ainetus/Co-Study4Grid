@@ -30,6 +30,16 @@ from expert_backend.services.antenna_aggregates import antenna_aggregate_descrip
 from expert_backend.services.sanitize import sanitize_for_json
 
 
+def action_label(service: Any, action_id: str, action: Any, description: str | None) -> dict:
+    """What a card calls an action, known before it is simulated: its
+    description and what it acts on."""
+    label: dict[str, Any] = {"description_unitaire": description or "No description available"}
+    if action is not None:
+        label["action_topology"] = extract_action_topology(action, action_id, service._dict_action)
+        label["description_unitaire"] = name_switches_in(label["description_unitaire"], label["action_topology"])
+    return label
+
+
 def action_enricher(
     service: Any, lines_overloaded_names: list[str] | None = None, action_scores: Any = None,
 ) -> Callable[[str, Any], dict]:
@@ -66,11 +76,10 @@ def action_enricher(
         )
 
         enriched = {
-            "description_unitaire": (
+            **action_label(
+                service, action_id, action_data.get("action"),
                 action_data.get("description_unitaire")
-                or antenna_aggregate_descriptions(action_scores, action_id).get("description_unitaire")
-                or "No description available"
-            ),
+                or antenna_aggregate_descriptions(action_scores, action_id).get("description_unitaire")),
             "rho_before": sanitize_for_json(rho_before),
             "rho_after": sanitize_for_json(rho_after),
             "max_rho": sanitize_for_json(max_rho),
@@ -84,14 +93,6 @@ def action_enricher(
                 obs_n1, action_data.get("observation"), max_rho_line, monitoring_factor, monitored,
                 constraints=constraints, overloaded_after=lines_overloaded_after)),
         }
-
-        action_obj = action_data.get("action")
-        if action_obj is not None:
-            enriched["action_topology"] = extract_action_topology(
-                action_obj, action_id, service._dict_action
-            )
-            enriched["description_unitaire"] = name_switches_in(
-                enriched["description_unitaire"], enriched["action_topology"])
 
         load_shedding = service._compute_load_shedding_details(action_data)
         if load_shedding:

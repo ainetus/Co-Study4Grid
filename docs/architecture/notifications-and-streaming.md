@@ -90,7 +90,8 @@ Each run now creates a fresh `AbortController` (kept on a ref in
 An abort is treated as a **cancellation, not a failure**: the catch/
 completion paths check `controller.signal.aborted` and raise an
 `"Analysis cancelled."` info toast (no error toast, no `analysis_step2_
-completed` event). `ActionFeed` shows a `✕ Cancel` control beside the
+completed` event). The cards already displayed stay, and the toast says so; the
+suggestions only named so far go. `ActionFeed` shows a `✕ Cancel` control beside the
 `⚙️ Analyzing…` indicator while a run is in flight (guarded by an optional
 `onCancelAnalysis` prop; `App` wires it to `analysis.cancelAnalysis`).
 

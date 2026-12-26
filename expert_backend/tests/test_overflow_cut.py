@@ -11,6 +11,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from expert_backend.services.analysis.overflow_cut import (
     OVERFLOW_CUT_ORIGIN,
     add_to_suggestions,
@@ -18,6 +20,7 @@ from expert_backend.services.analysis.overflow_cut import (
     ensure_disconnections,
     overflow_cut_action_id,
     overflow_cut_lines,
+    simulate_with_the_others,
 )
 from expert_backend.services.analysis_mixin import AnalysisMixin
 
@@ -108,7 +111,7 @@ class TestSimulated:
         assert AnalysisMixin._simulate_overflow_cut(svc, _context([2, 0])) == ("disco_L0+disco_L2", _CARD)
         # On the step-1 contingency, against the operator's overloads.
         svc.simulate_manual_action.assert_called_once_with(
-            "disco_L0+disco_L2", ["CONTINGENCY"], lines_overloaded=["L2", "L0"])
+            "disco_L0+disco_L2", ["CONTINGENCY"], lines_overloaded=["L2", "L0"], simulated=None)
         # The missing disconnection is in the dictionary, the file's own is
         # kept; the combined id is not: the discovery reads that dictionary.
         assert set(svc._dict_action) == {"disco_L0", "disco_L2"}
@@ -132,6 +135,93 @@ class TestSimulated:
     def test_a_failed_simulation_gives_no_card(self):
         svc = _service(simulate_manual_action=MagicMock(side_effect=RuntimeError("diverged")))
         assert AnalysisMixin._simulate_overflow_cut(svc, _context([0])) == (None, None)
+
+
+class TestInTheRunOfTheOthers:
+    """The cut is simulated with the suggested actions, last: in their run it
+    takes a tenth of the time it takes on its own."""
+
+    CUT = ("disco_L0+disco_L2", "the cut")
+
+    @staticmethod
+    def _run(failing=(), closed=None):
+        """What simulates several actions at once: ``(state, info)`` for each."""
+        def simulate(actions, simulate_here, start, fast_mode):
+            try:
+                for action_id, action in actions:
+                    if action_id in failing:
+                        raise RuntimeError("diverged")
+                    yield f"{action} from {start}", {"exception": None}
+            finally:
+                if closed is not None:
+                    closed.append(True)
+        return simulate
+
+    def _simulated(self, context, actions=(("a", "A"), ("b", "B"))):
+        return list(context["simulate_actions"](list(actions), None, "N-1", True))
+
+    def test_last_and_kept_for_its_card(self):
+        context = {**_context([2, 0]), "simulate_actions": self._run()}
+        cut = MagicMock(return_value=self.CUT)
+        simulate_with_the_others(context, cut)
+        # Its action completes the dictionary the discovery reads: not before.
+        cut.assert_not_called()
+        assert [state for state, _ in self._simulated(context)] == ["A from N-1", "B from N-1"]
+
+        svc = _service()
+        assert AnalysisMixin._simulate_overflow_cut(svc, context) == ("disco_L0+disco_L2", _CARD)
+        assert svc.simulate_manual_action.call_args.kwargs["simulated"] == ("the cut from N-1", {"exception": None})
+
+    @pytest.mark.parametrize("found", [None, ("b", "B")])
+    def test_the_others_alone_without_a_cut_or_when_it_is_one_of_them(self, found):
+        context = {"simulate_actions": self._run()}
+        simulate_with_the_others(context, lambda: found)
+        assert [state for state, _ in self._simulated(context)] == ["A from N-1", "B from N-1"]
+        assert "overflow_cut" not in context
+
+    def test_a_failure_leaves_it_to_be_simulated_on_its_own(self):
+        context = {"simulate_actions": self._run(failing={self.CUT[0]})}
+        simulate_with_the_others(context, lambda: self.CUT)
+        assert len(self._simulated(context)) == 2
+        assert "overflow_cut" not in context
+
+    def test_a_failure_of_another_is_raised(self):
+        context = {"simulate_actions": self._run(failing={"b"})}
+        simulate_with_the_others(context, lambda: self.CUT)
+        with pytest.raises(RuntimeError):
+            self._simulated(context)
+
+    def test_the_run_ends_when_the_operator_cancels(self):
+        closed = []
+        context = {"simulate_actions": self._run(closed=closed)}
+        simulate_with_the_others(context, lambda: self.CUT)
+        states = context["simulate_actions"]([("a", "A"), ("b", "B")], None, "N-1", True)
+        next(states)
+        states.close()
+        assert closed == [True]
+
+    def test_nothing_to_join_without_a_common_run(self):
+        context = {"overflow_cut": "of an earlier analysis"}
+        simulate_with_the_others(context, lambda: self.CUT)
+        assert context == {}
+
+
+class TestCutAction:
+    def _service(self, **overrides):
+        return _service(
+            _get_simulation_env=lambda: "env",
+            _build_combined_action_object=MagicMock(return_value="the cut"), **overrides)
+
+    def test_the_disconnections_of_the_lines_cut(self):
+        svc = self._service()
+        assert AnalysisMixin._overflow_cut(svc, _context([2, 0])) == ("disco_L0+disco_L2", "the cut")
+        svc._build_combined_action_object.assert_called_once_with(["disco_L0", "disco_L2"], "env", {})
+        assert set(svc._dict_action) == {"disco_L0", "disco_L2"}
+
+    def test_none_without_a_cut_or_an_action(self):
+        assert AnalysisMixin._overflow_cut(self._service(), _context(None)) is None
+        svc = self._service(_build_action_entry_from_topology=MagicMock(side_effect=RuntimeError("no such line")))
+        assert AnalysisMixin._overflow_cut(svc, _context([0])) is None
 
 
 class TestAmongTheSuggestions:

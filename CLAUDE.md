@@ -121,9 +121,10 @@ Co-Study4Grid/
 │   │   │                          # collector's way (frozen at the end of
 │   │   │                          # /api/config, until reset())
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
-│   │   │                          # action_cards (the card of one action),
-│   │   │                          # step2_actions (a card per action as it is
-│   │   │                          # assessed: `stream_actions`),
+│   │   │                          # action_cards (the card of one action, and what
+│   │   │                          # names it before its simulation),
+│   │   │                          # step2_actions (the suggestions named, then a card
+│   │   │                          # per action as it is assessed: `stream_actions`),
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
 │   │   │                          # disconnected: a step-2 card)
@@ -187,8 +188,10 @@ Co-Study4Grid/
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
 │       │                          # AnalysisStatusSlot (the feed during an
-│       │                          # analysis: actions assessed, "Show
-│       │                          # prioritized actions" from the first one),
+│       │                          # analysis: the stage under way, "Show
+│       │                          # prioritized actions" once they are found),
+│       │                          # PendingSuggestions (those still simulated,
+│       │                          # by the title of their card),
 │       │                          # ActionSearchDropdown (editable Δ MW column
 │       │                          # for redispatch in score table),
 │       │                          # ActionName (an action's card title in the
@@ -371,6 +374,7 @@ Co-Study4Grid/
 | `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy; the same titles name the actions of the Manual Selection and Combine Actions tables; the Compare Actions table (right of the *Remedial Actions* title) lists the feed's cards with the contingency's overload still the most loaded and the max loading, selects / rejects each one and reveals more suggestions |
 | `docs/features/multi-player-space.md` | Several Game Mode players on one HuggingFace Space: the multi-player gateway (one backend process per player, fresh at each study load, `/s/<session id>/` routing), seats by memory, the start screen's seats line, the reload of a study whose seat ended, routes / errors / settings / tests. Design record + measurements: `docs/architecture/multi-player-space-design.md` |
 | `docs/features/context-tab.md` | Context tab (leftmost): the Carte-Front situation map ported in — region mesh (`regionCvg`) else countries, mix pies / consumption rings / transfers / neighbour badges, contingency + overload highlights, snapshot at `/api/config` + early read, layout georeferencing |
+| `docs/performance/analysis-wait-2026-12.md` | The wait after Analyze & Suggest, stage by stage: the suggestions named before they are simulated (`suggestions` event, `PendingSuggestions`), the cards in their places one after the other, what was made shorter with the same results, what is left |
 | `docs/performance/canvas-gesture-proxy.md` | Default pan/zoom renderer on large grids: canvas gesture proxy design, time budget on the European grid, decision log (never restyle the canvas, pointer capture, settle on a pause), next levers, probes |
 | `docs/features/vl-disk-interactions.md` | Interactive VL disks on the NAD (hover name / click → Inspect / double-click → SLD) + delegation performance contract |
 | `docs/features/game-mode-codabench.md` | Timed, scored Game Mode (`?game=1`) + Codabench benchmark bundle |
@@ -489,7 +493,7 @@ guards the reductions documented in
 | GET  | `/api/voltage-level-substations` | Map voltage level IDs to their parent substation IDs (used by the SLD overlay and overflow pin pipeline) |
 | POST | `/api/run-analysis` | Run full N-1 contingency analysis (streaming NDJSON, legacy) |
 | POST | `/api/run-analysis-step1` | Two-step analysis Part 1: detect overloads |
-| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`). `stream_actions: true` (the frontend's) adds an `action` event per action as it is assessed — its card, how many are done — before the same `result` event |
+| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`). `stream_actions: true` (the frontend's) adds a `suggestions` event once the actions are found — what names each one, before any is simulated — and an `action` event per action as it is assessed — its card, how many are done — before the same `result` event |
 | GET  | `/api/network-diagram` | Get N-state network SVG diagram (NAD), with `branch_loading` (each branch's loading at each end, % of that end's permanent limit) |
 | POST | `/api/contingency-diagram` | Get post-contingency N-1 diagram with flow deltas, `branch_loading` and `loading_deltas` (vs N) |
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |

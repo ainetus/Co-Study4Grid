@@ -193,20 +193,23 @@ Hypotheses surfaced in step 1:
 
 `POST /api/run-analysis-step2 {selected_overloads, all_overloads, monitor_deselected, additional_lines_to_cut}`
 
-NDJSON streaming response. Two events, and a third kind between them when the
+NDJSON streaming response. Two events, and two other kinds between them when the
 request carries `stream_actions: true` (the frontend's does):
 
 1. `{type:"pdf", pdf_url, pdf_path}` emitted as soon as the
    overflow-graph file is written. Field name `pdf` is legacy — the
    actual file is now an `.html` interactive viewer
    (`config.VISUALIZATION_FORMAT="html"`).
-2. `{type:"action", action_id, action, done, total, lines_overloaded,
+2. `{type:"suggestions", suggestions, total, lines_overloaded, active_model}` once
+   the model has found the actions, before the first simulation: for each id, its
+   `description_unitaire` and its `action_topology`, which are enough for the title
+   of its card. Neither the lines the graph cut nor the evacuation-antenna
+   aggregates' description are in it: they come with the `result`.
+3. `{type:"action", action_id, action, done, total, lines_overloaded,
    active_model}` per action, as soon as it is reassessed: `action` is its
    card. The `result` event carries it again, possibly completed (the overflow
    analysis's mention, the description of an evacuation-antenna aggregate).
-   Needs the library's `iter_analysis_step2_discovery`; with an older one,
-   no such event.
-3. `{type:"result", prioritized_actions, action_scores, …}` emitted at
+4. `{type:"result", prioritized_actions, action_scores, …}` emitted at
    the end, the same with or without `stream_actions`.
 
 On the larger grids, processes beside the server simulate some of the actions;

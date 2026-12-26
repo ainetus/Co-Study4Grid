@@ -11,8 +11,18 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import { notifications, notifyError, notifyInfo } from '../utils/notifications';
 import {
-  mergeDisplayedSuggestions, settleDisplayedSuggestions, stampSuggestions, type AssessmentProgress,
+  mergeDisplayedSuggestions, settleDisplayedSuggestions, stampSuggestions,
+  type AssessmentProgress, type PendingSuggestion,
 } from '../utils/suggestionMerge';
+
+/** The `suggestions` event of step 2: the actions found, before the first one
+ *  is simulated. */
+interface SuggestionsEvent {
+  suggestions: Record<string, PendingSuggestion>;
+  total: number;
+  lines_overloaded: string[];
+  active_model: string;
+}
 
 /** An `action` event of step 2: an action was assessed. The `result` event
  *  carries its card again, possibly completed. */
@@ -27,6 +37,8 @@ interface ActionEvent {
 
 /** The suggestions of the analysis under way. */
 interface SuggestionRun {
+  /** Found and not assessed yet. */
+  pending: Record<string, PendingSuggestion>;
   /** What "Show prioritized actions" displays now: the cards received so far,
    *  then the whole result. `null` when there is nothing to display. */
   latest: AnalysisResult | null;
@@ -36,9 +48,21 @@ interface SuggestionRun {
   markSuggested: (ids: string[]) => void;
 }
 
-const cancelledMessage = (run: SuggestionRun): string => (run.displayed
-  ? `Analysis cancelled. Suggested actions kept: ${Object.keys(run.latest?.actions ?? {}).length}.`
-  : 'Analysis cancelled.');
+const cancelledMessage = (run: SuggestionRun): string => {
+  const kept = run.displayed ? Object.keys(run.latest?.actions ?? {}).length : 0;
+  return kept > 0 ? `Analysis cancelled. Suggested actions kept: ${kept}.` : 'Analysis cancelled.';
+};
+
+/** The result as far as it is known before its event. */
+const partialResult = (
+  step: { lines_overloaded: string[]; active_model: string }, actions: Record<string, ActionDetail>,
+): AnalysisResult => ({
+  lines_overloaded: step.lines_overloaded,
+  active_model: step.active_model,
+  action_scores: {},
+  combined_actions: {},
+  actions,
+} as AnalysisResult);
 
 export interface AnalysisState {
   result: AnalysisResult | null;
@@ -47,7 +71,8 @@ export interface AnalysisState {
   setPendingAnalysisResult: (v: AnalysisResult | null) => void;
   analysisLoading: boolean;
   setAnalysisLoading: (v: boolean) => void;
-  /** The actions step 2 has assessed so far; `null` outside of a run. */
+  /** What step 2 has found and assessed so far; `null` outside of a run, and
+   *  until the overflow graph is there. */
   assessment: AssessmentProgress | null;
   /** Raise an auto-dismissing info toast (`''` clears the info channel). */
   setInfoMessage: (v: string) => void;
@@ -169,6 +194,7 @@ export function useAnalysis(): AnalysisState {
     const controller = new AbortController();
     abortRef.current = controller;
     const run: SuggestionRun = {
+      pending: {},
       latest: null,
       displayed: null,
       markSuggested: ids => setSuggestedByRecommenderIds(prev => new Set([...prev, ...ids])),
@@ -282,28 +308,29 @@ export function useAnalysis(): AnalysisState {
           if (setActiveTab) {
             setActiveTab('overflow');
           }
+          setAssessment({ done: 0, total: 0, ready: 0, pending: {}, displayed: false });
+        } else if (event.type === 'suggestions') {
+          const found = raw as SuggestionsEvent;
+          run.pending = found.suggestions;
+          run.latest = partialResult(found, {});
+          setAssessment({ done: 0, total: found.total, ready: 0, pending: run.pending, displayed: false });
         } else if (event.type === 'action') {
           const step = raw as ActionEvent;
           const card = stampSuggestions(
             { [step.action_id]: step.action }, prevResultRef.current?.actions, step.active_model);
-          const partial = {
-            lines_overloaded: step.lines_overloaded,
-            active_model: step.active_model,
-            action_scores: {},
-            combined_actions: {},
-          };
-          run.latest = { ...partial, actions: { ...run.latest?.actions, ...card } } as AnalysisResult;
+          run.pending = Object.fromEntries(Object.entries(run.pending).filter(([id]) => id !== step.action_id));
+          run.latest = partialResult(step, { ...run.latest?.actions, ...card });
           const { displayed } = run;
           if (displayed) {
             run.markSuggested([step.action_id]);
             setResult(prev => {
               const joined = mergeDisplayedSuggestions(
-                prev, { ...partial, actions: card } as AnalysisResult, displayed.selectedActionIds);
+                prev, partialResult(step, card), displayed.selectedActionIds);
               return { ...joined, actions: { ...prev?.actions, ...joined.actions } };
             });
           }
           setAssessment({
-            done: step.done, total: step.total,
+            done: step.done, total: step.total, pending: run.pending,
             ready: Object.keys(run.latest.actions).length, displayed: !!displayed,
           });
         } else if (event.type === 'result') {
@@ -384,14 +411,16 @@ export function useAnalysis(): AnalysisState {
   }, []);
 
   const handleDisplayPrioritizedActions = useCallback((selectedActionIds: Set<string>, setActiveTab?: (tab: TabId) => void) => {
-    // During the run, the cards received so far — read from the run itself:
-    // one more may have come since this button was drawn.
+    // During the run, the cards received so far and the actions still to
+    // come — read from the run itself: one more may have come since this
+    // button was drawn.
     const run = assessment ? runRef.current : null;
     const incoming = pendingAnalysisResult ?? run?.latest;
     if (!incoming) return;
+    const nPending = Object.keys(run?.pending ?? {}).length;
     // Replay contract (docs/features/interaction-logging.md): { n_actions: number }.
     interactionLogger.record('prioritized_actions_displayed', {
-      n_actions: Object.keys(incoming.actions).length,
+      n_actions: Object.keys(incoming.actions).length + nPending,
     });
     // Auto-switch to Overflow Analysis & Actions so the operator sees the
     // actions pinned on the network (its Geo view) right after pressing

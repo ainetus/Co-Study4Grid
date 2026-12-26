@@ -352,7 +352,7 @@ def test_the_overflow_analysis_card_joins_the_suggestions(tmp_path):
 
     assert [e["type"] for e in events] == ["pdf", "result"]
     assert order == ["discovery", "cut"]
-    svc.simulate_manual_action.assert_called_once_with("disco_L1", ["LINE_C"], lines_overloaded=["L1"])
+    svc.simulate_manual_action.assert_called_once_with("disco_L1", ["LINE_C"], lines_overloaded=["L1"], simulated=None)
     assert events[1]["actions"]["disco_L1"] == _CUT_CARD
     # Registered for the variant diagrams.
     assert svc._last_result["prioritized_actions"]["disco_L1"]["observation"] == "cut obs"

@@ -61,7 +61,11 @@ frontend/
     │   │                           # it badges (listed) / fades (hidden) the
     │   │                           # pins of Overflow Analysis & Actions
     │   │                           # (docs/features/action-overview-diagram.md)
-    │   ├── useAnalysis.ts          # Two-step analysis flow (step1/step2)
+    │   ├── useAnalysis.ts          # Two-step analysis flow (step1/step2). Step 2
+    │   │                           # is read event by event: `pdf` (the graph),
+    │   │                           # `suggestions` (the actions found, kept in
+    │   │                           # AssessmentProgress.pending until their card
+    │   │                           # comes), `action` × n, `result`
     │   ├── useDiagrams.ts          # NAD fetching + tab management (thin-ish
     │   │                           # orchestrator; composes the two D4 sub-
     │   │                           # hooks below behind the DiagramsState facade)
@@ -313,6 +317,11 @@ frontend/
     │   │                               # coverage, recommender thresholds).
     │   │                               # Manual dismiss only — no auto-
     │   │                               # hide on analysis lifecycle.
+    │   ├── AnalysisStatusSlot.tsx  # The feed during an analysis: the stage under
+    │   │                           # way, "Show prioritized actions" as soon as
+    │   │                           # the actions are found
+    │   ├── PendingSuggestions.tsx  # Those still simulated, by the title of their
+    │   │                           # card (utils/actionLabels.ts pendingTitle)
     │   ├── ActionComparisonModal.tsx # Compare Actions: the feed's cards in one
     │   │                           # table — the contingency's overload still the
     │   │                           # most loaded (+ how many it resolves) + the

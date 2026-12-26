@@ -547,6 +547,13 @@ def resolve_lines_overloaded(
     return ids, names
 
 
+def simulate_from(start: Any, action: Any, fast_mode: bool) -> tuple[Any, dict]:
+    """The state after ``action``, from the state of ``start``, on a variant the
+    diagrams can read, and what the simulation says of it."""
+    obs, _, _, info = start.simulate(action, time_step=0, keep_variant=True, fast_mode=fast_mode)
+    return obs, info
+
+
 def half_open_overload_notes(
     obs: Any, lines_overloaded_names: list[str], rho_after: list[float]
 ) -> dict[str, float]:
@@ -578,10 +585,26 @@ def half_open_overload_notes(
 
 def half_open_branch_reactive_from_obs(obs: Any) -> dict[str, float]:
     """Return ``{branch_id_or_name: live_end_reactive_mvar}`` for branches open at
-    exactly one terminal in ``obs``'s post-action pypowsybl variant (see
+    exactly one terminal in ``obs``'s post-action state (see
     :func:`build_half_open_reactive`). Best-effort — ``{}`` on any failure.
     """
-    return _read_obs_variant(obs, build_half_open_reactive) or {}
+    ends = _open_ends(obs)
+    flows = getattr(obs, "q_or", None), getattr(obs, "q_ex", None)
+    if ends is None or not all(isinstance(q, np.ndarray) for q in flows):
+        return _read_obs_variant(obs, build_half_open_reactive) or {}
+    live = np.abs(np.where(ends[0], flows[1], flows[0]))
+    half_open = np.flatnonzero(ends[0] != ends[1])
+    return {str(obs.name_line[i]): float(live[i]) if np.isfinite(live[i]) else 0.0 for i in half_open}
+
+
+def _open_ends(obs: Any) -> tuple[np.ndarray, np.ndarray] | None:
+    """Which branches of ``obs.name_line`` are open at each end in its state:
+    without the network, whose variant may not be solved yet. ``None`` when
+    ``obs`` does not tell."""
+    buses = getattr(obs, "line_or_bus", None), getattr(obs, "line_ex_bus", None)
+    if not all(isinstance(bus, np.ndarray) for bus in buses):
+        return None
+    return buses[0] == -1, buses[1] == -1
 
 
 def branch_connections(network: Any) -> dict[str, tuple[bool, bool]]:
@@ -608,6 +631,10 @@ def switched_branches_from_obs(obs_before: Any, obs_after: Any) -> list[str]:
     line opening. A coupler opening moves branches between buses without
     cutting any: none listed. Best-effort — ``[]`` on any failure.
     """
+    ends = _open_ends(obs_before), _open_ends(obs_after)
+    if ends[0] is not None and ends[1] is not None:
+        switched = (ends[0][0] != ends[1][0]) | (ends[0][1] != ends[1][1])
+        return sorted(str(obs_after.name_line[i]) for i in np.flatnonzero(switched))
     before = _read_obs_variant(obs_before, branch_connections) or {}
     after = _read_obs_variant(obs_after, branch_connections) or {}
     return sorted(b for b, ends in after.items() if b in before and before[b] != ends)

@@ -1687,7 +1687,12 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
     color: var(--color-text-primary) !important;
     font-weight: 700 !important;
 }
+/* A suggestion found, whose card waits for its simulation. */
+@keyframes cs4g-suggestion-pending { 50% { opacity: 0.35; } }
+.suggestion-pending { animation: cs4g-suggestion-pending 1.4s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+    .suggestion-pending { animation: none; }
     .tab-attention {
         animation: none;
         box-shadow: inset 0 0 0 2px var(--signal-overload), inset 0 0 12px var(--signal-overload);

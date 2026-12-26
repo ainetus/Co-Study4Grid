@@ -53,6 +53,7 @@ from expert_backend.services.simulation_helpers import (
     pst_fallback_line_idxs,
     resolve_lines_overloaded,
     serialize_action_result,
+    simulate_from,
     split_target_mw,
 )
 
@@ -159,6 +160,7 @@ class SimulationMixin(_Base):
         target_mw=None,
         target_tap=None,
         voltage_level_id=None,
+        simulated=None,
     ):
         """Simulate a single or combined action and return its impact.
 
@@ -171,6 +173,8 @@ class SimulationMixin(_Base):
         for actions not in the dictionary — used by session reload.
         target_mw / target_tap reduce a load shedding / curtailment /
         PST action to a specific setpoint instead of full reduction.
+        simulated is the ``(observation, info)`` of a simulation already
+        done, from the N-1 state of the analysis.
         """
         if not self._dict_action:
             raise ValueError("No action dictionary loaded. Load a config first.")
@@ -288,13 +292,8 @@ class SimulationMixin(_Base):
         if not used_context_obs:
             n.set_working_variant(self._get_contingency_variant(norm_contingency))
 
-        actual_fast_mode = getattr(config, "PYPOWSYBL_FAST_MODE", True)
-        obs_simu_action, _, _, info_action = obs_simu_defaut.simulate(
-            action,
-            time_step=0,
-            keep_variant=True,
-            fast_mode=actual_fast_mode,
-        )
+        obs_simu_action, info_action = simulated or simulate_from(
+            obs_simu_defaut, action, getattr(config, "PYPOWSYBL_FAST_MODE", True))
         n.set_working_variant(original_variant)
 
         description_unitaire = build_combined_description(

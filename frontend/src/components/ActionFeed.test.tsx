@@ -46,6 +46,7 @@ import { api } from '../api';
 import { actionPassesOverviewFilter } from '../utils/svg/actionPinData';
 import { getActionTargetVoltageLevels, getActionTargetLines } from '../utils/svgUtils';
 import type { ActionDetail, AnalysisResult, CombinedAction } from '../types';
+import { DEFAULT_ACTION_OVERVIEW_FILTERS } from '../utils/actionTypes';
 import { findActionTwins, withoutRepeats } from '../utils/actionTwins';
 
 describe('ActionFeed', () => {
@@ -3666,6 +3667,51 @@ describe('ActionFeed', () => {
             );
             expect(screen.getByTestId('action-card-act_5')).toBeInTheDocument();
             expect(screen.getByText('1 of 5 suggestions shown')).toBeInTheDocument();
+        });
+
+        describe('while the analysis still simulates them', () => {
+            const pending = Object.fromEntries([3, 4, 5, 6, 7].map(i => [`disco_L${i}`, {
+                description_unitaire: `Ouverture de la ligne 'L${i}'`,
+                action_topology: { lines_or_bus: { [`L${i}`]: -1 }, lines_ex_bus: { [`L${i}`]: -1 }, gens_bus: {}, loads_bus: {} },
+            }]));
+            const running = { done: 0, total: 5, ready: 0, pending, displayed: true };
+            // Without the maps: their readers are mocked in this file.
+            const props = { ...defaultProps, analysisLoading: true, nodesByEquipmentId: null, edgesByEquipmentId: null };
+            const named = () => screen.queryAllByTestId(/^pending-suggestion-/).map(e => e.textContent);
+
+            it('names those found, as many as it lists cards, once the operator asked for them', () => {
+                const { rerender } = render(
+                    <ActionFeed {...props} assessment={{ ...running, displayed: false }} reveal={reveal([])} />);
+                expect(named()).toEqual([]);
+                rerender(<ActionFeed {...props} assessment={running} reveal={reveal([])} />);
+                expect(named()).toEqual(['L3', 'L4', 'L5'].map(line => `Branch - ${line}simulating…`));
+                expect(screen.getByTestId('pending-suggestions-others')).toHaveTextContent('and 2 more');
+            });
+
+            it('gives their places to the cards as they come', () => {
+                const cards = (n: number) => Object.fromEntries(Object.entries(sixActions).slice(0, n));
+                const feed = (n: number) => (
+                    <ActionFeed {...props} actions={cards(n)} reveal={{ ...reveal(Object.keys(cards(n))), hiddenIds: new Set() }}
+                        assessment={{ ...running, done: n, ready: n }} />
+                );
+                const { rerender } = render(feed(1));
+                expect(screen.getByTestId('action-card-act_0')).toBeInTheDocument();
+                expect(named()).toHaveLength(2);
+                rerender(feed(3));
+                expect(screen.queryByTestId('pending-suggestions')).toBeNull();
+            });
+
+            it('leaves out those the operator already has, rejected or filters away', () => {
+                const own = { disco_L3: { ...sixActions.act_0, is_manual: true } };
+                const { rerender } = render(
+                    <ActionFeed {...props} assessment={running} actions={own}
+                        selectedActionIds={new Set(['disco_L3'])} rejectedActionIds={new Set(['disco_L4'])} />);
+                expect(named()).toHaveLength(3);
+                rerender(
+                    <ActionFeed {...props} assessment={running}
+                        overviewFilters={{ ...DEFAULT_ACTION_OVERVIEW_FILTERS, actionType: 'ls' }} />);
+                expect(named()).toEqual([]);
+            });
         });
 
         it('lists every suggestion when no reveal controls are wired', () => {

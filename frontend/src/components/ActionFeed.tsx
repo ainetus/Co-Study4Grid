@@ -20,6 +20,7 @@ import ActionCard from './ActionCard';
 import AdditionalLinesPicker from './AdditionalLinesPicker';
 import AnalysisStatusSlot from './AnalysisStatusSlot';
 import ActionSearchDropdown from './ActionSearchDropdown';
+import PendingSuggestions from './PendingSuggestions';
 import SuggestionRevealBar, { type SuggestionRevealBarProps } from './SuggestionRevealBar';
 import { RepeatedSuggestionsNote, SelectedOverlapHint } from './ActionTwinNotes';
 import { Glyph } from './Glyph';
@@ -133,8 +134,8 @@ interface ActionFeedProps {
     onManualActionAdded: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
     onActionResimulated: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
     analysisLoading: boolean;
-    /** The actions assessed so far by the analysis under way. Once displayed,
-     *  they are listed while the others are still simulated. */
+    /** The actions found and assessed so far by the analysis under way. Once
+     *  displayed, they are listed while the others are still simulated. */
     assessment?: AssessmentProgress | null;
     monitoringFactor: number;
     manuallyAddedIds: Set<string>;
@@ -668,6 +669,12 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         return sortedActionEntries.filter(([id]) => !selectedActionIds.has(id) && !rejectedActionIds.has(id));
     }, [sortedActionEntries, selectedActionIds, rejectedActionIds, analysisLoading, assessment?.displayed]);
 
+    // Displayed while the analysis runs: the suggestions that have no card yet.
+    const pendingSuggestions = useMemo(() => (assessment?.displayed
+        ? Object.entries(assessment.pending).filter(([id, found]) => !actions[id] && !rejectedActionIds.has(id)
+            && matchesActionTypeFilter(overviewFilters?.actionType ?? 'all', id, found.description_unitaire, null))
+        : []), [assessment, actions, rejectedActionIds, overviewFilters]);
+
     // Inline contextual hint counter — "N actions hidden by the
     // overview filter" — surfaces when the user has tightened the
     // shared overview filters so action cards disappear from the feed.
@@ -690,6 +697,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         const ranked = prioritizedEntries.map((entry, rank) => ({ entry, rank }));
         return reveal ? ranked.filter(({ entry: [id] }) => reveal.displayedIds.has(id)) : ranked;
     }, [prioritizedEntries, reveal]);
+    // The places the cards leave to the suggestions that have none yet.
+    const pendingRoom = reveal ? reveal.step - revealedEntries.length : Number.POSITIVE_INFINITY;
     // "Show N more / Show all" while suggestions stay hidden — under the
     // Suggested list, and in the Compare Actions table.
     const revealBar: SuggestionRevealBarProps | null = reveal && revealedEntries.length < prioritizedEntries.length
@@ -1206,6 +1215,15 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                             </div>
                         ) : null
                     )
+                )}
+                {suggestedTab === 'prioritized' && pendingSuggestions.length > 0 && pendingRoom > 0 && (
+                    <PendingSuggestions
+                        suggestions={pendingSuggestions}
+                        room={pendingRoom}
+                        displayName={displayName}
+                        nodesByEquipmentId={nodesByEquipmentId}
+                        edgesByEquipmentId={edgesByEquipmentId}
+                    />
                 )}
                 {suggestedTab === 'rejected' && (
                     rejectedEntries.length > 0 ? (

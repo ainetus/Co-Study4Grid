@@ -667,11 +667,16 @@ Analysis:
   model-swap fast path. Its results do not replace the actions already
   simulated on the contingency in `_last_result` (each entry records its
   `contingency`): a first guess keeps its variant diagrams, NAD and SLD
-  (`_with_earlier_simulations`). With `stream_actions`, an `action` event per
-  action comes before `result`, as soon as it is assessed
-  (`services/analysis/step2_actions.py`): the action joins `_last_result`
-  first, since a click on its card asks for its diagram. The network lock is
-  held up to each event, free between two.
+  (`_with_earlier_simulations`). With `stream_actions`
+  (`services/analysis/step2_actions.py`), a `suggestions` event names the
+  actions once they are found (the library's `FoundActions`, `announce=True`;
+  `action_cards.action_label`: only what is known before a simulation), then an
+  `action` event per action comes before `result`, as soon as it is assessed:
+  the action joins `_last_result` first, since a click on its card asks for its
+  diagram. The network lock is held up to each event, free between two. With the
+  common run (`COSTUDY4GRID_GROUPED_SIMULATION`), the lines the graph cut are one
+  more action of it (`simulate_with_the_others`), and their card is built from its
+  state (`simulate_manual_action(simulated=…)`).
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active

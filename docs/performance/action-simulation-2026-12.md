@@ -43,6 +43,10 @@ lock at all, and a diagram opened during the analysis could change the cards
 ([`shared-network-concurrency.md`](../architecture/shared-network-concurrency.md)
 § "Step 2 without the lock").
 
+Since 0.3.8.post3 of the library, a `suggestions` event names them all before the
+first one is simulated
+([`analysis-wait-2026-12.md`](analysis-wait-2026-12.md)).
+
 The feed sorts the cards by max loading, and the model does not return them in
 that order. **The ranking is therefore provisional until the last one**; the
 feed says so. The `result` event is the same with and without the option, and
