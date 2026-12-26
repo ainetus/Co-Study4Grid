@@ -1764,6 +1764,30 @@ class TestConfigLoad:
         assert response.status_code == 400
         main.freeze_study.assert_not_called()
 
+    @pytest.mark.parametrize("fails", [False, True])
+    def test_the_collector_is_off_only_during_the_load(self, client, mock_services, fails):
+        import gc
+
+        mock_ns, mock_rs = mock_services
+        mock_rs._dict_action = {}
+        mock_rs.get_active_model_name.return_value = "expert"
+        mock_rs.get_compute_overflow_graph.return_value = True
+        mock_ns.get_disconnectable_elements.return_value = []
+        mock_ns.get_monitored_elements.return_value = []
+        during = []
+
+        def update_config(_config):
+            during.append(gc.isenabled())
+            if fails:
+                raise RuntimeError("no such file")
+
+        mock_rs.update_config.side_effect = update_config
+        with patch("expert_backend.main.context_map_service"):
+            response = client.post("/api/config", json={"network_path": "/n", "action_file_path": "/a"})
+        assert response.status_code == (400 if fails else 200)
+        assert during == [False]
+        assert gc.isenabled()
+
 
 class TestStudyMutationBusyGate:
     """The study-mutation gate (D3, 2026-07): config load + the analysis

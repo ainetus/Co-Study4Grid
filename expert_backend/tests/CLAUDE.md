@@ -156,7 +156,7 @@ package `__init__` imports the concrete model classes) and
 |------|-------------|
 | `test_cache_synchronization.py` | Observation caching for N/N-1 calls |
 | `test_islanding_mw_recommender.py` | Disconnected MW calculation on islanding |
-| `test_study_gc.py` | The loaded study out of the garbage collector's view (`services/study_gc.py`): `freeze_study` / `reset()` and the thresholds around them, a replaced study freed, no garbage frozen. That `/api/config` freezes last, and not after a failed load, is in `test_api_endpoints.py` (`TestConfigLoad`; its `mock_services` fixture mocks `freeze_study`). |
+| `test_study_gc.py` | The loaded study out of the garbage collector's view (`services/study_gc.py`): `freeze_study` / `reset()` and the thresholds around them, a replaced study freed, no garbage frozen, no collection during a load. That `/api/config` freezes last, and not after a failed load, is in `test_api_endpoints.py` (`TestConfigLoad`; its `mock_services` fixture mocks `freeze_study`). |
 | `test_early_pdf_reporting.py` | PDF event delivery before result event |
 | `test_direct_file_loading.py` | Direct file loading configuration |
 | `test_config_persistence.py` | Configuration file persistence |

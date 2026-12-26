@@ -37,6 +37,7 @@ manual-action simulation.
 | [`loading-parallel.md`](loading-parallel.md) | Parallelize `/api/branches`, `/api/voltage-levels`, `/api/nominal-voltages`. |
 | [`analyze-suggest-2vcpu.md`](analyze-suggest-2vcpu.md) | Reassessment parallel→serial on a CPU-limited host + 29 MB step-2 payload slim. |
 | [`reassessment-fast-mode-tap-control.md`](reassessment-fast-mode-tap-control.md) | Action-assessment 6x slowdown = incremental tap-changer voltage control; fast mode redefined to `AFTER_GENERATOR_VOLTAGE_CONTROL` (~7x fewer LF iters, same currents). |
+| [`study-load-2026-12.md`](study-load-2026-12.md) | A study loaded and drawn sooner: the N state solved once, the actions read once, no garbage collection during the load, tables read as lists, border lines positioned. 0.3.8.post3. |
 
 ## Shipped — Frontend
 

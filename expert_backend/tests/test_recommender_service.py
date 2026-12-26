@@ -7,6 +7,7 @@
 
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, mock_open, MagicMock
 
 import numpy as np
@@ -186,7 +187,6 @@ class TestPstDetailsStartTap:
     """The PST editor card shows the N-state tap beside the tap the action sets."""
 
     def test_pst_details_carry_the_tap_captured_at_load(self):
-        from types import SimpleNamespace
 
         service = RecommenderService()
         service._initial_pst_taps = {"PST_A": {"tap": 12, "low_tap": -16, "high_tap": 16}}
@@ -197,7 +197,6 @@ class TestPstDetailsStartTap:
                             "high_tap": None, "tap_start": 12}]
 
     def test_no_start_tap_before_the_taps_are_captured(self):
-        from types import SimpleNamespace
 
         service = RecommenderService()
         assert service._initial_pst_taps is None
@@ -593,13 +592,67 @@ class TestUpdateConfigSharesNetworkWithGrid2op:
             assert call_kwargs.get("network") is preloaded
             # AND `skip_initial_obs=True` — the obs returned by upstream
             # is discarded below (we never store it in `_cached_env_context`),
-            # so computing it wastes ~3-5 s on a large grid. Requires
-            # expert_op4grid_recommender >= 0.2.0.post3.
+            # so computing it wastes ~3-5 s on a large grid.
             # See docs/performance/history/skip-initial-obs.md.
             assert call_kwargs.get("skip_initial_obs") is True
+            # AND the actions, read from the file just before.
+            assert call_kwargs.get("dict_action") is service._dict_action is mock_enrich.return_value
 
 
+class TestNStateSolvedAtLoad:
+    """The study's environment solves the N state when it is built: the
+    diagrams' variant is a copy of it (``services/study_env.py``)."""
 
+    CONVERGED = SimpleNamespace(name="CONVERGED")
+
+    @pytest.fixture(autouse=True)
+    def statuses(self, monkeypatch):
+        """The fast mode the reuse needs: other files set the slow one at import."""
+        monkeypatch.setattr("expert_backend.services.study_env.config.PYPOWSYBL_FAST_MODE", True, raising=False)
+        monkeypatch.setattr("expert_backend.services.study_env.lf", SimpleNamespace(
+            ComponentStatus=SimpleNamespace(CONVERGED=self.CONVERGED)))
+
+    @staticmethod
+    def _env(**fields):
+        return SimpleNamespace(network_manager=SimpleNamespace(base_variant_id="InitialState"), **fields)
+
+    @staticmethod
+    def _service(env):
+        service = RecommenderService()
+        service._base_network = MagicMock(name="net")
+        service._base_network.get_variant_ids.return_value = ["InitialState"]
+        service._study_env = lambda: env
+        return service
+
+    def test_it_is_copied_not_solved_again(self):
+        service = self._service(self._env(base_load_flow=SimpleNamespace(status=self.CONVERGED)))
+        with patch.object(service, "_run_ac_with_fallback") as solve:
+            assert service._get_n_variant() == "N_state_cached"
+        solve.assert_not_called()
+        service._base_network.clone_variant.assert_called_once_with("InitialState", "N_state_cached")
+        assert service._lf_status_by_variant["N_state_cached"] == {"converged": True, "lf_status": "CONVERGED"}
+
+    @pytest.mark.parametrize("env", [
+        pytest.param(None, id="no environment"),
+        pytest.param({}, id="a library that does not keep it"),
+        pytest.param({"base_load_flow": None}, id="failed"),
+        pytest.param({"base_load_flow": SimpleNamespace(status=SimpleNamespace(name="FAILED"))}, id="diverged"),
+    ])
+    def test_it_is_solved_when_the_environment_has_none_to_give(self, env):
+        service = self._service(env if env is None else self._env(**env))
+        with patch.object(service, "_run_ac_with_fallback", return_value=[]) as solve:
+            service._get_n_variant()
+        solve.assert_called_once()
+
+    def test_slow_mode_solves_its_own(self, monkeypatch):
+        """The environment's first load flow is a fast one in both modes."""
+        from expert_backend.services import study_env
+
+        env = self._env(base_load_flow=SimpleNamespace(status=self.CONVERGED))
+        monkeypatch.setattr(study_env.config, "PYPOWSYBL_FAST_MODE", True, raising=False)
+        assert study_env.n_state_solved_at_load(env) == "InitialState"
+        monkeypatch.setattr(study_env.config, "PYPOWSYBL_FAST_MODE", False)
+        assert study_env.n_state_solved_at_load(env) is None
 
 
 class TestEnsureNStateReady:

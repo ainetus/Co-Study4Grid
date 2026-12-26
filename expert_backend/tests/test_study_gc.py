@@ -13,7 +13,10 @@ import weakref
 
 import pytest
 
-from expert_backend.services.study_gc import freeze_study, unfreeze_study
+from expert_backend.services import study_gc
+from expert_backend.services.study_gc import (
+    freeze_study, pause_collections, resume_collections, unfreeze_study,
+)
 
 
 class _Cycle:
@@ -56,6 +59,37 @@ def test_a_replaced_study_is_freed(recommender_service_instance):
     freeze_study()  # the next study, loaded
 
     assert alive() is None
+
+
+def test_no_collection_while_a_study_loads():
+    pause_collections()
+    try:
+        assert not gc.isenabled()
+    finally:
+        resume_collections()
+    assert gc.isenabled()
+
+
+def test_the_study_replaced_is_freed_before_the_next_one_loads(recommender_service_instance):
+    """The collector is off during the load: two studies would sit in memory."""
+    study = _Cycle()
+    alive = weakref.ref(study)
+    recommender_service_instance._dict_action = study
+    del study
+    freeze_study()
+
+    recommender_service_instance.reset()
+    pause_collections()
+    resume_collections()
+
+    assert alive() is None
+
+
+def test_the_first_study_of_a_process_waits_for_no_collection(monkeypatch):
+    monkeypatch.setattr(study_gc, "_a_study_was_frozen", False)
+    monkeypatch.setattr(study_gc.gc, "collect", lambda: pytest.fail("nothing to free yet"))
+    pause_collections()
+    resume_collections()
 
 
 def test_no_garbage_is_frozen():

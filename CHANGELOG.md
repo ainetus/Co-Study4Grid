@@ -111,8 +111,18 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   detailed French one). `COSTUDY4GRID_GROUPED_SIMULATION` decides otherwise.
 - After the analysis, the diagrams of the cards are prepared in the order of the
   feed.
-- Needs `expert_op4grid_recommender` 0.3.8.post2, now the pinned version.
+- Needs `expert_op4grid_recommender` 0.3.8.post2.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md) § 5.
+
+### Performance — a study loaded and drawn sooner
+
+- The load and its N diagram, on a laptop: 2.8 s to 2.4 s on the European grid,
+  3.4 to 3.0 on a MATPOWER RTE one, 1.9 to 0.9 on an RTE 7000 one. The Space is two
+  to three times slower.
+- The N state is solved once instead of twice, the actions are read once, and the
+  tables of the network without going through them cell by cell. No result changes.
+- Needs `expert_op4grid_recommender` 0.3.8.post3, now the pinned version.
+- See [`docs/performance/history/study-load-2026-12.md`](docs/performance/history/study-load-2026-12.md).
 
 ### Performance — the overflow graph laid out once per analysis
 

@@ -22,6 +22,24 @@ _PYTHON_DEFAULTS = gc.get_threshold()
 # six per analysis with its own first threshold (700 new objects), one at most
 # with this one.
 _WITH_A_STUDY = (10_000, 10, 10)
+_a_study_was_frozen = False
+
+
+def pause_collections() -> None:
+    """No automatic collection while a study loads; ``resume_collections`` after it.
+
+    Nearly everything a load makes stays: the collector walks it several times
+    for nothing, 0.1 to 0.2 s of a load. What a former study left is freed here,
+    not next to the new one.
+    """
+    if _a_study_was_frozen:
+        gc.collect()
+    gc.disable()
+
+
+def resume_collections() -> None:
+    """Undo ``pause_collections``."""
+    gc.enable()
 
 
 def freeze_study() -> None:
@@ -30,6 +48,8 @@ def freeze_study() -> None:
     The collection comes first, so that no garbage is frozen: in a process that
     loads several studies, the one this one replaces.
     """
+    global _a_study_was_frozen
+    _a_study_was_frozen = True
     gc.collect()
     gc.freeze()
     gc.set_threshold(*_WITH_A_STUDY)

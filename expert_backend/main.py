@@ -45,7 +45,7 @@ from expert_backend.services.overflow_labels import overflow_node_names, relabel
 from expert_backend.services.overflow_relayout import relayout_for_network
 from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.recommender_service import recommender_service
-from expert_backend.services.study_gc import freeze_study
+from expert_backend.services.study_gc import freeze_study, pause_collections, resume_collections
 
 # Importing `expert_backend.recommenders` registers ExpertRecommender,
 # RandomRecommender and RandomOverflowRecommender at import time (pure
@@ -397,6 +397,7 @@ def update_config(config: ConfigRequest) -> dict:
         with recommender_service.network_lock():
             recommender_service.reset()
             context_map_service.reset()
+            pause_collections()
             network_service.load_network(config.network_path)
             # Snapshot for the Context tab, before the NAD prefetch starts
             # switching variants (fast; never raises). It names the voltage
@@ -468,6 +469,7 @@ def update_config(config: ConfigRequest) -> dict:
         logger.exception("Config load failed")
         raise HTTPException(status_code=400, detail="Failed to load the network configuration.")
     finally:
+        resume_collections()
         recommender_service.end_study_mutation()
 
 

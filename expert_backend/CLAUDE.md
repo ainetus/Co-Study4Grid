@@ -56,7 +56,8 @@ expert_backend/
 │   │                              # numerics to services/diagram/ helpers
 │   ├── diagram/                   # PR #104 decomposition (ex-diagram_mixin):
 │   │   ├── layout_cache.py        # - (path, mtime)-keyed grid_layout.json loader
-│   │   ├── layout_completion.py   # - positions for the VLs the layout misses
+│   │   ├── layout_completion.py   # - positions for the VLs the layout misses,
+│   │   │                          #   and the far end of the border lines
 │   │   │                          #   (substation siblings, else electrical
 │   │   │                          #   neighbours; isolated VLs parked) and
 │   │   │                          #   spreads the VLs it stacks on one point,
@@ -173,7 +174,11 @@ expert_backend/
 │   │                              # @with_network_lock_stream decorators over
 │   │                              # the variant-switching entry points. See the
 │   │                              # "Concurrency ownership" section below.
-│   ├── study_gc.py                # freeze_study (end of /api/config) /
+│   ├── study_env.py               # n_state_solved_at_load: the N state the
+│   │                              # library's environment solved at load, taken for
+│   │                              # the diagrams' instead of solving it again
+│   ├── study_gc.py                # pause / resume_collections (around a load),
+│   │                              # freeze_study (end of /api/config) /
 │   │                              # unfreeze_study (reset()): the loaded study
 │   │                              # kept out of the garbage collector's way
 │   ├── api_errors.py              # D2 (2026-07) — unified {detail, code} error
@@ -586,7 +591,9 @@ follow-ups in
   `_layout_cache` regression fixed on
   `claude/fix-grid-layout-reset-8TYEV`).
 
-- **Garbage collector**: `/api/config` ends with `freeze_study()`
+- **Garbage collector**: `/api/config` loads the study without automatic
+  collections (`pause_collections()` / `resume_collections()`: nearly all it makes
+  stays), then ends with `freeze_study()`
   (`services/study_gc.py`): the study leaves the collector's view, which
   would walk its several hundred thousand objects at every full collection.
   `reset()` starts with `unfreeze_study()`: what is frozen and holds itself
@@ -795,7 +802,10 @@ transformer with both ends on one node (the recommender's
 How each variant's load flow ended — N's included — is kept in
 `self._lf_status_by_variant` (`_keep_lf_status`), so `get_n1_diagram` and
 the state tables read it (`_lf_status_for_variant`) without re-running the
-load flow.
+load flow. The N variant is a copy of the state that the library's environment
+solved when the study was loaded (`services/study_env.py`): the same load flow
+from the same network, once instead of twice. It solves its own in slow mode, or
+when that load flow did not converge.
 
 `_ensure_n_state_ready()` and `_ensure_n1_state_ready()` are guards
 called at the entry of analysis / simulation endpoints. They join any
@@ -819,7 +829,8 @@ A layout is often older than the network: `_generate_diagram` passes
 level it misses, with the voltage levels it stacks on one point spread apart
 (`services/diagram/layout_completion.py`), cached on
 `_completed_layout_cache` per layout frame + network fingerprint (cleared
-by `reset()` too). Without it pypowsybl's GEOGRAPHICAL layout puts those
+by `reset()` too). So does the far end of each border line (a boundary
+line no tie line joins). Without it pypowsybl's GEOGRAPHICAL layout puts those
 voltage levels on its own scale or at NaN, and the root viewBox turns NaN;
 `nad_render` also recomputes a NaN root viewBox from the finite nodes. See
 [`docs/data/grid-layout-coordinate-scale.md`](../docs/data/grid-layout-coordinate-scale.md)
