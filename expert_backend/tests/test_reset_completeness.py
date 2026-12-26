@@ -16,12 +16,14 @@ human having to remember to update a hand-maintained list.
 from expert_backend.services.recommender_service import RecommenderService
 
 # Infrastructure that intentionally SURVIVES reset() — the concurrency
-# primitives (the lock guards the reset itself), the prefetch generation
-# counter (reset BUMPS it to invalidate in-flight workers), and the prefetch
-# thread/event handles (drained, not value-compared).
+# primitives (the lock guards the reset itself), the counter of the study
+# mutations (the background work of the last one compares it), the prefetch
+# generation counter (reset BUMPS it to invalidate in-flight workers), and the
+# prefetch thread/event handles (drained, not value-compared).
 PERMANENT_FIELDS = {
     "_network_lock",
     "_study_gate",
+    "_study_mutations",
     "_prefetch_generation",
     "_prefetched_base_nad_thread",
     "_prefetched_base_nad_event",

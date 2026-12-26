@@ -118,7 +118,8 @@ expert_backend/
 │   │   │                          #   COSTUDY4GRID_SIMULATION_HELPERS (0 for a player
 │   │   │                          #   of the gateway, and in the tests)
 │   │   └── variants.py            # - their states solved on the server's network after
-│   │                              #   the result event, for the diagrams
+│   │                              #   the result event, for the diagrams, until the
+│   │                              #   operator goes on to something else
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,

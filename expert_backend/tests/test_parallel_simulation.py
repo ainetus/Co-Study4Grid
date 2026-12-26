@@ -500,6 +500,8 @@ class _Service:
     def __init__(self):
         self.locked = False
         self._last_result = None
+        self._study_mutations = 1
+        self._cached_obs_n1_elements = ("LINE_A",)
 
     def network_lock(self):
         return self
@@ -535,3 +537,19 @@ def test_the_variants_of_a_replaced_analysis_are_left_out():
     solve_variants_in_background(service).join(5)
 
     assert kept.has_variant and not replaced.has_variant
+
+
+@pytest.mark.parametrize("goes_on", [
+    {"_study_mutations": 2},  # to another analysis, or another study
+    {"_cached_obs_n1_elements": ("LINE_B",)},  # to another contingency
+])
+def test_the_variants_stop_once_the_operator_goes_on(goes_on):
+    service = _Service()
+    first, last = _Solved(service), _Solved(service)
+    service._last_result = {"prioritized_actions": {"a": {"observation": first}, "b": {"observation": last}}}
+    service.__class__ = type("Busy", (_Service,), {"__exit__": lambda self, *_: (
+        setattr(self, "locked", False), vars(self).update(goes_on))[0]})
+
+    solve_variants_in_background(service).join(5)
+
+    assert first.has_variant and not last.has_variant
