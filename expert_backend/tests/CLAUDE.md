@@ -58,7 +58,7 @@ Every test file passes when it runs alone, and the full suite gives it nothing m
 | `test_api_endpoints.py` | FastAPI endpoint testing with TestClient and mocked services (covers the patch endpoints `/api/contingency-diagram-patch`, `/api/action-variant-diagram-patch`, `/api/simulate-and-variant-diagram`; plus `TestStudyMutationBusyGate` for the D3 HTTP-409 gate, `TestResponseModels` for the D2 response-model field-completeness, `TestEventLoopSafety` for the QW2 sync-`def` guard, `TestSessionPathTraversal` for the QW7 `session_name` traversal guard, `TestCorsDefault` for the QW3 loopback-default CORS + `_resolve_cors_origins`, and `TestLockdownProfile` for the D7 lockdown profile — the filesystem RPCs return `403 LOCKED_DOWN` when `COSTUDY4GRID_LOCKDOWN` is set, read-only config stays open, and everything works when unset). |
 | `test_api_errors.py` | **D2 error contract** (`services/api_errors.py`): `AppHTTPException` + `_code_for` mapping, the three handlers, the security-critical "uncaught exception → generic 500, NO `str(e)` leak", the `ACTION_RESULT_UNAVAILABLE` discriminator reaching the client, and a response-validation-failure → generic-500 integration proof. |
 | `test_openapi_contract.py` | **D2 machine-check**: the live `app.openapi()` must equal the committed `openapi.snapshot.json` (regenerate with `check_openapi_contract.py --write`), plus the `{detail, code}` envelope on 422 / 404. |
-| `test_service_concurrency.py` | **D3 concurrency ownership** (`services/service_lock.py` + service wiring): re-entrant network lock, cross-thread study-gate release + HTTP-409 gate, `@with_network_lock[_stream]` serialization + per-`next()` lock release + no-op fallback, the contingency-variant LRU (eviction / reuse-reorder / never-evict-working / reset clears it), and the NAD-prefetch `_prefetch_generation` staleness discard (the lock-ordering deadlock fix). |
+| `test_service_concurrency.py` | **D3 concurrency ownership** (`services/service_lock.py` + service wiring): re-entrant network lock, cross-thread study-gate release + HTTP-409 gate, `@with_network_lock[_stream]` serialization + per-`next()` lock release + no-op fallback, the contingency-variant LRU (eviction / reuse-reorder / never-evict-working / reset clears it), the NAD-prefetch `_prefetch_generation` staleness discard (the lock-ordering deadlock fix), and every service method a route calls holding the lock. |
 | `test_recommender_service.py` | RecommenderService config updates and action enrichment |
 | `test_network_service.py` | NetworkService initialization, loading, and element lookup |
 | `test_gateway.py` | **Multi-player gateway** (`expert_backend/gateway`, see `docs/features/multi-player-space.md`): stub workers in process (`gateway_stub_worker.make_stub_app` over `httpx.ASGITransport`) — a fresh worker per study load and the old one stopped, two players on different networks never crossing, `410 SESSION_EXPIRED` / `503 SERVER_FULL` / `max_players`, idle sweep vs heartbeats, a dead worker ending only its player, the memory watchdog, gateway-served game routes and per-player user-config, the `Referrer-Policy`, the seats left per grid (`/gw/seats`), a tab without a study answered like a fresh backend vs a seat that ended (`410`, `Cache-Control: no-store`) — plus a live gateway with real worker processes on Unix sockets (`python -m expert_backend.tests.gateway_stub_worker`): own pid and overflow folder per player, the NDJSON stream relayed as it comes, gzip passed through, a released worker's process stopped. |
@@ -102,7 +102,7 @@ Every test file passes when it runs alone, and the full suite gives it nothing m
 #### Monitoring & Network Analysis
 | File | Description |
 |------|-------------|
-| `test_monitoring_consistency.py` | Monitoring parameter prioritization |
+| `test_monitoring_consistency.py` | Monitoring parameter prioritization; the branches without a permanent limit left out, on the real table of the small grid |
 | `test_vectorized_monitoring.py` | Vectorized monitoring with masking and operational limits |
 | `test_environment_detection.py` | Non-reconnectable element detection with analysis_date |
 
@@ -146,6 +146,7 @@ package `__init__` imports the concrete model classes) and
 #### Performance & Regression
 | File | Description |
 |------|-------------|
+| `test_parallel_simulation.py` | **Simulation helpers** (`services/parallel_simulation`): with fake helpers, the actions in order whoever simulates them, the first one left to the server, helpers not ready / unable / dead / silent / in another N-1 state, the contingency on screen followed, an analysis closed early, idle and end-of-study stops; a real process (answers, errors, ends with its input); how many to start; the variants solved in the background; and step 2 on the small grid, the same with and without (real recommender only). |
 | `test_performance_budgets.py` | Benchmarks for large observations (2000+ lines) |
 | `test_recommender_regressions.py` | MW calculation and curtailment robustness |
 | `test_recommender_non_convergence.py` | Power flow convergence failure handling |

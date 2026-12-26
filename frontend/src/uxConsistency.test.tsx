@@ -264,6 +264,25 @@ describe('UX consistency — overload-halo width is zoom-adaptive (smooth, no ti
         );
     });
 
+    it('hands the width down to the halos only: a change restyles them, not the whole diagram', () => {
+        const css = readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+        expect(css).toMatch(/@property --nad-halo-w\s*{[^}]*inherits:\s*false;[^}]*}/s);
+        // Registered so, a link missing between the container (where usePanZoom
+        // writes the width) and a halo would leave that halo at its default.
+        const chain = css.match(/([^{}]*){\s*--nad-halo-w:\s*inherit;\s*}/s)?.[1]
+            .replace(/\/\*.*?\*\//gs, '').split(/,(?![^(]*\))/).map(selector => selector.trim());
+        expect(chain).toEqual([
+            '.svg-container > svg', '#nad-background-layer', '.nad-overview-highlight-layer',
+            '.nad-highlight-clone', '.nad-highlight-clone :is(g, path, line, polyline, rect, polygon, circle)',
+        ]);
+        // The layers as the code names them, every halo in one marked as such.
+        const highlights = readFileSync(resolve(__dirname, 'utils/svg/highlights.ts'), 'utf-8');
+        const overview = readFileSync(resolve(__dirname, 'utils/svg/actionPinRender.ts'), 'utf-8');
+        expect(highlights).toContain("setAttribute('id', 'nad-background-layer')");
+        expect(overview).toContain("setAttribute('class', 'nad-overview-highlight-layer')");
+        expect(overview).toContain("classList.add(klass, 'nad-highlight-clone')");
+    });
+
     it("outlines the inspected element inside those halos, under a class pypowsybl does not style", () => {
         const css = readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
         const share = (selector: string) => Number(css.match(

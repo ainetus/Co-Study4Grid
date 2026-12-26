@@ -105,6 +105,11 @@
             },
             "title": "Selected Overloads",
             "type": "array"
+          },
+          "stream_actions": {
+            "default": false,
+            "title": "Stream Actions",
+            "type": "boolean"
           }
         },
         "required": [

@@ -7,6 +7,126 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixes — an action judged on its own state, and on lines that have a limit
+
+- **A line without a breaker stayed in service after its opening**, as an
+  action or as the contingency: pypowsybl only operates breakers, and none
+  marked fictitious since its 1.16. The app then showed the N state — no
+  overload, or a loading unchanged. The switches the line has are now opened,
+  on the N-1 diagram as in the analysis. A reconnection closes both ends, too.
+  - Only the detailed grids are concerned: 13 branches of the small test grid,
+    136 of the RTE 7000 one, where two contingencies of the Game Mode had
+    nothing to solve. No result changes elsewhere.
+  - Needs `expert_op4grid_recommender` 0.3.8.
+- **A phase shifter showed 0 % when an action short-circuited it.** Merging the
+  two nodes of a voltage level puts both ends of a phase shifter that ties them
+  on one node. The load flow leaves it out then, and the action seemed to relieve
+  it. It carries a loop current instead, often beyond its limit, which the card,
+  the diagrams, the tables and the combined pairs now show: 203 % instead of 0 %
+  on the case that showed it, 109 % before the action.
+  - Only the grids with a phase shifter, or another transformer, inside a voltage
+    level are concerned: MATPOWER RTE and the full French one. No other result
+    changes.
+  - The reactive power the loop consumes is not returned to the load flow. The
+    loading of the phase shifter is right within 0.4 point up to its limit, and
+    at most 5 % too high up to three times it; the lines next to it can be off by
+    2 points in the first case, 30 in the second.
+  - Needs `expert_op4grid_recommender` 0.3.8.post1, now the pinned version.
+- **Loadings at 0 % after some analyses.** When the grid does not converge once
+  the overloads are cut, the overflow graph is computed in DC, and the study
+  stayed in DC after it, where no current is known. An action simulated
+  afterwards showed 0 %, as did the card of the lines the graph cut, and the
+  analysis suggested no load shedding, curtailment or redispatching. The study
+  is now back in AC as soon as the graph is drawn.
+  - One contingency out of ten on the two grids where it was measured (RTE 7000
+    and MATPOWER RTE). The graph does not change, nor the loadings of the
+    actions suggested before and after.
+  - The analysis is shorter there: 10.8 s to 7.5 s on MATPOWER RTE, with four
+    more suggestions.
+- **A diagram opened during an analysis could change its result** — the
+  loadings on the cards, or the suggestions themselves when it was opened while
+  the overflow graph was computed: the analysis did not reserve the study's
+  network, which the diagram switched to another state. It now does, up to
+  each card; the diagram is drawn between two.
+- **An action's max loading could be read on a branch without a limit** (a
+  generator's transformer, for instance), against a placeholder. It happened
+  to the actions simulated before the analysis and to the combined pairs.
+  These branches are now left out, as in the analysis.
+- See [`docs/architecture/shared-network-concurrency.md`](docs/architecture/shared-network-concurrency.md).
+
+### Features — the suggested actions as they are assessed
+
+- **"Show prioritized actions" from the first assessed action**, instead of
+  after the last one: the feed says how far the analysis is (*Analyzing…
+  4/15 actions assessed*), and once displayed, the next actions join the feed
+  and the network's pins on their own. The feed keeps its order — lowest max
+  loading first — so **the ranking may change until the last one**, and it says
+  so. The final suggestions are the same as before.
+- A card displayed during the analysis is a card: its diagram opens, it can be
+  selected, rejected or re-simulated. What the operator does meanwhile stays
+  when the analysis ends. *Cancel* keeps the cards displayed.
+- Changing the contingency abandons the analysis under way, whose result used
+  to arrive on the next one.
+- Comes from `expert_op4grid_recommender` 0.3.7
+  (`iter_analysis_step2_discovery`). With an older one, the suggestions still
+  come all together.
+
+### Performance — the suggested actions simulated several at a time
+
+- Up to three processes beside the backend simulate the suggested actions with
+  it, on the grids of 1,000 branches and more. **Step 2 takes 1.7 to 2.5 times
+  less**, with the same results: 8.7 s to 4.6 s on the European grid, 19 s to
+  7.6 s on the detailed French one. The first card takes up to 0.3 s more.
+- They start with the first contingency of a study and are ready 3 to 8 s
+  later: an analysis started before then gains less, or takes up to 0.4 s
+  more. They take **0.5 to 1 GB each**, within a quarter of the machine's memory.
+  `COSTUDY4GRID_SIMULATION_HELPERS=0` does without; so does the multi-player
+  Space.
+- A card clicked within seconds of the end of the analysis can take one
+  simulation longer to open.
+- Needs `expert_op4grid_recommender` 0.3.8.
+- See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md).
+
+### Performance — the overflow graph laid out once per analysis
+
+- The *Hierarchical* view is asked of the server when it is first opened (0.1 to
+  0.2 s), no longer after each analysis: 0.05 to 0.25 s of computing time given
+  back to the simulation of the actions.
+- The *Geo* view reads the position of the graph's lines, no longer of every
+  branch of the network: drawn 50 ms sooner on the European grid.
+- See [`docs/performance/overflow-graph-step-audit-2026-12.md`](docs/performance/overflow-graph-step-audit-2026-12.md).
+
+### Performance — Unzoom and Inspect, two to three times faster on a large grid
+
+- *Unzoom*, *Inspect* and the end of a zoom that crosses half of the network no
+  longer restyle the whole diagram for the width of a few halos. On the European
+  grid: *Unzoom* 148 ms to 51 ms, *Inspect* 197 ms to 67 ms, the end of the zoom
+  202 ms to 105 ms. The picture is the same.
+- The gestures themselves were measured again and left as they are: about 60
+  images per second, with or without a graphics card. See
+  [`docs/performance/canvas-gesture-proxy.md`](docs/performance/canvas-gesture-proxy.md) § 7.
+
+### Performance — a click on an action card, faster on a large grid
+
+- The new diagram is drawn once, in the view the operator had. It was drawn
+  whole first, then again as framed.
+- The answer is no longer converted twice before it is sent, and only the
+  columns shown are read. The N-1 diagram and the tables gain from it too.
+- On the European grid: 1.3 s to 1.0 s for the first card (2.4 s to 1.1 s when
+  the N-1 tab had not been opened), 1.0 s to 0.7 s for the next ones. Same
+  values, same view.
+
+### Performance — lighter action simulations, same results
+
+- The assessment of an action reads the columns it uses rather than whole
+  tables of the network, and the switches of the grid are listed once per
+  study (in the recommender, 0.3.7).
+- The first cards of a study no longer wait for a second simulation
+  environment, built like the study's own: that one serves.
+- A manual simulation looks up its own switches instead of the grid's, and
+  finds the lines open at one end without a pass over every branch.
+- See [`docs/performance/action-simulation-2026-12.md`](docs/performance/action-simulation-2026-12.md).
+
 ### Features — a Table on each tab: the flows and the injections of its state
 
 - **▤ on the tabs**: the action card's Table opens from the tabs too — the

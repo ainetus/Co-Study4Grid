@@ -458,6 +458,7 @@ export const api = {
             body: JSON.stringify({
                 ...params,
                 additional_lines_to_cut: params.additional_lines_to_cut ?? [],
+                stream_actions: true,
             }),
             signal,
         });

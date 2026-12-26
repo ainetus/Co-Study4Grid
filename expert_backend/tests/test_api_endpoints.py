@@ -704,7 +704,8 @@ class TestRunAnalysisStep2:
     def test_streaming_response_success(self, client, mock_services):
         _, mock_rs = mock_services
 
-        def fake_analysis_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None):
+        def fake_analysis_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
+                stream_actions=False):
             yield {"type": "pdf", "pdf_path": "/tmp/graph.pdf"}
             yield {
                 "type": "result",
@@ -747,6 +748,7 @@ class TestRunAnalysisStep2:
             all_overloads=["LINE_1", "LINE_2"],
             monitor_deselected=True,
             additional_lines_to_cut=[],
+            stream_actions=False,
         )
 
     def test_additional_lines_to_cut_forwarded(self, client, mock_services):
@@ -757,7 +759,8 @@ class TestRunAnalysisStep2:
         add the field to the Pydantic model)."""
         _, mock_rs = mock_services
 
-        def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None):
+        def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
+                stream_actions=False):
             yield {"type": "result", "actions": {}, "action_scores": {}, "lines_overloaded": []}
 
         mock_rs.run_analysis_step2.side_effect = fake_step2
@@ -778,6 +781,7 @@ class TestRunAnalysisStep2:
             all_overloads=["LINE_1"],
             monitor_deselected=False,
             additional_lines_to_cut=["EXTRA_A", "EXTRA_B"],
+            stream_actions=False,
         )
 
     def test_error_in_streaming(self, client, mock_services):
@@ -1138,7 +1142,8 @@ class TestRunAnalysisLinesWeCareAbout:
     def test_step2_includes_lines_we_care_about(self, client, mock_services):
         _, mock_rs = mock_services
 
-        def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None):
+        def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
+                stream_actions=False):
             yield {
                 "type": "result",
                 "actions": {},
