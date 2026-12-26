@@ -40,11 +40,12 @@ logger = logging.getLogger(__name__)
 _INJECTION_TABLES = (("generator", "get_generators"), ("load", "get_loads"))
 
 
-def _table(network: Any, getter: str, attributes: list[str]) -> Any:
-    """``network.<getter>(attributes=…)``, else its default columns, else ``None``."""
+def _table(network: Any, getter: str, attributes: list[str], ids: list[str] | None = None) -> Any:
+    """``network.<getter>(attributes=…)``, of ``ids`` only when given, else its
+    default columns, else ``None``."""
     fetch = getattr(network, getter)
     try:
-        return fetch(attributes=attributes)
+        return fetch(attributes=attributes, **({} if ids is None else {"id": ids}))
     except Exception as e:
         logger.debug("%s(attributes=%s) failed: %s", getter, attributes, e)
         try:
@@ -420,9 +421,10 @@ def injection_names(
     return out
 
 
-def busbar_names(network: Any, voltage_level_id: str) -> dict[str, str]:
-    """``{busbar section id: its name}`` for the named busbars of a voltage level."""
-    df = _table(network, "get_busbar_sections", ["name", "voltage_level_id"])
+def busbar_names(network: Any, voltage_level_id: str, busbar_ids: list[str] | None = None) -> dict[str, str]:
+    """``{busbar section id: its name}`` for the named busbars of a voltage level
+    — ``busbar_ids`` when the caller knows them: the grid has thousands more."""
+    df = _table(network, "get_busbar_sections", ["name", "voltage_level_id"], busbar_ids)
     if df is None:
         return {}
     return {
@@ -490,7 +492,8 @@ def switch_names(
     except Exception as e:
         logger.debug("Node-breaker topology unavailable for %s: %s", voltage_level_id, e)
         return {}
-    busbars = busbar_names(network, voltage_level_id)
+    here = list(graph.busbar_at.values())
+    busbars = busbar_names(network, voltage_level_id, here) if here else {}
     switches = topology.switches
     out: dict[str, str] = {}
     for sw_id, kind, n1, n2 in zip(switches.index, _column(switches, "kind"),

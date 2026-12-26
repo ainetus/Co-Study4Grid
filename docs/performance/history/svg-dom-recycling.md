@@ -31,7 +31,9 @@ of the ~12 MB SVG body.
 Two methods in `expert_backend/services/diagram_mixin.py` that skip
 the `_generate_diagram(...)` call entirely:
 
-- `get_n1_diagram_patch(disconnected_element)` → always `patchable:true`.
+- `get_n1_diagram_patch(disconnected_element)` → `patchable: true`, with
+  `vl_subtrees` when the contingency changes the buses of a voltage level
+  (2026-12).
 - `get_action_variant_diagram_patch(action_id)` →
   - `patchable: true` with `vl_subtrees` populated when an action
     changes bus counts at one or more voltage levels (node merging,
@@ -95,7 +97,10 @@ endpoints.
   "lf_status": "CONVERGED",
   "non_convergence": null,
 
-  "disconnected_edges": ["ARGIAL71CANTE"], // rendered dashed in clone
+  "disconnected_edges": ["ARGIAL71CANTE"], // every branch with an open end: dashed
+  "half_open_edges":    { "<line_id>": 2 }, // among them, open at that end only
+  "no_flow_edges":      ["ARGIAL71CANTE"], // no arrow nor value on these
+  "voltage_alerts":     { "over": ["<bus_id>"], "under": [] },
 
   "absolute_flows": {                    // overwrite edgeInfo1/edgeInfo2
     "p1": { "<line_id>": 123.4, ... },
@@ -113,21 +118,52 @@ endpoints.
 }
 ```
 
+`absolute_flows.p1` / `p2` also carry the boundary, tie and HVDC lines.
+
 On `patchable: false`, the payload carries only `{patchable, reason,
 action_id, lf_converged, lf_status, non_convergence}` — the caller
 falls back to the full endpoint.
+
+### What a patched diagram carries (2026-12)
+
+A patched clone must read as the NAD pypowsybl would draw of the state. Compared
+element by element with the full diagrams of three grids (151 of them: 111
+contingencies, 40 actions of every kind), the first version did not:
+
+| Difference | Where | Now |
+|---|---|---|
+| The arrow of a flow that reversed kept the N direction | 12 to 57 line ends per diagram | drawn from the sign of the flow |
+| The lines out of service in N were solid on the N-1 tab; a line open at one end was dashed over its whole length on the action tab | RTE grids: 160 branches on a 400/225 kV situation | `disconnected_edges` lists every open branch, `half_open_edges` the open end |
+| A substation redrawn for its new buses lost the enlargement of the large grids: a dot, its transformers' circles gone | every coupling action on a grid of 500 voltage levels or more | `boostFragment` scales the fragment like the diagram |
+| The voltage flags stayed those of N | 1 or 2 buses | `voltage_alerts` |
+| A de-energised line read `0` | 1 to 4 per diagram | `no_flow_edges`: nothing, as pypowsybl |
+| A line put back in service had no flow (the N diagram has none to overwrite) | reconnections | the fragment brings it (`edge_fragments[…].infos`) |
+| The far end of the border lines jumped when their substation was redrawn | RTE grids | [placed by the layout completion](../../data/grid-layout-coordinate-scale.md) |
+
+`services/diagram/state_drawing.py` reads all of it off the state's variant, in
+2 to 20 ms, and says which voltage levels to redraw: other buses, a branch moved
+to another bus, a branch put back in service. The patch costs the page 2 to 4 ms
+more on the European grid. What still differs is not a value: a flow label the
+boost slid along its line sits up to 200 units away from where the full diagram
+puts it (a disk is 1 650 wide), and `-0` reads `0`. The 3-winding transformers
+keep the N drawing.
+
+`expert_backend/tests/test_state_drawing.py` holds the reading, and the arrow
+shapes `svgPatch.ts` writes, against the real pypowsybl's drawings.
 
 ## Frontend
 
 - `frontend/src/utils/svgPatch.ts` — two primitives:
   - `cloneBaseSvg(base)` — deep clone so the N tab stays pristine.
   - `applyPatchToClone(clone, metaIndex, patch)` — in-place mutation
-    that (1) restores any prior patch backup, (2) adds
-    `.nad-disconnected` to contingency edges, (3) overwrites each
+    that (1) restores any prior patch backup, (2) splices the redrawn
+    voltage levels and moves the voltage flags, (3) overwrites each
     `edgeInfo1`/`edgeInfo2` text node with the target-state absolute
-    flow value, backing up the original in `data-patched-flow` (a
-    distinct attribute from the `data-original-text` owned by
-    `applyDeltaVisuals`, so delta mode and patch mutations coexist).
+    flow value and turns its arrow, backing up the original text in
+    `data-patched-flow` (a distinct attribute from the
+    `data-original-text` owned by `applyDeltaVisuals`, so delta mode
+    and patch mutations coexist), and hides the flows of the branches
+    without one, (4) adds `.nad-disconnected` to the open halves.
 
 - `frontend/src/types.ts` — new `DiagramPatch` type. `DiagramData.svg`
   widened to `string | SVGSVGElement` so the cloned element can flow
@@ -163,6 +199,7 @@ falls back to the full endpoint.
 | PST / redispatch action                    | **patch** (`/api/action-variant-diagram-patch`) |
 | Line disconnect / reconnect (`disco_*` / `reco_*`) | **patch** (toggles the `nad-disconnected` class; no full fetch) |
 | Node merging / splitting / coupling toggle | **patch with VL-subtree splice** — backend renders a pypowsybl-native focused NAD per affected VL, client splices each `<g id="nad-vl-*">` in |
+| Contingency that changes the buses of a voltage level | **patch with VL-subtree splice** |
 | VL-subtree extraction error (partial or raising) | full fallback (`patchable: false, reason: "vl_topology_changed"`) |
 | Patch endpoint throws                      | full fallback |
 
@@ -232,7 +269,9 @@ Frontend:
 - `frontend/src/utils/svgPatch.test.ts` — clone isolation,
   disconnected-edge marking, absolute-flow label overwrite with
   `data-patched-flow` backup, idempotent re-application,
-  `patchable: false` no-op.
+  `patchable: false` no-op, and "as pypowsybl draws the target state":
+  arrows, open halves, branches without a flow, voltage flags, a redrawn
+  substation's ids, flows and scale.
 - `frontend/src/hooks/useDiagrams.test.ts` — fallback-when-no-base
   path in `handleActionSelect`.
 

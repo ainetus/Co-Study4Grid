@@ -68,7 +68,8 @@ const mockApi = vi.hoisted(() => ({
   getActionVariantDiagram: vi.fn().mockResolvedValue({ svg: '<svg></svg>', metadata: null }),
   runAnalysisStep1: vi.fn().mockResolvedValue({ can_proceed: true, lines_overloaded: ['LINE_OL1'] }),
   runAnalysisStep2Stream: vi.fn(),
-  simulateAndVariantDiagramStream: vi.fn(),
+  getActionVariantDiagramPatch: vi.fn(),
+  simulateManualAction: vi.fn(),
   getAvailableActions: vi.fn().mockResolvedValue([]),
   getModels: vi.fn().mockResolvedValue({
     models: [
@@ -204,25 +205,16 @@ describe('App — action-card origin (provenance) end-to-end', () => {
     await renderAndLoadStudy();
     await selectBranch('BRANCH_A');
 
-    // The manual-simulation flow at the App level goes through the
-    // streaming primer (onActionDiagramPrimed is wired), so mock
-    // simulateAndVariantDiagramStream with a metrics + diagram event.
-    mockApi.simulateAndVariantDiagramStream.mockResolvedValue({
-      body: ndjsonStream([
-        {
-          type: 'metrics',
-          description_unitaire: 'Manually chosen action',
-          rho_before: [1.1], rho_after: [0.9],
-          max_rho: 0.9, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
-          is_islanded: false, n_components: 1, disconnected_mw: 0,
-          non_convergence: null, lines_overloaded: ['LINE_OL1'],
-          lines_overloaded_after: [], load_shedding_details: [],
-          curtailment_details: [], pst_details: [],
-          action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {} },
-          is_estimated: false,
-        },
-        { type: 'diagram', svg: '<svg></svg>', metadata: null },
-      ]),
+    mockApi.simulateManualAction.mockResolvedValue({
+      description_unitaire: 'Manually chosen action',
+      rho_before: [1.1], rho_after: [0.9],
+      max_rho: 0.9, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
+      is_islanded: false, n_components: 1, disconnected_mw: 0,
+      non_convergence: null, lines_overloaded: ['LINE_OL1'],
+      lines_overloaded_after: [], load_shedding_details: [],
+      curtailment_details: [], pst_details: [],
+      action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {} },
+      is_estimated: false,
     });
 
     // Open the manual-selection search and simulate a free-text action id.
@@ -246,22 +238,16 @@ describe('App — action-card origin (provenance) end-to-end', () => {
     await selectBranch('BRANCH_A');
 
     const coupling = { VL1_COUPL: true };
-    mockApi.simulateAndVariantDiagramStream.mockResolvedValue({
-      body: ndjsonStream([
-        {
-          type: 'metrics',
-          description_unitaire: 'Manoeuvre manuelle sur VL1: disjoncteur de couplage ouvert',
-          rho_before: [1.1], rho_after: [0.7],
-          max_rho: 0.7, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
-          is_islanded: false, n_components: 1, disconnected_mw: 0,
-          non_convergence: null, lines_overloaded: ['LINE_OL1'],
-          lines_overloaded_after: [], load_shedding_details: [],
-          curtailment_details: [], pst_details: [],
-          action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, switches: coupling },
-          is_estimated: false,
-        },
-        { type: 'diagram', svg: '<svg></svg>', metadata: null },
-      ]),
+    mockApi.simulateManualAction.mockResolvedValue({
+      description_unitaire: 'Manoeuvre manuelle sur VL1: disjoncteur de couplage ouvert',
+      rho_before: [1.1], rho_after: [0.7],
+      max_rho: 0.7, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
+      is_islanded: false, n_components: 1, disconnected_mw: 0,
+      non_convergence: null, lines_overloaded: ['LINE_OL1'],
+      lines_overloaded_after: [], load_shedding_details: [],
+      curtailment_details: [], pst_details: [],
+      action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, switches: coupling },
+      is_estimated: false,
     });
     await act(async () => { await userEvent.click(screen.getByText('+ Manual Selection')); });
     const search = await screen.findByPlaceholderText(/Search action/);

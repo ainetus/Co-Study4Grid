@@ -271,7 +271,7 @@ export const api = {
         );
         return response.data.actions;
     },
-    simulateManualAction: async (actionId: string, disconnectedElements: string[], actionContent?: Record<string, unknown> | null, linesOverloaded?: string[] | null, targetMw?: number | null, targetTap?: number | null): Promise<{
+    simulateManualAction: async (actionId: string, disconnectedElements: string[], actionContent?: Record<string, unknown> | null, linesOverloaded?: string[] | null, targetMw?: number | null, targetTap?: number | null, voltageLevelId?: string | null): Promise<{
         action_id: string;
         description_unitaire: string;
         rho_before: number[] | null;
@@ -298,7 +298,11 @@ export const api = {
 
         const response = await axios.post(
             `${API_BASE_URL}/api/simulate-manual-action`,
-            { action_id: actionId, disconnected_elements: disconnectedElements, action_content: actionContent ?? null, lines_overloaded: linesOverloaded ?? null, target_mw: targetMw ?? null, target_tap: targetTap ?? null }
+            {
+                action_id: actionId, disconnected_elements: disconnectedElements, action_content: actionContent ?? null,
+                lines_overloaded: linesOverloaded ?? null, target_mw: targetMw ?? null, target_tap: targetTap ?? null,
+                ...(voltageLevelId ? { voltage_level_id: voltageLevelId } : {}),
+            }
         );
         return response.data;
     },

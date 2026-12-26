@@ -156,7 +156,8 @@ order:
    layout completed with positions for the voltage levels it misses
    (`services/diagram/layout_completion.py`) — is cleared with it, and
    so is `_side_limits_cache`, the current limits by side the Loading
-   view divides each branch end by (already keyed by the network object,
+   view divides each branch end by, and `_n_drawing_cache`, what the N
+   diagram shows of the topology (both already keyed by the network object,
    so a new network re-reads them anyway).
 5. NAD-prefetch state: `_prefetched_base_nad`,
    `_prefetched_base_nad_error`, `_prefetched_base_nad_event`,

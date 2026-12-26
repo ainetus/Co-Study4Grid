@@ -388,37 +388,36 @@ export interface MetadataIndex {
      *  be interactive (open the SLD) exactly like the VL disk. Optional because
      *  the many hand-built MetadataIndex test fixtures omit it. */
     textNodesBySvgId?: Map<string, NodeMeta>;
+    /** Bus id → its svgId, for the voltage flags a patch moves. */
+    busSvgIds?: Map<string, string>;
 }
 
-export interface DiagramPatch {
+/** A state's diagram without its SVG: the data of the full one, and what its drawing changes. */
+export interface DiagramPatch extends Pick<DiagramData, 'action_id' | 'lines_overloaded' | 'lines_overloaded_rho'
+    | 'lines_overloaded_rho_before' | 'flow_deltas' | 'reactive_flow_deltas' | 'asset_deltas' | 'branch_loading' | 'loading_deltas'> {
     patchable: boolean;
     reason?: string;
     contingency_id?: string;
-    action_id?: string;
     lf_converged: boolean;
     lf_status: string;
     non_convergence?: string | null;
+    /** Every branch with an open end — out of service before the contingency included. */
     disconnected_edges?: string[];
-    absolute_flows?: {
-        p1: Record<string, number>;
-        p2: Record<string, number>;
-        q1: Record<string, number>;
-        q2: Record<string, number>;
-        vl1: Record<string, string>;
-        vl2: Record<string, string>;
-    };
-    lines_overloaded?: string[];
-    lines_overloaded_rho?: number[];
-    lines_overloaded_rho_before?: (number | null)[];
-    flow_deltas?: Record<string, FlowDelta>;
-    reactive_flow_deltas?: Record<string, FlowDelta>;
-    asset_deltas?: Record<string, AssetDelta>;
-    branch_loading?: Record<string, BranchLoading>;
-    loading_deltas?: Record<string, FlowDelta>;
+    /** Among them, the ones open at one end only: that end. */
+    half_open_edges?: Record<string, number>;
+    /** The branches without a flow at either end (out of service, de-energised). */
+    no_flow_edges?: string[];
+    /** Buses above / below their voltage range (pypowsybl's own flags). */
+    voltage_alerts?: { over: string[]; under: string[] };
+    /** `p1` / `p2` also carry the boundary, tie and HVDC lines. */
+    absolute_flows?: Record<'p1' | 'p2' | 'q1' | 'q2', Record<string, number>> & Record<'vl1' | 'vl2', Record<string, string>>;
     vl_subtrees?: Record<string, {
         node_svg: string;
         node_sub_svg_id: string;
-        edge_fragments?: Record<string, { svg: string; sub_svg_id: string }>;
+        /** The buses drawn in `node_svg`: element id → bus id. */
+        buses?: Record<string, string>;
+        /** `infos`: the flow arrow + value at each end, none on a branch without a flow. */
+        edge_fragments?: Record<string, { svg: string; sub_svg_id: string; infos?: (string | null)[] }>;
     }>;
     meta?: {
         base_state?: 'N' | 'contingency';

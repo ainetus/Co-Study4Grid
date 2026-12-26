@@ -84,14 +84,17 @@ frontend/
     │   │                           # kept at screen size, click / double-click
     │   │                           # — shared by the Geo view and the
     │   │                           # Contingency tab's pins
-    │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — prime-then-
-    │   │                           # paint action-variant NAD cache (cleared on
-    │   │                           # contingency change)
+    │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — the patches
+    │   │                           # of the last 6 actions looked at (forgotten
+    │   │                           # on a contingency change, a new analysis, a
+    │   │                           # new simulation of the action)
     │   ├── useManualSimulation.ts  # D4 — the operator "simulate now" flows
     │   │                           # (pin double-click + interactive SLD edit +
     │   │                           # handleSimulateLever for a coupling lever
-    │   │                           # hint) sharing one streamSimulateToCard
-    │   │                           # helper, plus the shared SLD-edit state
+    │   │                           # hint) sharing one simulateToCard
+    │   │                           # helper (the card first, then the action's
+    │   │                           # diagram from its patch), plus the shared
+    │   │                           # SLD-edit state
     │   ├── useLeverInteraction.ts  # Game-Mode beginner-assistance wiring:
     │   │                           # registers the gameBridge lever handler —
     │   │                           # single-click locate+inspect (VL resolve +

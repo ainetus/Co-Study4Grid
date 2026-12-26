@@ -7,14 +7,13 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, DiagramData, ActionOverviewFilters, SldTab } from '../types';
+import type { ActionDetail, NodeMeta, EdgeMeta, AvailableAction, AnalysisResult, CombinedAction, ActionOverviewFilters, SldTab } from '../types';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS, matchesActionTypeFilter, rowPassesActionFilters } from '../utils/actionTypes';
 import { buildScoreTypeByActionId, isFeedCard, passesFeedFilters, sortFeedEntries } from '../utils/feedEntries';
 import type { SuggestionRevealControls } from '../hooks/useSuggestionReveal';
 import { api } from '../api';
 import type { ModelDescriptor } from '../api';
 import { interactionLogger } from '../utils/interactionLogger';
-import { parseNdjsonStream } from '../utils/ndjsonStream';
 import CombinedActionsModal from './CombinedActionsModal';
 import ActionComparisonModal from './ActionComparisonModal';
 import ActionCard from './ActionCard';
@@ -148,21 +147,6 @@ interface ActionFeedProps {
     /** Resolve an element/VL ID to its human-readable display name. Falls back to the ID. */
     displayName?: (id: string) => string;
     /**
-     * Optional pre-fetch hook. When provided, the Add-action / target-MW /
-     * target-tap handlers stream both the simulation metrics AND the
-     * post-action NAD in a single request, and invoke this callback with
-     * the ready-to-render diagram. A subsequent click on the action card
-     * reads this cache (see useDiagrams.handleActionSelect) and paints
-     * instantly — saving ~5-7 s of pypowsybl NAD regeneration on large
-     * grids. When the prop is absent, the legacy `simulateManualAction`
-     * single-shot call is used, preserving backward compat for tests and
-     * call sites that do not wire the cache through.
-     */
-    onActionDiagramPrimed?: (actionId: string, diagram: DiagramData & { svg: string }, voltageLevelsLength: number) => void;
-    /** Current voltage-levels count, forwarded to the primer callback's
-     * `processSvg` pass. Unused when onActionDiagramPrimed is absent. */
-    voltageLevelsLength?: number;
-    /**
      * Shared category + threshold filters from the Remedial Action
      * overview. When provided, action cards whose severity bucket is
      * disabled OR whose max_rho exceeds the threshold are hidden from
@@ -237,8 +221,6 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     combinedActions,
     onUpdateCombinedEstimation,
     displayName = (id: string) => id,
-    onActionDiagramPrimed,
-    voltageLevelsLength,
     overviewFilters,
     additionalLines,
     modelSelector,
@@ -304,63 +286,6 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         setTooltip({ content, x: rect.left, y: rect.bottom + 5, doc: (e.currentTarget as HTMLElement).ownerDocument });
     };
     const hideTooltip = () => setTooltip(null);
-
-    // Shared helper: simulate a manual action and — when the parent hook
-    // provided `onActionDiagramPrimed` — also pre-fetch the post-action NAD
-    // in the same streamed request. Returns the same `simulate_manual_action`
-    // shape used downstream so the three call sites (Add / target_mw /
-    // target_tap re-sim) stay structurally identical to the pre-stream code.
-    //
-    // When `onActionDiagramPrimed` is not wired up (older tests, call sites
-    // that don't care about the cache), this transparently falls back to
-    // the single-shot `api.simulateManualAction` endpoint.
-    // Whether the parent hook wired up the pre-fetch primer. When false we
-    // keep firing the legacy single-shot `api.simulateManualAction` directly
-    // from each call site (preserving exact call arity for tests that assert
-    // on it). When true each call site funnels through
-    // `streamSimulateAndPrimeDiagram` instead, which consumes the NDJSON
-    // stream, returns the metrics event shape (same as
-    // `simulate_manual_action`), and pushes the diagram event into the
-    // `useDiagrams` cache so a subsequent click on the action card paints
-    // the SVG instantly.
-    const canPrimeDiagram = !!onActionDiagramPrimed && voltageLevelsLength != null;
-    const streamSimulateAndPrimeDiagram = async (
-        actionId: string,
-        disconnectedEls: string[],
-        actionContent: Record<string, unknown> | null,
-        linesOvl: string[] | null,
-        targetMw: number | null | undefined,
-        targetTap: number | null | undefined,
-    ): Promise<Awaited<ReturnType<typeof api.simulateManualAction>>> => {
-        const response = await api.simulateAndVariantDiagramStream({
-            action_id: actionId,
-            disconnected_elements: disconnectedEls,
-            action_content: actionContent,
-            lines_overloaded: linesOvl,
-            target_mw: targetMw ?? null,
-            target_tap: targetTap ?? null,
-        });
-        let metrics: Awaited<ReturnType<typeof api.simulateManualAction>> | null = null;
-        let streamErr: string | null = null;
-        for await (const raw of parseNdjsonStream(response)) {
-            const event = raw as Record<string, unknown>;
-            if (event.type === 'metrics') {
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                const { type: _t, ...rest } = event;
-                metrics = rest as Awaited<ReturnType<typeof api.simulateManualAction>>;
-            } else if (event.type === 'diagram') {
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                const { type: _t, ...rest } = event;
-                // `canPrimeDiagram` is verified before this helper is called.
-                onActionDiagramPrimed!(actionId, rest as unknown as DiagramData & { svg: string }, voltageLevelsLength!);
-            } else if (event.type === 'error') {
-                streamErr = (event.message as string) || 'stream error';
-            }
-        }
-        if (streamErr) throw new Error(streamErr);
-        if (!metrics) throw new Error('Stream ended without metrics event');
-        return metrics;
-    };
 
     // Fetch available actions when search is opened
     const handleOpenSearch = async () => {
@@ -520,9 +445,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                 }
             }
 
-            const result = canPrimeDiagram
-                ? await streamSimulateAndPrimeDiagram(trimmedId, disconnectedElement, actionContent, linesOverloaded, targetMw, targetTap)
-                : await api.simulateManualAction(trimmedId, disconnectedElement, actionContent, linesOverloaded, targetMw, targetTap);
+            const result = await api.simulateManualAction(trimmedId, disconnectedElement, actionContent, linesOverloaded, targetMw, targetTap);
             const detail: ActionDetail = {
                 description_unitaire: result.description_unitaire,
                 rho_before: result.rho_before,
@@ -622,9 +545,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         try {
             const detail = actions[actionId];
             const actionContent = detail?.action_topology ? detail.action_topology as unknown as Record<string, unknown> : null;
-            const result = canPrimeDiagram
-                ? await streamSimulateAndPrimeDiagram(actionId, disconnectedElement, actionContent, linesOverloaded, newTargetMw, undefined)
-                : await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, newTargetMw);
+            const result = await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, newTargetMw);
             const newDetail: ActionDetail = {
                 description_unitaire: result.description_unitaire,
                 rho_before: result.rho_before,
@@ -677,9 +598,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         try {
             const detail = actions[actionId];
             const actionContent = detail?.action_topology ? detail.action_topology as unknown as Record<string, unknown> : null;
-            const result = canPrimeDiagram
-                ? await streamSimulateAndPrimeDiagram(actionId, disconnectedElement, actionContent, linesOverloaded, null, newTap)
-                : await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, null, newTap);
+            const result = await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, null, newTap);
             const newDetail: ActionDetail = {
                 description_unitaire: result.description_unitaire,
                 rho_before: result.rho_before,

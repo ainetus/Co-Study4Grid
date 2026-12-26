@@ -17,6 +17,50 @@ const BOOST_THRESHOLD = 3;
 // pypowsybl's default `diagramPadding`, around the content extent fallback.
 const CONTENT_PADDING = 200;
 const TRANSLATE_RE = /translate\(\s*([-0-9.eE+]+)\s*[, ]\s*([-0-9.eE+]+)\s*\)/;
+/** On a boosted diagram's root: the factor its nodes are drawn at. */
+const NODE_BOOST_ATTR = 'data-node-boost';
+
+/** What `circle` scales with: its group (a substation, a transformer's windings), else itself. */
+const circleGroup = (circle: Element): Element => {
+    const parent = circle.parentElement as Element;
+    // If flattened, target might not be a 'g' or might be a large container
+    const alone = !parent || parent.tagName !== 'g' || (parent.children.length > 5 && parent.querySelector('foreignObject'));
+    return alone ? circle : parent;
+};
+
+/** Scale `target` about the centre of `circle`. */
+const scaleAbout = (target: Element, circle: Element, boost: string) => {
+    const cx = parseFloat(circle.getAttribute('cx') || '0');
+    const cy = parseFloat(circle.getAttribute('cy') || '0');
+    if (isNaN(cx) || isNaN(cy)) return;
+    const t = target.getAttribute('transform') || '';
+    target.setAttribute('transform', `${t} translate(${cx},${cy}) scale(${boost}) translate(${-cx},${-cy})`);
+};
+
+/** Scale a flow arrow + value group, placed by its `translate(...)`. */
+const scaleEdgeInfo = (info: Element, boost: string) => {
+    const t = info.getAttribute('transform');
+    if (t && t.includes('translate(') && !t.includes('scale(') && !t.includes('NaN')) {
+        info.setAttribute('transform', `${t} scale(${boost})`);
+    }
+};
+
+/**
+ * Draw a fragment pypowsybl made on its own — a substation, a branch, a flow
+ * arrow + value — at the scale of the boosted diagram `svg` it goes into
+ * (svgPatch.ts); a diagram left unboosted leaves it as it is.
+ */
+export const boostFragment = (svg: SVGSVGElement, fragment: Element, isEdgeInfo = false) => {
+    const boost = svg.getAttribute(NODE_BOOST_ATTR);
+    if (!boost) return;
+    if (isEdgeInfo) return scaleEdgeInfo(fragment, boost);
+    const scaled = new Set<Element>();
+    fragment.querySelectorAll('circle').forEach(circle => {
+        const target = circleGroup(circle);
+        if (!scaled.has(target)) scaleAbout(target, circle, boost);
+        scaled.add(target);
+    });
+};
 
 /**
  * Parse a raw pypowsybl SVG string into a live `SVGSVGElement`, applying the
@@ -195,6 +239,7 @@ const boostParsedSvg = (svgEl: SVGSVGElement, viewBox: ViewBox | null, vlCount: 
     try {
         // svgEl was already parsed at the top of this function — the boost
         // mutates it in place (no second parse, no serialize).
+        svgEl.setAttribute(NODE_BOOST_ATTR, nodeBoostStr);
 
         // === 1. Scale CSS values in <style> blocks ===
         // VL labels (`nad-text-nodes`, `font: 25px serif`), legend chip and
@@ -252,12 +297,7 @@ const boostParsedSvg = (svgEl: SVGSVGElement, viewBox: ViewBox | null, vlCount: 
 
         for (let i = 0; i < circles.length; i++) {
             const circle = circles[i];
-            let targetEl: Element = circle.parentElement as Element;
-
-            // If flattened, target might not be a 'g' or might be a large container
-            if (!targetEl || targetEl.tagName !== 'g' || (targetEl.children.length > 5 && targetEl.querySelector('foreignObject'))) {
-                targetEl = circle;
-            }
+            const targetEl = circleGroup(circle);
 
             // Record VL centres while we're walking circles (only those that
             // live under .nad-vl-nodes — injection / 3-winding glyphs are
@@ -281,17 +321,7 @@ const boostParsedSvg = (svgEl: SVGSVGElement, viewBox: ViewBox | null, vlCount: 
             if (t.includes('NaN')) continue;
 
             scaledGroups.add(targetEl);
-            const cx = circle.getAttribute('cx');
-            const cy = circle.getAttribute('cy');
-
-            if (cx === 'NaN' || cy === 'NaN') continue;
-
-            const cxNum = parseFloat(cx || '0');
-            const cyNum = parseFloat(cy || '0');
-
-            if (!isNaN(cxNum) && !isNaN(cyNum)) {
-                targetEl.setAttribute('transform', `${t} translate(${cxNum},${cyNum}) scale(${nodeBoostStr}) translate(${-cxNum},${-cyNum})`);
-            }
+            scaleAbout(targetEl, circle, nodeBoostStr);
 
             if (i % 100 === 0 && Date.now() - start > 5000) {
                 console.warn('[SVG] Boosting taking too long, some elements might not be scaled.');
@@ -311,13 +341,7 @@ const boostParsedSvg = (svgEl: SVGSVGElement, viewBox: ViewBox | null, vlCount: 
         const edgeInfoGroup = svgEl.querySelector('.nad-edge-infos');
         if (edgeInfoGroup) {
             const infoGs = edgeInfoGroup.querySelectorAll(':scope > g[transform]');
-            for (let i = 0; i < infoGs.length; i++) {
-                const g = infoGs[i];
-                const t = g.getAttribute('transform');
-                if (t && t.includes('translate(') && !t.includes('scale(') && !t.includes('NaN')) {
-                    g.setAttribute('transform', t + ` scale(${nodeBoostStr})`);
-                }
-            }
+            infoGs.forEach(g => scaleEdgeInfo(g, nodeBoostStr));
         }
 
         // === 4. Reconnect branch polylines to the shrunken VL circles ===

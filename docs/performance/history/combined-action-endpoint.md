@@ -1,5 +1,13 @@
 # Combined manual-action endpoint (streamed NDJSON)
 
+> **Since 2026-12** the manual simulations no longer use this stream: they call
+> `POST /api/simulate-manual-action`, then show the action's diagram from its
+> patch (`POST /api/action-variant-diagram-patch`, see
+> [`svg-dom-recycling.md`](svg-dom-recycling.md)) instead of the full NAD.
+> `primeActionDiagram` went with it. The stream remains the fallback of
+> `handleActionSelect` for an action the server no longer has the result of
+> (a reloaded session) — the first call site below.
+
 ## Context
 
 When the user clicks an action card that is NOT in the recommender's

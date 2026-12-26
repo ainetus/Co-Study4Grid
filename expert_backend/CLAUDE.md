@@ -84,14 +84,16 @@ expert_backend/
 │   │   │                          #   (build_prewarmed_obs) — drives the
 │   │   │                          #   _cached_obs_n1 cache that lets
 │   │   │                          #   run_analysis_step1 skip the LF
+│   │   ├── state_drawing.py       # - what a patch reads of a state besides
+│   │   │                          #   its flows (StateDrawing): open branch
+│   │   │                          #   ends, branches without a flow, voltage
+│   │   │                          #   flags, border / tie / HVDC lines; and
+│   │   │                          #   the VLs to redraw (other buses)
 │   │   └── action_patch.py        # - /api/action-variant-diagram-patch
 │   │                              #   pipeline (PR #108): snapshot capture,
-│   │                              #   VL topology diff, focused-NAD subtree
-│   │                              #   extraction, payload orchestrator.
-│   │                              #   compute_vl_topology_diff +
-│   │                              #   get_disconnected_branches_from_snapshot
-│   │                              #   stay re-exported as static methods on
-│   │                              #   DiagramMixin for test backwards-compat.
+│   │                              #   the VLs to redraw as focused-NAD
+│   │                              #   subtrees (redraw_voltage_levels, shared
+│   │                              #   with the N-1 patch), payload orchestrator
 │   ├── analysis_mixin.py          # Two-step orchestrator — delegates pure
 │   │                              # numerics to services/analysis/ helpers
 │   ├── analysis/                  # PR #104 decomposition (ex-analysis_mixin):
@@ -584,6 +586,7 @@ follow-ups in
   `_analysis_context`, `_saved_computed_pairs`, `_cached_obs_n*`,
   `_cached_env_context`, `_initial_pst_taps`,
   `_lf_status_by_variant`, `_layout_cache`, `_completed_layout_cache`,
+  `_n_drawing_cache`,
   `_prefetched_base_nad*`, `_overflow_layout_mode` (back to
   `"hierarchical"`), `_overflow_layout_cache` (empty dict),
   `_last_step2_context`, `_last_step2_signature`. Adding a new instance-level cache?
@@ -624,7 +627,9 @@ Diagram & topology:
   metadata as the full endpoints but omit the multi-MB SVG body. The
   frontend's `utils/svgPatch.ts` clones the already-mounted N-state
   SVG and patches it with this delta — ~80 % faster tab switches on
-  the ~12 MB French NAD. See
+  the ~12 MB French NAD. The patched clone must read as the full NAD of
+  the state would: what pypowsybl draws of a state is read by
+  `services/diagram/state_drawing.py`. See
   `docs/performance/history/svg-dom-recycling.md`.
 - `POST /api/n-sld` / `/api/contingency-sld` / `/api/action-variant-sld`
   — each response now carries a `switch_states` map (per-VL
@@ -689,8 +694,9 @@ Analysis:
   MANDARINS 400kV: disjoncteur MANDAL71WARAN ouvert"`, raw ids without a
   loaded network).
 - `POST /api/simulate-and-variant-diagram` — combined NDJSON stream
-  emitting `{type:"metrics"}` then `{type:"diagram"}` so the
-  sidebar can update ahead of the SVG.
+  emitting `{type:"metrics"}` then `{type:"diagram"}`: an action of a
+  reloaded session, that the service has no result of. The other manual
+  simulations take their diagram from the action's patch.
 - `POST /api/compute-superposition` — combined-pair effect.
 
 Session & user config:

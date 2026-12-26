@@ -13,14 +13,11 @@ public entry point is :func:`build_action_patch_payload`; the mixin
 keeps a thin ``get_action_variant_diagram_patch`` wrapper that
 delegates here.
 
-Three smaller helpers are also exposed because:
-* :func:`compute_vl_topology_diff` and
-  :func:`get_disconnected_branches_from_snapshot` are pure and have
-  dedicated unit tests in ``tests/test_diagram_patch_helpers.py``
-  (we keep static-method wrappers on the mixin for backward compat).
-* :func:`extract_vl_subtrees_with_edges` is reused by the action-side
-  rendering pipeline and takes ``generate_diagram`` as a callable so
-  the mixin's NAD-generation seam stays the single source of truth.
+:func:`redraw_voltage_levels` — the substations a patch brings already
+drawn — also serves the contingency patch (``diagram_mixin.py``). It takes
+``generate_diagram`` as a callable so the mixin's NAD-generation seam stays
+the single source of truth. What a state changes in the drawing is read by
+``state_drawing.py``.
 
 Snapshot discipline: the orchestrator captures every action-variant
 attribute frame BEFORE switching the shared pypowsybl Network to the
@@ -38,87 +35,25 @@ import time
 from typing import Any, Callable
 
 from expert_backend.services.diagram.deltas import compute_loading_deltas
+from expert_backend.services.diagram.state_drawing import read_state_drawing, voltage_levels_to_redraw
 from expert_backend.services.sanitize import sanitize_for_json
 
 logger = logging.getLogger(__name__)
 
 
-# ---------------------------------------------------------------------
-# Pure helpers — kept as free functions (unit-tested directly).
-# ---------------------------------------------------------------------
-
-def compute_vl_topology_diff(action_buses_snap, n1_network):
-    """Return the list of voltage-level IDs whose bus count differs
-    between the action-variant snapshot and the CURRENTLY-active N-1
-    variant on ``n1_network``.
-
-    An empty list means the action introduces no VL-node rendering
-    change (pure line-breaker toggle or flow-only action); the patch
-    path can skip VL-subtree generation entirely.
-
-    ``None`` means we could not compute the diff reliably (snapshot
-    missing or pypowsybl query raised) — caller should be conservative
-    and fall back to the full NAD.
-
-    Why bus counts per VL:
-    - pypowsybl NAD renders each VL as a concentric multi-circle node
-      whose ring count equals the number of electrical buses in that VL.
-    - Node-merging / node-splitting / coupling toggles flip the bus
-      count; disco_* / reco_* do not.
-
-    Same snapshot discipline as elsewhere: ``action_network`` and
-    ``n1_network`` share the underlying pypowsybl Network handle
-    (singleton), so the action side must be captured BEFORE the working
-    variant is switched to N-1.
-    """
-    if action_buses_snap is None:
+def redraw_voltage_levels(
+    network: Any, vl_ids: list[str], *, generate_diagram: Callable[..., dict],
+) -> dict | None:
+    """:func:`extract_vl_subtrees_with_edges` for ``vl_ids``, all of them or
+    ``None``: a half-updated topology is worse than the full diagram the
+    frontend then asks for."""
+    if not vl_ids:
+        return {}
+    subtrees = extract_vl_subtrees_with_edges(network, vl_ids, generate_diagram=generate_diagram)
+    if len(subtrees) != len(vl_ids):
+        logger.info("[RECO] %d of %d substations could be redrawn.", len(subtrees), len(vl_ids))
         return None
-    try:
-        n1_buses = n1_network.get_buses(attributes=['voltage_level_id'])
-        a_counts = action_buses_snap.groupby('voltage_level_id').size()
-        n_counts = n1_buses.groupby('voltage_level_id').size()
-        all_vls = set(a_counts.index) | set(n_counts.index)
-        diff: list = []
-        for vl in all_vls:
-            a = int(a_counts.get(vl, 0))
-            n = int(n_counts.get(vl, 0))
-            if a != n:
-                diff.append(vl)
-        return diff
-    except Exception as e:
-        logger.debug(f"Bus count comparison failed: {e}")
-        return None
-
-
-def get_disconnected_branches_from_snapshot(action_lines_conn_snap, action_trafos_conn_snap):
-    """Return branch IDs (lines + 2-winding transformers) that are
-    disconnected in the action variant, using pre-captured connectivity
-    snapshots.
-
-    A branch is considered disconnected when either terminal is not
-    connected (``connected1 AND connected2`` is False). The set
-    includes:
-    - the original N-1 contingency (still disconnected post-action),
-    - any additional branches opened by a ``disco_*`` action,
-    and EXCLUDES branches that the action reconnects (those had the
-    dashed marker in N-1; ``applyPatchToClone.resetPriorPatch`` strips
-    it, and since they are not in this list the patch does not re-apply
-    the dashed class — they render solid again).
-    """
-    disconnected: list = []
-    for df in (action_lines_conn_snap, action_trafos_conn_snap):
-        if df is None:
-            continue
-        try:
-            if len(df.index) == 0:
-                continue
-            c1 = df['connected1'].astype(bool).values
-            c2 = df['connected2'].astype(bool).values
-            mask = ~(c1 & c2)
-            disconnected.extend(df.index[mask].tolist())
-        except Exception as e:
-            logger.debug(f"Disconnected-branch snapshot failed: {e}")
-    return disconnected
+    return subtrees
 
 
 def extract_vl_subtrees_with_edges(
@@ -133,16 +68,19 @@ def extract_vl_subtrees_with_edges(
       - the ``<g id="nad-l-{line}">`` / ``<g id="nad-t-{trafo}">``
         subtrees of every branch terminating at that VL (so the
         branch's piercing geometry at the target end matches the new
-        bus count).
+        bus count), with the flow arrow and value at each of its ends
+        (``infos``; ``None`` where pypowsybl draws none).
 
     Output shape (per VL)::
 
         {
           "node_svg":   "<g id=\"nad-vl-...\">...</g>",
           "node_sub_svg_id": "nad-vl-0",                   # sub-diagram id
+          "buses": {"1": "VL_0"},                          # sub-diagram id -> bus
           "edge_fragments": {
               "LINE_A": {"svg": "<g id=\"nad-l-...\">...</g>",
-                         "sub_svg_id": "nad-l-3"},
+                         "sub_svg_id": "nad-l-3",
+                         "infos": ["<g ...>...</g>", "<g ...>...</g>"]},
               ...
           }
         }
@@ -206,33 +144,42 @@ def extract_vl_subtrees_with_edges(
                 if not eq_id or not e_svg_id:
                     continue
                 if node1 == node_sub_svg_id or node2 == node_sub_svg_id:
-                    edge_entries.append((eq_id, e_svg_id))
+                    info_ids = [(e.get(f"edgeInfo{end}") or {}).get("svgId") for end in (1, 2)]
+                    edge_entries.append((eq_id, e_svg_id, info_ids))
 
             parser = etree.XMLParser(recover=True, huge_tree=True)
             root = etree.fromstring(svg.encode("utf-8"), parser=parser)
             if root is None:
                 continue
 
+            def fragment(svg_id: str | None) -> str | None:
+                matches = root.xpath("//*[@id=$id]", id=svg_id) if svg_id else []
+                return etree.tostring(matches[0], encoding="unicode", method="xml") if matches else None
+
             # Pull the VL node subtree.
-            vl_matches = root.xpath("//*[@id=$id]", id=node_sub_svg_id)
-            if not vl_matches:
+            node_svg_str = fragment(node_sub_svg_id)
+            if node_svg_str is None:
                 continue
-            node_svg_str = etree.tostring(vl_matches[0], encoding="unicode", method="xml")
 
             # Pull every affected edge subtree.
             edge_fragments: dict = {}
-            for eq_id, e_svg_id in edge_entries:
-                matches = root.xpath("//*[@id=$id]", id=e_svg_id)
-                if not matches:
+            for eq_id, e_svg_id, info_ids in edge_entries:
+                edge_svg = fragment(e_svg_id)
+                if edge_svg is None:
                     continue
                 edge_fragments[eq_id] = {
-                    "svg": etree.tostring(matches[0], encoding="unicode", method="xml"),
+                    "svg": edge_svg,
                     "sub_svg_id": e_svg_id,
+                    "infos": [fragment(i) for i in info_ids],
                 }
 
             result[vl_id] = {
                 "node_svg": node_svg_str,
                 "node_sub_svg_id": node_sub_svg_id,
+                "buses": {
+                    b["svgId"]: b["equipmentId"] for b in meta.get("busNodes") or []
+                    if b.get("vlNode") == node_sub_svg_id
+                },
                 "edge_fragments": edge_fragments,
             }
         except Exception as e:
@@ -272,9 +219,9 @@ def _capture_action_snapshots(service: Any, action_network: Any) -> dict:
     pypowsybl Network is switched to the contingency variant — see
     the long block comment in ``build_action_patch_payload``.
 
-    Returns a dict with six keys (``lines_conn``, ``trafos_conn``,
-    ``buses``, ``flows``, ``assets``, ``loading``); each entry is ``None`` when its
-    underlying pypowsybl query raised (logged at DEBUG).
+    Returns a dict with four keys (``drawing``, ``flows``, ``assets``,
+    ``loading``); each entry is ``None`` when its underlying pypowsybl
+    query raised (logged at DEBUG).
     """
     def _safe(label: str, fn):
         try:
@@ -284,20 +231,8 @@ def _capture_action_snapshots(service: Any, action_network: Any) -> dict:
             return None
 
     return {
-        "lines_conn": _safe(
-            "line-conn",
-            lambda: action_network.get_lines(attributes=['connected1', 'connected2']).copy(),
-        ),
-        "trafos_conn": _safe(
-            "trafo-conn",
-            lambda: action_network.get_2_windings_transformers(
-                attributes=['connected1', 'connected2'],
-            ).copy(),
-        ),
-        "buses": _safe(
-            "bus",
-            lambda: action_network.get_buses(attributes=['voltage_level_id']).copy(),
-        ),
+        # The open ends, the buses: plain dicts too.
+        "drawing": _safe("drawing", lambda: read_state_drawing(action_network)),
         # Flows / asset balances are extracted via the service helpers
         # which return plain dicts — variant-independent once taken.
         "flows": _safe("flow", lambda: service._get_network_flows(action_network)),
@@ -388,55 +323,37 @@ def build_action_patch_payload(service: Any, action_id: str) -> dict:
     cont_network.set_working_variant(cont_variant_id)
 
     try:
-        # Step 1: compute the VL-level bus-count diff between the
-        # action variant and the currently-active contingency variant.
-        # ``None`` means we could not compute it reliably (snapshot
-        # missing / pypowsybl query raised) — be conservative and fall
-        # back to the full NAD.
-        vl_diff = compute_vl_topology_diff(snaps["buses"], cont_network)
-        if vl_diff is None:
+        # Step 1: the substations whose buses — or whose branches' buses —
+        # are not the contingency's (node-merging / -splitting, coupling
+        # toggles, a branch moved to another busbar), and those of the
+        # branches the action closes back that were out of service in N.
+        # The client splices them, drawn on the ACTION variant, into the
+        # cloned base diagram. A state we could not read, or a substation
+        # we could not draw: the full NAD — correctness before speed.
+        try:
+            if snaps["drawing"] is None:
+                raise RuntimeError("action state not read")
+            to_redraw = voltage_levels_to_redraw(
+                snaps["drawing"], service._n_state_drawing(), read_state_drawing(cont_network),
+            )
+            vl_subtrees: dict | None = {}
+            if to_redraw:
+                nm.set_working_variant(variant_id)
+                vl_subtrees = redraw_voltage_levels(
+                    action_network, to_redraw, generate_diagram=service._generate_diagram,
+                )
+                # Re-activate the contingency variant for the reference
+                # flows below.
+                cont_network.set_working_variant(cont_variant_id)
+        except Exception as e:
+            logger.warning(f"[RECO] Action '{action_id}': topology not compared ({e}).")
+            vl_subtrees = None
+        if vl_subtrees is None:
             logger.info(
-                f"[RECO] Action '{action_id}' is not patchable "
-                f"(vl_topology_changed; could not compute bus diff); "
+                f"[RECO] Action '{action_id}' is not patchable (vl_topology_changed); "
                 f"frontend will fall back to full NAD."
             )
             return _unpatchable_response(action_id, lf_converged, lf_status, non_convergence)
-
-        # Step 1b: if any VL has a bus-count change, generate a
-        # focused NAD on the ACTION variant for each affected VL and
-        # extract the ``<g id="nad-vl-*">`` subtree. The client splices
-        # these into the cloned base diagram, avoiding the full NAD
-        # re-render. Any extraction failure triggers a graceful
-        # full-NAD fallback — correctness before speed.
-        vl_subtrees: dict = {}
-        if vl_diff:
-            try:
-                nm.set_working_variant(variant_id)
-                vl_subtrees = extract_vl_subtrees_with_edges(
-                    action_network, vl_diff,
-                    generate_diagram=service._generate_diagram,
-                )
-                # Re-activate the contingency variant for the
-                # subsequent reference-flow computation (currently
-                # served from snapshots, so the re-activation is only
-                # needed for the overload scan further down — which
-                # also re-pins the action variant explicitly).
-                cont_network.set_working_variant(cont_variant_id)
-            except Exception as e:
-                logger.warning(
-                    f"[RECO] Action '{action_id}' VL-subtree extraction "
-                    f"failed ({e}); frontend will fall back to full NAD."
-                )
-                return _unpatchable_response(action_id, lf_converged, lf_status, non_convergence)
-            if len(vl_subtrees) != len(vl_diff):
-                # Partial extraction — safer to fall back than to
-                # render a half-updated VL topology.
-                logger.info(
-                    f"[RECO] Action '{action_id}' VL-subtree extraction "
-                    f"incomplete ({len(vl_subtrees)}/{len(vl_diff)}); "
-                    f"frontend will fall back to full NAD."
-                )
-                return _unpatchable_response(action_id, lf_converged, lf_status, non_convergence)
 
         # Step 2: build the patch payload (same shape as N-1 patch, but
         # base_state is N-1 and deltas are vs N-1).
@@ -446,20 +363,13 @@ def build_action_patch_payload(service: Any, action_id: str) -> dict:
             "lf_converged": lf_converged,
             "lf_status": lf_status,
             "non_convergence": non_convergence,
-            # Every branch that is currently disconnected in the action
-            # variant (original N-1 contingency + any disco_* action +
-            # excludes any reco_* reconnections). The svgPatch will
-            # render these as dashed on the action tab, matching how
-            # the N-1 tab renders them.
-            "disconnected_edges": get_disconnected_branches_from_snapshot(
-                snaps["lines_conn"], snaps["trafos_conn"],
-            ),
-            # Per-VL node subtrees to splice into the cloned base
-            # diagram when bus counts changed (node-merging /
-            # node-splitting / coupling toggles). Empty dict for
-            # actions that only toggle line breakers or flows. Each
-            # entry carries the pypowsybl-native
-            # ``<g id="nad-vl-*">`` subtree rendered against the same
+            # Every open branch end of the action variant (out of service
+            # already in N, N-1 contingency, disco_* — not the ones a
+            # reco_* closes), and the buses out of their voltage range.
+            **snaps["drawing"].patch_fields(),
+            # Per-VL subtrees to splice into the cloned base diagram
+            # (step 1). Empty for the actions that only toggle line
+            # breakers or flows. Rendered against the same
             # ``fixed_positions`` as the main NAD, so the splice is
             # geometrically correct.
             "vl_subtrees": vl_subtrees,
@@ -480,8 +390,8 @@ def build_action_patch_payload(service: Any, action_id: str) -> dict:
 
             deltas = service._compute_deltas(action_flows, cont_flows)
             payload["absolute_flows"] = {
-                "p1": action_flows["p1"],
-                "p2": action_flows["p2"],
+                "p1": {**action_flows["p1"], **snaps["drawing"].p1},
+                "p2": {**action_flows["p2"], **snaps["drawing"].p2},
                 "q1": action_flows["q1"],
                 "q2": action_flows["q2"],
                 "vl1": action_flows["vl1"],

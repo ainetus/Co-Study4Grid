@@ -827,7 +827,7 @@ The frontend picks up your model automatically:
 | `POST` | `/api/n-sld` | Single Line Diagram for a voltage level in N state |
 | `POST` | `/api/contingency-sld` | SLD in N-1 state with flow deltas |
 | `POST` | `/api/action-variant-sld` | SLD in post-action state |
-| `POST` | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
+| `POST` | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` — an action of a reloaded session, that the server has no result of |
 | `POST` | `/api/state-table` | The tables of the tabs: every branch or every injection of N, N-1 or after an action, with their changes; the situation's injections and consigned lines |
 | `GET`  | `/api/overflow-graph?file=` | The overflow graph as data (nodes, lines and reports, layers) — the Overflow tab's Geo view draws it over the N-1 network diagram |
 | `GET`  | `/results/pdf/{filename}` | Serve overflow viewer files (interactive HTML by default, PDF on legacy installs) |

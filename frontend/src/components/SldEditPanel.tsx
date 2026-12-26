@@ -22,8 +22,8 @@ export interface SldEditPanelProps {
      *  implicit while the SLD overlay is open); kept for isolated tests. */
     onClose?: () => void;
     /**
-     * When true the Simulate button is busy / disabled. Driven by the
-     * `simulateAndVariantDiagramStream` lifecycle in App.tsx.
+     * When true the Simulate button is busy / disabled: the staged edit
+     * is being simulated (`useManualSimulation`).
      */
     busy?: boolean;
     /**

@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useContingencyPinsArrival, useDiagrams, computeKnownItemsSet } from './useDiagrams';
 import type { MetadataIndex, NodeMeta, EdgeMeta, SldTab, TabId } from '../types';
@@ -619,6 +619,88 @@ describe('useDiagrams — interaction logging', () => {
             expect(api.getActionVariantDiagramPatch).not.toHaveBeenCalled();
             // Fallback full-fetch IS called.
             expect(api.getActionVariantDiagram).toHaveBeenCalledWith('act_42');
+        });
+    });
+
+    // From one card to another and back: the second look asks nothing of the
+    // backend, unless the action was simulated again in between.
+    describe('the actions last looked at are redrawn without asking again', () => {
+        const flow = (value: number) => ({ p1: { LINE_X: value }, p2: { LINE_X: -value } });
+        const patch = (value: number) => ({
+            patchable: true, lf_converged: true, lf_status: 'CONVERGED',
+            absolute_flows: flow(value), lines_overloaded: [`OL_${value}`],
+        }) as unknown as import('../types').DiagramPatch;
+
+        const setup = async () => {
+            const { api } = await import('../api');
+            const getPatch = vi.mocked(api.getActionVariantDiagramPatch);
+            getPatch.mockReset(); // answers queued above and never asked for
+            const { result, rerender } = renderHook(
+                ({ contingency }) => useDiagrams(['LINE_X'], [], contingency), { initialProps: { contingency: ['K1'] } });
+            act(() => {
+                const mounted = document.createElement('div');
+                mounted.innerHTML = '<svg><g id="10"></g><g id="11"><text>0</text></g></svg>';
+                result.current.n1SvgContainerRef.current = mounted;
+                result.current.setN1Diagram({
+                    svg: '<svg></svg>', originalViewBox: { x: 0, y: 0, w: 10, h: 10 },
+                    metadata: JSON.stringify({
+                        nodes: [],
+                        edges: [{ equipmentId: 'LINE_X', svgId: '10', node1: '0', node2: '1', edgeInfo1: { svgId: '11' } }],
+                    }),
+                });
+            });
+            const select = async (id: string, value: number, force = false) => {
+                getPatch.mockResolvedValueOnce(patch(value));
+                await act(async () => {
+                    await result.current.handleActionSelect(id, null, ['K1'], 0, vi.fn(), vi.fn(), force);
+                });
+                const asked = getPatch.mock.calls.length;
+                getPatch.mockReset();
+                const drawn = result.current.actionDiagram;
+                return {
+                    asked,
+                    overloads: drawn?.lines_overloaded,
+                    label: (drawn?.svg as unknown as SVGSVGElement).querySelector('text')?.textContent,
+                    svg: drawn?.svg,
+                };
+            };
+            return { result, rerender, select };
+        };
+        afterEach(async () => {
+            const { api } = await import('../api');
+            vi.mocked(api.getActionVariantDiagramPatch)
+                .mockReset().mockResolvedValue({ patchable: false, reason: 'no_base' } as import('../types').DiagramPatch);
+        });
+
+        it('back on a card: the same diagram, nothing asked', async () => {
+            const { select } = await setup();
+            const first = await select('A', 100);
+            expect(first).toMatchObject({ asked: 1, overloads: ['OL_100'] });
+            expect((await select('B', 200))).toMatchObject({ asked: 1, overloads: ['OL_200'] });
+
+            const back = await select('A', 999);
+            expect(back).toMatchObject({ asked: 0, overloads: ['OL_100'], label: first.label });
+            // Drawn afresh on a copy of the N-1 diagram, whatever the first one became.
+            expect(back.svg).not.toBe(first.svg);
+        });
+
+        it('simulated again: asked again, and what is kept is the new state', async () => {
+            const { select } = await setup();
+            await select('A', 100);
+            expect(await select('A', 150, true)).toMatchObject({ asked: 1, overloads: ['OL_150'] });
+            await select('B', 200);
+            expect(await select('A', 999)).toMatchObject({ asked: 0, overloads: ['OL_150'] });
+        });
+
+        it('another contingency, or a new analysis: asked again', async () => {
+            const { result, rerender, select } = await setup();
+            await select('A', 100);
+            await select('B', 200);
+            act(() => { result.current.forgetActionPatches(); });
+            expect((await select('A', 110)).asked).toBe(1);
+            rerender({ contingency: ['K2'] });
+            await select('B', 210);
+            expect(await select('A', 120)).toMatchObject({ asked: 1, overloads: ['OL_120'] });
         });
     });
 

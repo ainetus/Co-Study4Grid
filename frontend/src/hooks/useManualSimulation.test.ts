@@ -10,35 +10,19 @@ import { useManualSimulation, type ManualSimulationParams } from './useManualSim
 import type { DiagramsState } from './useDiagrams';
 import type { AnalysisResult, VlOverlay } from '../types';
 
-const mockSimStream = vi.fn();
+const mockSimulate = vi.fn();
 const mockGetSldTopologyPreview = vi.fn();
 
 vi.mock('../api', () => ({
     api: {
-        simulateAndVariantDiagramStream: (...args: unknown[]) => mockSimStream(...args),
+        simulateManualAction: (...args: unknown[]) => mockSimulate(...args),
         getSldTopologyPreview: (...args: unknown[]) => mockGetSldTopologyPreview(...args),
-        simulateManualAction: vi.fn(),
     },
 }));
-
-/** Build a streamed NDJSON Response-like from event objects. */
-function ndjson(events: object[]) {
-    const enc = new TextEncoder();
-    return {
-        ok: true,
-        body: new ReadableStream<Uint8Array>({
-            start(controller) {
-                for (const e of events) controller.enqueue(enc.encode(JSON.stringify(e) + '\n'));
-                controller.close();
-            },
-        }),
-    };
-}
 
 function makeDiagrams(overrides: Partial<DiagramsState> = {}): DiagramsState {
     return {
         vlOverlay: null,
-        primeActionDiagram: vi.fn(),
         reopenSld: vi.fn(),
         ...overrides,
     } as unknown as DiagramsState;
@@ -49,7 +33,6 @@ function makeParams(overrides: Partial<ManualSimulationParams> = {}): ManualSimu
         diagrams: makeDiagrams(),
         selectedContingency: ['LINE_X'],
         result: null,
-        voltageLevels: ['VL1'],
         wrappedManualActionAdded: vi.fn(),
         setError: vi.fn(),
         ...overrides,
@@ -76,34 +59,32 @@ describe('useManualSimulation', () => {
             await act(async () => { await result.current.handleSimulateUnsimulatedAction('ACT'); });
 
             expect(setError).toHaveBeenCalledWith('Select a contingency first.');
-            expect(mockSimStream).not.toHaveBeenCalled();
+            expect(mockSimulate).not.toHaveBeenCalled();
         });
 
-        it('streams metrics+diagram, primes the diagram, and registers the action with model provenance', async () => {
-            const diagrams = makeDiagrams();
+        it('registers the card as soon as the simulation answers, with model provenance', async () => {
             const wrappedManualActionAdded = vi.fn();
-            mockSimStream.mockResolvedValue(ndjson([
-                { type: 'metrics', action_id: 'ACT', description_unitaire: 'd', rho_before: [1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'LINE_1', is_rho_reduction: true, lines_overloaded: ['LINE_1'] },
-                { type: 'diagram', svg: '<svg/>', metadata: '{}', action_id: 'ACT' },
-            ]));
+            mockSimulate.mockResolvedValue({
+                action_id: 'ACT', description_unitaire: 'd', rho_before: [1], rho_after: [0.9], max_rho: 0.9,
+                max_rho_line: 'LINE_1', is_rho_reduction: true, lines_overloaded: ['LINE_1'],
+            });
             const { result } = renderHook(() => useManualSimulation(makeParams({
-                diagrams,
                 wrappedManualActionAdded,
-                result: { active_model: 'random' } as unknown as AnalysisResult,
+                result: { active_model: 'random', lines_overloaded: ['LINE_1'] } as unknown as AnalysisResult,
             })));
 
             await act(async () => { await result.current.handleSimulateUnsimulatedAction('ACT'); });
 
-            expect(diagrams.primeActionDiagram).toHaveBeenCalledWith('ACT', expect.objectContaining({ svg: '<svg/>' }), 1);
+            expect(mockSimulate).toHaveBeenCalledWith('ACT', ['LINE_X'], null, ['LINE_1'], null, null, undefined);
             // Provenance = the model that scored the pin, not "user".
             expect(wrappedManualActionAdded).toHaveBeenCalledWith(
                 'ACT', expect.objectContaining({ max_rho_line: 'LINE_1' }), ['LINE_1'], 'random',
             );
         });
 
-        it('surfaces a stream error event via setError', async () => {
+        it('surfaces what the backend refused via setError', async () => {
             const setError = vi.fn();
-            mockSimStream.mockResolvedValue(ndjson([{ type: 'error', message: 'boom' }]));
+            mockSimulate.mockRejectedValue({ response: { data: { detail: 'boom' } } });
             const { result } = renderHook(() => useManualSimulation(makeParams({ setError })));
 
             await act(async () => { await result.current.handleSimulateUnsimulatedAction('ACT'); });
@@ -114,7 +95,7 @@ describe('useManualSimulation', () => {
         it('sends an antenna aggregate its generators, read from the score params', async () => {
             // `curtail_<antenna_id>` names its antenna, not a generator: after a
             // session reload the backend could not rebuild it from the id alone.
-            mockSimStream.mockResolvedValue(ndjson([]));
+            mockSimulate.mockResolvedValue({ action_id: 'curtail_EVAC_A_1' });
             const scores = {
                 renewable_curtailment: {
                     scores: { curtail_EVAC_A_1: 0.8, curtail_WIND_A: 0.9 },
@@ -131,11 +112,10 @@ describe('useManualSimulation', () => {
             await act(async () => { await result.current.handleSimulateUnsimulatedAction('curtail_EVAC_A_1'); });
             await act(async () => { await result.current.handleSimulateUnsimulatedAction('curtail_WIND_A'); });
 
-            expect(mockSimStream.mock.calls[0][0]).toMatchObject({
-                action_id: 'curtail_EVAC_A_1',
-                action_content: { gens_p: { WIND_A: 81, WIND_B: 27 } },
-            });
-            expect(mockSimStream.mock.calls[1][0].action_content).toBeNull();
+            expect(mockSimulate.mock.calls[0].slice(0, 3)).toEqual([
+                'curtail_EVAC_A_1', ['LINE_X'], { gens_p: { WIND_A: 81, WIND_B: 27 } },
+            ]);
+            expect(mockSimulate.mock.calls[1][2]).toBeNull();
         });
     });
 
@@ -145,7 +125,7 @@ describe('useManualSimulation', () => {
 
             await act(async () => { await result.current.handleSimulateLever({ voltageLevelId: 'VL1', switches: {} }); });
 
-            expect(mockSimStream).not.toHaveBeenCalled();
+            expect(mockSimulate).not.toHaveBeenCalled();
         });
 
         it('errors (no API call) when no contingency is selected', async () => {
@@ -158,39 +138,34 @@ describe('useManualSimulation', () => {
             });
 
             expect(setError).toHaveBeenCalledWith('Select a contingency first.');
-            expect(mockSimStream).not.toHaveBeenCalled();
+            expect(mockSimulate).not.toHaveBeenCalled();
         });
 
-        it('streams the coupling maneuver and registers a user-provenance card', async () => {
-            const diagrams = makeDiagrams();
+        it('simulates the coupling maneuver and registers a user-provenance card', async () => {
             const wrappedManualActionAdded = vi.fn();
-            mockSimStream.mockResolvedValue(ndjson([
-                { type: 'metrics', action_id: 'user_topo_VL1_1', description_unitaire: 'coupling', rho_before: [1], rho_after: [0.8], max_rho: 0.8, max_rho_line: 'LINE_1', is_rho_reduction: true, lines_overloaded: [] },
-                { type: 'diagram', svg: '<svg/>', metadata: '{}', action_id: 'user_topo_VL1_1' },
-            ]));
-            const { result } = renderHook(() => useManualSimulation(makeParams({ diagrams, wrappedManualActionAdded })));
+            mockSimulate.mockResolvedValue({
+                action_id: 'user_topo_VL1_1', description_unitaire: 'coupling', rho_before: [1], rho_after: [0.8],
+                max_rho: 0.8, max_rho_line: 'LINE_1', is_rho_reduction: true, lines_overloaded: [],
+            });
+            const { result } = renderHook(() => useManualSimulation(makeParams({ wrappedManualActionAdded })));
 
             await act(async () => {
                 await result.current.handleSimulateLever({ voltageLevelId: 'VL1', switches: { SW_A: true } });
             });
 
             // Request carries the switch content + the resolved VL id.
-            expect(mockSimStream).toHaveBeenCalledWith(expect.objectContaining({
-                action_content: { switches: { SW_A: true } },
-                voltage_level_id: 'VL1',
-                disconnected_elements: ['LINE_X'],
-            }));
+            expect(mockSimulate).toHaveBeenCalledWith(
+                expect.stringMatching(/^user_topo_VL1_\d+$/), ['LINE_X'], { switches: { SW_A: true } }, null, null, null, 'VL1');
             // Card registered under the backend-canonical id with 'user' provenance.
-            expect(diagrams.primeActionDiagram).toHaveBeenCalledWith('user_topo_VL1_1', expect.objectContaining({ svg: '<svg/>' }), 1);
             expect(wrappedManualActionAdded).toHaveBeenCalledWith(
                 'user_topo_VL1_1', expect.objectContaining({ max_rho: 0.8 }), [], 'user',
             );
         });
 
-        it('surfaces a stream error event via setError and registers no card', async () => {
+        it('surfaces what the backend refused via setError and registers no card', async () => {
             const setError = vi.fn();
             const wrappedManualActionAdded = vi.fn();
-            mockSimStream.mockResolvedValue(ndjson([{ type: 'error', message: 'islanded' }]));
+            mockSimulate.mockRejectedValue({ response: { data: { detail: 'islanded' } } });
             const { result } = renderHook(() =>
                 useManualSimulation(makeParams({ setError, wrappedManualActionAdded })));
 
@@ -210,7 +185,34 @@ describe('useManualSimulation', () => {
 
             await act(async () => { await result.current.handleSimulateSldEdit(); });
 
-            expect(mockSimStream).not.toHaveBeenCalled();
+            expect(mockSimulate).not.toHaveBeenCalled();
+        });
+
+        it("opens the state after in the same SLD, asked for before the card's network diagram", async () => {
+            const calls: string[] = [];
+            const reopenSld = vi.fn((id: string) => { calls.push(`sld ${id}`); });
+            const wrappedManualActionAdded = vi.fn((id: string) => { calls.push(`card ${id}`); });
+            // The backend orders the parts of a combined id its own way.
+            mockSimulate.mockResolvedValue({ action_id: 'ACT_1+user_topo_VL_1', max_rho: 0.8, lines_overloaded: [] });
+            const params = makeParams({
+                diagrams: makeDiagrams({
+                    vlOverlay: overlay({ tab: 'action', actionId: 'ACT_1', switch_states: { SW: false }, hostTab: 'action' }),
+                    reopenSld,
+                }),
+                wrappedManualActionAdded,
+            });
+            const { result } = renderHook(() => useManualSimulation(params));
+            act(() => { result.current.sldTopologyEdit.setEditMode(true); });
+            act(() => { result.current.sldTopologyEdit.toggleSwitch('SW'); });
+
+            await act(async () => { await result.current.handleSimulateSldEdit(); });
+
+            expect(mockSimulate).toHaveBeenCalledWith(
+                expect.stringMatching(/^ACT_1\+user_topo_VL_\d+$/), ['LINE_X'], { switches: { SW: true } }, null, null, null, 'VL');
+            expect(calls).toEqual(['sld ACT_1+user_topo_VL_1', 'card ACT_1+user_topo_VL_1']);
+            expect(reopenSld).toHaveBeenCalledWith('ACT_1+user_topo_VL_1', 'VL', 'action', 'action');
+            expect(result.current.sldTopologyEdit.pendingStates).toEqual({});
+            expect(result.current.sldEditBusy).toBe(false);
         });
     });
 

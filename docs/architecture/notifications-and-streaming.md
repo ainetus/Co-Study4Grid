@@ -115,6 +115,7 @@ completed` event). `ActionFeed` shows a `✕ Cancel` control beside the
 - **QW14** — the highlight pipeline still re-runs on every pan/zoom
   settle (`useDiagramHighlights.ts` dependency churn); independent of D5.
 - Cancellation currently covers the analysis flow (the multi-second
-  operation). The shorter `simulate-and-variant-diagram` streams route
-  through the same `parseNdjsonStream` and could accept a signal too if a
-  cancel affordance is ever wanted there.
+  operation). The shorter `simulate-and-variant-diagram` stream — since
+  2026-12, only for an action of a reloaded session — routes through the
+  same `parseNdjsonStream` and could accept a signal too if a cancel
+  affordance is ever wanted there.

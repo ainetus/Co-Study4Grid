@@ -133,7 +133,9 @@ Co-Study4Grid/
 │   │                              # that lets run_analysis_step1 skip the LF),
 │   │                              # action_patch (extracted action-variant patch
 │   │                              # pipeline — keeps diagram_mixin under the LoC
-│   │                              # ceiling)
+│   │                              # ceiling), state_drawing (what a patch reads of
+│   │                              # a state besides its flows), kept_diagram (the N
+│   │                              # diagram on disk, on the online Space)
 │   └── tests/                 # pytest suite — see tests/CLAUDE.md for the mock layer
 ├── frontend/                  # React 19 + TypeScript 5.9 + Vite 7 frontend
 │   ├── CLAUDE.md              # Frontend-scoped guide (App.tsx hub, hooks, SVG levers)
@@ -503,7 +505,7 @@ guards the reductions documented in
 | GET  | `/api/actions` | Return all available action IDs and descriptions |
 | GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis & Actions tab's Geo view draws over the N-1 NAD, under the action pins |
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
-| POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
+| POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` — an action of a reloaded session, that the server has no result of. A manual simulation calls `/api/simulate-manual-action`, then `/api/action-variant-diagram-patch` |
 | POST | `/api/compute-superposition` | Compute combined effect of two actions (superposition theorem) |
 | GET  | `/api/context-map` | Context tab situation map: zones (RTE regions via `regionCvg`, else countries) with production mix / consumption, inter-zone transfers, neighbour exchanges, European basemap — projected, built from the snapshot taken at `/api/config` (no network lock; served while the NAD is still generating; `capture_id` tells studies apart) |
 | GET  | `/api/context-map/sites?min_mw=` | Context tab production sites of every type but nuclear — the generators of one type in one substation, from `min_mw` MW (200 by default, the Settings threshold) of installed capacity — in the shapes of the nuclear layer, each with its type, capacity and how it was identified (Pmax / plant database / output). Apart from the map so the threshold never rebuilds it |

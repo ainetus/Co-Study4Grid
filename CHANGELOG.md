@@ -54,6 +54,29 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   These branches are now left out, as in the analysis.
 - See [`docs/architecture/shared-network-concurrency.md`](docs/architecture/shared-network-concurrency.md).
 
+### Fixes — the diagrams of a contingency and of an action, as the network is
+
+- The *Contingency (N-1)* tab, and the *Remedial action* one of a suggested
+  action, are drawn from the N diagram already on screen. What the state changed
+  beside the values was missing or wrong, and is now as in a diagram drawn whole:
+  - **the arrow of a flow that reversed** kept its N direction (12 to 57 line
+    ends per diagram);
+  - **the lines out of service before the contingency** were solid on the N-1 tab
+    (160 on an RTE 7000 situation), and a line open at one end was dashed over
+    its whole length: its open half is;
+  - **a substation split or merged by an action** shrank to a dot on the large
+    grids, the circles of its transformers gone;
+  - a line put back in service showed no flow, one that is no longer supplied
+    showed `0`, and the voltage alerts of the substations stayed those of N.
+- Compared element by element with the diagrams pypowsybl draws whole, on 111
+  contingencies and 40 actions of three grids: no difference left.
+- **France fills the view on the RTE 7000 situations.** The far end of the
+  interconnections was drawn far south of the country, which kept the upper half
+  of the diagram. It is now beside their substation, on the border side, and the
+  substations are a quarter larger on screen.
+- See [`docs/performance/history/svg-dom-recycling.md`](docs/performance/history/svg-dom-recycling.md)
+  § "What a patched diagram carries".
+
 ### Features — the suggested actions as they are assessed
 
 - **"Show prioritized actions" from the first assessed action**, instead of
@@ -113,6 +136,21 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   feed.
 - Needs `expert_op4grid_recommender` 0.3.8.post2.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md) § 5.
+
+### Performance — a manual simulation, shown as soon as it is computed
+
+- The card no longer waits for the network diagram, which is drawn as for a
+  suggested action: from the one on screen, with the changes only (0.9 MB
+  instead of 22 MB on the European grid). The figures are the same.
+  - On the European grid, on a laptop: the card after 0.5 s instead of 1.8, its
+    diagram after 0.9 s instead of 1.8 (the first simulation of a study: 0.6 and
+    1.6 s, instead of 2.4).
+  - On the online Space: the card as before, once computed (0.3 to 1.0 s); the
+    diagram after 2.0 s instead of 3.8 on the European grid, 0.9 s instead of
+    4.7 on an RTE 7000 one, 0.7 s instead of 1.2 on the French 225/400 kV one.
+- Going back to one of the last six actions looked at asks the server for
+  nothing.
+- See [`docs/architecture/followups.md`](docs/architecture/followups.md) § FU-4.
 
 ### Performance — a study loaded and drawn sooner
 

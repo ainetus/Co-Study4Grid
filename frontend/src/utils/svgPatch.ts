@@ -12,16 +12,18 @@
 // The pypowsybl NAD always renders with identical layout, node
 // positions, and element IDs when called with `fixed_positions` from
 // `grid_layout.json`. That invariant lets us clone the already-loaded
-// N SVGSVGElement and patch only what actually differs between states:
-//   - N → N-1:  the contingency edge becomes dashed; flow-label
-//               values change on remaining edges; overload set changes.
-//   - N-1 → Action (non-topology-changing):  flow labels change; asset
-//               deltas change; action-target halos are added later by
-//               `applyActionTargetHighlights`.
+// N SVGSVGElement and patch only what differs in the target state, so
+// that the clone reads as the NAD pypowsybl would draw of it:
+//   - the flow values, and the way their arrows point; none on the
+//     branches out of service (`no_flow_edges`);
+//   - the open branches (`disconnected_edges`, `half_open_edges`):
+//     dashed on their open half;
+//   - the buses out of their voltage range (`voltage_alerts`);
+//   - the substations whose buses changed (`vl_subtrees`), which the
+//     server had pypowsybl draw: spliced in at the clone's scale.
 //
-// Topology-changing actions (switch toggles, line reconnections, VL
-// splits/merges) are caught server-side and returned as
-// `{patchable: false}`; the caller must fall back to the full NAD.
+// What the server could not draw is returned as `{patchable: false}`;
+// the caller must fall back to the full NAD.
 //
 // This module exposes two primitives that should be composed by
 // `useDiagrams` and never coupled to React state directly:
@@ -34,11 +36,10 @@
 //                         Distinct from `data-original-text` (owned by
 //                         `applyDeltaVisuals`) so delta-mode and patch
 //                         mutations can coexist without clobbering
-//                         each other's restore paths.
-//   `.nad-disconnected` — class applied to the edge shapes of
-//                         `patch.disconnected_edges`; the CSS rule in
-//                         App.css renders them dashed to match
-//                         pypowsybl's native disconnected-branch look.
+//                         each other's restore paths. The way the arrow
+//                         beside it points follows the restored text.
+//   `.nad-disconnected` — pypowsybl's own class for an open half; the CSS
+//                         rule in App.css renders it dashed.
 //
 // See docs/performance/history/svg-dom-recycling.md for the full
 // rationale and benchmark results.
@@ -47,6 +48,16 @@ import type { DiagramData, DiagramPatch, MetadataIndex } from '../types';
 import { invalidateIdMapCache } from './svgUtils';
 import { resetFlowVisuals } from './svg/loadingVisuals';
 import { removeActionPinLayers } from './svg/actionPinRender';
+import { boostFragment } from './svg/svgBoost';
+
+const DISCONNECTED = 'nad-disconnected';
+const VOLTAGE_FLAGS = { over: 'nad-overvoltage', under: 'nad-undervoltage' } as const;
+
+/** pypowsybl's flow arrows: `in` for a negative flow, `out` otherwise. */
+const FLOW_ARROWS = {
+    in: { css: 'nad-arrow-in', d: 'M-10 -10 H10 L0 10z' },
+    out: { css: 'nad-arrow-out', d: 'M-10 10 H10 L0 -10z' },
+} as const;
 
 /**
  * The data a patched diagram carries from its patch — overloads, flow and
@@ -81,6 +92,15 @@ export const cloneBaseSvg = (baseSvg: SVGSVGElement): SVGSVGElement => {
     return clone;
 };
 
+/** Point the arrow of a flow — its `edgeInfo` group — the way `inwards` says. */
+const pointArrow = (infoEl: Element, inwards: boolean) => {
+    const [from, to] = inwards ? [FLOW_ARROWS.out, FLOW_ARROWS.in] : [FLOW_ARROWS.in, FLOW_ARROWS.out];
+    const arrow = infoEl.querySelector(`.${from.css}`);
+    if (!arrow) return;
+    arrow.classList.replace(from.css, to.css);
+    arrow.setAttribute('d', to.d);
+};
+
 /**
  * Reverse any patch mutations previously applied to `container`.
  *
@@ -88,38 +108,45 @@ export const cloneBaseSvg = (baseSvg: SVGSVGElement): SVGSVGElement => {
  * different patch on the same clone is idempotent.
  */
 const resetPriorPatch = (container: Element) => {
-    // Restore text nodes patched with an absolute flow label.
+    // Restore the flows patched with an absolute value: the text, the way
+    // its arrow points (pypowsybl's, the sign of the text), and the ones
+    // hidden on a branch without a flow.
     container.querySelectorAll('[data-patched-flow]').forEach(el => {
-        const original = el.getAttribute('data-patched-flow');
-        if (original !== null) {
-            el.textContent = original;
-        }
+        const original = el.getAttribute('data-patched-flow') ?? '';
+        el.textContent = original;
         el.removeAttribute('data-patched-flow');
+        const infoEl = el.parentElement;
+        if (!infoEl) return;
+        pointArrow(infoEl, original.startsWith('-'));
+        infoEl.removeAttribute('display');
     });
 
-    // Drop the dashed-disconnected marker.
-    container.querySelectorAll('.nad-disconnected').forEach(el => {
-        el.classList.remove('nad-disconnected');
+    // Drop the dashed-disconnected marker — but on the 3-winding
+    // transformers, which no patch describes.
+    const threeWindings = container.querySelector('.nad-3wt-edges');
+    container.querySelectorAll(`.${DISCONNECTED}`).forEach(el => {
+        if (!threeWindings?.contains(el)) el.classList.remove(DISCONNECTED);
     });
 };
 
 /**
- * Format a flow value (MW or MVar) the same way pypowsybl does for NAD
- * edge-info labels: rounded to whole numbers.
+ * Format a flow value (MW or MVar) the way pypowsybl does for NAD
+ * edge-info labels: rounded to whole numbers, `1,305` past the thousand.
  */
 const formatFlowValue = (value: number): string => {
-    if (!Number.isFinite(value)) return '0';
-    return Math.round(value).toString();
+    const rounded = Math.round(value) || 0;
+    const digits = rounded.toString();
+    return Math.abs(rounded) < 1000 ? digits : digits.replace(/\B(?=(\d{3})+$)/g, ',');
 };
 
 /**
- * Overwrite the active-power label at a single edge terminal. Backs up
- * the original text in `data-patched-flow` so the patch is reversible.
+ * Overwrite the text of a single edge terminal. Backs up the original
+ * in `data-patched-flow` so the patch is reversible.
  *
- * `edgeInfoSvgId` is typically a `<g>` node that wraps a
- * `<foreignObject>` or `<text>` with the numeric label; we descend into
- * it and rewrite every leaf text/foreignObject we find (same DOM
- * traversal as `applyDeltaVisuals`).
+ * `infoEl` is typically a `<g>` node that wraps a `<foreignObject>` or
+ * `<text>` with the numeric label; we descend into it and rewrite every
+ * leaf text/foreignObject we find (same DOM traversal as
+ * `applyDeltaVisuals`).
  */
 const patchEdgeInfoText = (
     infoEl: Element,
@@ -132,6 +159,34 @@ const patchEdgeInfoText = (
         t.textContent = label;
     });
 };
+
+/** Write the flow at a single edge terminal: its value and its arrow. */
+const patchFlow = (infoEl: Element, value: number) => {
+    patchEdgeInfoText(infoEl, formatFlowValue(value));
+    pointArrow(infoEl, value < 0);
+};
+
+/**
+ * Mark a branch as open, as pypowsybl does: the half of the line and the
+ * transformer winding of `openEnd` — of both ends when it is not given, and
+ * the branch itself then —, and what is drawn in the middle: a phase
+ * shifter's arrow, an HVDC line's converters.
+ */
+const markOpen = (edgeEl: Element, openEnd?: number) => {
+    const open = (el: Element | undefined | null) => el?.classList.add(DISCONNECTED);
+    if (openEnd === undefined) open(edgeEl);
+    const halves = edgeEl.querySelectorAll('.nad-edge-path');
+    const windings = edgeEl.querySelectorAll('.nad-winding');
+    for (const end of openEnd === undefined ? [1, 2] : [openEnd]) {
+        open(halves[end - 1]);
+        open(windings[end - 1]);
+    }
+    open(edgeEl.querySelector('.nad-pst-arrow, .nad-hvdc'));
+};
+
+/** The id a bus is drawn under: the base diagram's, or ours for a bus only a redrawn substation has. */
+const busElementId = (metaIndex: MetadataIndex, busId: string): string =>
+    metaIndex.busSvgIds?.get(busId) ?? `nad-bus-${busId}`;
 
 /**
  * Parse a single SVG fragment (e.g. `<g id="nad-vl-X">...</g>`) into
@@ -154,52 +209,46 @@ const parseSvgFragment = (fragment: string): Element | null => {
     }
 };
 
-/**
- * Splice each VL-node subtree from the patch payload into the cloned
- * base diagram. For every `(vlId, { node_svg })` entry we locate the
- * existing `<g id="nad-vl-{vlId}">` in the clone (via the base metadata
- * index), parse the fragment, and swap the element in place. The
- * fragment's `transform` attribute matches the main diagram's
- * position (pypowsybl uses the same `fixed_positions`), so the splice
- * is geometrically identical to a native full-NAD render for that VL.
- *
- * Run BEFORE the disconnected-edges and flow-label passes so those
- * subsequent passes operate on the freshly-spliced DOM (their
- * lookups go through the rebuilt `idMap`).
- *
- * Any per-VL parse / lookup failure is logged and skipped; the rest
- * of the patch still applies. Global failures are caught in the
- * caller, which falls back to the full-NAD endpoint.
- */
-type VlSubtreeEntry = {
-    node_svg: string;
-    node_sub_svg_id: string;
-    edge_fragments?: Record<string, { svg: string; sub_svg_id: string }>;
-};
+type VlSubtreeEntry = NonNullable<DiagramPatch['vl_subtrees']>[string];
 
 /**
- * Import a parsed fragment into the clone's document and replace
- * `oldEl` with it. Rewrites the fragment's root `id` attribute to
- * `targetSvgId` before insertion: pypowsybl assigns positional
- * svgIds per diagram (`nad-vl-0`, `nad-l-3`, ...), so the
- * sub-diagram's ids differ from the main diagram's. Without the
- * rewrite, subsequent `idMap` lookups (halo clone, contingency
- * halo, delta visuals) would fail to find the spliced element and
- * silently skip decorating it.
+ * Import a fragment pypowsybl drew in a focused diagram into the clone, at
+ * the clone's scale: in place of the element `targetSvgId`, or with the
+ * other flows for an edge info, which the clone has none of yet.
+ *
+ * pypowsybl assigns positional svgIds per diagram (`nad-vl-0`, `nad-l-3`,
+ * `17`, ...), so the sub-diagram's ids mean other elements in the main one.
+ * The fragment's root takes `targetSvgId` (else the halo clone, contingency
+ * halo and delta visuals would fail to find it and silently skip decorating
+ * it) and its inner elements lose theirs, but the buses (`buses`: id in the
+ * fragment → bus), whose voltage flag a later patch may move.
  */
-const spliceAndRewriteId = (
+const spliceFragment = (
     clonedSvg: SVGSVGElement,
-    oldEl: Element,
+    metaIndex: MetadataIndex,
+    idMap: Map<string, Element>,
     fragment: string,
     targetSvgId: string,
-    idMap: Map<string, Element>,
+    { buses, isEdgeInfo = false }: { buses?: Record<string, string>; isEdgeInfo?: boolean } = {},
 ): Element | null => {
     const newEl = parseSvgFragment(fragment);
     if (!newEl) return null;
     try {
         const imported = clonedSvg.ownerDocument!.importNode(newEl, true) as Element;
+        imported.querySelectorAll('[id]').forEach(el => {
+            const busId = buses?.[el.id];
+            if (busId === undefined) {
+                el.removeAttribute('id');
+                return;
+            }
+            el.setAttribute('id', busElementId(metaIndex, busId));
+            idMap.set(el.id, el);
+        });
         imported.setAttribute('id', targetSvgId);
-        oldEl.replaceWith(imported);
+        boostFragment(clonedSvg, imported, isEdgeInfo);
+        const oldEl = idMap.get(targetSvgId);
+        if (oldEl) oldEl.replaceWith(imported);
+        else clonedSvg.querySelector('.nad-edge-infos')?.appendChild(imported);
         idMap.set(targetSvgId, imported);
         return imported;
     } catch (e) {
@@ -208,6 +257,23 @@ const spliceAndRewriteId = (
     }
 };
 
+/**
+ * Splice each VL-node subtree from the patch payload into the cloned
+ * base diagram: for every `(vlId, { node_svg })` entry, the
+ * `<g id="nad-vl-{vlId}">` of the clone (via the base metadata index)
+ * is swapped for the fragment. The fragment's `transform` attribute
+ * matches the main diagram's position (pypowsybl uses the same
+ * `fixed_positions`), so the splice is geometrically identical to a
+ * native full-NAD render for that VL.
+ *
+ * Run BEFORE the disconnected-edges and flow-label passes so those
+ * subsequent passes operate on the freshly-spliced DOM (their
+ * lookups go through `idMap`, kept up to date).
+ *
+ * Any per-VL parse / lookup failure is logged and skipped; the rest
+ * of the patch still applies. Global failures are caught in the
+ * caller, which falls back to the full-NAD endpoint.
+ */
 const spliceVlSubtrees = (
     clonedSvg: SVGSVGElement,
     baseMetaIndex: MetadataIndex,
@@ -217,15 +283,11 @@ const spliceVlSubtrees = (
     for (const [vlId, entry] of Object.entries(vlSubtrees)) {
         const nodeMeta = baseMetaIndex.nodesByEquipmentId.get(vlId);
         const targetSvgId = nodeMeta?.svgId ?? `nad-vl-${vlId}`;
-        const oldNodeEl = idMap.get(targetSvgId);
-        if (!oldNodeEl) {
+        if (!idMap.has(targetSvgId)) {
             console.warn('[svgPatch] VL subtree splice — no live node for', vlId, targetSvgId);
             continue;
         }
-        const spliced = spliceAndRewriteId(
-            clonedSvg, oldNodeEl, entry.node_svg, targetSvgId, idMap,
-        );
-        if (!spliced) {
+        if (!spliceFragment(clonedSvg, baseMetaIndex, idMap, entry.node_svg, targetSvgId, { buses: entry.buses })) {
             console.warn('[svgPatch] VL subtree splice — fragment parse failed for', vlId);
             continue;
         }
@@ -233,17 +295,32 @@ const spliceVlSubtrees = (
         // Splice every edge fragment that pypowsybl rendered for this
         // focused sub-diagram. Each one replaces the corresponding
         // edge in the cloned base so the branch's piercing geometry
-        // at the target VL matches the new bus count.
-        const edgeFragments = entry.edge_fragments;
-        if (!edgeFragments) continue;
-        for (const [edgeEqId, edgeEntry] of Object.entries(edgeFragments)) {
+        // at the target VL matches the new bus count. The flows at its
+        // ends stay where the base diagram has them (the boost spread
+        // the overlapping ones); they are added to a branch that had
+        // none.
+        for (const [edgeEqId, edgeEntry] of Object.entries(entry.edge_fragments ?? {})) {
             const edgeMeta = baseMetaIndex.edgesByEquipmentId.get(edgeEqId);
-            if (!edgeMeta || !edgeMeta.svgId) continue;
-            const oldEdgeEl = idMap.get(edgeMeta.svgId);
-            if (!oldEdgeEl) continue;
-            spliceAndRewriteId(
-                clonedSvg, oldEdgeEl, edgeEntry.svg, edgeMeta.svgId, idMap,
-            );
+            if (!edgeMeta?.svgId || !idMap.has(edgeMeta.svgId)) continue;
+            spliceFragment(clonedSvg, baseMetaIndex, idMap, edgeEntry.svg, edgeMeta.svgId);
+            [edgeMeta.edgeInfo1, edgeMeta.edgeInfo2].forEach((info, i) => {
+                const infoSvg = edgeEntry.infos?.[i];
+                if (!info || !infoSvg || idMap.has(info.svgId)) return;
+                spliceFragment(clonedSvg, baseMetaIndex, idMap, infoSvg, info.svgId, { isEdgeInfo: true });
+            });
+        }
+    }
+};
+
+/** Move pypowsybl's voltage flags to the buses out of their range in the target state. */
+const patchVoltageFlags = (
+    metaIndex: MetadataIndex,
+    alerts: NonNullable<DiagramPatch['voltage_alerts']>,
+    idMap: Map<string, Element>,
+) => {
+    for (const side of ['over', 'under'] as const) {
+        for (const busId of alerts[side]) {
+            idMap.get(busElementId(metaIndex, busId))?.classList.add(VOLTAGE_FLAGS[side]);
         }
     }
 };
@@ -292,31 +369,31 @@ export const applyPatchToClone = (
 
     const { edgesByEquipmentId } = baseMetaIndex;
     const idMap = buildSvgIdMap(clonedSvg);
+    const infosOf = (equipmentId: string): (Element | undefined)[] => {
+        const edge = edgesByEquipmentId.get(equipmentId);
+        return [edge?.edgeInfo1, edge?.edgeInfo2].map(info => (info ? idMap.get(info.svgId) : undefined));
+    };
+
+    // The base state's voltage flags, before the substations of this one come in.
+    if (patch.voltage_alerts) {
+        const flags = Object.values(VOLTAGE_FLAGS);
+        clonedSvg.querySelectorAll(flags.map(css => `.${css}`).join(','))
+            .forEach(el => el.classList.remove(...flags));
+    }
 
     // 0. Splice per-VL node subtrees before anything else. When a
-    //    node-merging / node-splitting / coupling action changed
-    //    bus counts at one or more VLs, the backend shipped
-    //    pypowsybl-native `<g id="nad-vl-*">` fragments; we swap
-    //    them into the clone so the concentric multi-circle
-    //    rendering matches the action state. No-op when the
-    //    `vl_subtrees` field is absent or empty.
+    //    node-merging / node-splitting / coupling action — or a
+    //    contingency — changed the buses of one or more VLs, the
+    //    backend shipped pypowsybl-native `<g id="nad-vl-*">`
+    //    fragments; we swap them into the clone so the concentric
+    //    multi-circle rendering matches the target state. No-op when
+    //    the `vl_subtrees` field is absent or empty.
     if (patch.vl_subtrees && Object.keys(patch.vl_subtrees).length > 0) {
         spliceVlSubtrees(clonedSvg, baseMetaIndex, patch.vl_subtrees, idMap);
     }
+    if (patch.voltage_alerts) patchVoltageFlags(baseMetaIndex, patch.voltage_alerts, idMap);
 
-    // 1. Mark disconnected edges (N-1 contingency line, or any extra
-    //    edges flagged by the action patch) as dashed. The CSS rule in
-    //    App.css renders `.nad-disconnected` with `stroke-dasharray`,
-    //    matching pypowsybl's native disconnected-branch look.
-    const disconnected = patch.disconnected_edges ?? [];
-    for (const equipmentId of disconnected) {
-        const edge = edgesByEquipmentId.get(equipmentId);
-        if (!edge || !edge.svgId) continue;
-        const el = idMap.get(edge.svgId);
-        if (el) el.classList.add('nad-disconnected');
-    }
-
-    // 2. Overwrite absolute flow labels. The N SVG embeds N-state flow
+    // 1. Overwrite absolute flow labels. The N SVG embeds N-state flow
     //    values inside each edge's edgeInfo1/edgeInfo2; the patch
     //    carries the target-state absolute values we must render.
     const absFlows = patch.absolute_flows;
@@ -324,22 +401,32 @@ export const applyPatchToClone = (
         const p1 = absFlows.p1;
         const p2 = absFlows.p2 ?? {};
         for (const edgeId in p1) {
-            const edge = edgesByEquipmentId.get(edgeId);
-            if (!edge) continue;
-
-            const info1Id = edge.edgeInfo1?.svgId;
-            if (info1Id) {
-                const infoEl = idMap.get(info1Id);
-                if (infoEl) patchEdgeInfoText(infoEl, formatFlowValue(p1[edgeId]));
-            }
-
-            const info2Id = edge.edgeInfo2?.svgId;
+            const [info1, info2] = infosOf(edgeId);
+            if (info1) patchFlow(info1, p1[edgeId]);
             const p2Val = p2[edgeId];
-            if (info2Id && p2Val !== undefined) {
-                const infoEl = idMap.get(info2Id);
-                if (infoEl) patchEdgeInfoText(infoEl, formatFlowValue(p2Val));
-            }
+            if (info2 && p2Val !== undefined) patchFlow(info2, p2Val);
         }
+    }
+
+    //    pypowsybl writes none on a branch without a flow (out of
+    //    service, de-energised): hidden, the text emptied for the
+    //    readers of the values.
+    for (const equipmentId of patch.no_flow_edges ?? []) {
+        for (const info of infosOf(equipmentId)) {
+            if (!info) continue;
+            patchEdgeInfoText(info, '');
+            info.setAttribute('display', 'none');
+        }
+    }
+
+    // 2. Mark the open branches — out of service before the contingency,
+    //    the contingency itself, any the action opened. The CSS rule in
+    //    App.css renders `.nad-disconnected` with `stroke-dasharray`,
+    //    matching pypowsybl's native disconnected-branch look.
+    for (const equipmentId of patch.disconnected_edges ?? []) {
+        const svgId = edgesByEquipmentId.get(equipmentId)?.svgId;
+        const el = svgId ? idMap.get(svgId) : undefined;
+        if (el) markOpen(el, patch.half_open_edges?.[equipmentId]);
     }
 
     // 3. Invalidate the cached idMap for any container the clone is
