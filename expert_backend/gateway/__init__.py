@@ -17,6 +17,8 @@ one player's crash or out-of-memory kill ends only that player's study.
 - :mod:`.pool` — seats (session → worker), warm spares, a fresh worker at
   every study load, idle eviction, memory watchdog.
 - :mod:`.proxy` — streaming pass-through to a worker.
+- :mod:`.prepare` — the N diagrams of the game's grids, drawn while the image is
+  built.
 - :mod:`.app` — the gateway's FastAPI app; ``python -m expert_backend.gateway``.
 
 Design and measurements: ``docs/architecture/multi-player-space-design.md``.

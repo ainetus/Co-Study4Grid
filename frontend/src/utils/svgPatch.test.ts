@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { patchDiagramFields, cloneBaseSvg, applyPatchToClone } from './svgPatch';
+import { buildMetadataIndex } from './svg/metadataIndex';
 import type { DiagramPatch, MetadataIndex, EdgeMeta } from '../types';
 
 //
@@ -489,5 +490,203 @@ describe('applyPatchToClone', () => {
 
         const clone = cloneBaseSvg(base);
         expect(() => applyPatchToClone(clone, meta, patch)).not.toThrow();
+    });
+});
+
+//
+// The shapes below are the ones pypowsybl 1.12+ emits (checked against the
+// real library by expert_backend/tests/test_state_drawing.py): a patched
+// clone has to read as the diagram it would draw of the target state.
+//
+const OUT = 'class="nad-active nad-arrow-out" d="M-10 10 H10 L0 -10z"';
+const IN = 'class="nad-active nad-arrow-in" d="M-10 -10 H10 L0 10z"';
+const info = (id: string, arrow: string, value: string) =>
+    `<g id="${id}" transform="translate(5,5)"><path transform="rotate(90)" ${arrow}/><text>${value}</text></g>`;
+
+const NAD = `<svg xmlns="http://www.w3.org/2000/svg">
+    <g class="nad-vl-nodes">
+        <g id="0" transform="translate(0,0)" class="nad-vl300to500">
+            <circle r="27.50" id="1" class="nad-bus-0 nad-busnode nad-overvoltage"/>
+        </g>
+        <g id="2" transform="translate(9,9)" class="nad-vl180to300">
+            <circle r="27.50" id="3" class="nad-bus-0 nad-busnode"/>
+        </g>
+    </g>
+    <g class="nad-branch-edges">
+        <g id="10"><polyline class="nad-edge-path half1"/><polyline class="nad-edge-path half2"/></g>
+        <g id="11" class="nad-disconnected">
+            <polyline class="nad-disconnected nad-edge-path"/><polyline class="nad-disconnected nad-edge-path"/>
+        </g>
+        <g id="12"><polyline class="nad-edge-path half1"/><polyline class="nad-edge-path half2"/>
+            <g><circle class="nad-winding w1"/><circle class="nad-winding w2"/><path class="nad-pst-arrow"/></g>
+        </g>
+        <g id="13" class="nad-hvdc-edge"><polyline class="nad-edge-path half1"/><polyline class="nad-edge-path half2"/>
+            <g><polyline class="nad-hvdc"/></g>
+        </g>
+    </g>
+    <g class="nad-3wt-edges"><g id="14" class="nad-disconnected"><polyline class="nad-disconnected"/></g></g>
+    <g class="nad-edge-infos">
+        ${info('20', OUT, '1,305')}${info('21', IN, '-1,297')}${info('24', OUT, '30')}${info('25', IN, '-30')}
+        ${info('26', OUT, '100')}${info('27', IN, '-98')}
+    </g>
+</svg>`;
+
+const NAD_METADATA = {
+    nodes: [{ equipmentId: 'VL_A', svgId: '0', x: 0, y: 0 }, { equipmentId: 'VL_B', svgId: '2', x: 9, y: 9 }],
+    busNodes: [{ equipmentId: 'VL_A_0', svgId: '1' }, { equipmentId: 'VL_B_0', svgId: '3' }],
+    edges: [
+        { equipmentId: 'LINE', svgId: '10', node1: '0', node2: '2', edgeInfo1: { svgId: '20' }, edgeInfo2: { svgId: '21' } },
+        { equipmentId: 'OUT_OF_SERVICE', svgId: '11', node1: '0', node2: '2' },
+        { equipmentId: 'PST', svgId: '12', node1: '0', node2: '2', edgeInfo1: { svgId: '24' }, edgeInfo2: { svgId: '25' } },
+        { equipmentId: 'HVDC', svgId: '13', node1: '0', node2: '2', edgeInfo1: { svgId: '26' }, edgeInfo2: { svgId: '27' } },
+    ],
+};
+
+describe('applyPatchToClone — as pypowsybl draws the target state', () => {
+    const base = () => new DOMParser().parseFromString(NAD, 'image/svg+xml').documentElement as unknown as SVGSVGElement;
+    const metaIndex = buildMetadataIndex(NAD_METADATA)!;
+    const flows = (p1: Record<string, number>, p2: Record<string, number> = {}) => ({ ...emptyAbsoluteFlows(p1), p2 });
+    const patchOf = (fields: Partial<DiagramPatch>): DiagramPatch => ({
+        patchable: true, lf_converged: true, lf_status: 'CONVERGED', ...fields,
+    });
+    const el = (svg: SVGSVGElement, id: string) => svg.querySelector(`[id="${id}"]`)!;
+    const flowAt = (svg: SVGSVGElement, id: string) => {
+        const arrow = el(svg, id).querySelector('path')!;
+        return [el(svg, id).querySelector('text')!.textContent, arrow.getAttribute('class'), arrow.getAttribute('d')];
+    };
+    const AS_OUT = ['nad-active nad-arrow-out', 'M-10 10 H10 L0 -10z'];
+    const AS_IN = ['nad-active nad-arrow-in', 'M-10 -10 H10 L0 10z'];
+    const openShapes = (svg: SVGSVGElement, id: string) =>
+        [el(svg, id), ...el(svg, id).querySelectorAll('*')]
+            .filter(e => e.classList.contains('nad-disconnected'))
+            .map(e => e.getAttribute('class')!.replace(/ ?nad-(disconnected|edge-path|winding)/g, '').trim() || e.tagName);
+
+    it('turns the arrow of a flow that reversed, and groups the thousands', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({ absolute_flows: flows({ LINE: -2101.4 }, { LINE: 2110.6 }) }));
+        expect(flowAt(svg, '20')).toEqual(['-2,101', ...AS_IN]);
+        expect(flowAt(svg, '21')).toEqual(['2,111', ...AS_OUT]);
+
+        // A patch without this line: back to the base diagram's, arrow included.
+        applyPatchToClone(svg, metaIndex, patchOf({ absolute_flows: flows({}) }));
+        expect(flowAt(svg, '20')).toEqual(['1,305', ...AS_OUT]);
+        expect(flowAt(svg, '21')).toEqual(['-1,297', ...AS_IN]);
+    });
+
+    it('reads a flow that rounds to nothing as 0', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({ absolute_flows: flows({ LINE: -0.3 }, { LINE: NaN }) }));
+        expect(flowAt(svg, '20')).toEqual(['0', ...AS_IN]);
+        expect(flowAt(svg, '21')).toEqual(['0', ...AS_OUT]);
+    });
+
+    it('dashes the open half alone of a branch open at one end, its flows kept', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({
+            disconnected_edges: ['LINE', 'PST'],
+            half_open_edges: { LINE: 1, PST: 2 },
+            absolute_flows: flows({ LINE: 0, PST: 1 }, { LINE: 1.2, PST: 0 }),
+        }));
+        expect(openShapes(svg, '10')).toEqual(['half1']);
+        expect(openShapes(svg, '12')).toEqual(['half2', 'w2', 'nad-pst-arrow']);
+        expect(flowAt(svg, '21')[0]).toBe('1');
+        expect(el(svg, '21').hasAttribute('display')).toBe(false);
+    });
+
+    it('dashes a branch open at both ends altogether, and writes no flow on one that has none', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({
+            disconnected_edges: ['LINE', 'HVDC'], half_open_edges: {}, no_flow_edges: ['LINE', 'PST'],
+            absolute_flows: flows({ LINE: 0, PST: 0, HVDC: 0 }, { LINE: 0, PST: 0, HVDC: 0 }),
+        }));
+        expect(openShapes(svg, '10')).toEqual(['g', 'half1', 'half2']);
+        expect(openShapes(svg, '13')).toEqual(['nad-hvdc-edge', 'half1', 'half2', 'nad-hvdc']);
+        ['20', '21', '24', '25'].forEach(id => {
+            expect(el(svg, id).getAttribute('display')).toBe('none');
+            expect(flowAt(svg, id)[0]).toBe('');
+        });
+        expect(el(svg, '26').hasAttribute('display')).toBe(false);
+        expect(flowAt(svg, '26')).toEqual(['0', ...AS_OUT]);
+
+        // Back in service.
+        applyPatchToClone(svg, metaIndex, patchOf({ absolute_flows: flows({ LINE: 12 }, { LINE: -12 }) }));
+        expect(openShapes(svg, '10')).toEqual([]);
+        expect(el(svg, '20').hasAttribute('display')).toBe(false);
+        expect(flowAt(svg, '21')).toEqual(['-12', ...AS_IN]);
+    });
+
+    it('leaves the 3-winding transformers, which no patch describes, as they are', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({ disconnected_edges: [], half_open_edges: {} }));
+        expect(svg.querySelectorAll('.nad-3wt-edges .nad-disconnected')).toHaveLength(2);
+        expect(openShapes(svg, '11')).toEqual([]);
+    });
+
+    it('moves the voltage flags to the buses of the target state', () => {
+        const svg = cloneBaseSvg(base());
+        applyPatchToClone(svg, metaIndex, patchOf({ voltage_alerts: { over: [], under: ['VL_B_0', 'ELSEWHERE_0'] } }));
+        expect(el(svg, '1').getAttribute('class')).toBe('nad-bus-0 nad-busnode');
+        expect(el(svg, '3').getAttribute('class')).toBe('nad-bus-0 nad-busnode nad-undervoltage');
+    });
+
+    describe('a redrawn substation', () => {
+        // A focused diagram numbers its own elements: its `1`, `3`, `10` are not the main one's.
+        const split = patchOf({
+            absolute_flows: flows({ OUT_OF_SERVICE: 40 }, { OUT_OF_SERVICE: -40 }),
+            voltage_alerts: { over: ['VL_A_7'], under: [] },
+            vl_subtrees: {
+                VL_A: {
+                    node_svg: '<g id="10" transform="translate(0,0)"><circle r="27.50" id="1" class="nad-busnode"/>'
+                        + '<path id="3" class="nad-busnode nad-overvoltage"/><path id="4"/></g>',
+                    node_sub_svg_id: '10',
+                    buses: { 1: 'VL_A_0', 3: 'VL_A_7' },
+                    edge_fragments: {
+                        LINE: { svg: '<g id="5"/>', sub_svg_id: '5', infos: [info('6', OUT, '7'), info('8', IN, '-7')] },
+                        OUT_OF_SERVICE: {
+                            svg: '<g id="2"><polyline class="nad-edge-path"/><polyline class="nad-edge-path"/>'
+                                + '<g><circle cx="7" cy="8" r="20"/><circle cx="9" cy="8" r="20"/></g></g>',
+                            sub_svg_id: '2',
+                            infos: [info('0', OUT, '41'), info('11', IN, '-41')],
+                        },
+                    },
+                },
+            },
+        });
+
+        it('comes in under the ids of the main diagram, its buses findable by the next patch', () => {
+            const svg = cloneBaseSvg(base());
+            applyPatchToClone(svg, metaIndex, split);
+            const ids = Array.from(svg.querySelectorAll('[id]'), e => e.id);
+            expect(new Set(ids).size).toBe(ids.length);
+            expect(el(svg, '12').querySelector('.half1')).not.toBeNull();
+            expect(el(svg, '0').querySelectorAll('.nad-overvoltage')).toHaveLength(1);
+
+            // The bus the base diagram does not have loses its flag, the other one takes it.
+            applyPatchToClone(svg, metaIndex, patchOf({ voltage_alerts: { over: ['VL_A_0'], under: [] } }));
+            expect(Array.from(el(svg, '0').children, e => e.classList.contains('nad-overvoltage'))).toEqual([true, false, false]);
+        });
+
+        it('brings the flows of a branch the base diagram has none on', () => {
+            const svg = cloneBaseSvg(base());
+            applyPatchToClone(svg, metaIndex, split);
+            const { edgeInfo1, edgeInfo2 } = metaIndex.edgesByEquipmentId.get('OUT_OF_SERVICE')!;
+            expect(flowAt(svg, edgeInfo1!.svgId)).toEqual(['40', ...AS_OUT]);
+            expect(flowAt(svg, edgeInfo2!.svgId)).toEqual(['-40', ...AS_IN]);
+            expect(el(svg, edgeInfo1!.svgId).parentElement!.getAttribute('class')).toBe('nad-edge-infos');
+            // The ones it has stay in place.
+            expect(flowAt(svg, '20')).toEqual(['1,305', ...AS_OUT]);
+        });
+
+        it('is drawn at the scale of an enlarged diagram', () => {
+            const enlarged = base();
+            enlarged.setAttribute('data-node-boost', '3.50');
+            const svg = cloneBaseSvg(enlarged);
+            applyPatchToClone(svg, metaIndex, split);
+            const about = (x: number, y: number) => `translate(${x},${y}) scale(3.50) translate(${-x},${-y})`;
+            expect(el(svg, '0').getAttribute('transform')).toBe(`translate(0,0) ${about(0, 0)}`);
+            expect(el(svg, '11').querySelector('g')!.getAttribute('transform')!.trim()).toBe(about(7, 8));
+            const { edgeInfo1 } = metaIndex.edgesByEquipmentId.get('OUT_OF_SERVICE')!;
+            expect(el(svg, edgeInfo1!.svgId).getAttribute('transform')).toBe('translate(5,5) scale(3.50)');
+        });
     });
 });

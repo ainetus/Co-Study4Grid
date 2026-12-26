@@ -41,7 +41,9 @@ expert_backend/
 │   ├── workers.py             # - one expert_backend.main process on a Unix socket
 │   ├── worker.py              # - that process's entry point (oom_score_adj)
 │   ├── capacity.py            # - memory budget + per-grid reservation
-│   └── proxy.py               # - streaming pass-through (NDJSON, gzip)
+│   ├── proxy.py               # - streaming pass-through (NDJSON, gzip)
+│   └── prepare.py             # - run while the image is built: the N diagrams of
+│                              #   the game's grids (game_grids.json)
 ├── test_backend.py            # Ad-hoc integration script (not part of pytest)
 ├── services/
 │   ├── __init__.py
@@ -56,7 +58,8 @@ expert_backend/
 │   │                              # numerics to services/diagram/ helpers
 │   ├── diagram/                   # PR #104 decomposition (ex-diagram_mixin):
 │   │   ├── layout_cache.py        # - (path, mtime)-keyed grid_layout.json loader
-│   │   ├── layout_completion.py   # - positions for the VLs the layout misses
+│   │   ├── layout_completion.py   # - positions for the VLs the layout misses,
+│   │   │                          #   and the far end of the border lines
 │   │   │                          #   (substation siblings, else electrical
 │   │   │                          #   neighbours; isolated VLs parked) and
 │   │   │                          #   spreads the VLs it stacks on one point,
@@ -83,14 +86,18 @@ expert_backend/
 │   │   │                          #   (build_prewarmed_obs) — drives the
 │   │   │                          #   _cached_obs_n1 cache that lets
 │   │   │                          #   run_analysis_step1 skip the LF
+│   │   ├── state_drawing.py       # - what a patch reads of a state besides
+│   │   │                          #   its flows (StateDrawing): open branch
+│   │   │                          #   ends, branches without a flow, voltage
+│   │   │                          #   flags, border / tie / HVDC lines; and
+│   │   │                          #   the VLs to redraw (other buses)
+│   │   ├── kept_diagram.py        # - the N diagram kept on disk from one player's
+│   │   │                          #   process to the next (online Space)
 │   │   └── action_patch.py        # - /api/action-variant-diagram-patch
 │   │                              #   pipeline (PR #108): snapshot capture,
-│   │                              #   VL topology diff, focused-NAD subtree
-│   │                              #   extraction, payload orchestrator.
-│   │                              #   compute_vl_topology_diff +
-│   │                              #   get_disconnected_branches_from_snapshot
-│   │                              #   stay re-exported as static methods on
-│   │                              #   DiagramMixin for test backwards-compat.
+│   │                              #   the VLs to redraw as focused-NAD
+│   │                              #   subtrees (redraw_voltage_levels, shared
+│   │                              #   with the N-1 patch), payload orchestrator
 │   ├── analysis_mixin.py          # Two-step orchestrator — delegates pure
 │   │                              # numerics to services/analysis/ helpers
 │   ├── analysis/                  # PR #104 decomposition (ex-analysis_mixin):
@@ -173,7 +180,11 @@ expert_backend/
 │   │                              # @with_network_lock_stream decorators over
 │   │                              # the variant-switching entry points. See the
 │   │                              # "Concurrency ownership" section below.
-│   ├── study_gc.py                # freeze_study (end of /api/config) /
+│   ├── study_env.py               # n_state_solved_at_load: the N state the
+│   │                              # library's environment solved at load, taken for
+│   │                              # the diagrams' instead of solving it again
+│   ├── study_gc.py                # pause / resume_collections (around a load),
+│   │                              # freeze_study (end of /api/config) /
 │   │                              # unfreeze_study (reset()): the loaded study
 │   │                              # kept out of the garbage collector's way
 │   ├── api_errors.py              # D2 (2026-07) — unified {detail, code} error
@@ -266,7 +277,8 @@ expert_backend/
 │   │   └── resources/europe_countries.geojson  # Natural Earth outlines
 │   ├── gzip_response.py           # Per-endpoint gzip helpers (moved out of
 │   │                              # main.py for the size ceiling; re-imported there
-│   │                              # as _maybe_gzip_json / _maybe_gzip_svg_text)
+│   │                              # as _maybe_gzip_json / _maybe_gzip_svg_text);
+│   │                              # CompressedDiagram, a body kept as it is sent
 │   ├── game_solutions.py          # Game Mode solution capitalisation store —
 │   │                              # shared per-(network, contingency) JSON base
 │   │                              # (novelty/bonus + usage frequencies) behind
@@ -330,10 +342,10 @@ expert_backend/
 │   │                              # switch_names (node-breaker bay walk),
 │   │                              # manual_action_names (describe_manual_action).
 │   │                              # See docs/features/sld-diagram-feeder-labels.md § 4
-│   ├── atomic_io.py               # write_json_atomic: temp file + os.replace,
-│                                  # for data files several players' worker
-│                                  # processes read (the auto-generated disco_
-│                                  # action file)
+│   ├── atomic_io.py               # write_json_atomic / write_bytes_atomic: temp
+│                                  # file + os.replace, for files several players'
+│                                  # worker processes read (the auto-generated
+│                                  # disco_ action file, the kept N diagrams)
 │   └── sanitize.py                # NumPy → native-Python recursive coercion
 │                                  # (`sanitize_for_json`)
 ├── recommenders/               # Pluggable recommendation-model subsystem:
@@ -502,10 +514,17 @@ design, measurements and the options it was chosen over:
   worker's one player. Any NEW per-study state still belongs on the
   service and in `reset()`. Data files several workers read must be
   written atomically (`services/atomic_io.write_json_atomic`).
+- **The N diagram of a grid is drawn once** for all the players, when
+  `COSTUDY4GRID_KEPT_DIAGRAMS_DIR` names a folder (the `Dockerfile` does):
+  `services/diagram/kept_diagram.py`, under a key made of the files, the settings
+  and the code. `gateway/prepare.py` draws those of the game while the image is
+  built. **Nothing else is kept or calculated ahead**: *Analyze & Suggest* always
+  runs for real, its model and settings being meant to change.
 - Tests: `tests/test_gateway.py` (stub workers in process + a live gateway
   with real worker processes), `tests/test_gateway_failures.py` (workers that
   never start, die mid-request or ignore SIGTERM; draining, housekeeping,
-  entry points), `tests/test_gateway_support.py`; real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
+  entry points), `tests/test_gateway_support.py`, `tests/test_gateway_prepare.py`;
+  real-backend acceptance: `scripts/game_mode/repro_two_player_interference.py --url …
   --session-prefix` (exit 0).
 
 ## API error contract (D2, 2026-07)
@@ -579,6 +598,7 @@ follow-ups in
   `_analysis_context`, `_saved_computed_pairs`, `_cached_obs_n*`,
   `_cached_env_context`, `_initial_pst_taps`,
   `_lf_status_by_variant`, `_layout_cache`, `_completed_layout_cache`,
+  `_n_drawing_cache`,
   `_prefetched_base_nad*`, `_overflow_layout_mode` (back to
   `"hierarchical"`), `_overflow_layout_cache` (empty dict),
   `_last_step2_context`, `_last_step2_signature`. Adding a new instance-level cache?
@@ -586,7 +606,9 @@ follow-ups in
   `_layout_cache` regression fixed on
   `claude/fix-grid-layout-reset-8TYEV`).
 
-- **Garbage collector**: `/api/config` ends with `freeze_study()`
+- **Garbage collector**: `/api/config` loads the study without automatic
+  collections (`pause_collections()` / `resume_collections()`: nearly all it makes
+  stays), then ends with `freeze_study()`
   (`services/study_gc.py`): the study leaves the collector's view, which
   would walk its several hundred thousand objects at every full collection.
   `reset()` starts with `unfreeze_study()`: what is frozen and holds itself
@@ -617,7 +639,9 @@ Diagram & topology:
   metadata as the full endpoints but omit the multi-MB SVG body. The
   frontend's `utils/svgPatch.ts` clones the already-mounted N-state
   SVG and patches it with this delta — ~80 % faster tab switches on
-  the ~12 MB French NAD. See
+  the ~12 MB French NAD. The patched clone must read as the full NAD of
+  the state would: what pypowsybl draws of a state is read by
+  `services/diagram/state_drawing.py`. See
   `docs/performance/history/svg-dom-recycling.md`.
 - `POST /api/n-sld` / `/api/contingency-sld` / `/api/action-variant-sld`
   — each response now carries a `switch_states` map (per-VL
@@ -655,11 +679,16 @@ Analysis:
   model-swap fast path. Its results do not replace the actions already
   simulated on the contingency in `_last_result` (each entry records its
   `contingency`): a first guess keeps its variant diagrams, NAD and SLD
-  (`_with_earlier_simulations`). With `stream_actions`, an `action` event per
-  action comes before `result`, as soon as it is assessed
-  (`services/analysis/step2_actions.py`): the action joins `_last_result`
-  first, since a click on its card asks for its diagram. The network lock is
-  held up to each event, free between two.
+  (`_with_earlier_simulations`). With `stream_actions`
+  (`services/analysis/step2_actions.py`), a `suggestions` event names the
+  actions once they are found (the library's `FoundActions`, `announce=True`;
+  `action_cards.action_label`: only what is known before a simulation), then an
+  `action` event per action comes before `result`, as soon as it is assessed:
+  the action joins `_last_result` first, since a click on its card asks for its
+  diagram. The network lock is held up to each event, free between two. With the
+  common run (`COSTUDY4GRID_GROUPED_SIMULATION`), the lines the graph cut are one
+  more action of it (`simulate_with_the_others`), and their card is built from its
+  state (`simulate_manual_action(simulated=…)`).
 - `POST /api/run-analysis` — single-step legacy NDJSON stream.
 - `GET  /api/models` — list registered recommender models.
 - `POST /api/recommender-model` — lightweight swap of the active
@@ -682,8 +711,9 @@ Analysis:
   MANDARINS 400kV: disjoncteur MANDAL71WARAN ouvert"`, raw ids without a
   loaded network).
 - `POST /api/simulate-and-variant-diagram` — combined NDJSON stream
-  emitting `{type:"metrics"}` then `{type:"diagram"}` so the
-  sidebar can update ahead of the SVG.
+  emitting `{type:"metrics"}` then `{type:"diagram"}`: an action of a
+  reloaded session, that the service has no result of. The other manual
+  simulations take their diagram from the action's patch.
 - `POST /api/compute-superposition` — combined-pair effect.
 
 Session & user config:
@@ -795,7 +825,10 @@ transformer with both ends on one node (the recommender's
 How each variant's load flow ended — N's included — is kept in
 `self._lf_status_by_variant` (`_keep_lf_status`), so `get_n1_diagram` and
 the state tables read it (`_lf_status_for_variant`) without re-running the
-load flow.
+load flow. The N variant is a copy of the state that the library's environment
+solved when the study was loaded (`services/study_env.py`): the same load flow
+from the same network, once instead of twice. It solves its own in slow mode, or
+when that load flow did not converge.
 
 `_ensure_n_state_ready()` and `_ensure_n1_state_ready()` are guards
 called at the entry of analysis / simulation endpoints. They join any
@@ -819,7 +852,8 @@ A layout is often older than the network: `_generate_diagram` passes
 level it misses, with the voltage levels it stacks on one point spread apart
 (`services/diagram/layout_completion.py`), cached on
 `_completed_layout_cache` per layout frame + network fingerprint (cleared
-by `reset()` too). Without it pypowsybl's GEOGRAPHICAL layout puts those
+by `reset()` too). So does the far end of each border line (a boundary
+line no tie line joins). Without it pypowsybl's GEOGRAPHICAL layout puts those
 voltage levels on its own scale or at NaN, and the root viewBox turns NaN;
 `nad_render` also recomputes a NaN root viewBox from the finite nodes. See
 [`docs/data/grid-layout-coordinate-scale.md`](../docs/data/grid-layout-coordinate-scale.md)
@@ -832,7 +866,8 @@ after `LAYOUT_FILE_PATH` is set. It:
 1. Pre-warms `self._base_network` in the main thread (so the worker
    sees an O(1) attribute access — no lazy-init race).
 2. Spawns a daemon thread named `NADPrefetch` that calls
-   `self.get_network_diagram()`.
+   `base_diagram(self)`: `self.get_network_diagram()`, read back when it is kept
+   on disk (the online Space, "Multi-player gateway" above).
 3. Stores the result on `_prefetched_base_nad`, errors on
    `_prefetched_base_nad_error`, completion on
    `_prefetched_base_nad_event`.

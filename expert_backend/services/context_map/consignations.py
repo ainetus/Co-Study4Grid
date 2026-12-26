@@ -117,11 +117,12 @@ class _VoltageLevelTopology:
                 parent[find(int(a))] = find(int(b))
         self.members: dict[int, list[tuple[str, str]]] = {}
         self.node_of: dict[str, int] = {}
-        for node, row in nodes.iterrows():
-            element = str(row["connectable_id"] or "")
+        for node, connectable, kind in zip(nodes.index.tolist(), nodes["connectable_id"].tolist(),
+                                           nodes["connectable_type"].tolist()):
+            element = str(connectable or "")
             if element:
                 root = find(int(node))
-                self.members.setdefault(root, []).append((element, str(row["connectable_type"])))
+                self.members.setdefault(root, []).append((element, str(kind)))
                 self.node_of[element] = root
 
     def isolated(self, element: str, voltage_level: str, allowed: set[str]) -> bool | None:

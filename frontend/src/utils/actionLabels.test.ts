@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect } from 'vitest';
-import { actionIdTargets, actionTitle, collectActionTargets, describeTarget, groupTitleTargets, humanizeIds, idTooltip, manualActionVoltageLevel, pinTitles, type ActionTarget } from './actionLabels';
+import { actionIdTargets, actionTitle, collectActionTargets, describeTarget, groupTitleTargets, humanizeIds, idTooltip, manualActionVoltageLevel, pendingTitle, pinTitles, type ActionTarget } from './actionLabels';
 import type { ActionDetail, EdgeMeta, NodeMeta } from '../types';
 
 const names: Record<string, string> = {
@@ -163,6 +163,25 @@ describe('collectActionTargets', () => {
                 opening('T_CRUA5', "Ouverture du transformateur 'CRUA5'"), nodes, edges);
             expect(t.locations).toEqual([{ id: 'VL_400', kind: 'vl' }, { id: 'VL_225', kind: 'vl' }]);
         });
+    });
+});
+
+describe('pendingTitle — a suggestion found, not simulated yet', () => {
+    const title = (id: string, over: Partial<ActionDetail>) =>
+        pendingTitle(id, { description_unitaire: '', action_topology: topo, ...over }, displayName, null, null).text;
+
+    it('names what the action acts on, as its card will', () => {
+        const line = { 'relation_5674501-400': -1 };
+        expect(title('disco_relation_5674501-400', { action_topology: { ...topo, lines_or_bus: line, lines_ex_bus: line } }))
+            .toBe('Branch - MANDAL71WARAN');
+        const shed = { ...topo, loads_p: { 'X_GB_way_1271288345-400': 0 } };
+        expect(title('load_shedding_X_GB_way_1271288345-400', { action_topology: shed })).toBe('Exchange - with GB');
+        const coupler = { ...topo, switches: { SW_COUPL: true }, voltage_level_id: 'VL_way_1271288345-400' } as ActionDetail['action_topology'];
+        expect(title('open_coupler_VL_way_1271288345-400', { action_topology: coupler })).toBe('Coupling - MANDARINS 400kV');
+    });
+
+    it('is empty when nothing it acts on is known', () => {
+        expect(title('6b1c-uuid', { action_topology: undefined })).toBe('');
     });
 });
 

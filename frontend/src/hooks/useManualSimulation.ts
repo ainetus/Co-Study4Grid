@@ -8,33 +8,31 @@
 // Owns the two operator-driven "simulate this action now" flows plus the
 // interactive SLD-edit state they share:
 //   - `handleSimulateUnsimulatedAction` — double-click an un-simulated
-//     recommender pin on the Overflow Geo view → stream a variant + card;
+//     recommender pin on the Overflow Geo view → its card;
 //   - the `useSldTopologyEdit` state, the implicit edit-mode sync, the
 //     debounced target-topology preview, and `handleSimulateSldEdit` —
 //     turn staged breaker toggles + injection retunes into one action.
 //
-// Both consume the shared `parseNdjsonStream` reader (D5) and route
-// failures through the notification store via the injected `setError`.
+// Both route failures through the notification store via the injected
+// `setError`.
 // App keeps ownership of the collaborators (diagrams, the analysis
 // result, the manual-action-added wrapper) and passes them in, so this
 // stays a thin orchestrator rather than a second state hub.
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { api } from '../api';
-import { parseNdjsonStream } from '../utils/ndjsonStream';
 import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage } from '../utils/apiError';
 import { antennaAggregateContent } from '../utils/injectionActions';
 import { useSldTopologyEdit, type SldTopologyEditState } from './useSldTopologyEdit';
 import { sldStateActionId } from './useSldOverlay';
-import type { ActionDetail, AnalysisResult, DiagramData } from '../types';
+import type { ActionDetail, AnalysisResult } from '../types';
 import type { DiagramsState } from './useDiagrams';
 
 export interface ManualSimulationParams {
     diagrams: DiagramsState;
     selectedContingency: string[];
     result: AnalysisResult | null;
-    voltageLevels: string[];
     wrappedManualActionAdded: (
         actionId: string,
         detail: ActionDetail,
@@ -55,22 +53,27 @@ export interface ManualSimulationState {
     /** Debounced target-topology preview SVG (null when nothing is staged). */
     sldPreview: { svg: string; metadata: string | null } | null;
     sldPreviewLoading: boolean;
-    /** Double-click an un-simulated overview pin → stream a variant + card. */
+    /** Double-click an un-simulated overview pin → simulate it into a card. */
     handleSimulateUnsimulatedAction: (actionId: string) => Promise<void>;
     /** Simulate the staged SLD breaker/injection edit as one manual action. */
     handleSimulateSldEdit: () => Promise<void>;
     /**
      * Simulate a coupling maneuver straight from a Game-Mode lever hint —
-     * a fully-specified switch toggle at a resolved voltage level, streamed
+     * a fully-specified switch toggle at a resolved voltage level, simulated
      * into one manual-action card (no SLD staging step).
      */
     handleSimulateLever: (spec: { voltageLevelId: string; switches: Record<string, boolean> }) => Promise<void>;
 }
 
 type SimMetrics = Awaited<ReturnType<typeof api.simulateManualAction>>;
-type SimStreamRequest = Parameters<typeof api.simulateAndVariantDiagramStream>[0];
+interface SimRequest {
+    actionId: string;
+    actionContent: Record<string, unknown> | null;
+    /** Names a switch-only action by its voltage level. */
+    voltageLevelId?: string;
+}
 
-/** Build the enriched ActionDetail card payload from a metrics event. */
+/** Build the enriched ActionDetail card payload from a simulation. */
 function detailFromMetrics(m: SimMetrics): ActionDetail {
     return {
         description_unitaire: m.description_unitaire,
@@ -99,45 +102,23 @@ function detailFromMetrics(m: SimMetrics): ActionDetail {
 }
 
 export function useManualSimulation(params: ManualSimulationParams): ManualSimulationState {
-    const { diagrams, selectedContingency, result, voltageLevels, wrappedManualActionAdded, setError } = params;
+    const { diagrams, selectedContingency, result, wrappedManualActionAdded, setError } = params;
 
-    // Shared "simulate → prime diagram → register card" pipeline used by the
-    // overview-pin and coupling-lever flows. Consumes the NDJSON stream once
-    // (metrics + diagram events), primes the action diagram under the backend-
-    // canonical id, and registers the card. Throws on a stream/metrics error so
-    // callers surface it through `setError`; returns the registered id +
-    // metrics on success. (handleSimulateSldEdit keeps its own copy — it has
-    // extra staging-reset + SLD-retarget concerns around the same core.)
-    const streamSimulateToCard = useCallback(
-        async (req: SimStreamRequest, origin: string): Promise<{ registeredId: string; metrics: SimMetrics }> => {
-            const response = await api.simulateAndVariantDiagramStream(req);
-            let metrics: SimMetrics | null = null;
-            let streamErr: string | null = null;
-            for await (const raw of parseNdjsonStream(response)) {
-                const event = raw as Record<string, unknown>;
-                if (event.type === 'metrics') {
-                    const { type: _t, ...rest } = event;
-                    void _t;
-                    metrics = rest as SimMetrics;
-                } else if (event.type === 'diagram') {
-                    const { type: _t, ...rest } = event;
-                    void _t;
-                    // Register under the id the backend actually stored (it
-                    // canonicalises combined "+" ids) — from the metrics event
-                    // that always precedes the diagram — not the request id.
-                    const registeredId = metrics?.action_id ?? req.action_id;
-                    diagrams.primeActionDiagram(registeredId, rest as unknown as DiagramData & { svg: string }, voltageLevels.length);
-                } else if (event.type === 'error') {
-                    streamErr = (event.message as string) || 'stream error';
-                }
-            }
-            if (streamErr) throw new Error(streamErr);
-            if (!metrics) throw new Error('Stream ended without metrics event');
-            const registeredId = metrics.action_id || req.action_id;
+    // Every flow below: simulate, then register the card under the id the
+    // backend stored the action by (it sorts the parts of a combined "+" id),
+    // so that every later lookup matches. The card does not wait for a diagram:
+    // registering it selects it, and the selection fetches its light one
+    // (useDiagrams.handleActionSelect), as for a suggested card.
+    const simulateToCard = useCallback(
+        async (req: SimRequest, origin: string, beforeCard?: (registeredId: string) => void): Promise<void> => {
+            const metrics = await api.simulateManualAction(
+                req.actionId, selectedContingency, req.actionContent, result?.lines_overloaded ?? null,
+                null, null, req.voltageLevelId);
+            const registeredId = metrics.action_id || req.actionId;
+            beforeCard?.(registeredId);
             wrappedManualActionAdded(registeredId, detailFromMetrics(metrics), metrics.lines_overloaded || [], origin);
-            return { registeredId, metrics };
         },
-        [diagrams, voltageLevels.length, wrappedManualActionAdded],
+        [selectedContingency, result?.lines_overloaded, wrappedManualActionAdded],
     );
 
     const handleSimulateUnsimulatedAction = useCallback(
@@ -151,23 +132,19 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
                 // from the recommender's score table — the operator only triggered
                 // its simulation, so its provenance is the model that scored it,
                 // NOT "user".
-                await streamSimulateToCard({
-                    action_id: actionId,
-                    disconnected_elements: selectedContingency,
+                await simulateToCard({
+                    actionId,
                     // An evacuation-antenna aggregate names its antenna, not a
                     // generator: send its generators so it still simulates
                     // after a session reload. Null for any other action.
-                    action_content: antennaAggregateContent(result?.action_scores, actionId),
-                    lines_overloaded: result?.lines_overloaded ?? null,
-                    target_mw: null,
-                    target_tap: null,
+                    actionContent: antennaAggregateContent(result?.action_scores, actionId),
                 }, result?.active_model || 'expert');
             } catch (e: unknown) {
                 console.error('Unsimulated pin simulation failed:', e);
                 setError(apiErrorMessage(e, 'Simulation failed'));
             }
         },
-        [selectedContingency, result?.lines_overloaded, result?.active_model, result?.action_scores, streamSimulateToCard, setError],
+        [selectedContingency.length, result?.active_model, result?.action_scores, simulateToCard, setError],
     );
 
     const handleSimulateLever = useCallback(
@@ -183,21 +160,13 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
                 voltage_level_id: voltageLevelId, switches, source: 'game_lever',
             });
             try {
-                await streamSimulateToCard({
-                    action_id: actionId,
-                    disconnected_elements: selectedContingency,
-                    action_content: { switches },
-                    lines_overloaded: result?.lines_overloaded ?? null,
-                    target_mw: null,
-                    target_tap: null,
-                    voltage_level_id: voltageLevelId,
-                }, 'user');
+                await simulateToCard({ actionId, actionContent: { switches }, voltageLevelId }, 'user');
             } catch (e: unknown) {
                 console.error('Lever maneuver simulation failed:', e);
                 setError(apiErrorMessage(e, 'Simulation failed'));
             }
         },
-        [selectedContingency, result?.lines_overloaded, streamSimulateToCard, setError],
+        [selectedContingency.length, simulateToCard, setError],
     );
 
     // Interactive SLD topology edit (useSldTopologyEdit). The baseline is
@@ -321,74 +290,16 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
         });
         setSldEditBusy(true);
         try {
-            const response = await api.simulateAndVariantDiagramStream({
-                action_id: actionId,
-                disconnected_elements: selectedContingency,
-                action_content: actionContent,
-                lines_overloaded: result?.lines_overloaded ?? null,
-                target_mw: null,
-                target_tap: null,
-                voltage_level_id: vlName,
+            await simulateToCard({ actionId, actionContent, voltageLevelId: vlName }, 'user', (registeredId) => {
+                sldTopologyEdit.reset();
+                sldTopologyEdit.setEditMode(false);
+                // Switch the SLD overlay straight to the ACTION tab for the
+                // freshly-computed action so the operator sees the post-action
+                // state instead of staying on N-1 — in the same window. Asked
+                // for before the card fetches its network diagram: the backend
+                // draws one at a time, and this is the one looked at.
+                diagrams.reopenSld(registeredId, vlName, 'action', overlay.hostTab ?? undefined);
             });
-            let metrics: Awaited<ReturnType<typeof api.simulateManualAction>> | null = null;
-            let streamErr: string | null = null;
-            for await (const raw of parseNdjsonStream(response)) {
-                const event = raw as Record<string, unknown>;
-                if (event.type === 'metrics') {
-                    const { type: _t, ...rest } = event;
-                    void _t;
-                    metrics = rest as Awaited<ReturnType<typeof api.simulateManualAction>>;
-                } else if (event.type === 'diagram') {
-                    const { type: _t, ...rest } = event;
-                    void _t;
-                    // The backend canonicalises combined ids (sorts the "+"
-                    // parts), so register the diagram under the id it actually
-                    // stored — taken from the metrics event that always precedes
-                    // the diagram event — not the raw request id.
-                    const registeredId = metrics?.action_id ?? actionId;
-                    diagrams.primeActionDiagram(registeredId, rest as unknown as DiagramData & { svg: string }, voltageLevels.length);
-                } else if (event.type === 'error') {
-                    streamErr = (event.message as string) || 'stream error';
-                }
-            }
-            if (streamErr) throw new Error(streamErr);
-            if (!metrics) throw new Error('Stream ended without metrics event');
-            const m = metrics as Awaited<ReturnType<typeof api.simulateManualAction>>;
-            // Backend-canonical id (sorted "+" parts) — use it for the card
-            // and the action-tab focus so every later lookup matches.
-            const registeredId = m.action_id || actionId;
-            const detail: ActionDetail = {
-                description_unitaire: m.description_unitaire,
-                rho_before: m.rho_before,
-                rho_after: m.rho_after,
-                max_rho: m.max_rho,
-                max_rho_line: m.max_rho_line,
-                is_rho_reduction: m.is_rho_reduction,
-                is_islanded: m.is_islanded,
-                n_components: m.n_components,
-                disconnected_mw: m.disconnected_mw,
-                non_convergence: m.non_convergence,
-                lines_overloaded_after: m.lines_overloaded_after,
-                lines_overloaded_after_rho: m.lines_overloaded_after_rho,
-                loading_evolution: m.loading_evolution,
-                half_open_overloads: m.half_open_overloads,
-                switched_branches: m.switched_branches,
-                // Carry the topology so the SLD/NAD highlight marks EVERY affected
-                // feeder of a combined manual action (e.g. a generator redispatch
-                // AND a load shedding at the same VL get highlighted, not just one).
-                action_topology: m.action_topology,
-                load_shedding_details: m.load_shedding_details,
-                curtailment_details: m.curtailment_details,
-                redispatch_details: m.redispatch_details,
-                pst_details: m.pst_details,
-            };
-            wrappedManualActionAdded(registeredId, detail, m.lines_overloaded || [], 'user');
-            sldTopologyEdit.reset();
-            sldTopologyEdit.setEditMode(false);
-            // Switch the SLD overlay straight to the ACTION tab for the
-            // freshly-computed action so the operator sees the post-action
-            // state instead of staying on N-1 — in the same window.
-            diagrams.reopenSld(registeredId, vlName, 'action', overlay.hostTab ?? undefined);
         } catch (e: unknown) {
             console.error('SLD topology edit simulation failed:', e);
             setError(apiErrorMessage(e, 'Simulation failed'));
@@ -396,9 +307,8 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
             setSldEditBusy(false);
         }
     }, [
-        diagrams, sldTopologyEdit, selectedContingency, sldEditBaseActionId,
-        result?.lines_overloaded, voltageLevels.length, wrappedManualActionAdded,
-        setError,
+        diagrams, sldTopologyEdit, selectedContingency.length, sldEditBaseActionId,
+        simulateToCard, setError,
     ]);
 
     return {

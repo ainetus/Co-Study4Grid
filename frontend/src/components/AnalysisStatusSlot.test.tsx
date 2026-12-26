@@ -13,7 +13,8 @@ const props = {
     analysisLoading: true, assessment: null, nFound: 0, displayLocked: false,
     onDisplayPrioritizedActions: vi.fn(), onCancelAnalysis: vi.fn(),
 };
-const progress = { done: 4, total: 15, ready: 4, displayed: false };
+const progress = { done: 4, total: 15, ready: 4, pending: {}, displayed: false };
+const found = { disco_L1: { description_unitaire: "Ouverture de la ligne 'L1'" } };
 
 describe('AnalysisStatusSlot', () => {
     it('only says the analysis runs before the first action is assessed', () => {
@@ -21,6 +22,22 @@ describe('AnalysisStatusSlot', () => {
         expect(screen.getByText('⚙️ Analyzing…')).toBeDisabled();
         expect(screen.queryByTestId('display-prioritized-actions')).toBeNull();
         expect(screen.getByTestId('cancel-analysis')).toBeInTheDocument();
+    });
+
+    it('says it searches for actions once the overflow graph is there', () => {
+        render(<AnalysisStatusSlot {...props} assessment={{ ...progress, done: 0, total: 0, ready: 0 }} />);
+        expect(screen.getByText('⚙️ Analyzing… searching for actions')).toBeInTheDocument();
+        expect(screen.queryByTestId('display-prioritized-actions')).toBeNull();
+    });
+
+    it('offers the actions as soon as they are found, without a word on their ranking', () => {
+        const { rerender } = render(
+            <AnalysisStatusSlot {...props} assessment={{ ...progress, done: 0, ready: 0, pending: found }} />);
+        expect(screen.getByText('⚙️ Analyzing… simulating 15 actions')).toBeInTheDocument();
+        expect(screen.getByTestId('display-prioritized-actions')).toBeEnabled();
+        expect(screen.queryByTestId('provisional-ranking')).toBeNull();
+        rerender(<AnalysisStatusSlot {...props} assessment={{ ...progress, done: 0, total: 1, ready: 0, pending: found }} />);
+        expect(screen.getByText('⚙️ Analyzing… simulating 1 action')).toBeInTheDocument();
     });
 
     it('offers the actions assessed so far, their ranking being provisional', () => {
@@ -39,7 +56,9 @@ describe('AnalysisStatusSlot', () => {
     });
 
     it('stays locked until the first guess, during the analysis too', () => {
-        render(<AnalysisStatusSlot {...props} assessment={progress} displayLocked />);
+        const { rerender } = render(<AnalysisStatusSlot {...props} assessment={progress} displayLocked />);
+        expect(screen.getByTestId('display-prioritized-actions')).toBeDisabled();
+        rerender(<AnalysisStatusSlot {...props} assessment={{ ...progress, done: 0, ready: 0, pending: found }} displayLocked />);
         expect(screen.getByTestId('display-prioritized-actions')).toBeDisabled();
         expect(screen.getByTestId('first-guess-required-hint')).toBeInTheDocument();
     });

@@ -213,6 +213,10 @@ at most is left there.
 
 On the three other grids it saves 0.1 to 0.3 s per analysis.
 
+Since then the load itself runs without automatic collections
+(`pause_collections()`): nearly all it makes stays, so the collector walked it for
+nothing. 0.1 to 0.2 s less per load.
+
 The memory stays the same but for the noise:
 
 | Peak of a session | With 0.3.6.post1 | With the study frozen too | The Space reserves |

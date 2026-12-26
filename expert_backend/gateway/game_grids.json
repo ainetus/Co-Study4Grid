@@ -1,0 +1,62 @@
+[
+  {
+    "network_path": "data/pypsa_eur_eur220_225_380_400/network.xiidm",
+    "action_file_path": "data/pypsa_eur_eur220_225_380_400/actions.json",
+    "layout_path": "data/pypsa_eur_eur220_225_380_400/grid_layout.json"
+  },
+  {
+    "network_path": "data/pypsa_eur_fr225_400/situations/2025-07-01_1100Z_opf/network.xiidm",
+    "action_file_path": "data/pypsa_eur_fr225_400/actions.json",
+    "layout_path": "data/pypsa_eur_fr225_400/grid_layout.json"
+  },
+  {
+    "network_path": "data/pypsa_eur_fr225_400/situations/2025-01-14_0800Z_opf/network.xiidm",
+    "action_file_path": "data/pypsa_eur_fr225_400/actions.json",
+    "layout_path": "data/pypsa_eur_fr225_400/grid_layout.json"
+  },
+  {
+    "network_path": "data/pypsa_eur_fr225_400/network.xiidm",
+    "action_file_path": "data/pypsa_eur_fr225_400/actions.json",
+    "layout_path": "data/pypsa_eur_fr225_400/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte7000_tht/grids/grid_437818d6/network.xiidm",
+    "action_file_path": "data/rte7000_tht/grids/grid_437818d6/actions.json",
+    "layout_path": "data/rte7000_tht/grids/grid_437818d6/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte7000_tht/grids/grid_5384e039/network.xiidm",
+    "action_file_path": "data/rte7000_tht/grids/grid_5384e039/actions.json",
+    "layout_path": "data/rte7000_tht/grids/grid_5384e039/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte7000_tht/grids/grid_5fc376c7/network.xiidm",
+    "action_file_path": "data/rte7000_tht/grids/grid_5fc376c7/actions.json",
+    "layout_path": "data/rte7000_tht/grids/grid_5fc376c7/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte7000_tht/grids/grid_e4e81e29/network.xiidm",
+    "action_file_path": "data/rte7000_tht/grids/grid_e4e81e29/actions.json",
+    "layout_path": "data/rte7000_tht/grids/grid_e4e81e29/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte_matpower/grids/grid_52bf4231/network.xiidm",
+    "action_file_path": "data/rte_matpower/grids/grid_52bf4231/actions.json",
+    "layout_path": "data/rte_matpower/grids/grid_52bf4231/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte_matpower/grids/grid_6be3a179/network.xiidm",
+    "action_file_path": "data/rte_matpower/grids/grid_6be3a179/actions.json",
+    "layout_path": "data/rte_matpower/grids/grid_6be3a179/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte_matpower/grids/grid_b1e24f79/network.xiidm",
+    "action_file_path": "data/rte_matpower/grids/grid_b1e24f79/actions.json",
+    "layout_path": "data/rte_matpower/grids/grid_b1e24f79/grid_layout.json"
+  },
+  {
+    "network_path": "data/rte_matpower/grids/grid_ca0a1d68/network.xiidm",
+    "action_file_path": "data/rte_matpower/grids/grid_ca0a1d68/actions.json",
+    "layout_path": "data/rte_matpower/grids/grid_ca0a1d68/grid_layout.json"
+  }
+]

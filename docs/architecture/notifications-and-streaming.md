@@ -90,7 +90,8 @@ Each run now creates a fresh `AbortController` (kept on a ref in
 An abort is treated as a **cancellation, not a failure**: the catch/
 completion paths check `controller.signal.aborted` and raise an
 `"Analysis cancelled."` info toast (no error toast, no `analysis_step2_
-completed` event). `ActionFeed` shows a `✕ Cancel` control beside the
+completed` event). The cards already displayed stay, and the toast says so; the
+suggestions only named so far go. `ActionFeed` shows a `✕ Cancel` control beside the
 `⚙️ Analyzing…` indicator while a run is in flight (guarded by an optional
 `onCancelAnalysis` prop; `App` wires it to `analysis.cancelAnalysis`).
 
@@ -115,6 +116,7 @@ completed` event). `ActionFeed` shows a `✕ Cancel` control beside the
 - **QW14** — the highlight pipeline still re-runs on every pan/zoom
   settle (`useDiagramHighlights.ts` dependency churn); independent of D5.
 - Cancellation currently covers the analysis flow (the multi-second
-  operation). The shorter `simulate-and-variant-diagram` streams route
-  through the same `parseNdjsonStream` and could accept a signal too if a
-  cancel affordance is ever wanted there.
+  operation). The shorter `simulate-and-variant-diagram` stream — since
+  2026-12, only for an action of a reloaded session — routes through the
+  same `parseNdjsonStream` and could accept a signal too if a cancel
+  affordance is ever wanted there.

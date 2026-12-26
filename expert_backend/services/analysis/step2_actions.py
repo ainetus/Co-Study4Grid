@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable, Generator, Iterator
 from typing import Any
 
+from expert_backend.services.analysis.action_cards import action_label
 from expert_backend.services.antenna_aggregates import antenna_aggregate_descriptions
 from expert_backend.services.sanitize import sanitize_for_json
 
@@ -60,6 +61,20 @@ def _with_assessed(last_result: dict | None, action_id: str, card: Any, continge
     return {**last, "prioritized_actions": {**(last.get("prioritized_actions") or {}), action_id: card}}
 
 
+def _found_event(service: Any, actions: dict[str, Any], shared: dict[str, Any]) -> dict:
+    """The ``suggestions`` event: the actions found, by name, before the first
+    one is simulated — on a large grid, that takes longer than finding them."""
+    entries = service._dict_action or {}
+    return sanitize_for_json({
+        "type": "suggestions", "total": len(actions), **shared,
+        "suggestions": {
+            action_id: action_label(
+                service, action_id, action, (entries.get(action_id) or {}).get("description_unitaire"))
+            for action_id, action in actions.items() if "+" not in action_id
+        },
+    })
+
+
 def stream_assessed_actions(
     service: Any,
     steps: Iterator[Any],
@@ -71,7 +86,8 @@ def stream_assessed_actions(
     ``iter_analysis_step2_discovery``), as soon as it is assessed: its card,
     how many are done, and ``shared`` — what every card needs to be read
     before the ``result`` event. ``enriched`` collects the cards, for that
-    event not to build them again.
+    event not to build them again. A ``suggestions`` event names them all
+    first, when the library announces them.
 
     Each action joins ``_last_result`` before its event: its card is on screen
     while the others are still simulated, and a click on it asks for its
@@ -88,6 +104,11 @@ def stream_assessed_actions(
         except StopIteration as end:
             return end.value, enrichment_time
         started = time.time()
+        if hasattr(step, "actions"):  # the library's FoundActions
+            found = _found_event(service, step.actions, shared)
+            enrichment_time += time.time() - started
+            yield found
+            continue
         service._last_result = _with_assessed(
             service._last_result, step.action_id, step.card, contingency)
         enrich = enrich or make_enricher()

@@ -49,9 +49,7 @@ from expert_backend.services.diagram.layout_cache import load_layout
 from expert_backend.services.diagram.layout_completion import complete_layout_cached
 from expert_backend.services.diagram.action_patch import (
     build_action_patch_payload,
-    compute_vl_topology_diff,
-    extract_vl_subtrees_with_edges,
-    get_disconnected_branches_from_snapshot,
+    redraw_voltage_levels,
 )
 from expert_backend.services.diagram.nad_params import default_nad_parameters
 from expert_backend.services.diagram.nad_render import generate_diagram
@@ -68,6 +66,11 @@ from expert_backend.services.diagram.sld_render import (
     extract_sld_svg_and_metadata,
     extract_vl_injections,
     extract_vl_switch_states,
+)
+from expert_backend.services.diagram.state_drawing import (
+    StateDrawing,
+    read_state_drawing,
+    voltage_levels_to_redraw,
 )
 from expert_backend.services.equipment_names import switch_names
 from typing import TYPE_CHECKING
@@ -189,6 +192,23 @@ class DiagramMixin(_Base):
         limits = side_limits(network)
         self._side_limits_cache = (weakref.ref(network), limits)
         return limits
+
+    def _n_state_drawing(self) -> StateDrawing:
+        """The N state's part in the drawing (``diagram/state_drawing.py``):
+        what the diagram every patch derives from shows. Read once per
+        network object, as the N state does not change."""
+        n = self._get_base_network()
+        cached = getattr(self, "_n_drawing_cache", None)
+        if cached is not None and cached[0]() is n:
+            return cached[1]
+        original_variant = n.get_working_variant_id()
+        n.set_working_variant(self._get_n_variant())
+        try:
+            drawing = read_state_drawing(n)
+        finally:
+            n.set_working_variant(original_variant)
+        self._n_drawing_cache = (weakref.ref(n), drawing)
+        return drawing
 
     def _get_asset_flows(self, network):
         return get_asset_flows(network)
@@ -396,10 +416,10 @@ class DiagramMixin(_Base):
     # saving ~2-4 s of pypowsybl NAD generation and ~20-28 MB of SVG
     # transfer + parse per call on large grids.
     #
-    # Topology-changing actions (switch opens, line reconnections) are
-    # flagged `patchable: false` so the frontend falls back to the full
-    # NAD endpoint — pypowsybl's concentric multi-circle VL node
-    # rendering cannot be faithfully reproduced by DOM patching.
+    # The substations a state changes the buses of travel in the patch,
+    # drawn by pypowsybl (`vl_subtrees`); when they cannot be, the patch is
+    # flagged `patchable: false` and the frontend falls back to the full
+    # NAD endpoint.
     #
     # See docs/performance/history/svg-dom-recycling.md for the full
     # rationale and benchmark results.
@@ -441,6 +461,22 @@ class DiagramMixin(_Base):
                 "lf_status": lf_status,
                 "disconnected_edges": list(norm),
             }
+            # The open ends (the branches out of service before the
+            # contingency included), the voltage flags, and the substations
+            # it changed the buses of.
+            drawing = StateDrawing()
+            try:
+                drawing = read_state_drawing(n)
+                n_drawing = self._n_state_drawing()
+                payload.update(drawing.patch_fields())
+                payload["vl_subtrees"] = redraw_voltage_levels(
+                    n, voltage_levels_to_redraw(drawing, n_drawing),
+                    generate_diagram=self._generate_diagram,
+                )
+            except Exception as e:
+                logger.warning("Warning: Failed to read the contingency's drawing: %s", e)
+            if payload.get("vl_subtrees", {}) is None:
+                payload.update(patchable=False, reason="vl_topology_changed")
 
             try:
                 cont_flows = self._get_network_flows(n)
@@ -456,8 +492,8 @@ class DiagramMixin(_Base):
 
                 deltas = self._compute_deltas(cont_flows, base_flows)
                 payload["absolute_flows"] = {
-                    "p1": cont_flows["p1"],
-                    "p2": cont_flows["p2"],
+                    "p1": {**cont_flows["p1"], **drawing.p1},
+                    "p2": {**cont_flows["p2"], **drawing.p2},
                     "q1": cont_flows["q1"],
                     "q2": cont_flows["q2"],
                     "vl1": cont_flows["vl1"],
@@ -519,28 +555,6 @@ class DiagramMixin(_Base):
         norm = self._normalize_contingency_elements(disconnected_elements)
         logger.info(f"[RECO] Contingency patch payload for {norm}...")
         return self._build_contingency_patch_payload(norm)
-
-    # Action-variant patch pipeline lives in
-    # ``services/diagram/action_patch.py`` — the three helpers below
-    # are thin static-method wrappers kept on the mixin so that
-    # ``tests/test_diagram_patch_helpers.py`` (which calls them as
-    # ``DiagramMixin._compute_vl_topology_diff`` etc.) keeps working
-    # without churn.
-
-    @staticmethod
-    def _compute_vl_topology_diff(action_buses_snap, n1_network):
-        return compute_vl_topology_diff(action_buses_snap, n1_network)
-
-    def _extract_vl_subtrees_with_edges(self, action_network, vl_ids):
-        return extract_vl_subtrees_with_edges(
-            action_network, vl_ids, generate_diagram=self._generate_diagram,
-        )
-
-    @staticmethod
-    def _get_disconnected_branches_from_snapshot(action_lines_conn_snap, action_trafos_conn_snap):
-        return get_disconnected_branches_from_snapshot(
-            action_lines_conn_snap, action_trafos_conn_snap,
-        )
 
     @with_network_lock
     def get_action_variant_diagram_patch(self, action_id: str) -> dict:

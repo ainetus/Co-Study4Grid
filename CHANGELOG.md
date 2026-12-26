@@ -54,10 +54,33 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   These branches are now left out, as in the analysis.
 - See [`docs/architecture/shared-network-concurrency.md`](docs/architecture/shared-network-concurrency.md).
 
+### Fixes — the diagrams of a contingency and of an action, as the network is
+
+- The *Contingency (N-1)* tab, and the *Remedial action* one of a suggested
+  action, are drawn from the N diagram already on screen. What the state changed
+  beside the values was missing or wrong, and is now as in a diagram drawn whole:
+  - **the arrow of a flow that reversed** kept its N direction (12 to 57 line
+    ends per diagram);
+  - **the lines out of service before the contingency** were solid on the N-1 tab
+    (160 on an RTE 7000 situation), and a line open at one end was dashed over
+    its whole length: its open half is;
+  - **a substation split or merged by an action** shrank to a dot on the large
+    grids, the circles of its transformers gone;
+  - a line put back in service showed no flow, one that is no longer supplied
+    showed `0`, and the voltage alerts of the substations stayed those of N.
+- Compared element by element with the diagrams pypowsybl draws whole, on 111
+  contingencies and 40 actions of three grids: no difference left.
+- **France fills the view on the RTE 7000 situations.** The far end of the
+  interconnections was drawn far south of the country, which kept the upper half
+  of the diagram. It is now beside their substation, on the border side, and the
+  substations are a quarter larger on screen.
+- See [`docs/performance/history/svg-dom-recycling.md`](docs/performance/history/svg-dom-recycling.md)
+  § "What a patched diagram carries".
+
 ### Features — the suggested actions as they are assessed
 
-- **"Show prioritized actions" from the first assessed action**, instead of
-  after the last one: the feed says how far the analysis is (*Analyzing…
+- **"Show prioritized actions" before the last assessed action**, instead of
+  after it: the feed says how far the analysis is (*Analyzing…
   4/15 actions assessed*), and once displayed, the next actions join the feed
   and the network's pins on their own. The feed keeps its order — lowest max
   loading first — so **the ranking may change until the last one**, and it says
@@ -111,8 +134,67 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
   detailed French one). `COSTUDY4GRID_GROUPED_SIMULATION` decides otherwise.
 - After the analysis, the diagrams of the cards are prepared in the order of the
   feed.
-- Needs `expert_op4grid_recommender` 0.3.8.post2, now the pinned version.
+- Needs `expert_op4grid_recommender` 0.3.8.post2.
 - See [`docs/performance/parallel-action-simulation.md`](docs/performance/parallel-action-simulation.md) § 5.
+
+### Performance — a manual simulation, shown as soon as it is computed
+
+- The card no longer waits for the network diagram, which is drawn as for a
+  suggested action: from the one on screen, with the changes only (0.9 MB
+  instead of 22 MB on the European grid). The figures are the same.
+  - On the European grid, on a laptop: the card after 0.5 s instead of 1.8, its
+    diagram after 0.9 s instead of 1.8 (the first simulation of a study: 0.6 and
+    1.6 s, instead of 2.4).
+  - On the online Space: the card as before, once computed (0.3 to 1.0 s); the
+    diagram after 2.0 s instead of 3.8 on the European grid, 0.9 s instead of
+    4.7 on an RTE 7000 one, 0.7 s instead of 1.2 on the French 225/400 kV one.
+- Going back to one of the last six actions looked at asks the server for
+  nothing.
+- See [`docs/architecture/followups.md`](docs/architecture/followups.md) § FU-4.
+
+### Performance — a shorter wait after Analyze & Suggest
+
+- **The suggestions are named as soon as they are found**, before they are
+  simulated: *Show prioritized actions* then lists them by the title of their card,
+  marked *simulating…*, and each card takes its place when it is ready. As before,
+  nothing is named until the operator asks for it.
+- **The analysis itself is shorter**, on the online Space above all. On a machine of
+  two processors as it has, but two to three times faster, after the click:
+
+  | | Suggestions named | First card | End |
+  |---|---|---|---|
+  | Pan-European grid | 1.3 s | 4.1 → 2.9 s | 4.8 → 3.4 s |
+  | France THT | 0.5 s | 1.6 → 1.2 s | 1.7 → 1.5 s |
+  | MATPOWER RTE | 1.6 s | 7.4 → 4.3 s | 8.7 → 4.7 s |
+  | French 225/400 kV | 0.3 s | 1.0 → 0.7 s | 1.1 → 0.9 s |
+
+- The results are the same. Where the actions are simulated in one run, the card of
+  the lines the overflow graph cut joins it: its loadings move by 0.006 point at
+  most.
+- Needs `expert_op4grid_recommender` 0.3.8.post3.
+- See [`docs/performance/analysis-wait-2026-12.md`](docs/performance/analysis-wait-2026-12.md).
+
+### Performance — the N diagram drawn once for all the players, on the online Space
+
+- A player of the Space works in a process of their own, fresh at each study: the N
+  diagram of the same few grids was drawn again each time. It is now kept on disk
+  and read back, and those of the game are drawn while the image is built. The
+  network shows 1.0 to 1.3 s sooner on the pan-European and MATPOWER grids, on the
+  machine above, 0.6 s on France THT.
+- Any difference — a file, a setting, a version — draws it again. **Nothing else is
+  kept or calculated ahead**: the analyses always run. Nothing changes on a desktop.
+- `COSTUDY4GRID_KEPT_DIAGRAMS_DIR`. See
+  [`docs/features/multi-player-space.md`](docs/features/multi-player-space.md).
+
+### Performance — a study loaded and drawn sooner
+
+- The load and its N diagram, on a laptop: 2.8 s to 2.4 s on the European grid,
+  3.4 to 3.0 on a MATPOWER RTE one, 1.9 to 0.9 on an RTE 7000 one. The Space is two
+  to three times slower.
+- The N state is solved once instead of twice, the actions are read once, and the
+  tables of the network without going through them cell by cell. No result changes.
+- Needs `expert_op4grid_recommender` 0.3.8.post3, now the pinned version.
+- See [`docs/performance/history/study-load-2026-12.md`](docs/performance/history/study-load-2026-12.md).
 
 ### Performance — the overflow graph laid out once per analysis
 

@@ -190,47 +190,23 @@ DataFrame extraction (~100–400 ms/call on the 5 k-VL grid) — real but modest
 
 ## FU-4 — Emit a patch payload from `/api/simulate-and-variant-diagram` (QW13)
 
-**Status:** open · **Area:** backend + frontend / perf · **Opened:** 2026-07-09
+**Status:** landed another way (2026-12) · **Area:** backend + frontend / perf · **Opened:** 2026-07-09
 
-### Context
+The combined stream sent the **full** action-variant NAD after the metrics, a
+multi-MB download the DOM-recycling fast path (PR #108) avoids. Instead of a
+third event, the manual simulations — the feed, a pin's double-click, the
+single-line-diagram edit — now call `POST /api/simulate-manual-action`: the card
+is there with its answer. The diagram then comes as every action's does, by
+`POST /api/action-variant-diagram-patch`, with the full NAD as the fallback when
+the patch is not `patchable`. `useDiagrams` keeps the last six patches
+(`useActionDiagramCache`), so that going back to an action asks for nothing.
 
-`/api/simulate-and-variant-diagram` streams `{type:"metrics"}` then
-`{type:"diagram"}` with a **full** action-variant NAD SVG. The DOM-recycling fast
-path (PR #108) already lets the frontend clone the mounted N-state SVG and patch
-per-branch deltas for `/api/action-variant-diagram` via
-`/api/action-variant-diagram-patch`, avoiding a multi-MB re-download. The combined
-simulate-and-variant stream does not yet participate in that fast path.
+The combined stream only serves an action whose result the server no longer has
+(after a session reload).
 
-### What's deferred (and why)
-
-Making the stream emit an optional `{type:"patch"}` event (when the target SVG is
-patchable against the mounted N-state clone) touches the backend endpoint **and
-all three frontend stream consumers** that read this NDJSON, plus the
-`svgPatch.ts` apply path and its fallback. It is `do_with_care`: a wrong
-patchability decision produces a *visually* wrong diagram (stale branch colours /
-missing VL subtree) that neither `tsc` nor the current tests catch — the same
-class of silent regression FU-1 flags. It needs behavioural coverage of the
-patch-vs-full branch before it ships, so it is not a drop-in quick win.
-
-### Suggested approach
-
-1. Reuse `services/diagram/action_patch.py` (the existing
-   `/api/action-variant-diagram-patch` pipeline) to compute a patch payload inside
-   the combined endpoint; emit `{type:"patch", ...}` **instead of**
-   `{type:"diagram"}` only when the snapshot is patchable, else fall back to the
-   full diagram event unchanged.
-2. Teach the three stream consumers (search `simulate-and-variant` /
-   `parseNdjsonStream` usages) to route a `patch` event through
-   `applyPatchToClone`, with the full-diagram event as the untouched fallback.
-3. Add a Vitest case asserting the patch branch reuses the mounted N-state clone
-   and the fallback still renders on an unpatchable payload.
-
-### References
-
-- `expert_backend/main.py` (`/api/simulate-and-variant-diagram`)
-- `expert_backend/services/diagram/action_patch.py`
-- `frontend/src/utils/svgPatch.ts` (`applyPatchToClone`),
-  `frontend/src/utils/ndjsonStream.ts` (the shared reader)
+The risk this entry named — a patched diagram that is *visually* wrong — was
+real: see "What a patched diagram carries" in
+[`svg-dom-recycling.md`](../performance/history/svg-dom-recycling.md).
 
 ---
 

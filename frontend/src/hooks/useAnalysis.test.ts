@@ -1040,7 +1040,7 @@ describe('useAnalysis', () => {
             const { hook, send, end, suggested } = await startRun();
             expect(hook.result.current.assessment).toBeNull();
             await send(actionEvent('a1', 1, 0.9));
-            expect(hook.result.current.assessment).toEqual({ done: 1, total: 2, ready: 1, displayed: false });
+            expect(hook.result.current.assessment).toEqual({ done: 1, total: 2, ready: 1, pending: {}, displayed: false });
             expect(hook.result.current.result?.actions ?? {}).toEqual({});
             expect(hook.result.current.pendingAnalysisResult).toBeNull();
             expect(suggested.ids.size).toBe(0);
@@ -1048,6 +1048,56 @@ describe('useAnalysis', () => {
             await end();
             expect(hook.result.current.assessment).toBeNull();
             expect(Object.keys(hook.result.current.pendingAnalysisResult!.actions)).toEqual(['a1', 'a2']);
+        });
+
+        describe('named before they are simulated', () => {
+            const FOUND = {
+                type: 'suggestions', total: 2, lines_overloaded: ['LINE_A'], active_model: 'expert',
+                suggestions: { a1: { description_unitaire: 'Reco 1' }, a2: { description_unitaire: 'Reco 2' } },
+            };
+
+            it('says what the analysis is at from the overflow graph on', async () => {
+                const { hook, send } = await startRun();
+                expect(hook.result.current.assessment).toBeNull();
+                await send({ type: 'pdf', pdf_url: null, pdf_path: null });
+                expect(hook.result.current.assessment).toEqual({ done: 0, total: 0, ready: 0, pending: {}, displayed: false });
+                await send(FOUND);
+                expect(hook.result.current.assessment)
+                    .toEqual({ done: 0, total: 2, ready: 0, pending: FOUND.suggestions, displayed: false });
+                expect(hook.result.current.result?.actions).toEqual({});
+            });
+
+            it('displays the names at once, each card taking over from its name', async () => {
+                const { hook, send, end, suggested } = await startRun();
+                await send(FOUND);
+                act(() => hook.result.current.handleDisplayPrioritizedActions(new Set()));
+                expect(hook.result.current.result!.actions).toEqual({});
+                expect(hook.result.current.assessment?.displayed).toBe(true);
+                expect(suggested.ids.size).toBe(0);
+                expect(interactionLogger.getLog().find(e => e.type === 'prioritized_actions_displayed')!.details)
+                    .toEqual({ n_actions: 2 });
+
+                await send(actionEvent('a1', 1, 0.9));
+                expect(Object.keys(hook.result.current.result!.actions)).toEqual(['a1']);
+                expect(Object.keys(hook.result.current.assessment!.pending)).toEqual(['a2']);
+                await send(actionEvent('a2', 2, 0.8));
+                expect(hook.result.current.assessment!.pending).toEqual({});
+                await send(RESULT);
+                await end();
+                expect(Object.keys(hook.result.current.result!.actions)).toEqual(['a1', 'a2']);
+                expect(hook.result.current.pendingAnalysisResult).toBeNull();
+                expect(hook.result.current.assessment).toBeNull();
+            });
+
+            it('keeps nothing of them when the operator cancels before the first card', async () => {
+                const { hook, send } = await startRun();
+                await send(FOUND);
+                act(() => hook.result.current.handleDisplayPrioritizedActions(new Set()));
+                await act(async () => { hook.result.current.cancelAnalysis(); await new Promise(r => setTimeout(r, 0)); });
+                expect(hook.result.current.result!.actions).toEqual({});
+                expect(hook.result.current.assessment).toBeNull();
+                expect(toastMessages('info')).toEqual(['Analysis cancelled.']);
+            });
         });
 
         it('joins the next ones to those displayed, then settles on the result', async () => {

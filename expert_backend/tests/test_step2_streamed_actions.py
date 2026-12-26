@@ -3,8 +3,9 @@
 # If a copy of the Mozilla Public License, version 2.0 was not distributed with this file,
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
-"""Step 2 with ``stream_actions``: a card per action as it is assessed, and the
-same ``result`` event as without."""
+"""Step 2 with ``stream_actions``: the names of the actions as soon as they are
+found, a card per action as it is assessed, and the same ``result`` event as
+without."""
 from __future__ import annotations
 
 from collections import namedtuple
@@ -18,6 +19,7 @@ pytest.importorskip("expert_op4grid_recommender.models.base")
 from expert_backend.services.recommender_service import RecommenderService  # noqa: E402
 
 MODULE = "expert_backend.services.analysis_mixin"
+Found = namedtuple("Found", "actions")
 Step = namedtuple("Step", "action_id card done total")
 SCORES = {"line_disconnection": {"scores": {"disco_A": 2.0, "disco_B": 1.0}}}
 ARGS = {"selected_overloads": ["L1"], "all_overloads": ["L1"],
@@ -36,8 +38,11 @@ def _discovery(entries: dict) -> dict:
 
 
 def _steps(entries: dict):
-    """The library's generator: each action, then the discovery's results."""
-    def run(context, recommender=None, params=None):
+    """The library's generator: the actions found, each one assessed, then the
+    discovery's results."""
+    def run(context, recommender=None, params=None, announce=False):
+        if announce:
+            yield Found({action_id: card["action"] for action_id, card in entries.items()})
         for done, (action_id, card) in enumerate(entries.items(), 1):
             yield Step(action_id, card, done, len(entries))
         return _discovery(entries)
@@ -94,6 +99,34 @@ def test_a_card_per_action_then_the_same_result(svc):
     assert {e["action_id"]: e["action"] for e in cards} == result["actions"]
 
 
+def test_the_names_come_before_the_first_simulation(svc):
+    """Simulating the actions takes longer than finding them: what the cards
+    will call them does not wait for it."""
+    lines = {"lines_or_bus": {"A": -1}, "lines_ex_bus": {"A": -1}}
+    svc._dict_action = {"disco_A": {"description_unitaire": "Ouverture de la ligne 'A'"}}
+    entries = {
+        "disco_A": {**_entry(0.9, "Ouverture de la ligne 'A'"), "action": SimpleNamespace(**lines)},
+        "antenna": _entry(0.8, description=None),
+        "disco_A+antenna": _entry(0.7),
+    }
+    events = _run(svc, dict(entries))
+    kinds = [e["type"] for e in events]
+    assert kinds.count("suggestions") == 1 and kinds.index("suggestions") < kinds.index("action")
+    found, = _of(events, "suggestions")
+    # A combined action gets no card, hence no name; the count is the cards' own.
+    assert list(found["suggestions"]) == ["disco_A", "antenna"]
+    assert found["total"] == _of(events, "action")[0]["total"] == 3
+    assert (found["lines_overloaded"], found["active_model"]) == (["L1"], "expert")
+    assert found["suggestions"]["antenna"] == {"description_unitaire": "No description available"}
+
+    named, card = found["suggestions"]["disco_A"], _of(events, "action")[0]["action"]
+    assert named["action_topology"]["lines_or_bus"] == {"A": -1}
+    assert named == {key: card[key] for key in ("description_unitaire", "action_topology")}
+
+    svc._last_result = None
+    assert _of(_run(svc, dict(entries), stream=False), "suggestions") == []
+
+
 def test_a_card_on_screen_has_its_observation(svc):
     """A click on it asks for its diagram while the others are simulated."""
     entries = {"disco_A": _entry(0.9), "disco_B": _entry(0.8)}
@@ -142,8 +175,8 @@ def test_the_network_is_reserved_up_to_each_event(svc, stream):
             assert event["type"] != "error", event
             assert not svc._network_lock._is_owned()
 
-    # Streamed: each action, then the end of the discovery.
-    assert reserved == {"graph": [True], "action": [True] * (3 if stream else 1), "cut": [True]}
+    # Streamed: the actions found, each one, then the end of the discovery.
+    assert reserved == {"graph": [True], "action": [True] * (4 if stream else 1), "cut": [True]}
 
 
 def test_an_action_simulated_between_two_cards_is_kept(svc):

@@ -55,12 +55,14 @@ from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.diagram_mixin import DiagramMixin
 from expert_backend.services.analysis_mixin import AnalysisMixin
 from expert_backend.services.analysis.mw_start_scoring import read_pst_taps
+from expert_backend.services.diagram.kept_diagram import base_diagram
 from expert_backend.services.simulation_mixin import SimulationMixin
 from expert_backend.services.model_selection_mixin import ModelSelectionMixin
 from expert_backend.services.network_service import elements_with_permanent_limit
 from expert_backend.services.parallel_simulation import SimulationHelpers
 from expert_backend.services.service_lock import with_network_lock
 from expert_backend.services.state_table_mixin import StateTableMixin
+from expert_backend.services.study_env import n_state_solved_at_load
 from expert_backend.services.study_gc import unfreeze_study
 
 logger = logging.getLogger(__name__)
@@ -134,6 +136,8 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # The current limits by side the Loading view divides each branch end by
         # (`DiagramMixin._side_limits_for`): read once per network object.
         self._side_limits_cache = None
+        # What the N diagram shows of the topology (`DiagramMixin._n_state_drawing`).
+        self._n_drawing_cache = None
         # Pre-fetched base NAD (populated by `prefetch_base_nad_async` during
         # `update_config`, consumed by `/api/network-diagram`). See
         # docs/performance/history/nad-prefetch.md.
@@ -239,6 +243,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         self._layout_cache = None
         self._completed_layout_cache = None
         self._side_limits_cache = None
+        self._n_drawing_cache = None
 
         self._prefetched_base_nad = None
         self._prefetched_base_nad_error = None
@@ -391,7 +396,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
                             "superseded before compute; discarding worker."
                         )
                         return
-                    diagram = self.get_network_diagram()
+                    diagram = base_diagram(self)
                     if getattr(self, "_prefetch_generation", my_generation) == my_generation:
                         self._prefetched_base_nad = diagram
                     else:
@@ -619,8 +624,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         # We inject the already-loaded pypowsybl Network (`self._base_network`,
         # pre-warmed above by `prefetch_base_nad_async`) so the upstream
         # helper skips its own `pp.network.load()` call — saves ~1-5 s of
-        # duplicate XML parse on large grids. Requires
-        # expert_op4grid_recommender >= 0.2.0.post1 (the `network=` kwarg).
+        # duplicate XML parse on large grids, and `self._dict_action`, read above.
         # See docs/performance/history/grid2op-shared-network.md.
         try:
             from expert_op4grid_recommender.environment_pypowsybl import setup_environment_configs_pypowsybl
@@ -629,12 +633,12 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
             # `env.get_obs()` call on large grids is ~3-5 s of pypowsybl
             # reads that we simply waste. When `run_analysis_step1` later
             # needs an observation, it calls `env.get_obs()` itself.
-            # Requires expert_op4grid_recommender >= 0.2.0.post3.
             # See docs/performance/history/skip-initial-obs.md.
             env, _obs, env_path, chronic_name, custom_layout, _raw_dict, lines_non_reconnectable, lines_we_care_about = \
                 setup_environment_configs_pypowsybl(
                     network=self._base_network,
                     skip_initial_obs=True,
+                    dict_action=self._dict_action,
                 )
             self._cached_env_context = {
                 'env': env,
@@ -783,6 +787,11 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         n = self._get_base_network()
         variant_id = "N_state_cached"
         if variant_id not in n.get_variant_ids():
+            env = self._study_env()
+            if solved := n_state_solved_at_load(env):
+                n.clone_variant(solved, variant_id)
+                self._keep_lf_status(variant_id, [env.base_load_flow])
+                return variant_id
             original_variant = n.get_working_variant_id()
             n.clone_variant(original_variant, variant_id)
             # Use try/finally so an exception during the AC load flow cannot

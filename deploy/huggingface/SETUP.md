@@ -266,5 +266,11 @@ Space variables to tune it (all optional):
 
 `GET /gw/status` reports the players, the reserved and available memory.
 
+The N diagram of a grid is drawn once for all the players, in
+`/home/user/app/kept_diagrams` (`COSTUDY4GRID_KEPT_DIAGRAMS_DIR`). The last step of
+the image draws those of the game, under a minute of build; its log names each grid
+(`… not drawn` for one that failed, drawn for its first player). Nothing else is
+calculated ahead.
+
 To serve a single player the old way, run `uvicorn expert_backend.main:app`
 instead and build the frontend without `VITE_MULTI_SESSION`.

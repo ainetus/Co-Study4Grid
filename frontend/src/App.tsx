@@ -337,6 +337,7 @@ function App() {
     actionsHook.clearActionState();
     diagrams.setSelectedActionId(null);
     diagrams.setActionDiagram(null);
+    diagrams.forgetActionPatches();
     // Do NOT reset activeTab to 'n' here — the caller (fetchN1) sets
     // it to 'contingency' immediately. Resetting to 'n' interfered with the
     // auto-zoom effect on the second contingency change.
@@ -404,6 +405,8 @@ function App() {
     // Preserve the full starred / rejected sets — only the
     // recommender-only suggestions set is wiped (step2 rebuilds it).
     actionsHook.setSuggestedByRecommenderIds(new Set());
+    // The run simulates its actions again.
+    diagrams.forgetActionPatches();
     // Don't wipe selectedActionId if it points to an action the
     // operator has invested in — keeps the variant diagram mounted
     // through the re-run.
@@ -588,7 +591,6 @@ function App() {
     diagrams,
     selectedContingency,
     result,
-    voltageLevels,
     wrappedManualActionAdded,
     setError,
   });
@@ -1527,8 +1529,6 @@ function App() {
             onOpenTable={stateTable.openAction}
             onUpdateCombinedEstimation={handleUpdateCombinedEstimation}
             displayName={displayName}
-            onActionDiagramPrimed={diagrams.primeActionDiagram}
-            voltageLevelsLength={voltageLevels.length}
             overviewFilters={overviewFilters}
             onOverviewFiltersChange={setOverviewFilters}
             additionalLines={{

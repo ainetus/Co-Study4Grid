@@ -24,7 +24,9 @@ Co-Study4Grid/
 │   ├── gateway/               # Multi-player gateway (the Space's CMD): one
 │   │                          # expert_backend.main process per player, fresh at
 │   │                          # each study load, routed by /s/<session id>/ —
-│   │                          # capacity / workers / pool / proxy / app
+│   │                          # capacity / workers / pool / proxy / app; prepare
+│   │                          # (the N diagrams of the game's grids, drawn while
+│   │                          # the image is built)
 │   ├── test_backend.py        # Ad-hoc integration script (not part of pytest)
 │   ├── recommenders/          # Pluggable recommendation-model registry: registry.py,
 │   │   │                      # random_basic / random_overflow canonical examples,
@@ -109,20 +111,22 @@ Co-Study4Grid/
 │   │   │                          # game (interaction log + session log),
 │   │   │                          # rewritten at each commit, final on results
 │   │   ├── sanitize.py            # NumPy → native-Python recursive coercion
-│   │   ├── atomic_io.py           # write_json_atomic — data files several
-│   │   │                          # players' worker processes read
+│   │   ├── atomic_io.py           # write_json_atomic / write_bytes_atomic — files
+│   │   │                          # several players' worker processes read
 │   │   ├── element_names.py       # Display-name rule every view shares: a raw
 │   │   │                          # OSM id (way/…, merged_way/…) reads by its
 │   │   │                          # end substations — contingency list, SLD
 │   │   │                          # feeders, Context tab; a stretch between two
 │   │   │                          # taps by its corridor (Tronçon A — B)
+│   │   ├── study_env.py           # The N state solved at load, reused by the diagrams
 │   │   ├── study_gc.py            # The loaded study kept out of the garbage
 │   │   │                          # collector's way (frozen at the end of
 │   │   │                          # /api/config, until reset())
 │   │   ├── analysis/              # PR #104 decomposition — action_enrichment,
-│   │   │                          # action_cards (the card of one action),
-│   │   │                          # step2_actions (a card per action as it is
-│   │   │                          # assessed: `stream_actions`),
+│   │   │                          # action_cards (the card of one action, and what
+│   │   │                          # names it before its simulation),
+│   │   │                          # step2_actions (the suggestions named, then a card
+│   │   │                          # per action as it is assessed: `stream_actions`),
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
 │   │   │                          # disconnected: a step-2 card)
@@ -132,7 +136,9 @@ Co-Study4Grid/
 │   │                              # that lets run_analysis_step1 skip the LF),
 │   │                              # action_patch (extracted action-variant patch
 │   │                              # pipeline — keeps diagram_mixin under the LoC
-│   │                              # ceiling)
+│   │                              # ceiling), state_drawing (what a patch reads of
+│   │                              # a state besides its flows), kept_diagram (the N
+│   │                              # diagram on disk, on the online Space)
 │   └── tests/                 # pytest suite — see tests/CLAUDE.md for the mock layer
 ├── frontend/                  # React 19 + TypeScript 5.9 + Vite 7 frontend
 │   ├── CLAUDE.md              # Frontend-scoped guide (App.tsx hub, hooks, SVG levers)
@@ -184,8 +190,10 @@ Co-Study4Grid/
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
 │       │                          # AnalysisStatusSlot (the feed during an
-│       │                          # analysis: actions assessed, "Show
-│       │                          # prioritized actions" from the first one),
+│       │                          # analysis: the stage under way, "Show
+│       │                          # prioritized actions" once they are found),
+│       │                          # PendingSuggestions (those still simulated,
+│       │                          # by the title of their card),
 │       │                          # ActionSearchDropdown (editable Δ MW column
 │       │                          # for redispatch in score table),
 │       │                          # ActionName (an action's card title in the
@@ -368,6 +376,7 @@ Co-Study4Grid/
 | `docs/features/action-card.md` | Remedial-action card: title = the names of what the action acts on, pictograms with tooltips (type, severity, loading, source), description under the title, max loading + overloads after grouped, raw id on hover / copy; the same titles name the actions of the Manual Selection and Combine Actions tables; the Compare Actions table (right of the *Remedial Actions* title) lists the feed's cards with the contingency's overload still the most loaded and the max loading, selects / rejects each one and reveals more suggestions |
 | `docs/features/multi-player-space.md` | Several Game Mode players on one HuggingFace Space: the multi-player gateway (one backend process per player, fresh at each study load, `/s/<session id>/` routing), seats by memory, the start screen's seats line, the reload of a study whose seat ended, routes / errors / settings / tests. Design record + measurements: `docs/architecture/multi-player-space-design.md` |
 | `docs/features/context-tab.md` | Context tab (leftmost): the Carte-Front situation map ported in — region mesh (`regionCvg`) else countries, mix pies / consumption rings / transfers / neighbour badges, contingency + overload highlights, snapshot at `/api/config` + early read, layout georeferencing |
+| `docs/performance/analysis-wait-2026-12.md` | The wait after Analyze & Suggest, stage by stage: the suggestions named before they are simulated (`suggestions` event, `PendingSuggestions`), the cards in their places one after the other, what was made shorter with the same results, what is left |
 | `docs/performance/canvas-gesture-proxy.md` | Default pan/zoom renderer on large grids: canvas gesture proxy design, time budget on the European grid, decision log (never restyle the canvas, pointer capture, settle on a pause), next levers, probes |
 | `docs/features/vl-disk-interactions.md` | Interactive VL disks on the NAD (hover name / click → Inspect / double-click → SLD) + delegation performance contract |
 | `docs/features/game-mode-codabench.md` | Timed, scored Game Mode (`?game=1`) + Codabench benchmark bundle |
@@ -486,7 +495,7 @@ guards the reductions documented in
 | GET  | `/api/voltage-level-substations` | Map voltage level IDs to their parent substation IDs (used by the SLD overlay and overflow pin pipeline) |
 | POST | `/api/run-analysis` | Run full N-1 contingency analysis (streaming NDJSON, legacy) |
 | POST | `/api/run-analysis-step1` | Two-step analysis Part 1: detect overloads |
-| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`). `stream_actions: true` (the frontend's) adds an `action` event per action as it is assessed — its card, how many are done — before the same `result` event |
+| POST | `/api/run-analysis-step2` | Two-step analysis Part 2: resolve with actions (streaming NDJSON); with an overflow graph, the lines it cut, disconnected, join the suggestions as a card (origin `overflow_analysis`). `stream_actions: true` (the frontend's) adds a `suggestions` event once the actions are found — what names each one, before any is simulated — and an `action` event per action as it is assessed — its card, how many are done — before the same `result` event |
 | GET  | `/api/network-diagram` | Get N-state network SVG diagram (NAD), with `branch_loading` (each branch's loading at each end, % of that end's permanent limit) |
 | POST | `/api/contingency-diagram` | Get post-contingency N-1 diagram with flow deltas, `branch_loading` and `loading_deltas` (vs N) |
 | POST | `/api/contingency-diagram-patch` | SVG-less per-branch delta for DOM-recycling fast path (PR #108), with `branch_loading` / `loading_deltas` |
@@ -502,7 +511,7 @@ guards the reductions documented in
 | GET  | `/api/actions` | Return all available action IDs and descriptions |
 | GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis & Actions tab's Geo view draws over the N-1 NAD, under the action pins |
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
-| POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` so sidebar updates ahead of the SVG |
+| POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` — an action of a reloaded session, that the server has no result of. A manual simulation calls `/api/simulate-manual-action`, then `/api/action-variant-diagram-patch` |
 | POST | `/api/compute-superposition` | Compute combined effect of two actions (superposition theorem) |
 | GET  | `/api/context-map` | Context tab situation map: zones (RTE regions via `regionCvg`, else countries) with production mix / consumption, inter-zone transfers, neighbour exchanges, European basemap — projected, built from the snapshot taken at `/api/config` (no network lock; served while the NAD is still generating; `capture_id` tells studies apart) |
 | GET  | `/api/context-map/sites?min_mw=` | Context tab production sites of every type but nuclear — the generators of one type in one substation, from `min_mw` MW (200 by default, the Settings threshold) of installed capacity — in the shapes of the nuclear layer, each with its type, capacity and how it was identified (Pmax / plant database / output). Apart from the map so the threshold never rebuilds it |
@@ -636,7 +645,7 @@ NAD/SLD payloads:
 - **`useSettings` hook**: Exposes a `SettingsState` object with all settings fields + setters. This is passed wholesale to `SettingsModal` to avoid excessive prop drilling. Adding a new setting means: (1) add to `useSettings.ts`, (2) add to `SettingsModal.tsx`. No manual standalone mirror is required — the legacy hand-maintained file has been decommissioned and the auto-generated bundle inherits from the React source automatically.
 - **Standalone bundle (auto-generated)**: `npm run build:standalone` in `frontend/` produces `frontend/dist-standalone/standalone.html` — a single-file HTML with React + CSS inlined via `vite-plugin-singlefile`. This is the canonical distribution artifact replacing the former `standalone_interface.html`. The legacy file remains on disk as `standalone_interface_legacy.html` (tracked as a frozen snapshot — do NOT edit).
 - **Online deployment (HuggingFace Docker Space, 0.8.0)**: `Dockerfile` builds the SPA with `VITE_API_BASE_URL=""` + `VITE_GAME_MODE=1` and serves it **same-origin** with the FastAPI backend on port 7860. `main.py` optionally mounts the built SPA via `COSTUDY4GRID_FRONTEND_DIST` (mounted LAST, after every `/api/*` and `/results/*` route; inert when the dist is absent, so local dev is unaffected). See `deploy/huggingface/`.
-- **Several players per Space (multi-player gateway)**: the backend holds ONE study in module-level singletons, so the `Dockerfile` runs `python -m expert_backend.gateway` instead of uvicorn on `main:app`. The gateway (`expert_backend/gateway/`) serves the SPA and gives each browser tab its own `expert_backend.main` process on a Unix socket — a **fresh one at every `POST /api/config`** (a process's memory grows study after study and only comes back when it ends) — admitted while that grid's memory reservation fits (`503 SERVER_FULL` otherwise; `410 SESSION_EXPIRED` for a seat freed by inactivity, release or a dead worker). The frontend, built with `VITE_MULTI_SESSION=1`, sends everything under `/s/<session id>/` (`api.ts` `API_BASE_URL`, `utils/playerSession.ts`: a random UUID per page load + heartbeat + release beacon). Game Mode shows the seats left on its start screen (`game/GameSeatsLine.tsx`) and, when a seat ends mid-study (a `410`, or a heartbeat that finds no seat), reloads the study with the time left (`useGameSession`, `game/GameSeatNotice.tsx`). The gateway itself answers the Game Mode routes (one writer process for the shared solution base), each player's `/api/user-config` and `/gw/*`. Players may be on different networks and settings. Local dev / desktop are unchanged (no gateway, no prefix). Reference: `docs/features/multi-player-space.md`; design and measurements: `docs/architecture/multi-player-space-design.md`; acceptance test: `scripts/game_mode/repro_two_player_interference.py --url … --session-prefix` must exit 0.
+- **Several players per Space (multi-player gateway)**: the backend holds ONE study in module-level singletons, so the `Dockerfile` runs `python -m expert_backend.gateway` instead of uvicorn on `main:app`. The gateway (`expert_backend/gateway/`) serves the SPA and gives each browser tab its own `expert_backend.main` process on a Unix socket — a **fresh one at every `POST /api/config`** (a process's memory grows study after study and only comes back when it ends) — admitted while that grid's memory reservation fits (`503 SERVER_FULL` otherwise; `410 SESSION_EXPIRED` for a seat freed by inactivity, release or a dead worker). The frontend, built with `VITE_MULTI_SESSION=1`, sends everything under `/s/<session id>/` (`api.ts` `API_BASE_URL`, `utils/playerSession.ts`: a random UUID per page load + heartbeat + release beacon). Game Mode shows the seats left on its start screen (`game/GameSeatsLine.tsx`) and, when a seat ends mid-study (a `410`, or a heartbeat that finds no seat), reloads the study with the time left (`useGameSession`, `game/GameSeatNotice.tsx`). The gateway itself answers the Game Mode routes (one writer process for the shared solution base), each player's `/api/user-config` and `/gw/*`. Players may be on different networks and settings. The N diagram of a grid is drawn once for all the players (`COSTUDY4GRID_KEPT_DIAGRAMS_DIR`, `services/diagram/kept_diagram.py`), those of the game while the image is built: a grid added to `frontend/src/game/presets.ts` goes in `expert_backend/gateway/game_grids.json` too. **Never precompute, keep or play ahead an analysis**: *Analyze & Suggest* runs for real at each click. Local dev / desktop are unchanged (no gateway, no prefix). Reference: `docs/features/multi-player-space.md`; design and measurements: `docs/architecture/multi-player-space-design.md`; acceptance test: `scripts/game_mode/repro_two_player_interference.py --url … --session-prefix` must exit 0.
 - **Deployment lockdown (D7, 2026-07)**: the `Dockerfile` sets `COSTUDY4GRID_LOCKDOWN=1`, which disables the desktop-era filesystem RPCs (custom config-file path, session save/list/load, native file picker) with a `403 {code: LOCKED_DOWN}` — they assume a local operator and would otherwise expose the container filesystem to an anonymous Space visitor. The read-only app config stays available so the SPA boots; unset locally so dev is unaffected. The HF deploy is **test-gated** (`workflow_run` on a green Tests run) and **tags each deploy** on origin (`space-deploy-*`) as the rollback pointer. See [`docs/architecture/deployment-trust.md`](docs/architecture/deployment-trust.md).
 - **Game Mode (0.8.0)**: a timed, scored session shell in `frontend/src/game/`, **additive and inert unless `?game=1`** — `main.tsx` mounts `GameShell` instead of `App`; App integration is three `gameBridge.isGameMode()`-guarded touch points. See `docs/features/game-mode-codabench.md`.
 - **Binary assets via Git LFS + transparent network decompression (0.8.0)**: `.gitattributes` tracks `*.zip` / `*.png` / `*.jpg` via Git LFS (the HuggingFace Space git endpoint rejects non-LFS binaries); the large France 225/400 kV grid ships as `network.xiidm.zip` and `network_service._resolve_network_file` / `_extract_network_zip` decompress it transparently on load.
@@ -648,7 +657,7 @@ NAD/SLD payloads:
 - The two-step analysis flow (step1: detect overloads, step2: resolve) is the primary user workflow; the single-step `/api/run-analysis` is a legacy alternative
 - Session save/load is documented in `docs/features/save-results.md`
 - **`grid_layout.json` coordinate scale (2026-05-08)**: the on-disk layout MUST be in raw Mercator metres (span ≈ 1.4–1.6 M for the French grid). pypowsybl emits VL outer circles at a *fixed* `r = 27.5` user-space units, so any layout squashed below ~500 000 units forces overlap on dense regions (Paris/Lyon). `scripts/pypsa_eur/regenerate_grid_layout.py` defaults to raw metres; the legacy `--target-width 8000` flag is preserved but warns. Full rationale + operator-vs-PyPSA comparison in [`docs/data/grid-layout-coordinate-scale.md`](docs/data/grid-layout-coordinate-scale.md).
-- **Voltage levels missing from `grid_layout.json` (2026-11)**: a layout older than the network leaves voltage levels without a fixed position; pypowsybl's GEOGRAPHICAL layout then puts them on its own scale or at NaN, and the NAD root viewBox turns NaN. `services/diagram/layout_completion.py` positions them first (substation siblings, else electrical neighbours) and spreads the voltage levels the layout stacks on one point (zero-length edges, also drawn with NaN), one boosted disk + 30 % apart (cached on `_completed_layout_cache`), `nad_render` recomputes a NaN root viewBox, and the frontend (`processSvg`, boost, halo width) rejects non-finite values. See the same doc, § "Voltage levels the layout misses".
+- **Voltage levels missing from `grid_layout.json` (2026-11)**: a layout older than the network leaves voltage levels without a fixed position; pypowsybl's GEOGRAPHICAL layout then puts them on its own scale or at NaN, and the NAD root viewBox turns NaN. `services/diagram/layout_completion.py` positions them first (substation siblings, else electrical neighbours) and spreads the voltage levels the layout stacks on one point (zero-length edges, also drawn with NaN), one boosted disk + 30 % apart, and places the far end of the border lines beside their voltage level (cached on `_completed_layout_cache`), `nad_render` recomputes a NaN root viewBox, and the frontend (`processSvg`, boost, halo width) rejects non-finite values. See the same doc, § "Voltage levels the layout misses".
 
 ---
 

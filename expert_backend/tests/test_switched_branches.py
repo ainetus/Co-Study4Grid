@@ -13,8 +13,10 @@ compares the terminals of every line / 2-winding transformer between the N-1
 variant and the post-action one.
 """
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import numpy as np
 import pandas as pd
 
 from expert_backend.services.simulation_helpers import (
@@ -90,6 +92,28 @@ class TestSwitchedBranchesFromObs:
         obs = MagicMock()
         obs._network_manager = None
         assert switched_branches_from_obs(obs, obs) == []
+
+
+class TestReadFromTheObservations:
+    """An observation tells which ends are open (bus -1): the network, whose
+    variant may not be solved yet, is not asked."""
+
+    @staticmethod
+    def _state(or_bus, ex_bus):
+        return SimpleNamespace(
+            name_line=np.array(["L1", "L2", "L3", "T1"]), line_or_bus=np.array(or_bus), line_ex_bus=np.array(ex_bus))
+
+    def test_every_end_opened_or_closed_names_its_branch(self):
+        before = self._state([1, 1, 1, -1], [1, 2, 1, -1])
+        after = self._state([1, 1, 2, 1], [1, -1, 1, 1])
+        # L3 moved from one busbar to the other: not cut.
+        assert switched_branches_from_obs(before, after) == ["L2", "T1"]
+
+    def test_the_network_when_one_of_them_does_not_tell(self):
+        nm, _ = _network_manager({"orig": {}, "n1": {"lines": {"L1": BOTH}}, "after": {"lines": {"L1": NONE}}})
+        before = self._state([1, 1, 1, 1], [1, 1, 1, 1])
+        before._network_manager, before._variant_id = nm, "n1"
+        assert switched_branches_from_obs(before, _obs(nm, "after")) == ["L1"]
 
 
 class TestBranchConnections:

@@ -21,6 +21,8 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from expert_op4grid_recommender import config
+
 from expert_backend.services import recommender_service as module
 from expert_backend.services.diagram.overloads import get_branch_loading
 from expert_backend.services.recommender_service import RecommenderService
@@ -36,9 +38,11 @@ needs_the_library = pytest.mark.skipif(
     (["FAILED", "CONVERGED"], True),  # the slow mode, after the fast one
     (["FAILED", "FAILED"], False),
 ])
-def test_the_flows_are_completed_once_the_load_flow_converged(statuses, completed):
+def test_the_flows_are_completed_once_the_load_flow_converged(statuses, completed, monkeypatch):
     import pypowsybl.loadflow as lf
 
+    # Other test modules leave the slow mode behind, which has no second attempt
+    monkeypatch.setattr(config, "PYPOWSYBL_FAST_MODE", True)
     results = [[SimpleNamespace(status=getattr(lf.ComponentStatus, status))] for status in statuses]
     network = MagicMock(name="network")
     with patch.object(lf, "run_ac", side_effect=results) as run_ac, \

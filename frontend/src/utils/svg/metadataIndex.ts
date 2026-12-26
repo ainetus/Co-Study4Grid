@@ -16,6 +16,13 @@ interface RawTextNode {
 }
 
 /**
+ * The id of the flow arrow + value of `edgeSvgId` at end 1 or 2 when the
+ * diagram has none there: pypowsybl writes no flow on a branch out of
+ * service, and a patch adds them once an action closes it (svgPatch.ts).
+ */
+const reservedInfoId = (edgeSvgId: string, end: 1 | 2): string => `${edgeSvgId}-info${end}`;
+
+/**
  * Build Map indices from pypowsybl metadata for O(1) lookups.
  *
  * Accepts either a raw JSON string or a pre-parsed object. Returns
@@ -27,6 +34,7 @@ export const buildMetadataIndex = (metadata: unknown): MetadataIndex | null => {
     const nodes: NodeMeta[] = (meta as { nodes?: NodeMeta[] }).nodes || [];
     const edges: EdgeMeta[] = (meta as { edges?: EdgeMeta[] }).edges || [];
     const textNodes: RawTextNode[] = (meta as { textNodes?: RawTextNode[] }).textNodes || [];
+    const busNodes: NodeMeta[] = (meta as { busNodes?: NodeMeta[] }).busNodes || [];
 
     const nodesByEquipmentId = new Map<string, NodeMeta>();
     const nodesBySvgId = new Map<string, NodeMeta>();
@@ -39,7 +47,12 @@ export const buildMetadataIndex = (metadata: unknown): MetadataIndex | null => {
         nodesBySvgId.set(n.svgId, n);
     });
 
-    edges.forEach(e => {
+    edges.forEach(raw => {
+        const e = raw.edgeInfo1 || !raw.svgId ? raw : {
+            ...raw,
+            edgeInfo1: { svgId: reservedInfoId(raw.svgId, 1) },
+            edgeInfo2: { svgId: reservedInfoId(raw.svgId, 2) },
+        };
         edgesByEquipmentId.set(e.equipmentId, e);
         if (!edgesByNode.has(e.node1)) edgesByNode.set(e.node1, []);
         edgesByNode.get(e.node1)!.push(e);
@@ -60,5 +73,7 @@ export const buildMetadataIndex = (metadata: unknown): MetadataIndex | null => {
         if (vl) textNodesBySvgId.set(t.svgId, vl);
     });
 
-    return { nodesByEquipmentId, nodesBySvgId, edgesByEquipmentId, edgesByNode, textNodesBySvgId };
+    const busSvgIds = new Map(busNodes.map(b => [b.equipmentId, b.svgId]));
+
+    return { nodesByEquipmentId, nodesBySvgId, edgesByEquipmentId, edgesByNode, textNodesBySvgId, busSvgIds };
 };

@@ -4,84 +4,52 @@
 // you can obtain one at http://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
-import { useActionDiagramCache } from './useActionDiagramCache';
-import type { DiagramData } from '../types';
+import { describe, it, expect } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { KEPT_ACTION_PATCHES, useActionDiagramCache } from './useActionDiagramCache';
+import type { DiagramPatch } from '../types';
 
-const mockProcessSvg = vi.fn();
-vi.mock('../utils/svgUtils', () => ({ processSvg: (...args: unknown[]) => mockProcessSvg(...args) }));
-
-const raw = (svg: string) => ({ svg, metadata: '{}' } as unknown as DiagramData & { svg: string });
+const patch = (reason: string) => ({ patchable: true, reason } as unknown as DiagramPatch);
+const setup = () => renderHook(({ key }) => useActionDiagramCache(key), { initialProps: { key: 'L1' } }).result;
 
 describe('useActionDiagramCache', () => {
-    beforeEach(() => vi.clearAllMocks());
-
-    it('primes a processed diagram (scaled svg + originalViewBox) into the cache', () => {
-        mockProcessSvg.mockReturnValue({ svg: '<svg-scaled/>', viewBox: { x: 0, y: 0, w: 1, h: 1 } });
-        const { result } = renderHook(() => useActionDiagramCache('L1'));
-
-        act(() => { result.current.primeActionDiagram('ACT', raw('<raw/>'), 3); });
-
-        expect(mockProcessSvg).toHaveBeenCalledWith('<raw/>', 3);
-        expect(result.current.actionDiagramCacheRef.current.get('ACT')).toMatchObject({
-            svg: '<svg-scaled/>', originalViewBox: { x: 0, y: 0, w: 1, h: 1 },
-        });
+    it('gives back what was kept of an action, nothing for the others', () => {
+        const result = setup();
+        const kept = patch('A');
+        result.current.keepActionPatch('A', kept);
+        expect(result.current.keptActionPatch('A')).toBe(kept);
+        expect(result.current.keptActionPatch('B')).toBeUndefined();
     });
 
-    it('clears the cache when the contingency key changes', () => {
-        mockProcessSvg.mockReturnValue({ svg: 's', viewBox: null });
-        const { result, rerender } = renderHook(
-            ({ key }) => useActionDiagramCache(key),
-            { initialProps: { key: 'L1' } },
-        );
-        act(() => { result.current.primeActionDiagram('ACT', raw('r'), 1); });
-        expect(result.current.actionDiagramCacheRef.current.size).toBe(1);
+    it('keeps the last actions looked at, the oldest making room', () => {
+        const result = setup();
+        const ids = Array.from({ length: KEPT_ACTION_PATCHES + 1 }, (_, i) => `ACT_${i}`);
+        ids.slice(0, -1).forEach(id => result.current.keepActionPatch(id, patch(id)));
+        result.current.keepActionPatch(ids[0], patch('again')); // looked at again: no longer the oldest
+        result.current.keepActionPatch(ids[KEPT_ACTION_PATCHES], patch('last'));
 
+        expect(result.current.keptActionPatch(ids[1])).toBeUndefined();
+        expect(result.current.keptActionPatch(ids[0])?.reason).toBe('again');
+        expect(ids.filter(id => result.current.keptActionPatch(id))).toHaveLength(KEPT_ACTION_PATCHES);
+    });
+
+    it('forgets one action, or all of them', () => {
+        const result = setup();
+        ['A', 'B', 'C'].forEach(id => result.current.keepActionPatch(id, patch(id)));
+        result.current.forgetActionPatches('A');
+        expect(result.current.keptActionPatch('A')).toBeUndefined();
+        expect(result.current.keptActionPatch('B')).toBeDefined();
+        result.current.forgetActionPatches();
+        expect(result.current.keptActionPatch('B')).toBeUndefined();
+        expect(result.current.keptActionPatch('C')).toBeUndefined();
+    });
+
+    it('forgets everything with the contingency', () => {
+        const { result, rerender } = renderHook(({ key }) => useActionDiagramCache(key), { initialProps: { key: 'L1' } });
+        result.current.keepActionPatch('A', patch('A'));
+        rerender({ key: 'L1' });
+        expect(result.current.keptActionPatch('A')).toBeDefined();
         rerender({ key: 'L2' });
-        expect(result.current.actionDiagramCacheRef.current.size).toBe(0);
-    });
-
-    it('LRU-caps the cache at 3 entries, evicting the oldest (QW15)', () => {
-        mockProcessSvg.mockReturnValue({ svg: 's', viewBox: null });
-        const { result } = renderHook(() => useActionDiagramCache('L1'));
-        const cache = () => result.current.actionDiagramCacheRef.current;
-
-        act(() => {
-            ['A', 'B', 'C', 'D'].forEach((id) => result.current.primeActionDiagram(id, raw('r'), 1));
-        });
-
-        // Cap holds; the oldest (A) was evicted, the last three remain.
-        expect(cache().size).toBe(3);
-        expect(cache().has('A')).toBe(false);
-        expect([...cache().keys()]).toEqual(['B', 'C', 'D']);
-    });
-
-    it('re-priming an id refreshes its recency so it survives eviction (QW15)', () => {
-        mockProcessSvg.mockReturnValue({ svg: 's', viewBox: null });
-        const { result } = renderHook(() => useActionDiagramCache('L1'));
-        const cache = () => result.current.actionDiagramCacheRef.current;
-
-        act(() => {
-            ['A', 'B', 'C'].forEach((id) => result.current.primeActionDiagram(id, raw('r'), 1));
-            // Touch A (moves it to most-recent), then add D → B should be evicted.
-            result.current.primeActionDiagram('A', raw('r'), 1);
-            result.current.primeActionDiagram('D', raw('r'), 1);
-        });
-
-        expect(cache().size).toBe(3);
-        expect(cache().has('B')).toBe(false);
-        expect([...cache().keys()]).toEqual(['C', 'A', 'D']);
-    });
-
-    it('does not throw or store when processSvg fails', () => {
-        mockProcessSvg.mockImplementation(() => { throw new Error('bad svg'); });
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const { result } = renderHook(() => useActionDiagramCache('L1'));
-
-        act(() => { result.current.primeActionDiagram('ACT', raw('r'), 1); });
-
-        expect(result.current.actionDiagramCacheRef.current.has('ACT')).toBe(false);
-        warn.mockRestore();
+        expect(result.current.keptActionPatch('A')).toBeUndefined();
     });
 });

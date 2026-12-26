@@ -55,7 +55,7 @@ Move the analysis trigger into the **ActionFeed** panel header area, at the loca
 | **Running** (`analysisLoading === true`) | `⚙️ Analyzing…` button (yellow, disabled) |
 | **Pending** (`pendingAnalysisResult !== null`) | `📊 Display N prioritized actions` button (green gradient, enabled) |
 
-> Since the progressive reveal of the suggestions, the pending button reads **`📊 Show prioritized actions`**, with "N prioritized actions found" as a subtitle under it — the feed then lists the suggestions a few at a time (see `docs/features/action-overview-diagram.md#progressive-reveal-of-the-suggestions`).
+> Since the progressive reveal of the suggestions, the pending button reads **`📊 Show prioritized actions`**, with "N prioritized actions found" as a subtitle under it — the feed then lists the suggestions a few at a time (see `docs/features/action-overview-diagram.md#progressive-reveal-of-the-suggestions`). Since 2026-12 it is there while the analysis still runs, as soon as the suggestions are found, beside the stage under way (`components/AnalysisStatusSlot.tsx`).
 
 ### Files to Change
 

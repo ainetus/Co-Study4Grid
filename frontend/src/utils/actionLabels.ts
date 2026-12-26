@@ -18,6 +18,7 @@ import type { ActionDetail, EdgeMeta, NodeMeta } from '../types';
 import { classifyActionType, classifyActionTypes, type ActionTypeKind } from './actionTypes';
 import { antennaAggregateContent } from './injectionActions';
 import { getActionTargetLines, getActionTargetVoltageLevels, isCouplingAction } from './svgUtils';
+import type { PendingSuggestion } from './suggestionMerge';
 import { manualActionVoltageLevel } from './svg/highlights';
 import { buildUnsimulatedPinTitle, formatPinTitle, type PinTitleOf, type UnsimulatedPinTitleOf } from './svg/actionPinData';
 
@@ -369,6 +370,25 @@ export interface ActionTitle {
     hidden: string[];
 }
 
+const titleText = (id: string, targets: ActionTarget[], displayName: (id: string) => string): ActionTitle => {
+    const { groups, hidden } = groupTitleTargets(targets, displayName);
+    const sep = id.includes('+') ? ' + ' : ', ';
+    const text = groups.map(g => `${g.type} - ${g.items.map(i => i.name).join(sep)}`).join(' + ')
+        + (hidden.length > 0 ? ` +${hidden.length}` : '');
+    return { text, hidden: hidden.map(t => displayName(t.id)) };
+};
+
+/** The title the card of a suggestion will have once it is simulated; empty
+ *  when nothing it acts on is known. */
+export const pendingTitle = (
+    id: string,
+    found: PendingSuggestion,
+    displayName: (id: string) => string,
+    nodesByEquipmentId: Map<string, NodeMeta> | null,
+    edgesByEquipmentId: Map<string, EdgeMeta> | null,
+): ActionTitle => titleText(
+    id, collectActionTargets(id, found as ActionDetail, nodesByEquipmentId, edgesByEquipmentId).title, displayName);
+
 /**
  * The title an action card gives an action — from its details once it has
  * been simulated (``collectActionTargets``), else from its id
@@ -384,11 +404,7 @@ export const actionTitle = (
     const fromDetails = sources.details ? collectActionTargets(id, sources.details, null, null).title : [];
     const targets = fromDetails.length > 0 ? fromDetails : actionIdTargets(id, displayName, sources);
     if (!targets.some(t => displayName(t.id) !== t.id)) return null;
-    const { groups, hidden } = groupTitleTargets(targets, displayName);
-    const sep = id.includes('+') ? ' + ' : ', ';
-    const text = groups.map(g => `${g.type} - ${g.items.map(i => i.name).join(sep)}`).join(' + ')
-        + (hidden.length > 0 ? ` +${hidden.length}` : '');
-    return { text, hidden: hidden.map(t => displayName(t.id)) };
+    return titleText(id, targets, displayName);
 };
 
 /**

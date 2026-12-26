@@ -156,6 +156,35 @@ class TestCompleteLayout:
         pd.testing.assert_frame_equal(first, second)
         assert tuple(first.loc["S1_63"]) != tuple(first.loc["S1_20"])
 
+    def test_the_far_end_of_a_border_line_lands_outwards(self):
+        """pypowsybl draws it as a node of its own, that no layout file positions."""
+        net = _FakeNetwork(BASE_VLS, dangling={"X_BE": ("S2_400",)})
+        out = complete_layout(_layout(GRID), net)
+        middle = (30_500.0, 35_000.0)
+        assert _distance(out, "X_BE", GRID["S2_400"]) == pytest.approx(2 * SPACING)
+        assert _distance(out, "X_BE", middle) == pytest.approx(math.dist(GRID["S2_400"], middle) + 2 * SPACING)
+        assert {vl: tuple(out.loc[vl]) for vl in GRID} == GRID
+
+    def test_the_border_lines_of_a_voltage_level_fan_out(self):
+        net = _FakeNetwork(BASE_VLS, dangling={"X1": ("S2_400",), "X2": ("S2_400",), "X3": ("S2_400",)})
+        out = complete_layout(_layout(GRID), net)
+        headings = [math.degrees(math.atan2(*(tuple(out.loc[line])[k] - GRID["S2_400"][k] for k in (1, 0))))
+                    for line in ("X1", "X2", "X3")]
+        assert [b - a for a, b in zip(headings, headings[1:])] == pytest.approx([25.0, 25.0])
+
+    def test_border_lines_left_alone(self):
+        """Joined by a tie line, two of them are one branch between voltage
+        levels; one the layout positions stays there."""
+        net = _FakeNetwork(BASE_VLS, dangling={"D1": ("S2_400",), "D2": ("S3_400",), "X": ("S1_400",)},
+                           ties={"TIE": ("D1", "D2")})
+        df = _layout({**GRID, "X": (1.0, 2.0)})
+        assert complete_layout(df, net) is df
+
+    def test_a_border_line_of_a_missing_vl_follows_it(self):
+        net = _FakeNetwork({**BASE_VLS, "S1_63": "S1"}, dangling={"X": ("S1_63",)})
+        out = complete_layout(_layout(GRID), net)
+        assert _distance(out, "X", tuple(out.loc["S1_63"])) == pytest.approx(2 * SPACING)
+
     def test_non_finite_row_is_replaced(self):
         positions = {**GRID, "S1_225": (math.nan, 20_000.0)}
         out = complete_layout(_layout(positions), _FakeNetwork(BASE_VLS))
@@ -369,3 +398,29 @@ class TestCompletedLayoutWithPypowsybl:
         assert len({tuple(completed.loc[vl]) for vl in stacked}) == 3
         anchor = max(stacked, key=lambda vl: (vls.nominal_v[vl], [-ord(c) for c in vl]))
         assert tuple(completed.loc[anchor]) == positions["VL4"]
+
+    def test_border_lines_drawn_beside_their_substation(self):
+        """In the whole diagram, and at the same place when an action redraws
+        their substation alone."""
+        from expert_backend.services.diagram.nad_params import default_nad_parameters
+        from expert_backend.services.diagram.nad_render import generate_diagram
+
+        network = _real_pypowsybl().create_micro_grid_be_network()
+        vls = list(network.get_voltage_levels(attributes=[]).index)
+        df = _layout({vl: (100_000.0 * i, 50_000.0 * (i % 2)) for i, vl in enumerate(vls)})
+        lines = network.get_dangling_lines(attributes=["voltage_level_id"]).voltage_level_id
+        completed = complete_layout(df, network)
+
+        def ends(**focus):
+            diagram = generate_diagram(network, df_layout=completed, nad_parameters=default_nad_parameters(), **focus)
+            nodes = {n["equipmentId"]: (n["x"], n["y"]) for n in json.loads(diagram["metadata"])["nodes"]}
+            return {line: nodes[line] for line in lines.index if line in nodes}
+
+        whole = ends()
+        assert set(whole) == set(lines.index)
+        for line, vl in lines.items():
+            assert math.dist(whole[line], tuple(df.loc[vl])) == pytest.approx(2 * SPACING, rel=1e-3)
+        vl = lines.iloc[0]
+        focused = ends(voltage_level_ids=[vl], depth=1)
+        assert set(focused) >= {line for line, of in lines.items() if of == vl}
+        assert focused == {line: whole[line] for line in focused}

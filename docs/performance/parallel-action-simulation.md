@@ -1,7 +1,7 @@
 # Actions simulated several at a time (2026-12)
 
 **Status:** in the app; needs `expert_op4grid_recommender` 0.3.8, and
-0.3.8.post2 for the actions in one run (§ 5).
+0.3.8.post2 for the actions in one run (§ 5, whose times are those of that version).
 **Scope:** the assessment of the suggested actions, the longest stage of
 Analyze & Suggest: one load flow per action, one after the other until now
 ([`action-simulation-2026-12.md`](action-simulation-2026-12.md)).
@@ -181,8 +181,12 @@ The Space is two to three times slower, depending on the day. An analysis on
 Europe took 9.5 to 14 s there with 8 actions, one by one, and 17 to 22 s with 16:
 a little over half of that is expected in one run.
 
-- **The cards come together, at the end of the run**: the first one later than one
-  by one, the last one sooner.
+- **The cards come after the run**: the first one later than one by one, the last
+  one sooner. Since 0.3.8.post3 of the library, each state is handed over as soon as
+  it is built, the lines the graph cut are one more action of the run, and the
+  suggestions are named before it:
+  [`analysis-wait-2026-12.md`](analysis-wait-2026-12.md) has the times of the whole
+  wait.
 - **Three actions or fewer are simulated one by one**: the run solves the N-1 state
   again first, and would take as long.
 - **A card clicked as soon as the analysis ends** waits for its state to be solved:

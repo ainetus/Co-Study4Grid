@@ -11,6 +11,12 @@ import { colors } from '../styles/tokens';
 /** Why "Show prioritized actions" is locked while a first guess is required. */
 const FIRST_GUESS_REQUIRED_HINT = 'Make a first guess to unlock the recommendations.';
 
+/** What the analysis under way is at, once the overflow graph is there. */
+const stageLabel = ({ done, total }: AssessmentProgress): string => {
+    if (total === 0) return ' searching for actions';
+    return done === 0 ? ` simulating ${total} action${total === 1 ? '' : 's'}` : ` ${done}/${total} actions assessed`;
+};
+
 /** Subtitle of the "Show prioritized actions" button. */
 const foundLabel = (n: number): string =>
     n === 0 ? 'No prioritized action found' : `${n} prioritized action${n === 1 ? '' : 's'} found`;
@@ -22,7 +28,7 @@ const captionStyle: React.CSSProperties = {
 interface AnalysisStatusSlotProps {
     /** The analysis is running. Otherwise its suggestions await display. */
     analysisLoading: boolean;
-    /** The actions assessed so far; `null` before the first one. */
+    /** The actions found and assessed so far; `null` until the overflow graph is there. */
     assessment?: AssessmentProgress | null;
     /** How many suggestions await display once the analysis is over. */
     nFound: number;
@@ -34,13 +40,16 @@ interface AnalysisStatusSlotProps {
 
 /**
  * What the feed says of an analysis under way, then of the suggestions that
- * await display. The suggestions can be displayed as soon as one is assessed;
- * the others join them, and the ranking settles with the last one.
+ * await display. The suggestions can be displayed as soon as they are found,
+ * by name (`PendingSuggestions`); their cards take over as they are assessed,
+ * and the ranking settles with the last one.
  */
 export default function AnalysisStatusSlot({
     analysisLoading, assessment, nFound, displayLocked, onDisplayPrioritizedActions, onCancelAnalysis,
 }: AnalysisStatusSlotProps) {
-    const canDisplay = analysisLoading ? !!assessment && !assessment.displayed && assessment.ready > 0 : true;
+    const canDisplay = analysisLoading
+        ? !!assessment && !assessment.displayed && (assessment.ready > 0 || Object.keys(assessment.pending).length > 0)
+        : true;
     return (
         <>
             {analysisLoading && (
@@ -51,7 +60,7 @@ export default function AnalysisStatusSlot({
                     cursor: 'not-allowed', fontSize: '14px', fontWeight: 700,
                     boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
                 }}>
-                    ⚙️ Analyzing…{assessment ? ` ${assessment.done}/${assessment.total} actions assessed` : ''}
+                    ⚙️ Analyzing…{assessment ? stageLabel(assessment) : ''}
                 </button>
             )}
             {canDisplay && (

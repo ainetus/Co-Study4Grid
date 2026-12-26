@@ -8,26 +8,19 @@
 
 The action-variant patch pipeline (``/api/action-variant-diagram-patch``)
 moved out of ``diagram_mixin.py`` into its own module to keep the
-mixin under the function-LoC ceiling. The existing
-``test_diagram_patch_helpers.py`` already covers the two pure helpers
-(``compute_vl_topology_diff`` + ``get_disconnected_branches_from_snapshot``)
-through the static-method wrappers on ``DiagramMixin``. This file
-covers what the extraction added or moved:
+mixin under the function-LoC ceiling. What the patch reads of a state is
+covered by ``test_state_drawing.py``; this file covers:
 
-* The direct import path (the helpers are now publicly importable
-  from the new module — host code should prefer this over the mixin
-  wrappers).
-* The three new private orchestrator helpers:
+* The three private orchestrator helpers:
   ``_extract_convergence_status``, ``_capture_action_snapshots``,
   ``_unpatchable_response``.
 * ``extract_vl_subtrees_with_edges`` — exercised with a
   ``generate_diagram`` callable now that the NAD-generation seam is
   injected rather than read off ``self``.
-* The early-return paths of ``build_action_patch_payload``
-  (no-analysis-result / action-not-in-last-result). The happy path
-  needs heavy pypowsybl machinery and is covered end-to-end by the
-  integration tests; here we just check the soft-fail contract that
-  the React frontend relies on.
+* ``build_action_patch_payload``: its soft failures (no analysis result,
+  unknown action, a state or a substation that cannot be read), which the
+  React frontend relies on to take the full diagram, and the payload of a
+  patchable action.
 """
 from __future__ import annotations
 
@@ -35,33 +28,31 @@ import pandas as pd
 import pytest
 from unittest.mock import MagicMock
 
+from expert_backend.services.diagram import action_patch
 from expert_backend.services.diagram.action_patch import (
     _capture_action_snapshots,
     _extract_convergence_status,
     _unpatchable_response,
     build_action_patch_payload,
-    compute_vl_topology_diff,
     extract_vl_subtrees_with_edges,
-    get_disconnected_branches_from_snapshot,
 )
+from expert_backend.services.diagram.state_drawing import StateDrawing
 
 
-# ---------------------------------------------------------------------
-# Public re-export — guards the contract that host code can import
-# the helpers directly without going through the mixin wrappers.
-# ---------------------------------------------------------------------
-
-class TestPublicSurface:
-    def test_pure_helpers_are_directly_importable(self):
-        # The two pure helpers stay re-exported as static methods on
-        # DiagramMixin for the existing test_diagram_patch_helpers
-        # suite, but new callers should be able to use the module path.
-        assert callable(compute_vl_topology_diff)
-        assert callable(get_disconnected_branches_from_snapshot)
-
-    def test_orchestrator_is_directly_importable(self):
-        assert callable(build_action_patch_payload)
-        assert callable(extract_vl_subtrees_with_edges)
+def _network(lines=(), buses=("B1",)):
+    """The tables a state's drawing is read from: ``lines`` = ``{id: (connected1, connected2)}``
+    between VL1 and VL2, one bus a voltage level."""
+    columns = ["connected1", "connected2", "bus1_id", "bus2_id", "voltage_level1_id", "voltage_level2_id", "p1", "p2"]
+    network = MagicMock()
+    network.get_lines.return_value = pd.DataFrame.from_dict(
+        {line: (*ends, "", "", "VL1", "VL2", 1.0, -1.0) for line, ends in dict(lines).items()},
+        orient="index", columns=columns)
+    network.get_2_windings_transformers.return_value = pd.DataFrame(columns=columns)
+    network.get_buses.return_value = pd.DataFrame(
+        {"voltage_level_id": [f"VL{i + 1}" for i in range(len(buses))], "v_mag": 400.0}, index=list(buses))
+    network.get_voltage_levels.return_value = pd.DataFrame(
+        {"low_voltage_limit": 380.0, "high_voltage_limit": 420.0}, index=["VL1", "VL2"])
+    return network
 
 
 # ---------------------------------------------------------------------
@@ -114,30 +105,15 @@ class TestExtractConvergenceStatus:
 # ---------------------------------------------------------------------
 
 class TestCaptureActionSnapshots:
-    def test_happy_path_returns_six_snapshots(self):
-        action_network = MagicMock()
-        lines_df = pd.DataFrame(
-            {"connected1": [True, False], "connected2": [True, True]},
-            index=["L1", "L2"],
-        )
-        trafos_df = pd.DataFrame({"connected1": [True], "connected2": [True]}, index=["T1"])
-        buses_df = pd.DataFrame({"voltage_level_id": ["VL1", "VL2"]}, index=["B1", "B2"])
-        action_network.get_lines.return_value = lines_df
-        action_network.get_2_windings_transformers.return_value = trafos_df
-        action_network.get_buses.return_value = buses_df
-
+    def test_reads_the_drawing_the_flows_the_assets_and_the_loading(self):
         service = MagicMock()
         service._get_network_flows.return_value = {"p1": {"L1": 1.0}}
         service._get_asset_flows.return_value = {"GEN1": 50.0}
         service._get_branch_loading.return_value = {"L1": [42.0, 41.0]}
 
-        snaps = _capture_action_snapshots(service, action_network)
-        assert set(snaps.keys()) == {"lines_conn", "trafos_conn", "buses", "flows", "assets", "loading"}
-        # ``.copy()`` discipline: the captured DataFrames must be a
-        # fresh copy so a subsequent variant switch on the shared
-        # network doesn't poison them.
-        assert snaps["lines_conn"].equals(lines_df)
-        assert snaps["lines_conn"] is not lines_df
+        snaps = _capture_action_snapshots(service, _network({"L1": (True, True), "L2": (True, False)}))
+        assert set(snaps) == {"drawing", "flows", "assets", "loading"}
+        assert snaps["drawing"].open_ends == {"L2": (2,)}
         assert snaps["flows"] == {"p1": {"L1": 1.0}}
         assert snaps["assets"] == {"GEN1": 50.0}
         assert snaps["loading"] == {"L1": [42.0, 41.0]}
@@ -146,20 +122,14 @@ class TestCaptureActionSnapshots:
         # Pypowsybl can raise on any individual frame; the helper must
         # isolate failures so a single bad query doesn't prevent the
         # patch endpoint from soft-failing with a useful payload.
-        action_network = MagicMock()
-        action_network.get_lines.side_effect = RuntimeError("get_lines boom")
-        action_network.get_2_windings_transformers.return_value = pd.DataFrame(
-            {"connected1": [True], "connected2": [True]}, index=["T1"],
-        )
-        action_network.get_buses.side_effect = RuntimeError("get_buses boom")
+        network = _network()
+        network.get_buses.side_effect = RuntimeError("get_buses boom")
         service = MagicMock()
         service._get_network_flows.return_value = {"p1": {}}
         service._get_asset_flows.side_effect = RuntimeError("assets boom")
 
-        snaps = _capture_action_snapshots(service, action_network)
-        assert snaps["lines_conn"] is None
-        assert snaps["trafos_conn"] is not None
-        assert snaps["buses"] is None
+        snaps = _capture_action_snapshots(service, network)
+        assert snaps["drawing"] is None
         assert snaps["flows"] == {"p1": {}}
         assert snaps["assets"] is None
 
@@ -229,8 +199,8 @@ class TestExtractVlSubtreesWithEdges:
 
     def test_per_vl_failure_is_swallowed(self):
         # If pypowsybl raises for VL_B, VL_A's subtree must still be
-        # returned (the orchestrator's "len(subtrees) != len(vl_diff)"
-        # gate decides whether to fall back to the full NAD).
+        # returned (`redraw_voltage_levels` then sees one is missing, and
+        # the orchestrator falls back to the full NAD).
         gen = MagicMock(side_effect=[
             {"svg": "", "metadata": "{}"},  # VL_A: empty (no actual SVG)
             RuntimeError("VL_B exploded"),  # VL_B: hard failure
@@ -281,36 +251,63 @@ class TestBuildActionPatchPayloadEarlyReturns:
         assert out["action_id"] == "a2"
 
 
-class TestBuildActionPatchPayloadLoading:
-    """A patchable action's payload carries the Loading view's data: the
-    action variant's loading (snapshot taken before the variant switch) and
-    its change vs the contingency."""
+class TestBuildActionPatchPayload:
+    """The payload of an action's state, over the contingency's and the N one's."""
 
-    def test_branch_loading_and_its_deltas_vs_the_contingency(self, monkeypatch):
-        import expert_backend.services.diagram.action_patch as ap
-
-        lines = pd.DataFrame({"connected1": [True], "connected2": [True]}, index=["L1"])
-        trafos = pd.DataFrame({"connected1": [], "connected2": []})
-        action_network = MagicMock()
-        action_network.get_lines.return_value = lines
-        action_network.get_2_windings_transformers.return_value = trafos
-        action_network.get_buses.return_value = pd.DataFrame({"voltage_level_id": ["VL1"]}, index=["B1"])
-        obs = MagicMock(_variant_id="ACT", _last_info={})
-        obs._network_manager.network = action_network
-
+    @staticmethod
+    def _service(action_network, n_state=None):
+        observation = MagicMock(_variant_id="ACT", _last_info={})
+        observation._network_manager.network = action_network
         service = MagicMock()
-        service._last_result = {"prioritized_actions": {"A1": {"observation": obs}}}
+        service._last_result = {"prioritized_actions": {"A1": {"observation": observation}}}
         service._last_disconnected_elements = ["X"]
+        service._get_base_network.return_value = _network({"L1": (True, True)})
+        service._n_state_drawing.return_value = n_state or StateDrawing(bus_counts={"VL1": 1})
         service._get_network_flows.return_value = {"p1": {}, "p2": {}, "q1": {}, "q2": {}, "vl1": {}, "vl2": {}}
         service._get_asset_flows.return_value = {}
         service._compute_deltas.return_value = {"flow_deltas": {}, "reactive_flow_deltas": {}}
         service._compute_asset_deltas.return_value = {}
         service._get_overloaded_lines.return_value = ([], [])
-        # The action variant's loading (snapshot) first, then the contingency's.
-        service._get_branch_loading.side_effect = [{"L1": [80.0, 79.0]}, {"L1": [60.0, 59.0]}]
-        monkeypatch.setattr(ap, "compute_vl_topology_diff", lambda buses, net: {})
+        service._get_branch_loading.return_value = {}
+        return service
 
+    def test_branch_loading_and_its_deltas_vs_the_contingency(self):
+        """The Loading view's data: the action variant's loading (snapshot taken
+        before the variant switch), then its change vs the contingency."""
+        service = self._service(_network({"L1": (True, True)}))
+        service._get_branch_loading.side_effect = [{"L1": [80.0, 79.0]}, {"L1": [60.0, 59.0]}]
         out = build_action_patch_payload(service, "A1")
         assert out["patchable"] is True
         assert out["branch_loading"] == {"L1": [80.0, 79.0]}
         assert out["loading_deltas"] == {"L1": {"delta": 20.0, "category": "positive"}}
+
+    def test_the_open_ends_and_no_substation_to_redraw(self):
+        out = build_action_patch_payload(self._service(_network({"L1": (False, True)})), "A1")
+        assert out["disconnected_edges"] == ["L1"]
+        assert out["half_open_edges"] == {"L1": 1}
+        assert out["vl_subtrees"] == {}
+
+    def test_the_redrawn_substations_are_drawn_on_the_action_variant(self, monkeypatch):
+        service = self._service(_network({"L1": (True, True)}, buses=("B1", "B2")))
+        observation = service._last_result["prioritized_actions"]["A1"]["observation"]
+        manager = observation._network_manager
+        drawn = {}
+
+        def redraw(network, vl_ids, *, generate_diagram):
+            drawn.update(vls=vl_ids, variant=manager.set_working_variant.call_args.args[0])
+            return {vl: {"node_svg": "<g/>"} for vl in vl_ids}
+
+        monkeypatch.setattr(action_patch, "redraw_voltage_levels", redraw)
+        out = build_action_patch_payload(service, "A1")
+        assert drawn == {"vls": ["VL2"], "variant": "ACT"}
+        assert out["vl_subtrees"] == {"VL2": {"node_svg": "<g/>"}}
+
+    @pytest.mark.parametrize("failing", ["the action's state", "a substation"])
+    def test_what_cannot_be_read_or_drawn_takes_the_full_diagram(self, failing, monkeypatch):
+        network = _network({"L1": (True, True)}, buses=("B1", "B2"))
+        if failing == "the action's state":
+            network.get_lines.side_effect = RuntimeError("boom")
+        monkeypatch.setattr(action_patch, "redraw_voltage_levels", lambda *a, **kw: None)
+        out = build_action_patch_payload(self._service(network), "A1")
+        assert out["patchable"] is False
+        assert out["reason"] == "vl_topology_changed"

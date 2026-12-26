@@ -33,18 +33,38 @@ def _json_text(payload: Any) -> str:
     return json_module.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=jsonable_encoder)
 
 
-def maybe_gzip_svg_text(diagram: dict, request: Request) -> Response:
+class CompressedDiagram(bytes):
+    """The gzipped body of a diagram's text format, ready to be sent: the
+    diagram as JSON without its SVG, a line break, the SVG."""
+
+    @classmethod
+    def of(cls, diagram: dict) -> CompressedDiagram:
+        return cls(gzip.compress(_svg_text(diagram), compresslevel=GZIP_LEVEL))
+
+    def diagram(self) -> dict:
+        header, svg = gzip.decompress(self).decode("utf-8").split("\n", 1)
+        return {**json_module.loads(header), "svg": svg}
+
+
+def _svg_text(diagram: dict) -> bytes:
     diagram = dict(diagram)
     svg = diagram.pop("svg", "")
-    body = (_json_text(diagram) + "\n" + svg).encode("utf-8")
+    return (_json_text(diagram) + "\n" + svg).encode("utf-8")
+
+
+def maybe_gzip_svg_text(diagram: dict | CompressedDiagram, request: Request) -> Response:
     accept = request.headers.get("accept-encoding", "")
-    if len(body) < GZIP_MIN_BYTES or "gzip" not in accept.lower():
-        return Response(
-            content=body,
-            media_type="text/plain; charset=utf-8",
-            headers={"Vary": "Accept-Encoding"},
-        )
-    compressed = gzip.compress(body, compresslevel=GZIP_LEVEL)
+    if isinstance(diagram, CompressedDiagram) and "gzip" in accept.lower():
+        compressed: bytes = diagram
+    else:
+        body = _svg_text(diagram.diagram() if isinstance(diagram, CompressedDiagram) else diagram)
+        if len(body) < GZIP_MIN_BYTES or "gzip" not in accept.lower():
+            return Response(
+                content=body,
+                media_type="text/plain; charset=utf-8",
+                headers={"Vary": "Accept-Encoding"},
+            )
+        compressed = gzip.compress(body, compresslevel=GZIP_LEVEL)
     return Response(
         content=compressed,
         media_type="text/plain; charset=utf-8",
@@ -56,6 +76,8 @@ def maybe_gzip_svg_text(diagram: dict, request: Request) -> Response:
 
 
 def maybe_gzip_json(payload: Any, request: Request) -> Response:
+    if isinstance(payload, CompressedDiagram):
+        payload = payload.diagram()
     body = _json_text(payload).encode("utf-8")
     accept = request.headers.get("accept-encoding", "")
     if len(body) < GZIP_MIN_BYTES or "gzip" not in accept.lower():

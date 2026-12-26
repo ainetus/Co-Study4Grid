@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import { describe, expect, it } from 'vitest';
-import { boostSvgForLargeGrid, boostSvgToElement, contentExtent, parseViewBox, processSvg } from './svgBoost';
+import { boostFragment, boostSvgForLargeGrid, boostSvgToElement, contentExtent, parseViewBox, processSvg } from './svgBoost';
 
 describe('boostSvgForLargeGrid', () => {
     const stableSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><circle cx="10" cy="10" r="5"/></svg>';
@@ -190,6 +190,37 @@ describe('boostSvgForLargeGrid', () => {
         // group now carries the gained boost scale appended by section 3.
         // viewBox 5000 → nodeBoost floored at 1 → scale(1.00).
         expect(out).toMatch(/translate\(60,30\) scale\(1\.00\)/);
+    });
+});
+
+describe('boostFragment', () => {
+    // A substation, a transformer and a flow, as pypowsybl draws them.
+    const PIECES = [
+        '<g id="vl" transform="translate(500,600)"><circle r="27.5"/><path d="M0 0"/></g>',
+        '<g id="trafo"><polyline points="0,0 1,1"/><g><circle cx="10" cy="20" r="20"/><circle cx="30" cy="20" r="20"/></g></g>',
+        '<g id="info" transform="translate(50,50)"><path d="M-10 10 H10 L0 -10z"/><text>5</text></g>',
+    ];
+    const nad = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400000 1390000"><g class="nad-vl-nodes">${PIECES[0]}</g>`
+        + `<g class="nad-branch-edges">${PIECES[1]}</g><g class="nad-edge-infos">${PIECES[2]}</g></svg>`;
+    const piece = (svg: string) =>
+        new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`, 'image/svg+xml')
+            .documentElement.firstElementChild!;
+
+    it('draws a piece as the boost of the whole diagram does', () => {
+        const boosted = boostSvgToElement(nad, { x: 0, y: 0, w: 1_400_000, h: 1_390_000 }, 1196)!;
+        PIECES.forEach(svg => {
+            const fragment = piece(svg);
+            boostFragment(boosted, fragment, fragment.id === 'info');
+            expect(fragment.outerHTML).toBe(boosted.querySelector(`#${fragment.id}`)!.outerHTML);
+            expect(fragment.outerHTML).toContain('scale(');
+        });
+    });
+
+    it('leaves it as it is for a diagram that was not boosted', () => {
+        const plain = boostSvgToElement(nad, { x: 0, y: 0, w: 1_400_000, h: 1_390_000 }, 100)!;
+        const fragment = piece(PIECES[0]);
+        boostFragment(plain, fragment);
+        expect(fragment.getAttribute('transform')).toBe('translate(500,600)');
     });
 });
 

@@ -158,12 +158,30 @@ unchanged.
 
 Regression guards: `expert_backend/tests/test_layout_completion.py`
 (including real-pypowsybl IEEE 14 drawings: a missing voltage level, and
-substation S4's three voltage levels stacked on one point), `TestNanRootRepair` in
+substation S4's three voltage levels stacked on one point; and the border lines
+of the CGMES micro grid, at the same place in a whole and in a focused drawing), `TestNanRootRepair` in
 `expert_backend/tests/test_diagram_helpers.py` (checked against pypowsybl's
 own root), `TestLoadLayoutFor` in `expert_backend/tests/test_diagram_mixin.py`,
 the "non-finite root viewBox" block of
 `frontend/src/utils/svg/svgBoost.test.ts` and the `computeHaloWidthPx`
 block of `frontend/src/hooks/usePanZoom.test.tsx`.
+
+### The far end of the border lines (2026-12)
+
+pypowsybl draws a boundary line — half of an interconnection, whose other half
+is not in the network — as a branch to a node of its own. No layout file
+positions it, so pypowsybl did, on its own scale: on the RTE 7000 situations of
+the Game Mode, 35 lines ran 1.4 M units south of France, which kept the upper
+half of the diagram only (root viewBox 1 027 149 × 2 340 249). A drawing of one
+substation put the same ends elsewhere, so that they jumped when an action
+redrew it.
+
+The completion places them too, two spacings from their voltage level, away from
+the middle of the grid; the lines of one voltage level fan out, 25° apart. The
+viewBox is now 1 027 149 × 1 056 778: France fills the view, and the
+substations, whose enlargement follows the diagram's extent, are about 28 %
+larger on screen. The grids without boundary lines (PyPSA-EUR, MATPOWER) are
+drawn as before.
 
 ## Cross-references
 

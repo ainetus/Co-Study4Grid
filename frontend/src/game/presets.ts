@@ -27,6 +27,9 @@ import type { GameStudy } from './types';
 // `n1_overload_contingencies.json`, or — between 95 and 100 % — from the
 // backend's step 1). Paths are repo-root-relative, matching how the backend
 // resolves `network_path` / `action_file_path`.
+//
+// The Space draws the grids of these studies while its image is built, from
+// expert_backend/gateway/game_grids.json: a grid added here goes there too.
 // ---------------------------------------------------------------------------
 
 interface GridPaths {

@@ -267,11 +267,12 @@ export interface DiagramsState {
   // SLD endpoint can drive both the legacy N-1 and N-K cases.
   selectedContingencyForSld: MutableRefObject<string[]>;
 
-  // Cache primer — ActionFeed calls this with the diagram event from the
-  // streamed simulate-and-variant-diagram endpoint. A subsequent click
-  // on the same action card is served from cache (no XHR, no pypowsybl).
-  // Cache is automatically cleared when `selectedBranch` changes.
-  primeActionDiagram: (actionId: string, diagram: DiagramData & { svg: string }, voltageLevelsLength: number) => void;
+  /**
+   * Forget what the server said of the actions last looked at
+   * (`useActionDiagramCache`): a new analysis simulates its actions again.
+   * Another contingency forgets it by itself.
+   */
+  forgetActionPatches: () => void;
 
   /**
    * Re-fetch the SLD overlay if it is currently open on the given
@@ -464,10 +465,9 @@ export function useDiagrams(
   const committedBranchRef = useRef<string[]>([]);
   const restoringSessionRef = useRef(false);
 
-  // Action-variant diagram cache domain (D4) — the prime-then-paint
-  // cache + primeActionDiagram, cleared on contingency change. The joined
-  // contingency string is the stable primitive its clear-effect keys on.
-  const { actionDiagramCacheRef, primeActionDiagram } =
+  // The actions last looked at (D4), forgotten on contingency change. The
+  // joined contingency string is the stable primitive its effect keys on.
+  const { keptActionPatch, keepActionPatch, forgetActionPatches } =
     useActionDiagramCache(selectedContingency.join('+'));
 
   // Tracks the last actionId the user clicked. Written synchronously
@@ -626,17 +626,8 @@ export function useDiagrams(
     if (!isActionDetached && !stayOnPins) {
       setActiveTab('action');
     }
-    // Fast path #0: ActionFeed may have already fetched and processed
-    // the post-action diagram while the user was still reading the
-    // sidebar card (via the streamed simulate-and-variant-diagram
-    // endpoint). If so, paint it instantly — no XHR, no extra pypowsybl.
-    const cached = actionDiagramCacheRef.current.get(actionId);
-    if (cached) {
-      console.log('[svgPatch] action cache HIT — no network call', actionId);
-      setActionDiagram(cached);
-      setActionDiagramLoading(false);
-      return;
-    }
+    // Just simulated: what was kept of it is its state before.
+    if (force) forgetActionPatches(actionId);
     // Fast path — svgPatch DOM-recycling for actions. Clone the
     // already-loaded N-1 SVG (fall back to N if N-1 is not loaded)
     // and mutate only the flow labels for the action state. The
@@ -653,9 +644,10 @@ export function useDiagrams(
     // svgElRef via useLayoutEffect([initialViewBox]).
     const baseViewBox = baseViewBoxRaw ? { ...baseViewBoxRaw } : null;
     if (baseSvgEl && baseMeta && !restoringSessionRef.current) {
-      console.log('[svgPatch] action patch PATH — calling /api/action-variant-diagram-patch', actionId);
+      const kept = keptActionPatch(actionId);
+      console.log('[svgPatch] action patch PATH —', kept ? 'kept from the last look, no network call' : 'calling /api/action-variant-diagram-patch', actionId);
       try {
-        const patch = await api.getActionVariantDiagramPatch(actionId);
+        const patch = kept ?? await api.getActionVariantDiagramPatch(actionId);
         if (patch.patchable) {
           // Stale-response guard: if the user clicked a newer action
           // while this patch was in flight, drop the response without
@@ -674,6 +666,7 @@ export function useDiagrams(
             action_id: actionId,
             ...patchDiagramFields(patch),
           });
+          keepActionPatch(actionId, patch);
           setActionDiagramLoading(false);
           return;
         } else {
@@ -787,7 +780,7 @@ export function useDiagrams(
     } finally {
       setActionDiagramLoading(false);
     }
-  }, [selectedActionId, actionPZ.viewBox, n1PZ.viewBox, nPZ.viewBox, nDiagram, n1Diagram, nMetaIndex, n1MetaIndex, actionDiagramCacheRef]);
+  }, [selectedActionId, actionPZ.viewBox, n1PZ.viewBox, nPZ.viewBox, nDiagram, n1Diagram, nMetaIndex, n1MetaIndex, keptActionPatch, keepActionPatch, forgetActionPatches]);
 
   const setInspectQueryForTab = useCallback((targetTab: TabId, query: string) => {
     setInspectRequest({ tab: targetTab, query });
@@ -1269,7 +1262,7 @@ export function useDiagrams(
     zoomToElement,
     inspectableItems,
     selectedContingencyForSld,
-    primeActionDiagram,
+    forgetActionPatches,
     refreshSldIfAction,
   }), [
     activeTab, nDiagram, n1Diagram, n1Loading, n1Pending, actionPending,
@@ -1289,7 +1282,7 @@ export function useDiagrams(
     handleAssetClick, zoomToElement, inspectableItems,
     selectedContingencyForSld, setVlOverlay,
     setInspectQueryForTab,
-    primeActionDiagram,
+    forgetActionPatches,
     refreshSldIfAction,
   ]);
 }

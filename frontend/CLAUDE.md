@@ -61,7 +61,11 @@ frontend/
     │   │                           # it badges (listed) / fades (hidden) the
     │   │                           # pins of Overflow Analysis & Actions
     │   │                           # (docs/features/action-overview-diagram.md)
-    │   ├── useAnalysis.ts          # Two-step analysis flow (step1/step2)
+    │   ├── useAnalysis.ts          # Two-step analysis flow (step1/step2). Step 2
+    │   │                           # is read event by event: `pdf` (the graph),
+    │   │                           # `suggestions` (the actions found, kept in
+    │   │                           # AssessmentProgress.pending until their card
+    │   │                           # comes), `action` × n, `result`
     │   ├── useDiagrams.ts          # NAD fetching + tab management (thin-ish
     │   │                           # orchestrator; composes the two D4 sub-
     │   │                           # hooks below behind the DiagramsState facade)
@@ -84,14 +88,17 @@ frontend/
     │   │                           # kept at screen size, click / double-click
     │   │                           # — shared by the Geo view and the
     │   │                           # Contingency tab's pins
-    │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — prime-then-
-    │   │                           # paint action-variant NAD cache (cleared on
-    │   │                           # contingency change)
+    │   ├── useActionDiagramCache.ts # D4 sub-hook of useDiagrams — the patches
+    │   │                           # of the last 6 actions looked at (forgotten
+    │   │                           # on a contingency change, a new analysis, a
+    │   │                           # new simulation of the action)
     │   ├── useManualSimulation.ts  # D4 — the operator "simulate now" flows
     │   │                           # (pin double-click + interactive SLD edit +
     │   │                           # handleSimulateLever for a coupling lever
-    │   │                           # hint) sharing one streamSimulateToCard
-    │   │                           # helper, plus the shared SLD-edit state
+    │   │                           # hint) sharing one simulateToCard
+    │   │                           # helper (the card first, then the action's
+    │   │                           # diagram from its patch), plus the shared
+    │   │                           # SLD-edit state
     │   ├── useLeverInteraction.ts  # Game-Mode beginner-assistance wiring:
     │   │                           # registers the gameBridge lever handler —
     │   │                           # single-click locate+inspect (VL resolve +
@@ -310,6 +317,11 @@ frontend/
     │   │                               # coverage, recommender thresholds).
     │   │                               # Manual dismiss only — no auto-
     │   │                               # hide on analysis lifecycle.
+    │   ├── AnalysisStatusSlot.tsx  # The feed during an analysis: the stage under
+    │   │                           # way, "Show prioritized actions" as soon as
+    │   │                           # the actions are found
+    │   ├── PendingSuggestions.tsx  # Those still simulated, by the title of their
+    │   │                           # card (utils/actionLabels.ts pendingTitle)
     │   ├── ActionComparisonModal.tsx # Compare Actions: the feed's cards in one
     │   │                           # table — the contingency's overload still the
     │   │                           # most loaded (+ how many it resolves) + the
@@ -1153,6 +1165,10 @@ exactly as before.
   until it is dismissed, the next study starts or the game is quit. The
   reload's `game_study_started` carries `reload_reason: 'session_expired'`.
   Reference: [`docs/features/multi-player-space.md`](../docs/features/multi-player-space.md).
+
+  A grid added to `presets.ts`, or another default in what the page sends to
+  `/api/config`, concerns the N diagrams drawn in the image: `presets.test.ts` and
+  `useSettings.test.ts` say what to change.
 
 When you touch the workspace, do NOT special-case game mode inside
 components — route it through `gameBridge` so the bare app stays oblivious.

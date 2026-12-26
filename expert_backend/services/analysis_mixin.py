@@ -75,6 +75,7 @@ from expert_backend.services.analysis.overflow_cut import (
     ensure_disconnections,
     overflow_cut_action_id,
     overflow_cut_lines,
+    simulate_with_the_others,
 )
 from expert_backend.services.analysis.pdf_watcher import find_latest_pdf
 from expert_backend.services.analysis.step2_actions import (
@@ -516,8 +517,9 @@ class AnalysisMixin(_Base):
         """Step 2 — overflow graph + model-aware action discovery,
         streaming ``pdf`` then ``result`` NDJSON events.
 
-        With ``stream_actions``, an ``action`` event per prioritized action
-        comes between the two, as soon as it is assessed: its card as the
+        With ``stream_actions``, others come between the two: a ``suggestions``
+        event once the actions are found, with their names, then an ``action``
+        event per prioritized action, as soon as it is assessed: its card as the
         ``result`` event will carry it, and how many are done. The ``result``
         event is the same either way.
 
@@ -661,6 +663,7 @@ class AnalysisMixin(_Base):
             streamed: dict = {}
             _stream_enrichment = 0.0
             self._simulation_helpers.take_part(context, self._last_disconnected_elements)
+            simulate_with_the_others(context, lambda: self._overflow_cut(context))
             if stream_actions and iter_analysis_step2_discovery is not None:
                 results, action_prediction_time, assessment_time, _stream_enrichment = (
                     yield from self._stream_step2_discovery(context, recommender, streamed)
@@ -676,8 +679,8 @@ class AnalysisMixin(_Base):
             )
             enrichment_time += _stream_enrichment
             # ... and among the suggestions.
-            # The state the graph sketches, as a card among the suggestions:
-            # one more load flow, counted with the enrichment.
+            # The state the graph sketches, as a card among the suggestions,
+            # counted with the enrichment.
             if needs_graph:
                 _t_cut = time.time()
                 add_to_suggestions(enriched_actions, *self._simulate_overflow_cut(context, enriched_actions))
@@ -729,6 +732,20 @@ class AnalysisMixin(_Base):
             logger.exception("Backend Error in Analysis Resolution")
             yield {"type": "error", "message": f"Backend Error in Analysis Resolution: {str(e)}"}
 
+    def _overflow_cut(self, context: dict) -> tuple[str, Any] | None:
+        """The disconnection of the lines the overflow graph cut: its id and its action."""
+        lines = overflow_cut_lines(context)
+        action_id = overflow_cut_action_id(lines)
+        if action_id is None:
+            return None
+        try:
+            ensure_disconnections(self._dict_action, lines, self._build_action_entry_from_topology)
+            return action_id, self._build_combined_action_object(
+                action_id.split("+"), self._get_simulation_env(), {})
+        except Exception:
+            logger.exception("[Step 2] overflow analysis card %s could not be built", action_id)
+            return None
+
     def _simulate_overflow_cut(self, context: dict, suggested: dict | None = None) -> tuple:
         """Simulate the disconnection of the lines the overflow graph cut
         (``analysis/overflow_cut.py``); ``(id, card)``, or ``(None, None)``.
@@ -753,6 +770,7 @@ class AnalysisMixin(_Base):
                 action_id,
                 self._last_disconnected_elements,
                 lines_overloaded=list(context.get("lines_overloaded_names") or []),
+                simulated=context.pop("overflow_cut", None),
             )
         except Exception:
             logger.exception("[Step 2] overflow analysis card %s could not be simulated", action_id)
@@ -769,12 +787,14 @@ class AnalysisMixin(_Base):
     def _stream_step2_discovery(
         self, context: dict, recommender, enriched: dict,
     ) -> Generator[dict, None, tuple[dict, float, float, float]]:
-        """:meth:`_run_step2_discovery`, yielding an ``action`` event per
-        prioritized action (``analysis/step2_actions.py``). Returns its triple,
-        and the time spent on the cards collected in ``enriched``."""
+        """:meth:`_run_step2_discovery`, yielding a ``suggestions`` event, then
+        an ``action`` event per prioritized action (``analysis/step2_actions.py``).
+        Returns its triple, and the time spent on the cards collected in
+        ``enriched``."""
         results, enrichment_time = yield from stream_assessed_actions(
             self,
-            iter_analysis_step2_discovery(context, recommender=recommender, params=self._discovery_params()),
+            iter_analysis_step2_discovery(
+                context, recommender=recommender, params=self._discovery_params(), announce=True),
             lambda: self._action_enricher(context.get("lines_overloaded_names")),
             enriched,
             {"lines_overloaded": context.get("lines_overloaded_names"), "active_model": recommender.name},

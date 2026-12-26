@@ -93,4 +93,28 @@ describe('buildMetadataIndex', () => {
         })!;
         expect(idx.textNodesBySvgId?.size).toBe(0);
     });
+
+    it('reserves the flows of a branch the diagram has none on, for a patch that closes it', () => {
+        const idx = buildMetadataIndex({
+            edges: [
+                { equipmentId: 'OPEN', svgId: '7', node1: 'a', node2: 'b' },
+                { equipmentId: 'LINE', svgId: '8', node1: 'a', node2: 'b', edgeInfo1: { svgId: '1' }, edgeInfo2: { svgId: '2' } },
+                // A boundary line has one voltage level: a flow at end 1 alone.
+                { equipmentId: 'BOUNDARY', svgId: '9', node1: 'a', node2: 'c', edgeInfo1: { svgId: '3' } },
+            ],
+        })!;
+        const infoIds = (id: string) => {
+            const edge = idx.edgesByEquipmentId.get(id)!;
+            return [edge.edgeInfo1?.svgId, edge.edgeInfo2?.svgId];
+        };
+        expect(infoIds('OPEN')).toEqual(['7-info1', '7-info2']);
+        expect(infoIds('LINE')).toEqual(['1', '2']);
+        expect(infoIds('BOUNDARY')).toEqual(['3', undefined]);
+        expect(idx.edgesByNode.get('a')![0]).toBe(idx.edgesByEquipmentId.get('OPEN'));
+    });
+
+    it('finds the element of a bus', () => {
+        const idx = buildMetadataIndex({ busNodes: [{ svgId: '4', equipmentId: 'VL_A_0', vlNode: '3' }] })!;
+        expect(idx.busSvgIds?.get('VL_A_0')).toBe('4');
+    });
 });

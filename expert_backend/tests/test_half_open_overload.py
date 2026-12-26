@@ -19,8 +19,10 @@ gating in ``half_open_overload_notes``. The pure ``build_half_open_reactive``
 df→dict is covered in ``test_simulation_helpers.py``.
 """
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import numpy as np
 import pandas as pd
 
 from expert_backend.services.simulation_helpers import (
@@ -85,6 +87,14 @@ class TestHalfOpenBranchReactiveFromObs:
         obs._network_manager = None
         obs._variant_id = "action_var"
         assert half_open_branch_reactive_from_obs(obs) == {}
+
+
+    def test_read_from_the_observation_when_it_tells(self):
+        obs = SimpleNamespace(
+            name_line=np.array(["OPEN_EX", "OPEN_OR", "CUT", "ON", "UNKNOWN"]),
+            line_or_bus=np.array([1, -1, -1, 1, 1]), line_ex_bus=np.array([-1, 2, -1, 1, -1]),
+            q_or=np.array([-16.8, 0.0, 0.0, 5.0, np.nan]), q_ex=np.array([0.0, 7.5, 0.0, -5.0, 0.0]))
+        assert half_open_branch_reactive_from_obs(obs) == {"OPEN_EX": 16.8, "OPEN_OR": 7.5, "UNKNOWN": 0.0}
 
 
 class TestHalfOpenOverloadNotes:

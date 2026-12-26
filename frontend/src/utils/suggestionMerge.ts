@@ -11,10 +11,17 @@ type Actions = Record<string, ActionDetail>;
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
-/** The actions of the analysis under way, assessed one by one by step 2. */
+/** An action the analysis found and has not simulated yet: what names it. */
+export type PendingSuggestion = Pick<ActionDetail, 'description_unitaire' | 'action_topology'>;
+
+/** The actions of the analysis under way, found together, then assessed one by
+ *  one by step 2. */
 export interface AssessmentProgress {
   done: number;
+  /** 0 while they are still searched for. */
   total: number;
+  /** Those found and not assessed yet. */
+  pending: Record<string, PendingSuggestion>;
   /** Cards ready to be displayed. */
   ready: number;
   /** The operator displays them: the next ones join the feed as they come. */
