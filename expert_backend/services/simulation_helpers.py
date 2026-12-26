@@ -589,10 +589,10 @@ def half_open_branch_reactive_from_obs(obs: Any) -> dict[str, float]:
     :func:`build_half_open_reactive`). Best-effort — ``{}`` on any failure.
     """
     ends = _open_ends(obs)
-    flows = getattr(obs, "q_or", None), getattr(obs, "q_ex", None)
-    if ends is None or not all(isinstance(q, np.ndarray) for q in flows):
+    q_or, q_ex = getattr(obs, "q_or", None), getattr(obs, "q_ex", None)
+    if ends is None or not isinstance(q_or, np.ndarray) or not isinstance(q_ex, np.ndarray):
         return _read_obs_variant(obs, build_half_open_reactive) or {}
-    live = np.abs(np.where(ends[0], flows[1], flows[0]))
+    live = np.abs(np.where(ends[0], q_ex, q_or))
     half_open = np.flatnonzero(ends[0] != ends[1])
     return {str(obs.name_line[i]): float(live[i]) if np.isfinite(live[i]) else 0.0 for i in half_open}
 
@@ -601,10 +601,10 @@ def _open_ends(obs: Any) -> tuple[np.ndarray, np.ndarray] | None:
     """Which branches of ``obs.name_line`` are open at each end in its state:
     without the network, whose variant may not be solved yet. ``None`` when
     ``obs`` does not tell."""
-    buses = getattr(obs, "line_or_bus", None), getattr(obs, "line_ex_bus", None)
-    if not all(isinstance(bus, np.ndarray) for bus in buses):
+    bus_or, bus_ex = getattr(obs, "line_or_bus", None), getattr(obs, "line_ex_bus", None)
+    if not isinstance(bus_or, np.ndarray) or not isinstance(bus_ex, np.ndarray):
         return None
-    return buses[0] == -1, buses[1] == -1
+    return bus_or == -1, bus_ex == -1
 
 
 def branch_connections(network: Any) -> dict[str, tuple[bool, bool]]:

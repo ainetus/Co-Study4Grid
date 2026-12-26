@@ -350,7 +350,7 @@ def compute_loading_evolution(
             before = np.array([before_all[index[n]] if n in index else np.nan for n in names])
         if not names or len(after) != len(names) or len(before) != len(names):
             return None
-        scope = np.ones(len(names), dtype=bool)
+        scope: np.ndarray = np.ones(len(names), dtype=bool)
         if monitored is not None:
             scope = np.fromiter(map(frozenset(monitored).__contains__, names), dtype=bool, count=len(names))
         scope &= np.isfinite(before) & np.isfinite(after)
