@@ -71,6 +71,15 @@ Returns `{}` (not a fallback to the full dict) when any layer empties
 the pool: that's the correct semantic for "no overflow-relevant
 actions for this contingency".
 
+### The seed: the same draw again
+
+`params["seed"]` is what a model that draws at random must draw from, out of a
+**sorted** pool (a dictionary's order may change from one process to the next).
+It is drawn by the server at each analysis, unless the request has one
+(`seed` of `/api/run-analysis-step2`), and returned in the `result` event. The
+interaction log keeps it, so that a session replayed gets the same suggestions
+([`interaction-logging.md`](../features/interaction-logging.md#replaying-a-session)).
+
 ---
 
 ## 3. The three-layer filter chain
@@ -145,7 +154,7 @@ per-type mixins.
   env.action_space(content)          → final pool, drop on materialise error
      |
      v
-  random.sample(pool, min(n, len(pool)))
+  random.Random(seed).sample(sorted(pool), min(n, len(pool)))
 ```
 
 Each layer is **conservative on internal failure** (returns input

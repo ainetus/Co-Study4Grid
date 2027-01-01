@@ -34,7 +34,7 @@ docs/
 | File | Topic |
 |------|-------|
 | [`save-results.md`](features/save-results.md) | Session save/reload contract + regression-guard matrix. |
-| [`interaction-logging.md`](features/interaction-logging.md) | Replay-ready event log contract. |
+| [`interaction-logging.md`](features/interaction-logging.md) | Interaction log contract: every gesture and every answer of the server; a session replayed from its log and filmed (`scripts/log_replay/`); what a change to the interface has to do. |
 | [`action-overview-diagram.md`](features/action-overview-diagram.md) | Map-pin overlay on N-1 NAD + the interactive overflow viewer; filter chips + un-simulated pin pipeline. |
 | [`interactive-overflow-analysis.md`](features/interactive-overflow-analysis.md) | Iframe overflow viewer (0.7.0): layer toggles, hierarchical ↔ geo layout, pin overlay injection, postMessage envelope. |
 | [`detachable-viz-tabs.md`](features/detachable-viz-tabs.md) | Pop viz tabs into standalone windows; tied/detached sync. |
