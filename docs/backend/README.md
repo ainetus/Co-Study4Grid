@@ -306,7 +306,8 @@ Run: `pytest expert_backend/tests` (or plain `pytest`).
 - [Save Results](../features/save-results.md) — session JSON shape,
   reload behaviour, model persistence.
 - [Interaction Logging](../features/interaction-logging.md) — every
-  user event captured for replay (settings tab includes model selection).
+  user event and every answer captured for replay (settings tab includes model
+  selection; `services/versions.py` says what the server calculates with).
 - [Interactive Overflow Analysis](../features/interactive-overflow-analysis.md)
   — the HTML viewer that replaced the static PDF.
 - [Combined Actions](../features/combined-actions.md) — several actions

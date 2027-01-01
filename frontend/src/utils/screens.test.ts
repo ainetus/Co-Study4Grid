@@ -6,7 +6,10 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { freeAreaBesideApp, hasOtherScreen, knownOtherScreen, popupFeatures, primeOtherScreen, readOtherScreen } from './screens';
+import {
+    appMachine, freeAreaBesideApp, hasOtherScreen, knownOtherScreen, measureLetters, popupFeatures, primeOtherScreen,
+    readOtherScreen, screenOf, scrollBarsOf,
+} from './screens';
 
 const setExtended = (value: boolean | undefined) =>
     Object.defineProperty(window.screen, 'isExtended', { value, configurable: true });
@@ -38,6 +41,61 @@ describe('freeAreaBesideApp', () => {
         expect(freeAreaBesideApp()).toBeNull();
         layout({ x: 0, y: 0, w: 3400, h: 2110 }); // 440 px left: too narrow
         expect(freeAreaBesideApp()).toBeNull();
+    });
+});
+
+describe('screenOf', () => {
+    it('is the screen without the system\'s bars', () => {
+        layout({ x: 200, y: 100, w: 1200, h: 800 });
+        expect(screenOf(window)).toEqual({ x: 0, y: 0, width: 3840, height: 2110 });
+    });
+});
+
+describe('appMachine', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('says the browser, its language, how wide it writes and whether it animates', () => {
+        const asked = vi.fn((query: string) => ({ matches: query.includes('reduced-motion') }));
+        vi.stubGlobal('matchMedia', asked);
+        expect(appMachine()).toEqual({
+            browser: navigator.userAgent, language: navigator.language, letters: measureLetters(), reduced_motion: true,
+        });
+        expect(asked).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+    });
+});
+
+describe('scrollBarsOf', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is the room an area leaves its bar, measured again as the browser zooms', () => {
+        const frame = document.body.appendChild(document.createElement('iframe'));
+        const win = frame.contentWindow!;
+        const areas = () => win.document.body.children.length;
+        let bar = 15;
+        const measured = vi.spyOn(win.HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => 50);
+        vi.spyOn(win.Element.prototype, 'clientWidth', 'get').mockImplementation(() => 50 - bar);
+        expect([scrollBarsOf(win), scrollBarsOf(win)]).toEqual([15, 15]);
+        expect(measured).toHaveBeenCalledTimes(1);
+        bar = 12;
+        Object.defineProperty(win, 'devicePixelRatio', { value: 1.25, configurable: true });
+        expect(scrollBarsOf(win)).toBe(12);
+        expect(areas()).toBe(0);
+        frame.remove();
+    });
+});
+
+describe('measureLetters', () => {
+    it('writes a line in the app\'s font, out of sight, and leaves nothing behind', () => {
+        const measured: string[] = [];
+        const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            measured.push(`${this.parentElement?.tagName} ${this.style.visibility} ${this.style.fontFamily}`);
+            return { width: 1403.6 } as DOMRect;
+        });
+        expect([measureLetters(), measureLetters()]).toEqual([1404, 1404]);
+        // Once: a page keeps its font.
+        expect(measured).toEqual(['BODY hidden ']);
+        expect(document.body.querySelector('span')).toBeNull();
+        rect.mockRestore();
     });
 });
 

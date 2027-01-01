@@ -14,11 +14,12 @@ import type { OverflowReport } from '../utils/svg/overflowGeo';
  * Paint the SLD's flow values in the view of the diagram tabs — MW or
  * Loading %, Flows or Impacts (`utils/svg/sldFlowVisuals`).
  *
- * A layout effect, so a pan's re-render never paints a frame of pypowsybl's
- * own values in between (the impact ↔ flow blink operators saw with a plain
- * effect). It runs every render and self-gates: nothing is redone while the
- * inputs are the same objects and the DOM still shows what was painted — a
- * reconciliation that wipes the painting is caught by that probe.
+ * A layout effect, so a new diagram never shows a frame of pypowsybl's own
+ * values first (the impact ↔ flow blink operators saw with a plain effect).
+ * It runs every render and self-gates: nothing is redone while the inputs are
+ * the same objects and the DOM still shows what was painted. The highlight
+ * halos copy the cells: painted again, they are removed for the overlay's
+ * highlight pass, which follows, to copy them anew.
  *
  * `overlay` carries the SVG on screen and its metadata: the target-topology
  * preview's while maneuvers are staged, painted with the SLD's own flows —
@@ -49,6 +50,7 @@ export function useSldFlowVisuals(
             return;
         }
         clearSldFlowVisuals(container);
+        container.querySelectorAll('.sld-highlight-clone').forEach(halo => halo.remove());
         if (overlay.svg) applySldFlowVisuals(container, overlay, view, metric, monitoringFactor, reports);
         applied.current = { inputs, painted: hasSldFlowVisuals(container) };
     });

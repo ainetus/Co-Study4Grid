@@ -166,12 +166,9 @@ function App() {
   // Toggleable from the Clear/Collapse caret rendered by `AppSidebar`.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const handleToggleSidebarCollapsed = useCallback(() => {
-    setSidebarCollapsed(c => {
-      const next = !c;
-      interactionLogger.record('sidebar_collapsed_toggled', { collapsed: next });
-      return next;
-    });
-  }, []);
+    interactionLogger.record('sidebar_collapsed_toggled', { collapsed: !sidebarCollapsed });
+    setSidebarCollapsed(!sidebarCollapsed);
+  }, [sidebarCollapsed]);
 
   // Path of the network file the currently-loaded study was loaded from.
   // Updated after every successful handleLoadConfig / applySettings, used
@@ -444,6 +441,12 @@ function App() {
     diagrams.lastZoomState.current = { query: '', branch: '' };
     setSelectedContingency([]);
     setPendingContingency([]);
+    // The lines and the voltages of the study before: none to pick while another one loads.
+    setBranches([]);
+    setVoltageLevels([]);
+    setNameMap({});
+    diagrams.setNominalVoltageMap({});
+    diagrams.setUniqueVoltages([]);
     setShowMonitoringWarning(false);
     setVlToSubstation({});
     setOverflowPinsEnabled(true);
@@ -452,7 +455,7 @@ function App() {
     // session reload race that briefly flipped the ref window) must
     // not survive a fresh reset.
     setConfirmDialog(null);
-  }, [clearContingencyState, diagrams, setShowMonitoringWarning, sidebarCollapsed, detachedTabs]);
+  }, [clearContingencyState, diagrams, setNameMap, setShowMonitoringWarning, sidebarCollapsed, detachedTabs]);
 
   // Sidebar visibility gates. The picker card and the action feed
   // flip together at the moment the operator has played a contingency.
@@ -807,19 +810,23 @@ function App() {
     setPendingContingency([]);
   }, [hasAnalysisState, clearContingencyState]);
 
-  // The details of `config_loaded` / `settings_applied`: the config
-  // request itself (what reached /api/config, model + overflow-graph toggle
-  // included) plus the two settings it does not carry. Pass the request
-  // actually sent — a config file loaded in the same gesture, or a Game Mode
-  // study, has not reached the React state yet.
+  // The details of `study_load_requested` / `settings_applied` (asked for)
+  // and `config_loaded` (done): the config request itself (what reached
+  // /api/config, model + overflow-graph toggle included) plus the settings it
+  // does not carry and, done, the versions the server calculates with. Pass
+  // the request actually sent — a config file loaded in the same gesture, or
+  // a Game Mode study, has not reached the React state yet.
   const buildConfigInteractionDetails = useCallback(
-    (request: ReturnType<typeof buildConfigRequest> = buildConfigRequest()): Record<string, unknown> => ({
+    (request: ReturnType<typeof buildConfigRequest> = buildConfigRequest(), versions?: unknown): Record<string, unknown> => ({
       ...request,
       output_folder_path: outputFolderPath,
+      config_file_path: configFilePath,
       n_initial_suggestions: settings.nInitialSuggestions,
       require_first_guess: settings.requireFirstGuess,
+      context_site_min_mw: settings.contextSiteMinMw,
+      ...(versions ? { versions } : {}),
     }),
-    [buildConfigRequest, outputFolderPath, settings.nInitialSuggestions, settings.requireFirstGuess],
+    [buildConfigRequest, outputFolderPath, configFilePath, settings.nInitialSuggestions, settings.requireFirstGuess, settings.contextSiteMinMw],
   );
 
 
@@ -893,14 +900,14 @@ function App() {
       setVlToSubstation(vlSubRes.mapping || {});
 
       committedNetworkPathRef.current = networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest, configRes.versions));
       setSettingsBackup(createCurrentBackup());
       setIsSettingsOpen(false);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
       setError('Failed to apply settings: ' + apiErrorMessage(e));
     }
-  }, [networkPath, actionPath, buildConfigRequest, configRequestFromUserConfig, applyConfigResponse, createCurrentBackup, setError, setSettingsBackup, setIsSettingsOpen, diagrams, configFilePath, lastActiveConfigFilePath, changeConfigFilePath, resetAllState, buildConfigInteractionDetails]);
+  }, [networkPath, actionPath, buildConfigRequest, configRequestFromUserConfig, applyConfigResponse, createCurrentBackup, setError, setSettingsBackup, setIsSettingsOpen, diagrams, configFilePath, lastActiveConfigFilePath, changeConfigFilePath, resetAllState, buildConfigInteractionDetails, setNameMap]);
 
   // Apply Settings entry point used by the Settings modal. If a study
   // is already loaded — whether or not analysis has been run yet — we
@@ -921,6 +928,7 @@ function App() {
 
   const handleLoadConfig = useCallback(async () => {
     interactionLogger.startStudyScope();
+    interactionLogger.record('study_load_requested', buildConfigInteractionDetails());
     setConfigLoading(true);
     resetAllState();
 
@@ -969,14 +977,14 @@ function App() {
       diagrams.ingestBaseDiagram(diagramRaw, vlRes.voltage_levels.length);
       setVlToSubstation(vlSubRes.mapping || {});
       committedNetworkPathRef.current = networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest, configRes.versions));
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } }; message?: string };
       setError('Failed to load config: ' + apiErrorMessage(e));
     } finally {
       setConfigLoading(false);
     }
-  }, [buildConfigRequest, configRequestFromUserConfig, applyConfigResponse, setError, diagrams, networkPath, configFilePath, lastActiveConfigFilePath, changeConfigFilePath, resetAllState, buildConfigInteractionDetails]);
+  }, [buildConfigRequest, configRequestFromUserConfig, applyConfigResponse, setError, diagrams, networkPath, configFilePath, lastActiveConfigFilePath, changeConfigFilePath, resetAllState, buildConfigInteractionDetails, setNameMap]);
 
 
   const handleLoadStudyClick = useCallback(() => {
@@ -1146,7 +1154,7 @@ function App() {
       diagrams.ingestBaseDiagram(diagramRaw, vlRes.voltage_levels.length);
       setVlToSubstation(vlSubRes.mapping || {});
       committedNetworkPathRef.current = study.networkPath;
-      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest));
+      interactionLogger.record('config_loaded', buildConfigInteractionDetails(configRequest, configRes.versions));
 
       // Arm the contingency — useContingencyFetch picks this up and fetches
       // the N-1 diagram (no analysis state yet, so no confirm dialog).

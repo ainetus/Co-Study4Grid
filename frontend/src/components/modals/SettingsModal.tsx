@@ -6,6 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { interactionLogger } from '../../utils/interactionLogger';
+import { useKeptScroll } from '../../hooks/useKeptState';
 import { useModalKeyboard } from '../../hooks/useModalKeyboard';
 import type { SettingsState } from '../../hooks/useSettings';
 import { useSmoothPanZoom, type PanZoomMode } from '../../utils/smoothPanZoom';
@@ -64,6 +65,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
     isOpen: isSettingsOpen,
     onClose: handleCloseSettings,
   });
+  useKeptScroll('settings_scroll', containerRef);
 
   if (!isSettingsOpen) return null;
 
@@ -172,10 +174,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onApply }) => {
               </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-              <label style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>Output Folder Path</label>
+              <label htmlFor="outputFolderPathInput" style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>Output Folder Path</label>
               <div style={{ fontSize: '0.75rem', color: colors.textTertiary, marginTop: '-3px' }}>Session folders (JSON + PDF) are saved here. Leave empty to download JSON to browser.</div>
               <div style={{ display: 'flex', gap: '5px' }}>
-                <input type="text" value={outputFolderPath} onChange={e => setOutputFolderPath(e.target.value)} placeholder="e.g. /home/user/sessions" style={{ flex: 1, padding: '8px', border: `1px solid ${colors.border}`, borderRadius: '4px' }} />
+                <input id="outputFolderPathInput" type="text" value={outputFolderPath} onChange={e => setOutputFolderPath(e.target.value)} placeholder="e.g. /home/user/sessions" style={{ flex: 1, padding: '8px', border: `1px solid ${colors.border}`, borderRadius: '4px' }} />
                 <button onClick={() => pickSettingsPath('dir', setOutputFolderPath)} style={{ padding: '8px', background: colors.chromeSoft, color: colors.textOnBrand, border: 'none', borderRadius: '4px', cursor: 'pointer', flexShrink: 0 }}>📂</button>
               </div>
             </div>

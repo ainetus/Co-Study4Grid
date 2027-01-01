@@ -53,12 +53,10 @@ export function useTheme(): ThemeState {
 
   const setTheme = useCallback((t: Theme) => setThemeState(t), []);
   const toggleTheme = useCallback(() => {
-    setThemeState(prev => {
-      const next: Theme = prev === 'dark' ? 'light' : 'dark';
-      interactionLogger.record('theme_toggled', { theme: next });
-      return next;
-    });
-  }, []);
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    interactionLogger.record('theme_toggled', { theme: next });
+    setThemeState(next);
+  }, [theme]);
 
   return { theme, toggleTheme, setTheme };
 }

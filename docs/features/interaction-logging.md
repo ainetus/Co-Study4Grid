@@ -2,7 +2,7 @@
 
 ## Overview
 
-Co-Study4Grid logs every user interaction during a session as a timestamped, **replay-ready** event log. The log contains enough data for an automated agent (e.g. browser automation) to deterministically reproduce the exact same session — same clicks, same selections, same analysis runs — without human input.
+Co-Study4Grid logs everything the operator does in a session, and when each answer of the server reached their screen, as a timestamped, **replay-ready** event log. From that log alone, `scripts/log_replay/replay.py` redoes the session step by step in a real browser and films the screen over its whole length; `check_replay.py` makes reference sessions and compares their screens with those of their replay. See [Replaying a session](#replaying-a-session).
 
 The log is saved as a dedicated `interaction_log.json` file alongside `session.json` when saving results. In Game Mode one log covers the whole game: a recorded session (📼 on the Start screen, imposed by France 2025) has the server store it at every committed study (the latest version kept), and the results screen downloads it (**⬇ Interaction log**). See [Log scope](#log-scope).
 
@@ -11,10 +11,11 @@ The log is saved as a dedicated `interaction_log.json` file alongside `session.j
 ## Design Principles
 
 1. **Self-contained events**: Each event carries all input parameters needed to replay the action, not just a label. An agent reading the log should never need to infer missing data.
-2. **Deterministic ordering**: Events are strictly ordered by timestamp. Async completions are logged as separate events with a `correlation_id` linking them to their trigger.
+2. **Deterministic ordering**: Events are strictly ordered by timestamp. A gesture without an end of its own (typing, a scroll, a wheel zoom) is logged once it rests, with the time of its last change. Async completions are logged as separate events with a `correlation_id` linking them to their trigger.
 3. **Wait-for-completion semantics**: Events that trigger async work (API calls, streaming) log both a `*_started` and `*_completed` event. A replay agent must wait for the completion event's conditions (API response received) before proceeding to the next action.
-4. **UI-level actions**: Log what the user did (clicked, selected, toggled), not internal React state changes. Each event maps to a specific UI gesture that a browser automation agent can reproduce.
-5. **Sequence numbering**: Each event gets a monotonically increasing `seq` number for unambiguous ordering, even if timestamps collide.
+4. **UI-level actions**: Log what the user did (clicked, selected, toggled), not internal React state changes. Each event maps to a specific UI gesture, and carries it: what was pressed, where, in which window ([Gestures on screen](#gestures-on-screen)).
+5. **Nothing on screen left out**: A gesture that no event stands for is logged under a generic one (`control_clicked`, `pointer_rested`, …), and every answer of the server as it arrives ([Arrivals](#arrivals)). What the operator saw at any moment follows from the log.
+6. **Sequence numbering**: Each event gets a monotonically increasing `seq` number for unambiguous ordering, even if timestamps collide.
 
 ---
 
@@ -30,9 +31,15 @@ interface InteractionLogEntry {
   details: Record<string, unknown>;// Type-specific replay payload
   correlation_id?: string;         // Links async start/complete pairs
   duration_ms?: number;            // For *_completed events: wall-clock duration
+  drawn_ms?: number;               // How long the page then worked before it drew what the entry changed
   ids?: Record<string, string>;    // Log name → element id of the elements `details` names
+  gesture?: ScreenGesture;         // The gesture on screen it comes from (since 2027)
 }
 ```
+
+`gesture` is described in [Gestures on screen](#gestures-on-screen). An entry without one follows from something else: an answer, a delay, the app itself.
+
+`drawn_ms` says when the operator saw it: a diagram of the European network is on screen a third of a second after its answer came, later on a slower machine, and the screen from before stays until then. Absent under 0.1 s (`frontend/src/utils/drawTimes.ts`, from the browser's own frames).
 
 ### Elements by name
 
@@ -64,6 +71,7 @@ The authoritative list is the `InteractionType` union in `frontend/src/types.ts`
 ```typescript
 type InteractionType =
   // === Configuration & Study Loading ===
+  | 'study_load_requested'         // User clicked Load Study (or confirmed it) — the config asked for
   | 'config_loaded'                // A study was loaded (Load Study, Apply, Game Mode study) — the config actually sent
   | 'settings_opened'              // User opened settings modal
   | 'settings_tab_changed'         // User switched tab within settings modal
@@ -97,7 +105,7 @@ type InteractionType =
   // === Action Interactions ===
   | 'action_feed_tab_changed'      // User switched Suggested / Rejected under the feed
   | 'action_selected'              // User clicked an action card
-  | 'action_deselected'            // User clicked away / deselected action
+  | 'action_deselected'            // User clicked the selected card again, or its ✕ on the Remedial action tab
   | 'action_favorited'             // User starred an action
   | 'action_rejected'              // User rejected an action (or removed a starred one)
   | 'action_favorite_blocked'      // Game Mode refused a star: the per-study action cap is reached
@@ -184,18 +192,20 @@ type InteractionType =
   | 'overflow_node_double_clicked' // Double-click on an overflow-graph node (either view), or a click on its name / a double-click on its ring in the Geo view → SLD drill-down on its VL
   | 'overflow_loop_selected'       // Click on a line of a null-flow path in the Geo view → its reconnection loop lit, the rest dimmed
   | 'overflow_loop_cleared'        // The selected reconnection loop let go (Show all, Esc, its line again, empty space)
+  | 'overflow_graph_view_settled'  // A wheel / drag pan-zoom of the Hierarchical graph settled on a new view
   // === SLD Overlay ===
   | 'sld_overlay_opened'           // An SLD opened (VL double-click, pin, overflow node, feeder name, lever…)
   | 'sld_overlay_tab_changed'      // User switched SLD tab (n / n-1 / action)
   | 'sld_overlay_closed'           // User closed SLD overlay
   | 'sld_feeder_navigated'         // User clicked a feeder name → the far-end VL's SLD
+  | 'sld_view_settled'             // A wheel / drag pan-zoom of the SLD settled on a new view
   // === Interactive SLD topology edit (→ manual action) ===
   | 'sld_edit_mode_toggled'        // Edit mode turned on / off (implicit with the SLD opening / closing)
   | 'sld_switch_toggled'           // User clicked a switch to stage an open/close
   | 'sld_injection_staged'         // User staged a load / generator active-power retune
   | 'sld_injection_removed'        // User dropped a staged retune
   | 'sld_maneuver_removed'         // User removed one or more staged maneuvers
-  | 'sld_maneuver_focused'         // User focused a single staged switch (maneuver-list row)
+  | 'sld_maneuver_focused'         // User focused a single staged switch (maneuver-list row), or let it go
   | 'sld_edit_reset'               // User dropped every staged change (Reset)
   | 'sld_topology_simulated'       // The staged topology was simulated → manual-action card
   // === Sidebar / Contingency ===
@@ -217,7 +227,19 @@ type InteractionType =
   | 'game_log_exported'            // Player downloaded a results file (JSON / CSV / interaction log)
   | 'game_hints_shown'             // The beginner-assistance levers shown for the study
   | 'game_hints_panel_toggled'     // Player collapsed / expanded the 💡 hints panel
-  | 'game_hint_lever_activated';   // Player clicked (inspect) / double-clicked (simulate) a lever hint
+  | 'game_hint_lever_activated'    // Player clicked (inspect) / double-clicked (simulate) a lever hint
+  // === Gestures on screen that no event above stands for ===
+  | 'control_clicked'              // A click nothing else was logged for
+  | 'key_pressed'                  // A key that acts (Escape, Enter, Tab, the arrows…), likewise
+  | 'input_changed'                // A field's value as it is typed, slid or picked, likewise
+  | 'pointer_dragged'              // A press that moved, likewise
+  | 'pointer_rested'               // The pointer stayed on something, and the hover text it read there
+  | 'scroll_settled'               // User scrolled a list, a card, a table
+  | 'floating_window_placed'       // User moved or resized a window floating in the page (a table, the SLD)
+  | 'window_placed'                // A browser window of the app opened, moved or was resized
+  | 'window_closed'                // A browser window of the app closed
+  // === Arrivals ===
+  | 'server_answered';             // An answer of the server, or a part of one, reached the app
 ```
 
 ---
@@ -230,7 +252,8 @@ Each event's `details` field contains **all parameters needed to replay** the us
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
-| `config_loaded` | `{ network_path, action_file_path, layout_path, output_folder_path, min_line_reconnections, min_close_coupling, min_open_coupling, min_line_disconnections, min_pst, min_load_shedding, min_renewable_curtailment_actions, min_redispatch, allowed_action_types, n_prioritized_actions, lines_monitoring_path, monitoring_factor, pre_existing_overload_threshold, ignore_reconnections, pypowsybl_fast_mode, model, compute_overflow_graph, n_initial_suggestions? }` — the config request **actually sent** to `/api/config` (plus `output_folder_path` and `n_initial_suggestions`, which it does not carry). Built from that request, not from the Settings form: a config file loaded in the same gesture, or a Game Mode study, has not reached the React state yet (before 2026-11 the event could log the previous study's paths). Recorded once the study is loaded. | Click "Load Study" with these config values |
+| `study_load_requested` | The payload of `config_loaded`, but `versions` — **Load Study** clicked, or its confirmation: what is asked for, as Settings and the Header read. The log restarts right before it (see [Log scope](#log-scope)): it is the first entry of a study loaded from the Header. | Fill the settings → click **Load Study** |
+| `config_loaded` | `{ network_path, action_file_path, layout_path, output_folder_path, min_line_reconnections, min_close_coupling, min_open_coupling, min_line_disconnections, min_pst, min_load_shedding, min_renewable_curtailment_actions, min_redispatch, allowed_action_types, n_prioritized_actions, lines_monitoring_path, monitoring_factor, pre_existing_overload_threshold, ignore_reconnections, pypowsybl_fast_mode, model, compute_overflow_graph, config_file_path?, n_initial_suggestions?, require_first_guess?, context_site_min_mw?, versions? }` — the config request **actually sent** to `/api/config`, the settings it does not carry (`output_folder_path`, `config_file_path`, `n_initial_suggestions`, `require_first_guess`, `context_site_min_mw`) and `versions`, what the server calculates with (`{ expert_op4grid_recommender, ExpertOp4Grid, pypowsybl }`, and `co_study4grid` when the app is installed): with others, the numbers may not be the same. Built from that request, not from the Settings form: a config file loaded in the same gesture, or a Game Mode study, has not reached the React state yet (before 2026-11 the event could log the previous study's paths). Recorded once the study is loaded. | *(wait point: the study is loaded)*. In a log from before 2027, which has no `study_load_requested`: click "Load Study" with these config values |
 | `settings_opened` | `{ tab: 'paths'\|'recommender'\|'configurations' }` | Click gear icon |
 | `settings_tab_changed` | `{ from_tab: 'paths'\|'recommender'\|'configurations', to_tab: 'paths'\|'recommender'\|'configurations' }` — only emitted when `from_tab !== to_tab` | Click tab in settings modal |
 | `settings_applied` | Same payload as `config_loaded` (full settings snapshot, including `model` and `compute_overflow_graph`). Treated as a wait-point: the replay agent must wait for the network reload to finish before proceeding. | Fill all fields → click Apply |
@@ -270,7 +293,7 @@ Each event's `details` field contains **all parameters needed to replay** the us
 | `monitor_deselected_toggled` | `{ enabled: boolean }` — the "monitor deselected overloads" switch of the overload info bubble; the value also rides in the next `analysis_step2_started`. | Flip the switch in the overloads ? bubble |
 | `additional_line_to_cut_toggled` | `{ line: string, selected: bool }` | Add/remove an extra "line to cut" beyond the detected overloads |
 | `analysis_step2_started` | `{ element, selected_overloads: string[], all_overloads: string[], monitor_deselected: bool, additional_lines_to_cut?: string[] }` | Click "Resolve Selected Overloads" |
-| `analysis_step2_completed` | `{ n_actions: number, action_ids: string[], dc_fallback: bool, message: string, pdf_url: string\|null, active_model: string\|null, compute_overflow_graph: boolean\|null }` — `active_model` echoes the recommender id that actually produced the action set on the backend; `compute_overflow_graph` echoes whether the overflow analysis graph was generated for this run. Both are sourced from the final `result` event of the step-2 NDJSON stream, `pdf_url` from it or the earlier `pdf` event. (Until 2026-11 the event carried only `n_actions`.) | *(wait point)* |
+| `analysis_step2_completed` | `{ n_actions: number, action_ids: string[], dc_fallback: bool, message: string, pdf_url: string\|null, active_model: string\|null, compute_overflow_graph: boolean\|null, seed?: number\|null, times? }` — `active_model` echoes the recommender id that actually produced the action set on the backend; `compute_overflow_graph` echoes whether the overflow analysis graph was generated for this run. Both are sourced from the final `result` event of the step-2 NDJSON stream, `pdf_url` from it or the earlier `pdf` event. `seed` is what a random model drew its actions from: sent back in the request (`seed` of `/api/run-analysis-step2`), it draws the same ones. `times` are the durations the app shows, in seconds (`overflow_graph_time`, `action_prediction_time`, `assessment_time`, `step1_time`, `enrichment_time`, `wall_clock_time`). (Until 2026-11 the event carried only `n_actions`.) | *(wait point)* |
 | `prioritized_actions_displayed` | `{ n_actions: number }` — the number of actions found (the subtitle under the button), those still simulated included. Pressed while step 2 still runs, the event precedes `analysis_step2_completed`, whose `action_ids` are those on display once the run ends. A replay that waits for the completion before clicking ends on the same display | Click the **📊 Show prioritized actions** button (labelled "Display N prioritized actions" before the progressive reveal) |
 | `suggestions_show_more` | `{ step: number, n_shown: number }` — the Suggested Actions list reveals its cards progressively (first `n_initial_suggestions` cards after the display). `step` is the batch the button reveals (the **Suggestions Shown at First** setting); `n_shown` is the number of suggested cards listed after the click. A pin click / selection that reveals one hidden card logs no event of its own: it follows from `overview_pin_clicked` / `overflow_pin_clicked` / `action_selected`. | Click **Show N more** under the Suggested Actions list (or in the Compare Actions table's footer — same handler) |
 | `suggestions_show_all` | `{ n_shown: number }` — every suggested card is listed after the click. | Click **Show all** under the Suggested Actions list (or in the Compare Actions table's footer — same handler) |
@@ -283,7 +306,7 @@ Each event's `details` field contains **all parameters needed to replay** the us
 |-------|---------|---------------|
 | `action_feed_tab_changed` | `{ tab: 'prioritized' \| 'rejected' }` | Click Suggested Actions / Rejected Actions under the feed |
 | `action_selected` | `{ action_id: string }` | Click action card |
-| `action_deselected` | `{ previous_action_id: string }` | Click elsewhere / select null |
+| `action_deselected` | `{ previous_action_id: string }` — no action is selected any more. The ✕ also goes to the pins (`diagram_tab_changed { tab: 'overflow' }` follows); it logged that alone before 2027. | Click the selected card again, or the ✕ of the selected action on the Remedial action tab |
 | `action_favorited` | `{ action_id: string }` | Click star icon (or the star on the action's row of the Compare Actions table — same handler) |
 | `action_rejected` | `{ action_id: string }` — the ✕ of a card: rejects a suggestion, or removes a starred action from the selection (it then sits with the rejected ones). | Click reject icon (or the cross on the action's row of the Compare Actions table — same handler) |
 | `action_favorite_blocked` | `{ action_id: string, max_actions: number }` — Game Mode refused the star: the study's action cap is reached (the player is told to un-star one first). | Click star icon past the cap |
@@ -368,8 +391,8 @@ and `zones` are today's `picks` (`kind`, `kv` as strings, `region1`…), and
 | `zoom_in` | `{ tab: TabId }` | Click + button |
 | `zoom_out` | `{ tab: TabId }` | Click - button |
 | `zoom_reset` | `{ tab: TabId }` | Click reset button |
-| `view_state` | `{ view_mode: 'network', sld_overflow_graph: false, flow_metric: 'p', show_values: true, show_vl_names: true, theme: 'light' \| 'dark', pan_zoom_mode: 'canvas'\|'off'\|'gpu'\|'bitmap', sidebar_collapsed: boolean, detached_tabs: TabId[], contingency_pins: boolean, sld_in_detached_window?: boolean, tables_beside_app?: boolean, other_screen?: boolean }` — not a gesture: the view a study opens in, recorded when a study load (or a session reload) resets the view to its defaults (`diagrams.resetViewDefaults` — Flows, MW, Values, VL names, the SLD's N-1 sub-tab out of its Overflow graph mode, the detached windows' own view; the action filters and the Context map's layers reset with it) together with the display preferences that outlive a study — `contingency_pins` is the setting *Action pins on the Contingency tab as they appear* (on by default): whenever pins appear (`result.actions` or scored un-simulated actions, from none), the tab's Pins switch goes back to it, without a log entry — a replay applies the same rule; `sld_in_detached_window` is the setting *Single-line diagrams in the detached window they are opened from* (on by default; absent from older logs). `tables_beside_app` is the setting *Tables beside the app* (on by default: the table windows open in the free part of the app's screen, else on another screen) and `other_screen` whether the desktop has a second screen (`screen.isExtended`) (both absent before 2026-12-22). It heads each study's log (just after `settings_applied` on Apply), so a replay sets that view up before anything else. | Set the view and preferences to these values |
-| `diagram_view_settled` | `{ tab: 'n'\|'contingency'\|'action', x, y, w, h }` — the viewBox (user units, rounded to 0.01) a wheel / drag pan-zoom leaves, once it settles (the canvas proxy's pause, or the wheel debounce / mouse-up). One event per gesture; none when the gesture ends where it started, none for programmatic views (buttons, auto-zoom, Inspect — they have their own events). | Wheel / drag the NAD to that viewBox |
+| `view_state` | `{ view_mode: 'network', sld_overflow_graph: false, flow_metric: 'p', show_values: true, show_vl_names: true, theme: 'light' \| 'dark', pan_zoom_mode: 'canvas'\|'off'\|'gpu'\|'bitmap', sidebar_collapsed: boolean, detached_tabs: TabId[], contingency_pins: boolean, sld_in_detached_window?: boolean, tables_beside_app?: boolean, other_screen?: boolean, windows?, machine?, kept? }` — not a gesture: the view a study opens in, recorded when a study load (or a session reload) resets the view to its defaults (`diagrams.resetViewDefaults` — Flows, MW, Values, VL names, the SLD's N-1 sub-tab out of its Overflow graph mode, the detached windows' own view; the action filters and the Context map's layers reset with it) together with the display preferences that outlive a study — `contingency_pins` is the setting *Action pins on the Contingency tab as they appear* (on by default): whenever pins appear (`result.actions` or scored un-simulated actions, from none), the tab's Pins switch goes back to it, without a log entry — a replay applies the same rule; `sld_in_detached_window` is the setting *Single-line diagrams in the detached window they are opened from* (on by default; absent from older logs). `tables_beside_app` is the setting *Tables beside the app* (on by default: the table windows open in the free part of the app's screen, else on another screen) and `other_screen` whether the desktop has a second screen (`screen.isExtended`) (both absent before 2026-12-22). Since 2027, what it is seen in too: `windows`, each browser window of the app, as `window_placed` tells it; `machine`, the operator's: `browser` (its user agent), `language` (a number field writes `0,95` in French), `letters` (how wide it writes a line of reference: another font lays the page out otherwise), `reduced_motion` (the system asks for fewer animations). And `kept`, what else outlives a study load: `path_warning_dismissed`, `kv_strip_open`, `state_table_place`, `tied_tabs`, `dismissed_notices`; `settings_tab` and `settings_scroll` when *Apply* loads it, the dialog staying open meanwhile. It heads each study's log (just after `study_load_requested` / `settings_applied`), so a replay sets that view up before anything else. | Set the view and preferences to these values |
+| `diagram_view_settled` | `{ tab: 'n'\|'contingency'\|'action', x, y, w, h }` — the viewBox (user units, exact) a wheel / drag pan-zoom leaves, once it settles (the canvas proxy's pause, or the wheel debounce / mouse-up). One event per gesture; none when the gesture ends where it started, none for programmatic views (buttons, auto-zoom, Inspect — they have their own events). | Wheel / drag the NAD to that viewBox |
 | `inspect_query_changed` | `{ query: string, target_tab?: TabId, source?: 'vl_disk' }` — `target_tab` names the tab the query zooms (the Inspect field of the diagram panel always sends it). `source: 'vl_disk'` when a click on a voltage-level disk set it. | Type in search box (or click the VL disk) |
 | `vl_names_toggled` | `{ show: boolean }` — new visibility state of the `🏷 VL` toggle (default ON). Toggles the `nad-hide-vl-labels` CSS class on every NAD tab; while hidden, the labels remain reachable via the per-disk hover tooltip injected by `attachVlInteractions` (`utils/svg/vlInteractions.ts`). On a large grid the readable names `VlLabelLayer` draws follow the same switch ([`vl-name-labels.md`](vl-name-labels.md)). | Click `🏷 VL` next to the bottom-left Inspect field. |
 | `theme_toggled` | `{ theme: 'light' \| 'dark' }` | Click the theme toggle in the Header |
@@ -382,7 +405,7 @@ and `zones` are today's `picks` (`kind`, `kv` as strings, `region1`…), and
 |-------|---------|---------------|
 | `context_layer_toggled` | `{ layer: 'consignations' \| 'network', voltage?: '400 kV' \| '225 kV', visible: boolean }` — a legend box of the situation map. Ticking a `network` voltage also reads the outline once (`GET /api/context-map/network`). (`'nuclear'` and `'sites'` were boxes of earlier builds: the units are now filtered from the colour key, below.) | Tick / untick the box in the bottom-left legend |
 | `context_filter_changed` | `{ kind: 'toggle' \| 'solo' \| 'select_all' \| 'unselect_all' \| 'min_load', filiere?: ContextFiliere, shown: ContextFiliere[], min_load: number }` — a gesture on the legend that picks which units (nuclear plants and production sites) the map draws. The map opens on the overview, no unit drawn. `toggle` = a click on a type's row (show it, or hide it again), `solo` = a double-click (that type alone, or every type when it already was), `select_all` / `unselect_all` = the links above the key, `min_load` = the slider under the key — the least load, output over capacity, a site must have to be drawn (a drag is logged once, 400 ms after its last move); `filiere` is the row's type (absent for the links and the slider). `shown` is the set of types shown once the gesture is done (in the pies' order) and `min_load` the slider's value in % (0–100), so a replay sets the whole filter whatever the state before. | Click / double-click the type's row, the *Select all* / *Unselect all* link, or drag the slider, in the bottom-left legend |
-| `context_view_changed` | `{ gesture: 'zoom_in' \| 'zoom_out' \| 'reset' \| 'wheel' \| 'drag' \| 'focus_highlights', x, y, w, h }` — the map's viewBox after the gesture (its own frame, rounded to 0.01). `reset` = the 🔍 Unzoom button or a double-click on the map; `focus_highlights` = **Zoom to contingency**; a wheel burst is logged once it pauses (400 ms), a drag on release. The automatic framing on a new contingency is not logged. | Use that control, or wheel / drag the map to that viewBox |
+| `context_view_changed` | `{ gesture: 'zoom_in' \| 'zoom_out' \| 'reset' \| 'wheel' \| 'drag' \| 'focus_highlights', x, y, w, h }` — the map's viewBox after the gesture (its own frame, exact). `reset` = the 🔍 Unzoom button or a double-click on the map; `focus_highlights` = **Zoom to contingency**; a wheel burst is logged once it pauses (400 ms), a drag on release. The automatic framing on a new contingency is not logged. | Use that control, or wheel / drag the map to that viewBox |
 | `context_mark_cleared` | `{}` — the ✕ of *From the table: …*, the element a row of the tab's [table](state-tables.md#on-the-context-map) marked on the map (that click is an `asset_clicked` with `tab: 'context'`; the framing it does is not logged apart). | Click the ✕ of the card under the summary |
 
 ### Action Overview Diagram
@@ -393,17 +416,17 @@ The actions overview is the **Overflow Analysis & Actions tab's Geo view** (its 
 |-------|---------|---------------|
 | `overview_shown` | `{ has_pins: boolean, pin_count: number }` — the overview became visible. `pin_count` is 0 before the first analysis runs (or with the pins off). | Switch to Overflow Analysis & Actions in Geo (older logs: the Remedial action tab with no card selected). |
 | `overview_hidden` | `{}` — the overview went off screen: another tab, or Hierarchical. | Switch tab / layout (older logs: select an action card). |
-| `overview_pin_clicked` | `{ action_id: string }` — a single click opened the floating ActionCard popover next to the pin. | Click a pin once (popover preview). |
-| `overview_pin_double_clicked` | `{ action_id: string }` — a double-click on a pin whose substation is unknown opened the action on the Remedial action tab (drill-down). A pin with a known substation opens its post-action SLD instead, logged `overflow_pin_double_clicked` (before 2026-12 every overview double-click drilled down). Cancels any pending single-click popover. | Double-click a pin. |
+| `overview_pin_clicked` | `{ action_id: string, tab?: 'overflow'\|'contingency' }` — a single click opened the floating ActionCard popover next to the pin. `tab`: where the pin was, the Geo view or the Contingency tab (since 2027). | Click a pin once (popover preview). |
+| `overview_pin_double_clicked` | `{ action_id: string, tab?: 'overflow'\|'contingency' }` — a double-click on a pin whose substation is unknown opened the action on the Remedial action tab (drill-down). A pin with a known substation opens its post-action SLD instead, logged `overflow_pin_double_clicked` (before 2026-12 every overview double-click drilled down). Cancels any pending single-click popover. | Double-click a pin. |
 | `overview_popover_closed` | `{ reason: 'close_button' \| 'escape' \| 'outside_click' }` — the popover was dismissed. A pin double-click or a click on the popover's card (`action_selected`) closes it without this event. | Close the popover via ✕, Escape, or clicking outside. |
 | `overview_zoom_in` | `{}` | Click the overview `+` zoom button. |
 | `overview_zoom_out` | `{}` | Click the overview `-` zoom button. |
 | `overview_zoom_fit` | `{}` — resets the viewBox to the auto-fit rectangle (contingency + overloads + pins + the overflow graph). | Click the overview `Unzoom` button. |
 | `overview_view_settled` | `{ x, y, w, h }` — as `diagram_view_settled`, for the overview's own pan/zoom. | Wheel / drag the overview to that viewBox |
-| `overview_inspect_changed` | `{ query: string, action: 'focus' \| 'cleared' }` — `focus` means the typed query matched an exact equipment id and the view zoomed onto it. `cleared` means the query was emptied and the view returned to the fit rectangle. Intermediate keystrokes that don't match are not logged. | Type in the overview inspect field or clear it. |
+| `overview_inspect_changed` | `{ query: string, action: 'focus' \| 'cleared' \| 'vl_click' }` — `focus` means the view zoomed onto the element the query names, typed in full or picked in the list. `cleared` means the query was emptied and the view returned to the fit rectangle. `vl_click` means a voltage level's disk was clicked and the view zoomed onto it. Keystrokes that do not name an element yet have no event of their own (`input_changed`). | Type in the overview inspect field, pick in its list, or clear it. Click the disk. |
 | `overview_filter_changed` | `{ kind: 'category' \| 'category_solo' \| 'threshold' \| 'action_type' \| 'combined_only' \| 'overflow_iframe', category?: ActionSeverityCategory, enabled?: boolean, threshold?: number, action_type?: ActionTypeFilterToken, filters?: ActionOverviewFilters, scope?: 'manual_search' \| 'combine_modal' }` — the discriminator `kind` says which control changed. On the severity ring (`ActionFilterRings`) a **single click solos** a category (`category_solo` + `category`: only that outcome, or all of them back when it was already alone — derived from the state, so no flag) and a **double click toggles** it (`kind: 'category'` + `category` + `enabled`). `threshold` = the Max-loading spinner, `action_type` = the action-type ring, `combined_only` (+ `enabled`) = the Combined-only checkbox of the overview or of the Overflow tab's Geo layers panel, `overflow_iframe` (+ `filters`, the whole new filter set to apply as is) = any change inside the Overflow Analysis iframe sidebar. `scope` is set when the rings drive a **local** filter — the Manual Selection dropdown (`manual_search`) or the Combine Actions modal (`combine_modal`): a replay applies it there, NOT to the shared filters of the feed and the pins (absent = shared). `categories_bulk` is documented by older logs only. (Before 2026-11 `overflow_iframe` carried no `filters`, and local rings were indistinguishable from the shared ones.) | Click a severity / action-type pictogram, edit the Max-loading input, click Combined only, OR change any of those in the Overflow Analysis iframe sidebar / the Manual Selection / the Combine modal. |
 | `overview_unsimulated_toggled` | `{ enabled: boolean }` — new state of the **Show unsimulated** checkbox. Drives the dashed grey "?" pin layer on both the Action Overview NAD and (gated on the same flag) the Overflow Analysis iframe. | Click the **Show unsimulated** checkbox in the Action Overview filters, the iframe filters panel or the Overflow tab's Geo layers panel. |
-| `overview_unsimulated_pin_simulated` | `{ action_id: string }` — the action a double-click kicked off a manual simulation for. Emitted by both views of the Overflow Analysis & Actions tab — Geo, and the hierarchical iframe (which forwards the gesture via `cs4g:overflow-unsimulated-pin-double-clicked`). Wait-point: the simulated action eventually appears in the Action Feed and replaces the dashed pin with a coloured one; the operator stays on the tab (its action selected, the Remedial action tab glowing until visited — no `diagram_tab_changed`). | Double-click an unsimulated pin on either view. |
+| `overview_unsimulated_pin_simulated` | `{ action_id: string, tab?: 'overflow'\|'contingency' }` — the action a double-click kicked off a manual simulation for. Emitted by both views of the Overflow Analysis & Actions tab — Geo, and the hierarchical iframe (which forwards the gesture via `cs4g:overflow-unsimulated-pin-double-clicked`). Wait-point: the simulated action eventually appears in the Action Feed and replaces the dashed pin with a coloured one; the operator stays on the tab (its action selected, the Remedial action tab glowing until visited — no `diagram_tab_changed`). | Double-click an unsimulated pin on either view. |
 
 ### Overflow Analysis Tab
 
@@ -411,7 +434,7 @@ The Overflow Analysis & Actions tab (Overflow Analysis before 2026-12). Its hier
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
-| `overflow_layout_mode_toggled` | `{ to: 'hierarchical' \| 'geo' }` — Geo is where the tab opens (and comes back to at each new contingency), so older logs, from before 2026-12, started from Hierarchical; the corresponding `_completed` event carries `{ to, cached: boolean }` (or `{ to, error: string }` on failure). Wait-point: the iframe URL refreshes once the backend regenerates / serves the requested layout. | Click the Hierarchical / Geo layout switch on the Overflow Analysis tab. |
+| `overflow_layout_mode_toggled` | `{ to: 'hierarchical' \| 'geo' }` — Geo is where the tab opens (and comes back to at each new contingency), so older logs, from before 2026-12, started from Hierarchical. A change of view: nothing is computed again. The Hierarchical page then says it shows as `server_answered { request: 'results/pdf' }`. | Click the Hierarchical / Geo layout switch on the Overflow Analysis tab. |
 | `overflow_pins_toggled` | `{ enabled: boolean }` — new state of the canonical pins toggle. The toggle lives in the **iframe's Action-pins-filters header** (the standalone `📌 Pins` toolbar button was retired); the iframe posts `cs4g:overflow-pins-toggled` to the parent, which flips `overflowPinsEnabled` and re-broadcasts the `cs4g:pins` payload. When `enabled === true` the action pin layer becomes visible AND the threshold / show-unsim / combined-only inputs lose their disabled styling. Disabled while there is no action to pin; default ON since 2026-12 (OFF before), back on with each study. The Geo view's panel has the same toggle. | Click the pins on/off checkbox inside the iframe's "Action pins filters" header on the Overflow Analysis tab. |
 | `sld_overflow_graph_toggled` | `{ enabled: boolean }` — the SLD's N-1 sub-tab in its **Overflow graph** mode (header switch, offered once the analysis has an overflow graph): each branch feeder reads its line's report in the graph — the flow it takes over (`+`) or sheds (`−`) when the lines the graph cut are cut — in the graph's colours, the MW / Loading % and Flows / Impacts switches greyed meanwhile. Not logged when an SLD opening sets it (see `sld_overlay_opened`); kept until switched off, the next opening or the next study (`view_state.sld_overflow_graph`). | Click *Overflow graph* in the SLD header (N-1). |
 | `contingency_pins_toggled` | `{ enabled: boolean }` — the action pins on the Contingency (N-1) tab, shown or hidden by its **Pins** switch (top right, under Values), which appears once there are pins (an analysis, a manual simulation). It overrides the setting *Action pins on the Contingency tab as they appear* (`view_state.contingency_pins`) until pins appear again (from none: a new contingency's analysis, a reload) or the next study. The pins themselves log as on the Geo view (`overview_pin_clicked`, `overview_pin_double_clicked`, `overview_unsimulated_pin_simulated`, `overview_popover_closed`). | Click the Pins switch on the Contingency tab. |
@@ -423,6 +446,7 @@ The Overflow Analysis & Actions tab (Overflow Analysis before 2026-12). Its hier
 | `overflow_node_double_clicked` | `{ name: string }` — substation / VL name of the overflow-graph node whose SLD was opened. The parent's `onVlOpen` handler routes to the SLD overlay using the same path as a NAD VL double-click. (The event name predates the Geo view's name click: in Geo, **one click on a node's name** opens the SLD and logs it too, as does a double-click on its ring — a single click on the ring only zooms, logged by the view's own events. The replay re-opens the SLD either way.) | Double-click a node in the overflow graph (Hierarchical or Geo); in Geo, click a node's name. |
 | `overflow_loop_selected` | `{ line: string, loops: string[] }` — the Geo view: a click on a line of a null-flow path (a dashed reconnectable line, or a line on its way), which carries `reconnection_loops` (alphaDeesp ≥ 0.3.6). `line` is the line clicked, `loops` the open lines whose reconnection loops it lights: the clicked open line's own, else every loop the line is on. The loop's lines and voltage levels stay lit, layers and report threshold aside; the rest of the graph dims and a chip names the loop. | Click a dashed line of the overflow graph, or a line of its path (Geo view). |
 | `overflow_loop_cleared` | `{ reason: 'show_all' \| 'escape' \| 'same_line' \| 'empty_space' }` — the selected loop let go: the chip's **Show all**, Esc, a second click on the line clicked, or a click on empty space (not a graph node, not a pin). The layers and the threshold dim again. | Click **✕ Show all**, press Esc, click the line again or empty space. |
+| `overflow_graph_view_settled` | `{ x, y, w, h }` — as `diagram_view_settled`, for the Hierarchical graph: its page says where the wheel or the drag left it (`cs4g:view-changed`). | Wheel / drag the graph to that viewBox |
 
 ### SLD Overlay
 
@@ -432,6 +456,7 @@ The Overflow Analysis & Actions tab (Overflow Analysis before 2026-12). Its hier
 | `sld_overlay_tab_changed` | `{ tab: SldTab, vl_name: string }` — the destination SLD sub-tab. | Click tab in SLD overlay |
 | `sld_overlay_closed` | `{}` | Click close on SLD overlay |
 | `sld_feeder_navigated` | `{ from_vl: string, to_vl: string }` — a click on a (relabelled) feeder name jumps to the far-end VL's SLD, on the same sub-tab; a `sld_overlay_opened` follows. | Click the feeder name on the SLD |
+| `sld_view_settled` | `{ scale, tx, ty }` — the zoom and the shift (px) a wheel or a drag in the SLD leaves, once it settles. None for the fit to a new diagram, nor for **Unzoom** and the like, clicks of their own. | Wheel / drag the SLD to that view |
 
 ### Interactive SLD Topology Edit
 
@@ -444,9 +469,9 @@ These events drive the interactive SLD switch-edit → manual-action flow. See [
 | `sld_injection_staged` | `{ equipment_id: string, kind: 'load' \| 'generator', target_mw: number }` — a load / generator active-power retune staged from the SLD's injection popover. | Click the injection on the SLD → set the MW → Apply |
 | `sld_injection_removed` | `{ equipment_id: string }` | Remove the retune (popover or maneuver list) |
 | `sld_maneuver_removed` | `{ equipment_ids: string[] }` — the staged maneuver(s) removed (single `×` → one-element array; **Remove selected (N)** block delete → multiple). | Click `×` on a maneuver row, or check rows → **Remove selected (N)** |
-| `sld_maneuver_focused` | `{ equipment_id: string }` — the single switch now isolated on the diagram (only its outline stays). Emitted only when focusing (not when clearing focus). | Click a maneuver-list row |
+| `sld_maneuver_focused` | `{ equipment_id: string \| null }` — the single switch now isolated on the diagram (only its outline stays); `null` when the focused row is clicked again, and every outline comes back (not logged before 2027). | Click a maneuver-list row |
 | `sld_edit_reset` | `{}` — no payload; drops every staged change. Emitted only when there was at least one staged change to clear. | Click **Reset** in the SLD edit panel |
-| `sld_topology_simulated` | `{ voltage_level_id: string, switches: Record<string, boolean>, injections?: Record<string, number>, combined_with?: string, source?: 'game_lever' }` — `switches` is the staged `{ switch_id: target_open }` override map sent to the backend, `injections` the staged `{ equipment_id: target_mw }` retunes; `combined_with` is the base action id (present only when the edit was done on a post-action SLD, producing a combined card). `source: 'game_lever'` when a Game Mode coupling-lever hint ran the maneuver (no SLD edit involved). Wait-point: a manual-action card appears in the Action Feed and the SLD auto-focuses its `action` tab. | Click **Simulate action** in the SLD edit panel |
+| `sld_topology_simulated` | `{ voltage_level_id: string, switches: Record<string, boolean>, injections?: Record<string, number>, combined_with?: string, source?: 'game_lever', action_id?: string }` — `switches` is the staged `{ switch_id: target_open }` override map sent to the backend, `injections` the staged `{ equipment_id: target_mw }` retunes; `combined_with` is the base action id (present only when the edit was done on a post-action SLD, producing a combined card). `source: 'game_lever'` when a Game Mode coupling-lever hint ran the maneuver (no SLD edit involved). `action_id` is the id the app gave the action, made of the time of the click (`user_topo_<voltage level>_<ms>`): the card, the pin and the session go by it. Wait-point: a manual-action card appears in the Action Feed and the SLD auto-focuses its `action` tab. | Click **Simulate action** in the SLD edit panel |
 
 ### Sidebar / Contingency
 
@@ -461,7 +486,7 @@ These events drive the interactive SLD switch-edit → manual-action flow. See [
 |-------|---------|---------------|
 | `session_saved` | `{ output_folder: string }` | Click "Save Results" |
 | `session_reload_modal_opened` | `{}` — the list of available sessions is fetched async and is not part of the event payload. | Click "Reload Session" |
-| `session_reloaded` | `{ session_name: string }` | Click session in list |
+| `session_reloaded` | `{ session_name: string, output_folder?: string }` — the session read, and the folder it was in. | Click session in list |
 
 ### Game Mode
 
@@ -469,18 +494,79 @@ Game Mode (`?game=1`, see [`game-mode-codabench.md`](game-mode-codabench.md)) dr
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
-| `game_session_started` | `{ session_name, player: string\|null, timer_seconds, max_actions, assistance: boolean, record_session: boolean, studies: [{ study_id, label, contingency, network_path }] }` — the game configuration as started; `record_session`: the session is recorded on the server (📼, see [Game Mode export](#game-mode-export); absent before 2026-12). The log restarts here. | Fill the config screen → ▶ Start session |
+| `game_session_started` | `{ session_name, player: string\|null, timer_seconds, max_actions, assistance: boolean, require_first_guess?: boolean, record_session: boolean, studies: [{ study_id, label, contingency, contingency_label, network_path, action_file_path, layout_path, lines_monitoring_path }] }` — the game configuration as started; `record_session`: the session is recorded on the server (📼, see [Game Mode export](#game-mode-export); absent before 2026-12). The log restarts here. | Fill the config screen → ▶ Start session |
 | `game_study_started` | `{ study_id, study_index, label, contingency, network_path, contingency_label?, reload_reason? }` — a study starts loading; opens a start/complete pair. Its `config_loaded` and `contingency_applied { source: 'game' }` follow. `reload_reason: 'session_expired'` when a multi-player server ended the player's seat mid-study and the study is reloaded, its timer resuming where it was (null otherwise). | *(automatic: Start, or the previous study's commit)* |
-| `game_study_ready` | `{ study_id, timer_seconds }` — completion: the study is loaded, its timer starts now. | *(wait point)* |
+| `game_study_ready` | `{ study_id, timer_seconds }` — completion: the study is loaded, its timer starts now. The time left at any later moment is `timer_seconds` minus the time since this entry: the countdown reads the clock. | *(wait point)* |
 | `game_study_load_failed` | `{ study_id, error }` — completion: the load failed; the player can Retry (a new `game_study_started`), Finish with the results so far, or Quit. | *(wait point)* |
 | `game_study_committed` | `{ study_id, study_index, trigger: 'next' \| 'timeout' \| 'terminate', duration_ms, chosen_action_ids, baseline_max_rho, final_max_rho, solved }` — the study's result as the game records it (the starred actions, capped at `max_actions`). Opens a pair with `game_solution_logged`. | Click **Next study →** (`trigger: 'next'`), confirm **Terminate** (`trigger: 'terminate'`: the study is committed as it stands, then the session ends), or let the timer run out |
-| `game_solution_logged` | `{ study_id, new_proposition, new_levers, effective, bonus_points }` — completion: the shared solution base's verdict on the retained proposition (async: it may land after the next study started, or after the end). Absent when no action was retained or the base was unreachable. | *(informational)* |
+| `game_solution_logged` | `{ study_id, new_proposition, new_levers, effective, bonus_points, frequencies? }` — completion: the shared solution base's verdict on the retained proposition — `frequencies`: how often each retained action had been, as the results screen then shows it (async: it may land after the next study started, or after the end). Absent when no action was retained or the base was unreachable. | *(informational)* |
 | `game_session_finished` | `{ reason: 'completed' \| 'finished_early' \| 'terminated', n_studies_played, n_studies_total }` — the results screen opens: last study committed (`completed`), **Finish with N results** after a load failure (`finished_early`), or the player's confirmed **Terminate** (`terminated`: the current study was just committed, the remaining ones are skipped — `n_studies_played` < `n_studies_total`). Opening the Terminate confirmation and cancelling it change nothing and are not logged. | *(automatic / click Finish with N results / confirm Terminate)* |
 | `game_session_quit` | `{ phase: 'loading' \| 'playing' \| 'results', study_index, n_studies_played, n_studies_total }` — back to the config screen: Quit in the HUD or on the loading screen, or **↺ New session** on the results screen (`phase: 'results'`). | Click Quit / ↺ New session |
 | `game_log_exported` | `{ format: 'json' \| 'csv' \| 'interaction_log' }` — a results-screen download. Recorded before the file is built, so the exported interaction log ends with its own export. | Click ⬇ JSON (Codabench) / ⬇ CSV / ⬇ Interaction log |
-| `game_hints_shown` | `{ study_id, levers: string[], total_retentions }` — the beginner-assistance levers (signatures, most used first) shown for the study. | *(automatic, with assistance on)* |
+| `game_hints_shown` | `{ study_id, levers: string[], total_retentions, shown? }` — the beginner-assistance levers (signatures, most used first) shown for the study. `shown` is the list as displayed (label, category, count, share): the shared base goes on filling up after it. | *(automatic, with assistance on)* |
 | `game_hints_panel_toggled` | `{ open: boolean }` | Collapse the 💡 panel / reopen it from the pill |
 | `game_hint_lever_activated` | `{ signature, category, mode: 'inspect' \| 'simulate', action_id?: string\|null, status?: 'idle' \| 'simulating' \| 'simulated' }` — single click (`inspect`: locate, Inspect, open the SLD — after the double-click window) or double click (`simulate`) on a lever hint. On a simulate, `action_id` is the mapped action (`null` for a coupling maneuver or a magnitude-free lever) and `status` the lever's state at the click: anything but `idle` means the double-click was ignored (already simulated / in flight). The workspace's own events follow (`inspect_query_changed` is not logged for a lever: its `sld_overlay_opened` / `manual_action_simulated` / `sld_topology_simulated { source: 'game_lever' }` are). | Click / double-click the lever in the 💡 panel |
+
+### Gestures on screen
+
+Since 2027, an entry recorded while the page reacts to a gesture carries that gesture, and a gesture nothing was recorded for has an entry of its own (`frontend/src/utils/screenLog.ts`). A replay thus redoes what the operator did without knowing what each event means, a control added tomorrow included.
+
+```typescript
+interface ScreenGesture {
+  n: number;               // Its rank since the page opened: the entries of one gesture share it
+  kind: 'click' | 'drag' | 'key' | 'input' | 'hover' | 'scroll';
+  window?: string;         // The browser window it was made in; absent for the app's own
+  on: string;              // The nearest named element: its data-testid, else its id ('' for none)
+  at?: [number, number];   // Where in that window (CSS px): the press, the pointer
+  to?: [number, number];   // Where the press was released, when elsewhere
+  pressed?: string;        // When the button went down (ISO 8601)…
+  held?: number;           // …and how long it stayed so (ms): a click, a drag
+  count?: number;          // The press's rank in a double-click, from the second on
+  key?: string;            // The key pressed; 'Shift+Tab' when Shift goes with it
+  value?: string;          // What the field reads after the input
+  typed?: [number, string][]; // …and read before: how long before the entry (ms), the text
+  way?: string;            // How the pointer came there since the gesture before
+  along?: string;          // Where a drag went, from `at` to `to`
+}
+```
+
+- **Windows**: a detached tab is `costudy4grid_tab_<tab>`, a table's own window `costudy4grid_state_table`, `costudy4grid_manual_selection` or `costudy4grid_combine`. The Hierarchical graph is a page of its own, in a frame: `overflow-viewer`, whose gestures its page tells (`expert_backend/services/overflow_gestures.py`).
+- **A press lasts**: a click takes effect as the button comes up, and an answer may arrive in between — which can take away what is pressed: the browser then makes no click. Hence `pressed` and `held`.
+- **A click may move a little**: up to 6 px it is still a `click`, and `to` says where it ended. The single-line diagram follows the pointer from the first pixel, and does not operate a breaker once the press has moved by more than 3 px. A replay makes the same way: the app decides as it did.
+- **An effect that waits has no gesture**: a click on a pin or on a voltage level is told from a double-click after 230 ms. The click has its `control_clicked`, the event follows without a gesture.
+- **The pointer has a way**: `way` says where it went since the gesture before, and when — `2027-01-11T09:13:08.402Z 180,520 +101 236,478 +237 282,452`, each time after the one before, in ms. A place every 0.1 s while it moves, one more where it comes to another control, one where it stops. `main:180,520` is a place in another window. So a replay shows a hover text when the operator saw it, and for as long (`frontend/src/utils/pointerWay.ts`).
+- **The wheel turns on that way**: `236,478~-120,-120` is a place where it turned twice since the place before, by 120 px up each time; `~40/-15`, once by 40 px down, and by 15 px to the left. A view is logged once it settles: these turns are how it got there. They go with the next gesture of the pointer — and with the next again when that one leaves no entry, as the wheel turned where nothing moves.
+- **A drag has its own way**: `along`, written like `way`, its first time counted from `pressed`. What it holds — a view, a window, a slider, a scroll bar — was there all along.
+- **A text has its letters**: `typed` lists what the field read before the entry's `value`, 0.1 s apart at least — `[[240, "M"], [120, "MA"]]`: 240 ms before the entry it read `M`. Likewise the values a slider went through.
+
+| Event | Details | Replay Action |
+|-------|---------|---------------|
+| `control_clicked` | `{ control: string, label: string }` — a click nothing else was logged for: a panel unfolded, a field focused, an id copied, a notice dismissed. `control` is `gesture.on`, `label` how the button or the link reads (80 characters at most, `''` away from any). | Click there |
+| `key_pressed` | `{ key: string, control: string }` — likewise, a key that acts: Escape, Enter, Tab; the arrows, Page Up / Down, Home, End and Space away from a text field; Backspace / Delete in a picker with nothing typed. `Shift+` comes before a key pressed with it. | Press the key |
+| `input_changed` | `{ control: string, value: string }` — likewise, what a field reads (a draft, a search), once the typing pauses for 400 ms. | Type the value |
+| `pointer_dragged` | `{ control: string }` — likewise, a press that moved by more than 6 px. | Drag from `gesture.at` to `gesture.to` |
+| `pointer_rested` | `{ control: string, tooltip: string }` — the pointer stayed 0.6 s on something else than where the log last has it, or reads another hover text there: `tooltip` (200 characters at most), a card of the app (`data-hover-card`), else the browser's bubble of a `title`. Without `gesture.at`: it left the window. | Bring the pointer there |
+| `scroll_settled` | `{ area: string, top: number, left: number }` — where the operator left a list, a card, a table they scroll (px). The scrolls the app makes itself are not logged. | Scroll `area` there |
+| `floating_window_placed` | `{ frame: string, x, y, width, height }` — a window floating in the page, moved by its title bar or resized from its corner: `state-table-panel`, `sld-overlay`, … | Drag its title bar, or its corner |
+| `window_placed` | `{ window: string, x, y, width, height, frame_width, frame_height, pixel_ratio, scroll_bars, screen }` — a browser window of the app: as it opens, then as the operator moves it, resizes it, zooms in it or takes it to another screen. `x`, `y`: where it is on the desktop. `width`, `height`: its page, in CSS px (fewer when the browser is zoomed in). `frame_width`, `frame_height`: what the browser adds around the page. `pixel_ratio`: the pixels in a CSS px. `scroll_bars`: the room one takes in the page (0 where they lie over it). `screen`: the screen it is on, without the system's bars (`{ x, y, width, height }`). Nothing tells a page that its window moved: the pointer, back in it, does. | Place the window |
+| `window_closed` | `{ window: string }` — by the operator or by the app. | Close it, if it is still open |
+
+### Arrivals
+
+The screen changes with each answer of the server as much as with each gesture. `api.ts` logs those of its calls that show something (`LOGGED_CALLS`, through `utils/serverAnswers.ts`), as they come:
+
+| Event | Details | Replay Action |
+|-------|---------|---------------|
+| `server_answered` | `{ request: string, n: number, ok: boolean, part?, action_id?, title?, status?, code?, detail? }` — `request` is the endpoint without `/api/` (`contingency-diagram-patch`, `run-analysis-step2`, `results/pdf`, …), `n` the rank of the request among those of that name since the log started, or since a session was loaded again. `duration_ms` is the wait. | *(wait point)* |
+
+- **A failure** has `ok: false`, its `status` (`null`: no answer at all), and the `code` and `detail` the app has to show (500 characters at most).
+- **A stream** has an entry per `part` as it comes: `pdf`, `suggestions`, `action` (with its `action_id`) and `result` for `run-analysis-step2`; `metrics` and `diagram` for `simulate-and-variant-diagram`.
+- **`results/pdf`** is the Hierarchical graph's page, logged when it says it is ready, with its heading (`title`).
+- **`context-map`** is logged once, when the map shows: it is polled while the study loads.
+- **No entry** for a request given up (Cancel, another contingency), nor for the answer to a request of the study before.
+- **`SILENT_CALLS`** are the others: they show nothing, or an event of their own says it (`recommender_model_changed`, `game_solution_logged`, `game_hints_shown`). A test makes every call of `api.ts` belong to one of the two lists.
+
+The log says *when* an answer came, not what it held: a replay calculates it again.
 
 ---
 
@@ -488,11 +574,45 @@ Game Mode (`?game=1`, see [`game-mode-codabench.md`](game-mode-codabench.md)) dr
 
 The logger is a page-lifetime singleton; what one log covers is set by two calls (`frontend/src/utils/interactionLogger.ts`):
 
-- **Bare workspace — one log per study.** `startStudyScope()` clears the log when a new study is loaded: **Load Study** (`handleLoadConfig`) and **Apply** in Settings (`applySettingsImmediate`), right before `settings_applied` / `config_loaded`. The study's reset to the default view then records `view_state`. A saved session (`session.json` + `interaction_log.json`) therefore carries the events of its own study, starting with `view_state` + `config_loaded` (Load Study) or `settings_applied` + `view_state` + `config_loaded` (Apply). Changing the contingency, re-running the analysis or reloading a session does not restart it. (Until 2026-11 nothing ever cleared the log: a save carried every study loaded since the page opened.)
+- **Bare workspace — one log per study.** `startStudyScope()` clears the log when a new study is loaded: **Load Study** (`handleLoadConfig`) and **Apply** in Settings (`applySettingsImmediate`), right before `study_load_requested` / `settings_applied`. The study's reset to the default view then records `view_state`. A saved session (`session.json` + `interaction_log.json`) therefore carries the events of its own study, starting with `study_load_requested` (Load Study) or `settings_applied` (Apply), then `view_state`, the arrivals and `config_loaded`. What came before — the gestures of a page with no study yet, a load that failed — goes with it. Changing the contingency, re-running the analysis or reloading a session does not restart it. (Until 2026-11 nothing ever cleared the log: a save carried every study loaded since the page opened.)
 - **The view is part of the scope.** Every study opens in the default view (Flows, MW, Values, VL names, the default action filters, the Context map's default layers), whatever the previous one showed, and `view_state` records it with the preferences that do carry over (theme, pan/zoom rendering, sidebar, detached windows). A log read from its start thus always knows the view.
 - **Game Mode — one log per game.** `▶ Start session` clears the log and `holdScope(true)` keeps it across the game's studies — `startStudyScope()` is then a no-op, so even a Load Study / Apply in the workspace mid-game keeps it — until the next Start. In a recorded session each committed study stores it server-side and the results screen its final version; the results screen exports it (**⬇ Interaction log**, see [Game Mode export](#game-mode-export)).
 
+## Replaying a session
+
+`scripts/log_replay/` redoes a session from its log alone, in a real browser and against a real backend. Its [README](../../scripts/log_replay/README.md) says how it works, what it needs and what no log tells.
+
+```bash
+python scripts/log_replay/replay.py <session folder or log> --out <folder>   # a film of the operator's screen, and the log of the replay
+python scripts/log_replay/check_replay.py                                    # reference sessions, made then replayed: same log, same screens?
+```
+
+- **The time is the log's.** The page's clock stands still and goes from entry to entry: timers, animations and countdowns fall where they fell, and what took the page long to draw (`drawn_ms`) shows when it did.
+- **The gestures are made again**, with the browser's own mouse and keyboard, where `gesture` says, and as they went on: a click lasts as it did, a drag goes through the same places, the wheel turns by the same amounts, a text comes letter after letter. A view a wheel or a drag led to is then set to the last digit.
+- **The answers are calculated again**, by a backend of its own, and handed to the page when `server_answered` says each came, or the same failure.
+- **The replay's log is compared with the session's**, entry by entry. An entry missing, added or changed is a difference on screen, told at the end.
+
+### When the interface changes
+
+The gestures need nothing: they are logged as the page gets them. What does:
+
+| New in the interface | To do |
+|---|---|
+| A gesture that means something | An event of its own (`InteractionType`, `SPEC`, `SPEC_DETAILS`, a row above) |
+| A control | A `data-testid`: the log names it, a replay finds it again if it moved. Not a name that counts what was drawn before: a `react-select` needs its `instanceId` |
+| A card shown on hover | `data-hover-card`, for `pointer_rested` to read it |
+| A view that zooms or scrolls by itself | A `*_view_settled` event through `recordSettled`, inside `recordOn(element, …)`; and an answer to `cs4g:set-view` (`utils/replay.ts`) |
+| A window of the browser | `watchWindow(popup, name)` — `useDetachedTabs` and `useDetachedWindow` do it |
+| A window floating in the page | `useFramePlaceLog` — `FloatingWindow` does it |
+| A piece of view that outlives a study load | `useKeptState(name, …)`, for `view_state.kept` to say it; `useKeptScroll(name, ref)` for how far it is scrolled |
+| A call to the server | A line in `LOGGED_CALLS` or `SILENT_CALLS` (`api.ts`) |
+| Something drawn at random, or by the clock | Its seed or its time in the event that shows it (`analysis_step2_completed.seed`) |
+
+Then add the new gestures to a reference session (`scripts/log_replay/reference_sessions.py`) and run `check_replay.py`: nothing else says that a replay still shows them.
+
 ## Replay Agent Contract
+
+For a replay that goes by the meaning of each event: a log from before 2027, which has neither gestures nor arrivals, or a tool of another kind.
 
 ### Event Processing Loop
 
@@ -514,7 +634,7 @@ These events trigger async API calls. The replay agent must wait for the operati
 
 | Trigger Event | Wait Condition |
 |---------------|----------------|
-| `config_loaded` | Network loaded, branches list populated. The selected `model` is honoured backend-side — if the model requires the overflow analysis graph, `compute_overflow_graph` is forced to `true` regardless of what was logged. |
+| `study_load_requested` | `config_loaded`: network loaded, branches list populated. The selected `model` is honoured backend-side — if the model requires the overflow analysis graph, `compute_overflow_graph` is forced to `true` regardless of what was logged. |
 | `analysis_step1_started` | Loading spinner gone, overload list populated |
 | `analysis_step2_started` | Streaming complete, action cards visible, `lines_overloaded_rho` populated on the N-1 payload for the sidebar sticky header. The `active_model` carried by the completion event must match the requested `model` (or the recorded fallback if the requested model was unknown). |
 | `action_selected` | Action diagram loaded (or simulation fallback complete) |
@@ -527,7 +647,7 @@ These events trigger async API calls. The replay agent must wait for the operati
 | `combine_pair_estimated` | Estimation values appear in modal |
 | `combine_pair_simulated` | Simulation values appear in modal |
 | `session_reloaded` | Full session state restored (see "Session reload fidelity" below) |
-| `settings_applied` | Network reloaded, branches refreshed. Same `model` / `compute_overflow_graph` semantics as `config_loaded`. |
+| `settings_applied` | Network reloaded, branches refreshed. Same `model` / `compute_overflow_graph` semantics as `study_load_requested`. |
 | `tab_detached` | Popup opened, React portal target mounted — or the event is skipped if the runner can't open real popups |
 | `tab_reattached` | Popup closed, content re-rendered in the main window |
 | `overflow_layout_mode_toggled` | The Overflow tab shows the requested view: the hierarchical iframe, or the Geo view drawn over the N-1 NAD (no server call, no `_completed` event). |
@@ -577,7 +697,7 @@ Neither event needs separate session persistence: the model choice survives a re
 
 ## Session reload fidelity
 
-**The log comes back with the session.** Load Session restores the saved `interaction_log` as the current log (`interactionLogger.restore`), names and ids included; the reload's own events (its `view_state`, `session_reloaded`) follow it, renumbered. The study's history therefore goes on, and a later save holds all of it. A session saved before the log was embedded keeps the current log. Before 2026-12 a reload left the earlier log in place, and a later save lost the reloaded session's history.
+**The log comes back with the session.** Load Session restores the saved `interaction_log` as the current log (`interactionLogger.restore`), names and ids included; the reload's own events (its `view_state`, `session_reloaded`) follow it, renumbered. The study's history therefore goes on, and a later save holds all of it. The ranks of the [arrivals](#arrivals) start again at that `view_state` (`startReload`). A session saved before the log was embedded keeps the current log. Before 2026-12 a reload left the earlier log in place, and a later save lost the reloaded session's history.
 
 The `session_reloaded` wait-point above is only meaningful if the saved session actually contains everything the UI needs. Because several features have been added to `session.json` incrementally, this section documents exactly what is persisted and restored so replay agents and downstream tools know which fields are trustworthy on reload.
 
@@ -651,143 +771,52 @@ A **recorded** session — the **📼 Record this session** option on the Start 
 
 ### Example `interaction_log.json`
 
+The first seconds of a study, cut short (`…`):
+
 ```json
 [
-  {
-    "seq": 0,
-    "timestamp": "2026-03-18T10:20:01.123Z",
-    "type": "config_loaded",
-    "correlation_id": "a1b2c3d4",
+  { "seq": 0, "timestamp": "2027-01-11T09:12:52.364Z", "type": "study_load_requested", "correlation_id": "f3d0…",
     "details": {
-      "network_path": "/data/network.xiidm",
-      "action_file_path": "/data/actions.json",
-      "layout_path": "/data/grid_layout.json",
-      "min_line_reconnections": 2.0,
-      "min_close_coupling": 3.0,
-      "min_open_coupling": 2.0,
-      "min_line_disconnections": 3.0,
-      "min_pst": 1.0,
-      "min_load_shedding": 0.0,
-      "min_renewable_curtailment_actions": 0.0,
-      "min_redispatch": 0.0,
-      "allowed_action_types": [],
-      "n_prioritized_actions": 10,
-      "lines_monitoring_path": "",
-      "monitoring_factor": 0.95,
-      "pre_existing_overload_threshold": 0.02,
-      "ignore_reconnections": false,
-      "pypowsybl_fast_mode": true,
-      "model": "expert",
-      "compute_overflow_graph": true,
-      "output_folder_path": "/data/output",
-      "n_initial_suggestions": 3
-    }
-  },
-  {
-    "seq": 1,
-    "timestamp": "2026-03-18T10:20:15.456Z",
-    "type": "contingency_applied",
-    "correlation_id": "e5f6a7b8",
-    "details": { "elements": ["ATTAQUE — MANDARINS"] },
-    "ids": { "ATTAQUE — MANDARINS": "relation_5674744-225" }
-  },
-  {
-    "seq": 2,
-    "timestamp": "2026-03-18T10:20:30.789Z",
-    "type": "analysis_step1_started",
-    "correlation_id": "c9d0e1f2",
-    "details": { "element": "LINE_XYZ" }
-  },
-  {
-    "seq": 3,
-    "timestamp": "2026-03-18T10:20:45.012Z",
-    "type": "analysis_step1_completed",
-    "correlation_id": "c9d0e1f2",
+      "network_path": "/data/pypsa_eur_fr225_400/network.xiidm", "action_file_path": "/data/pypsa_eur_fr225_400/actions.json",
+      "layout_path": "/data/pypsa_eur_fr225_400/grid_layout.json", "output_folder_path": "/data/sessions",
+      "min_line_reconnections": 2, "min_line_disconnections": 3, "n_prioritized_actions": 15, "monitoring_factor": 0.95,
+      "model": "expert", "compute_overflow_graph": true, "n_initial_suggestions": 3, "…": "…" },
+    "gesture": { "n": 1, "kind": "click", "on": "root", "at": [987, 38], "pressed": "2027-01-11T09:12:52.273Z", "held": 90 } },
+  { "seq": 1, "timestamp": "2027-01-11T09:12:52.365Z", "type": "view_state", "correlation_id": "78e2…",
     "details": {
-      "element": "LINE_XYZ",
-      "overloads_found": ["LINE_A", "LINE_B", "LINE_C"],
-      "can_proceed": true,
-      "message": "Detected 3 overloads."
-    },
-    "duration_ms": 14223
-  },
-  {
-    "seq": 4,
-    "timestamp": "2026-03-18T10:21:00.345Z",
-    "type": "overload_toggled",
-    "correlation_id": "d3e4f5a6",
-    "details": { "overload": "LINE_C", "selected": false }
-  },
-  {
-    "seq": 5,
-    "timestamp": "2026-03-18T10:21:05.678Z",
-    "type": "analysis_step2_started",
-    "correlation_id": "b7c8d9e0",
-    "details": {
-      "element": "LINE_XYZ",
-      "selected_overloads": ["LINE_A", "LINE_B"],
-      "all_overloads": ["LINE_A", "LINE_B", "LINE_C"],
-      "monitor_deselected": false
-    }
-  },
-  {
-    "seq": 6,
-    "timestamp": "2026-03-18T10:21:30.901Z",
-    "type": "analysis_step2_completed",
-    "correlation_id": "b7c8d9e0",
-    "details": {
-      "n_actions": 5,
-      "action_ids": ["disco_42", "reco_17", "topo_03", "pst_01", "disco_88"],
-      "dc_fallback": false,
-      "message": "Found 5 prioritized actions",
-      "pdf_url": "/results/pdf/overflow_abc123.pdf",
-      "active_model": "expert",
-      "compute_overflow_graph": true
-    },
-    "duration_ms": 25123
-  },
-  {
-    "seq": 7,
-    "timestamp": "2026-03-18T10:21:35.000Z",
-    "type": "prioritized_actions_displayed",
-    "correlation_id": "f1a2b3c4",
-    "details": { "n_actions": 5 }
-  },
-  {
-    "seq": 8,
-    "timestamp": "2026-03-18T10:22:00.234Z",
-    "type": "action_selected",
-    "correlation_id": "a5b6c7d8",
-    "details": { "action_id": "disco_42" }
-  },
-  {
-    "seq": 9,
-    "timestamp": "2026-03-18T10:22:10.567Z",
-    "type": "action_favorited",
-    "correlation_id": "e9f0a1b2",
-    "details": { "action_id": "disco_42" }
-  },
-  {
-    "seq": 10,
-    "timestamp": "2026-03-18T10:22:20.890Z",
-    "type": "diagram_tab_changed",
-    "correlation_id": "c3d4e5f6",
-    "details": { "tab": "action" }
-  },
-  {
-    "seq": 11,
-    "timestamp": "2026-03-18T10:23:00.123Z",
-    "type": "action_rejected",
-    "correlation_id": "a7b8c9d0",
-    "details": { "action_id": "reco_17" }
-  },
-  {
-    "seq": 12,
-    "timestamp": "2026-03-18T10:25:00.456Z",
-    "type": "session_saved",
-    "correlation_id": "e1f2a3b4",
-    "details": { "output_folder": "/data/output" }
-  }
+      "view_mode": "network", "flow_metric": "p", "theme": "light", "detached_tabs": [], "contingency_pins": true,
+      "windows": [{ "window": "main", "x": 0, "y": 33, "width": 1440, "height": 780, "frame_width": 0, "frame_height": 87,
+        "pixel_ratio": 2, "scroll_bars": 0, "screen": { "x": 0, "y": 33, "width": 1440, "height": 867 } }],
+      "machine": { "language": "fr-FR", "reduced_motion": false, "…": "…" }, "…": "…" } },
+  { "seq": 2, "timestamp": "2027-01-11T09:12:53.397Z", "type": "server_answered", "correlation_id": "a6e3…",
+    "details": { "request": "config", "n": 1, "ok": true }, "duration_ms": 1032 },
+  { "seq": 9, "timestamp": "2027-01-11T09:12:54.414Z", "type": "config_loaded", "correlation_id": "0c51…",
+    "details": { "network_path": "/data/pypsa_eur_fr225_400/network.xiidm", "…": "…",
+      "versions": { "expert_op4grid_recommender": "0.3.8.post3", "ExpertOp4Grid": "0.3.6.post1", "pypowsybl": "1.18.0" } } },
+  { "seq": 14, "timestamp": "2027-01-11T09:13:01.022Z", "type": "contingency_applied", "correlation_id": "e5f6…",
+    "details": { "elements": ["P.SIML61TARAS"] },
+    "ids": { "P.SIML61TARAS": "relation_8417719_a-225" },
+    "gesture": { "n": 9, "kind": "click", "on": "contingency-trigger", "at": [287, 116], "pressed": "2027-01-11T09:13:00.924Z", "held": 97 } },
+  { "seq": 15, "timestamp": "2027-01-11T09:13:01.872Z", "type": "server_answered", "correlation_id": "82ac…",
+    "details": { "request": "contingency-diagram-patch", "n": 1, "ok": true }, "duration_ms": 850 },
+  { "seq": 16, "timestamp": "2027-01-11T09:13:04.390Z", "type": "analysis_step1_started", "correlation_id": "9e20…",
+    "details": { "element": "P.SIML61TARAS" },
+    "ids": { "P.SIML61TARAS": "relation_8417719_a-225" },
+    "gesture": { "n": 12, "kind": "click", "on": "analyze-suggest", "at": [180, 858], "pressed": "2027-01-11T09:13:04.305Z", "held": 84 } },
+  { "seq": 17, "timestamp": "2027-01-11T09:13:04.842Z", "type": "server_answered", "correlation_id": "3f55…",
+    "details": { "request": "run-analysis-step1", "n": 1, "ok": true }, "duration_ms": 435 },
+  { "seq": 18, "timestamp": "2027-01-11T09:13:04.842Z", "type": "analysis_step1_completed", "correlation_id": "9e20…",
+    "details": { "element": "P.SIML61TARAS", "overloads_found": ["RIVENL61TARAS"], "can_proceed": true, "message": "Detected 1 overloads." },
+    "ids": { "P.SIML61TARAS": "relation_8417719_a-225", "RIVENL61TARAS": "relation_8417720-225" }, "duration_ms": 452 },
+  { "seq": 22, "timestamp": "2027-01-11T09:13:05.911Z", "type": "server_answered", "correlation_id": "c1d7…",
+    "details": { "request": "run-analysis-step2", "n": 1, "ok": true, "part": "action", "action_id": "redispatch_G_way_118400623-225" }, "duration_ms": 1069 },
+  { "seq": 31, "timestamp": "2027-01-11T09:13:09.340Z", "type": "pointer_rested", "correlation_id": "43c6…",
+    "details": { "control": "favorite-redispatch_G_way_118400623-225", "tooltip": "Select this action" },
+    "gesture": { "n": 15, "kind": "hover", "on": "favorite-redispatch_G_way_118400623-225", "at": [282, 452],
+      "way": "2027-01-11T09:13:08.402Z 180,520 +101 236,478 +237 282,452" } },
+  { "seq": 32, "timestamp": "2027-01-11T09:13:09.812Z", "type": "action_favorited", "correlation_id": "e9f0…",
+    "details": { "action_id": "redispatch_G_way_118400623-225" },
+    "gesture": { "n": 16, "kind": "click", "on": "favorite-redispatch_G_way_118400623-225", "at": [282, 452], "pressed": "2027-01-11T09:13:09.721Z", "held": 90 } }
 ]
 ```
 
@@ -805,23 +834,29 @@ class InteractionLogger {
   private seq = 0;
 
   record(type, details, correlationId?): string  // returns correlation_id
+  recordSettled(type, details, key?, delayMs?)    // a gesture with no end of its own, once it rests
   recordCompletion(type, correlationId, details, startTimestamp): void
+  setGesture(gesture | null): void                // what the page reacts to: the entries carry it
   getLog(): InteractionLogEntry[]                 // returns copy
   clear(): void                                   // resets log + seq
   startStudyScope(): void                         // clear(), unless the scope is held
   holdScope(held: boolean): void                  // Game Mode: keep the log across studies
+  startReload(): number                           // Load Session: the ranks start again…
+  restore(saved, since): void                     // …and the saved log becomes the log again
 }
 
 export const interactionLogger = new InteractionLogger();
 ```
 
 - `record()` returns a `correlation_id` so callers can pass it to `recordCompletion()` for async pairs.
+- `recordSettled()` keeps the last change of the same `key` and logs it after `delayMs` (400 ms), or right before the next event, with the time of that change. `getLog()` logs what still waits.
+- `setGesture()` is `screenLog.ts`'s: from the browser's event until the page has done with it.
 - `startStudyScope()` is called when a new study is loaded; Game Mode calls `clear()` + `holdScope(true)` at Start instead — see [Log scope](#log-scope).
 - Uses `crypto.randomUUID()` for correlation IDs (no external dependency).
 
 ### Instrumented Handlers
 
-User-facing handlers call `interactionLogger.record()` across `App.tsx`, the components (`ActionFeed`, `ActionFilterRings`, `ActionOverviewDiagram`, `CombinedActionsModal`, `ContextMapView`, `SldEditPanel`, `VisualizationPanel`, `modals/SettingsModal`), the hooks (`useActions`, `useAnalysis`, `useDiagrams` — with `usePanZoom`'s `onGestureSettled` —, `useDiagramHighlights`, `useManualSimulation`, `useOverflowIframe`, `useOverflowLayout`, `useSession`, `useSettings`, `useSldOverlay`, `useSldTopologyEdit`, `useSuggestionReveal`, `useTheme`, `useTiedTabsSync`), `utils/smoothPanZoom.ts` and Game Mode (`game/useGameSession`, `GameHintsPanel`, `GameResults` — the game side imports the logger directly; App stays oblivious of game internals). The rule of thumb is: **log where the user gesture is handled, not inside downstream reducers**. Re-simulation events are a good example — they used to be logged from the `useActions` hook but now live in `ActionFeed.handleResimulate` / `handleResimulateTap` because that's the only place where the user-edited `target_mw` / `target_tap` values are in scope. Async handlers use the start/complete pattern:
+User-facing handlers call `interactionLogger.record()` across `App.tsx`, the components (`ActionFeed`, `ActionFilterRings`, `ActionSearchDropdown`, `ActionComparisonModal`, `CombinedActionsModal`, `ContextMapView`, `OverflowGeoView`, `SldEditPanel`, `SldOverlay`, `StateTableWindow`, `VisualizationPanel`, `modals/SettingsModal`), the hooks (`useActionPinLayer`, `useActions`, `useAnalysis`, `useDiagrams` — with `usePanZoom`'s `onGestureSettled` —, `useDiagramHighlights`, `useManualSimulation`, `useOverflowGeoGraph`, `useOverflowIframe`, `useOverflowLayout`, `usePinPopover`, `useSession`, `useSettings`, `useSldOverlay`, `useSldTopologyEdit`, `useSuggestionReveal`, `useTheme`, `useTiedTabsSync`), `utils/smoothPanZoom.ts` and Game Mode (`game/useGameSession`, `GameHintsPanel`, `GameResults` — the game side imports the logger directly; App stays oblivious of game internals). The rule of thumb is: **log where the user gesture is handled, not inside downstream reducers**. Re-simulation events are a good example — they used to be logged from the `useActions` hook but now live in `ActionFeed.handleResimulate` / `handleResimulateTap` because that's the only place where the user-edited `target_mw` / `target_tap` values are in scope. Async handlers use the start/complete pattern:
 
 ```typescript
 const handleRunAnalysis = useCallback(async () => {
@@ -840,13 +875,16 @@ const handleRunAnalysis = useCallback(async () => {
 }, [selectedBranch]);
 ```
 
-The `config_loaded` and `settings_applied` payloads are built by `App.tsx`'s `buildConfigInteractionDetails(request)` from the config request — the one actually sent for `config_loaded` (a config file loaded in the same gesture, or a Game Mode study, has not reached the React state yet), the form's `buildConfigRequest()` for `settings_applied` — plus `output_folder_path` and `n_initial_suggestions`. So `model` and `compute_overflow_graph` are always there.
+The `config_loaded` and `settings_applied` payloads are built by `App.tsx`'s `buildConfigInteractionDetails(request)` from the config request — the one actually sent for `config_loaded` (a config file loaded in the same gesture, or a Game Mode study, has not reached the React state yet), the form's `buildConfigRequest()` for `settings_applied` — plus the settings it does not carry. `study_load_requested` has the form's too. So `model` and `compute_overflow_graph` are always there.
 
 Never record inside a React state updater (`setX(prev => { record(…); … })`): StrictMode runs updaters twice in development, logging the gesture twice — compute what to log outside, as `useSldTopologyEdit.setEditMode` does.
 
 ### Deliberately not logged
 
-Gestures that change nothing a replay or an analysis of the session needs: hovers (VL-disk names, branch tooltips, SLD feeder tooltips, Context-map tooltips), copying an id (`CopyIdButton`), opening the Notices panel or dismissing a notice / toast, opening the overload ? bubble (its switch is logged), focusing a detached window, the keystrokes of the Manual Selection search (the action finally simulated is logged), the Game Mode config-screen fields (`game_session_started` carries the final configuration) and the novelty toast's dismissal. Known gap: the SLD overlay's own pan/zoom (wheel / drag inside the SLD) is not logged.
+- **The game's start screen**: `game_session_started` carries the configuration it ends on, and the log starts there.
+- **What the app does by itself** and that follows from the rest: a card brought in sight, a view framed on a contingency, a toast that goes away.
+- **What the browser shows of its own**: text selected, the list of a `<select>`, a file picker (the path it gives is `path_picked`).
+- **What goes by in less than 0.1 s**: the places of the pointer, the views of a zoom, the letters of a text between two that the log has.
 
 ### Save Flow
 
@@ -887,11 +925,22 @@ class SaveSessionRequest(BaseModel):
 - `startStudyScope()` restarts the log; it keeps it while `holdScope(true)`
 - Elements by name: the unique log names (parallel circuits indexed), ids named in strings / arrays / keys / `A+B`, the `ids` map, the exact round trip through `toReplayLog`, older logs left as they are
 - `restore()` puts a saved log back, followed by the reload's own events (and keeps a held Game Mode log)
+- `recordSettled()`: one entry per rest, at the time of the last change, in the order things happened; the gesture entries come from
 - `useSession.test.ts` — Load Session brings the saved log back
+
+### Gestures, arrivals (`screenLog.test.ts`, `pointerWay.test.ts`, `serverAnswers.test.ts`, `api.test.ts`)
+
+- Each kind of gesture: what it says of itself, the event it stamps, the generic one it has when nothing else was logged; several windows, the overflow viewer's messages
+- An answer, a failure, a stream's parts; the ranks, a request given up, one of the study before; every call of `api.ts` in `LOGGED_CALLS` or `SILENT_CALLS`
+- `test_overflow_gestures.py` — the script of the Hierarchical graph's page, run in jsdom
+
+### Replay (`scripts/log_replay/`)
+
+`check_replay.py` makes the reference sessions in the app, replays each from its log and compares the logs and the screens. It needs Playwright and takes a few minutes: run it after a change to the interface or to the log (not in CI). The rest of the replayer has unit tests, `test_replay_*.py`, which run in CI.
 
 ### Spec conformance (`specConformance.test.ts` + `scripts/check_standalone_parity.py`)
 
-Walks every `interactionLogger.record('type', { … })` call site and checks its `details` keys against the `SPEC` table (required + optional) — the TypeScript twin of the Python `SPEC_DETAILS`. A new event, or a new key, needs a row in both and in this document. The walker reads object literals without nested braces: build an array or a template string before the call (see `game_session_started`, `context_layer_toggled`). Completion events (`recordCompletion`) are listed but not walked — their payloads are pinned by the hook tests below.
+Walks every `interactionLogger.record('type', { … })` and `recordSettled('type', { … })` call site and checks its `details` keys against the `SPEC` table (required + optional) — the TypeScript twin of the Python `SPEC_DETAILS`. A new event, or a new key, needs a row in both and in this document. The walker reads object literals without nested braces: build an array or a template string before the call (see `game_session_started`, `context_layer_toggled`). Completion events (`recordCompletion`) are listed but not walked — their payloads are pinned by the hook tests below.
 
 ### Hook / component tests
 

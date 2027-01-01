@@ -63,7 +63,7 @@ const formatReport = (v: number): string => {
     return mw > 0 ? `+${mw}` : String(mw);
 };
 
-/** Whether anything of this module is painted in `container` — a reconciliation may wipe it. */
+/** Whether anything of this module is painted in `container` — nothing is on a diagram just drawn. */
 export const hasSldFlowVisuals = (container: Element): boolean => container.querySelector(PAINT_SELECTOR) !== null;
 
 /** Back to pypowsybl's own SLD: classes, pills, texts and arrows. */

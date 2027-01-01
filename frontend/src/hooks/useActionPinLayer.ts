@@ -9,7 +9,7 @@
 // shows them there — with their gestures and their card.
 
 import { useCallback, useEffect, useMemo, type RefObject } from 'react';
-import type { FeedRevealState } from '../types';
+import type { FeedRevealState, TabId } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { applyActionOverviewPins, rescaleActionOverviewPins } from '../utils/svg/actionPinRender';
 import type { ActionPinInfo, CombinedPinInfo } from '../utils/svg/actionPinData';
@@ -25,6 +25,8 @@ export interface PinSet {
 export const NO_PINS: PinSet = { pins: [], combinedPins: [], unsimulatedPins: [] };
 
 interface ActionPinLayerArgs {
+    /** The tab the pins are on: said by their events. */
+    tab: TabId;
     containerRef: RefObject<HTMLDivElement | null>;
     /** The `<svg>` mounted in the container: the pins go into it, again whenever it is replaced. */
     svg: unknown;
@@ -58,7 +60,7 @@ interface ActionPinLayerArgs {
  * (simulated) or simulates it (un-simulated, `overview_unsimulated_pin_simulated`).
  */
 export function useActionPinLayer({
-    containerRef, svg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
+    tab, containerRef, svg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
     onPinPreview, onActionSelect, onPinDoubleClick, overflowPins, onSimulateUnsimulatedAction,
     rescaleAlso, rescaleKey,
 }: ActionPinLayerArgs): PinPopoverState {
@@ -66,10 +68,10 @@ export function useActionPinLayer({
     const { open: openPopover, dismiss: dismissPopover } = popover;
 
     const handlePinClick = useCallback((actionId: string, screenPos: { x: number; y: number }) => {
-        interactionLogger.record('overview_pin_clicked', { action_id: actionId });
+        interactionLogger.record('overview_pin_clicked', { action_id: actionId, tab });
         openPopover(actionId, screenPos);
         onPinPreview?.(actionId);
-    }, [openPopover, onPinPreview]);
+    }, [tab, openPopover, onPinPreview]);
     const substationOf = useMemo(() => new Map((overflowPins ?? []).map(p => [p.actionId, p.substation] as const)), [overflowPins]);
     const handlePinDoubleClick = useCallback((actionId: string) => {
         dismissPopover();
@@ -79,15 +81,15 @@ export function useActionPinLayer({
             return;
         }
         // No substation known: drill into the action instead.
-        interactionLogger.record('overview_pin_double_clicked', { action_id: actionId });
+        interactionLogger.record('overview_pin_double_clicked', { action_id: actionId, tab });
         onActionSelect(actionId);
-    }, [dismissPopover, substationOf, onPinDoubleClick, onActionSelect]);
+    }, [tab, dismissPopover, substationOf, onPinDoubleClick, onActionSelect]);
     const handleUnsimulatedPinDoubleClick = useCallback((actionId: string) => {
-        interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId });
+        interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId, tab });
         dismissPopover();
         if (onSimulateUnsimulatedAction) onSimulateUnsimulatedAction(actionId);
         else onActionSelect(actionId);
-    }, [dismissPopover, onSimulateUnsimulatedAction, onActionSelect]);
+    }, [tab, dismissPopover, onSimulateUnsimulatedAction, onActionSelect]);
 
     useEffect(() => {
         const container = containerRef.current;

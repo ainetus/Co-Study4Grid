@@ -37,6 +37,8 @@ frontend/
     │                         # "" for same-origin (Docker Space) hosting
     ├── api.test.ts
     ├── types.ts              # All TypeScript interfaces (one file)
+    ├── overflowMessages.ts   # …but the messages exchanged with the overflow
+    │                         # viewer's iframe
     ├── test/setup.ts         # Vitest global setup (jest-dom matchers)
     ├── test/stateTables.ts   # Row / payload factories of the state tables' tests
     ├── game/                 # Timed, scored Game Mode (0.8.0; active only with
@@ -162,7 +164,7 @@ frontend/
     │   │                           # (0.8.0; see docs/features/dark-mode.md)
     │   ├── useContextMap.ts        # Context tab data: the situation map, read
     │   │                           # EARLY (polled from the moment /api/config
-    │   │                           # is sent, new study told by capture_id),
+    │   │                           # is sent, new study told by load_id),
     │   │                           # confirmed on useSettings.studyGeneration;
     │   │                           # contingency + overload highlights with ρ;
     │   │                           # `available` (null while read, false = no
@@ -189,6 +191,12 @@ frontend/
     │   ├── useDetachedWindow.ts    # One element in a browser window of its own
     │   │                           # (the table windows'), its title kept up to
     │   │                           # date
+    │   ├── useKeptState.ts         # A `useState` for a piece of view that
+    │   │                           # outlives a study load: `view_state.kept`
+    │   │                           # of the interaction log says it
+    │   │                           # (`useKeptScroll`: how far it is scrolled)
+    │   ├── useFramePlaceLog.ts     # Logs where a window floating in the page
+    │   │                           # is put (FloatingWindow, SldOverlay)
     │   ├── useSidebarNotices.tsx   # The header pill's notices (`NoticesPanel`)
     │   │                           # and their dismissals: action dictionary,
     │   │                           # monitoring coverage, recommender thresholds,
@@ -560,6 +568,18 @@ frontend/
         │                              # tags the operator card — derived, never
         │                              # stored — docs/features/action-card.md
         ├── interactionLogger.ts       # Singleton replay-ready event log
+        ├── screenLog.ts               # The gestures on screen, as each window gets
+        │                              # them: stamped on the entries, or logged
+        │                              # under a generic event
+        ├── pointerWay.ts              # Where the pointer goes between two of them,
+        │                              # the wheel's turns there, the way of a drag
+        ├── ownWindow.ts               # A timer, an animation frame, of the window
+        │                              # an element is in (a detached tab's): the
+        │                              # main one's run once a second behind it
+        ├── serverAnswers.ts           # When each answer of the server came
+        ├── drawTimes.ts               # How long the page then took to draw it
+        ├── replay.ts                  # What a replay asks of the app
+        │                              # (scripts/log_replay)
         ├── apiError.ts                # D2 (2026-07) — single reader for the
         │                              # backend's unified {detail, code} error
         │                              # envelope: extractApiError /
@@ -846,6 +866,13 @@ performance levers are applied today:
   endpoints instead of being re-fetched and re-parsed. ~80 % faster
   on the ~12 MB French NAD. Falls back to the full NAD on any
   unsupported edge case.
+- **One `{ __html }` object per drawing.** React 19 writes a
+  `dangerouslySetInnerHTML` again whenever it is given another object, the
+  same string in it: at every render, for an object literal in the JSX. What
+  was painted on the drawing goes, a pan redraws it all, and a click is lost
+  when a render comes between its press and its release — the browser makes
+  none of an element that is gone. `SldOverlay` keeps the object in a
+  `useMemo` ([`sld-halos.md`](../docs/features/sld-halos.md)).
 
 Pan/zoom is implemented directly by `usePanZoom` — it writes the SVG
 `viewBox` on the container (rAF-batched, cached CTM), with no pan/zoom
@@ -1077,12 +1104,31 @@ default) keeps every SLD in the main window. See
 
 ## Interaction logging
 
-Every meaningful user gesture is recorded by the
-`interactionLogger` singleton in `utils/interactionLogger.ts`.
-Entries have a sequence number, ISO timestamp, typed `type` (see
-the long `InteractionType` union in `types.ts`), free-form
-`details`, optional `correlation_id`, and optional `duration_ms`
-for async operations.
+Every user gesture, and every answer of the server that shows
+something, is recorded by the `interactionLogger` singleton in
+`utils/interactionLogger.ts`. Entries have a sequence number, ISO
+timestamp, typed `type` (see the long `InteractionType` union in
+`types.ts`), free-form `details`, optional `correlation_id`,
+optional `duration_ms` for async operations, and the `gesture` on
+screen they come from.
+
+- `utils/screenLog.ts` (`watchWindow`, on each window of the app)
+  stamps the gesture under way on what is recorded, and records under
+  a generic event (`control_clicked`, `pointer_rested`,
+  `scroll_settled`, …) the one nothing else was recorded for. The
+  way the pointer took to it goes along, the turns of the wheel on it,
+  the way of a drag (`utils/pointerWay.ts`), the letters typed.
+- `utils/serverAnswers.ts` wraps the calls of `api.ts`
+  (`LOGGED_CALLS` / `SILENT_CALLS`: every call is in one of them) and
+  logs each answer as `server_answered`.
+- `utils/drawTimes.ts` (`watchDrawing`) adds `drawn_ms` to an entry whose
+  effect the page took more than 0.1 s to draw, read off the browser's frames.
+- `utils/replay.ts`: what a replay asks of the app besides the
+  gestures (a view set to the last digit, the state a log starts with).
+- `recordSettled()` for a gesture with no end of its own (typing, a
+  wheel, a window moved); `recordOn(element, …)` around it for what a
+  wheel or a drag moves; `useKeptState(name, …)` instead of `useState`
+  for a piece of view that outlives a study load.
 
 The log is replay-ready: each event must carry ALL inputs the
 agent would need to redo the gesture (paths, threshold values,
@@ -1112,6 +1158,11 @@ When adding a new gesture:
 4. Add its row to `SPEC` in `utils/specConformance.test.ts`, to
    `SPEC_DETAILS` in `scripts/check_standalone_parity.py`, and to
    the contract tables of `docs/features/interaction-logging.md`.
+5. Make it in a reference session
+   (`scripts/log_replay/reference_sessions.py`) and run
+   `check_replay.py`: the replay must show the same screens.
+   What a new control, view, window or call needs is in the contract,
+   § *When the interface changes*.
 
 ## Game Mode (`?game=1`)
 

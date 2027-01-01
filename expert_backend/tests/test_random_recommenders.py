@@ -8,7 +8,6 @@ they run without a live pypowsybl / grid2op stack.
 """
 from __future__ import annotations
 
-import random
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -21,12 +20,6 @@ pytest.importorskip("expert_op4grid_recommender.models.base")
 from expert_op4grid_recommender.models.base import RecommenderInputs
 from expert_backend.recommenders.random_basic import RandomRecommender
 from expert_backend.recommenders.random_overflow import RandomOverflowRecommender
-
-
-@pytest.fixture(autouse=True)
-def _seed_random():
-    random.seed(42)
-    yield
 
 
 def _mock_env_accepting_all():
@@ -122,6 +115,23 @@ class TestRandomSampling:
         )
         out = rec.recommend(inputs, params={"n_prioritized_actions": 2})
         assert len(out.prioritized_actions) == 2
+
+    @pytest.mark.parametrize("recommender", [RandomRecommender, RandomOverflowRecommender])
+    def test_same_seed_same_actions_whatever_the_order_of_the_pool(self, recommender):
+        def draw(ids, **params):
+            inputs = _inputs(
+                dict_action={aid: {"content": {}} for aid in ids},
+                obs_defaut=_empty_obs(),
+                non_connected=[],
+            )
+            out = recommender().recommend(inputs, params={"n_prioritized_actions": 4, **params})
+            return list(out.prioritized_actions)
+
+        ids = [f"a{i}" for i in range(40)]
+        assert len(draw(ids, seed=7)) == 4
+        assert draw(ids, seed=7) == draw(reversed(ids), seed=7)
+        assert draw(ids, seed=7) != draw(ids, seed=8)
+        assert len({tuple(draw(ids)) for _ in range(5)}) > 1
 
     def test_caps_at_pool_size(self):
         rec = RandomRecommender()

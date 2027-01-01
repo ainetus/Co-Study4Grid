@@ -321,6 +321,115 @@ describe('interactionLogger', () => {
         });
     });
 
+    describe('gestures that settle (recordSettled)', () => {
+        beforeEach(() => { vi.useFakeTimers(); });
+        afterEach(() => { vi.useRealTimers(); });
+        const types = () => interactionLogger.getLog().map(e => e.type);
+
+        it('logs the last change once it rests, at the time it was made', () => {
+            vi.setSystemTime(new Date('2027-01-01T10:00:00.000Z'));
+            interactionLogger.recordSettled('scroll_settled', { area: 'a', top: 1, left: 0 });
+            vi.advanceTimersByTime(300);
+            interactionLogger.recordSettled('scroll_settled', { area: 'a', top: 9, left: 0 });
+            vi.advanceTimersByTime(5000);
+            const log = interactionLogger.getLog();
+            expect(log.map(e => e.details)).toEqual([{ area: 'a', top: 9, left: 0 }]);
+            expect(log[0].timestamp).toBe('2027-01-01T10:00:00.300Z');
+        });
+
+        it('a field typed in says what it read before: a text every 0.1 s at most', () => {
+            const types = (value: string, after: number) => {
+                vi.advanceTimersByTime(after);
+                interactionLogger.setGesture({ n: 1, kind: 'input', on: 'search', value });
+                interactionLogger.recordSettled('input_changed', { control: 'search', value }, 'search');
+                interactionLogger.setGesture(null);
+            };
+            types('', 0);
+            types('s', 300);
+            types('sa', 60);
+            types('sau', 40);
+            types('sauc', 120);
+            types('sauca', 399);
+            vi.advanceTimersByTime(400);
+            types('saucat', 1);
+            const typed = interactionLogger.getLog().map(e => e.gesture?.typed);
+            expect(typed).toEqual([[[919, ''], [619, 's'], [519, 'sau'], [399, 'sauc']], undefined]);
+        });
+
+        it('comes before the next event, whatever is waiting', () => {
+            interactionLogger.recordSettled('input_changed', { control: 'search', value: 'ab' }, 'search');
+            interactionLogger.recordSettled('scroll_settled', { area: 'a', top: 1, left: 0 }, 'scroll');
+            interactionLogger.record('diagram_tab_changed', { tab: 'n' });
+            expect(types()).toEqual(['input_changed', 'scroll_settled', 'diagram_tab_changed']);
+            vi.advanceTimersByTime(5000);
+            expect(types()).toHaveLength(3);
+        });
+
+        it('keeps the order of the last changes, not of the first ones', () => {
+            interactionLogger.recordSettled('input_changed', { value: 'a' }, 'search');
+            vi.advanceTimersByTime(10);
+            interactionLogger.recordSettled('scroll_settled', { top: 1 }, 'scroll');
+            vi.advanceTimersByTime(10);
+            interactionLogger.recordSettled('input_changed', { value: 'ab' }, 'search');
+            expect(types()).toEqual(['scroll_settled', 'input_changed']);
+        });
+
+        it('one that rests takes those before it along, not those after', () => {
+            interactionLogger.recordSettled('scroll_settled', { top: 1 }, 'slow', 2000);
+            vi.advanceTimersByTime(10);
+            interactionLogger.recordSettled('input_changed', { value: 'a' }, 'quick', 100);
+            vi.advanceTimersByTime(10);
+            interactionLogger.recordSettled('sld_view_settled', { scale: 2 }, 'later', 2000);
+            vi.advanceTimersByTime(100);
+            interactionLogger.dropSettled('later');
+            expect(types()).toEqual(['scroll_settled', 'input_changed']);
+        });
+
+        it('is forgotten when it came back to where it was, or when the log restarts', () => {
+            interactionLogger.recordSettled('scroll_settled', { top: 1 }, 'scroll');
+            interactionLogger.dropSettled('scroll');
+            expect(types()).toEqual([]);
+            interactionLogger.recordSettled('scroll_settled', { top: 1 }, 'scroll');
+            interactionLogger.startStudyScope();
+            vi.advanceTimersByTime(5000);
+            expect(types()).toEqual([]);
+        });
+    });
+
+    describe('gestures on screen', () => {
+        const click = { n: 1, kind: 'click' as const, on: 'tab-button-n', at: [10, 20] as [number, number] };
+        afterEach(() => { interactionLogger.setGesture(null); });
+
+        it('stamps what is recorded while the page reacts to one, not what an answer brings', () => {
+            interactionLogger.setGesture(click);
+            const id = interactionLogger.record('analysis_step1_started', { element: 'L' });
+            interactionLogger.recordCompletion('analysis_step1_completed', id, {}, new Date().toISOString());
+            interactionLogger.setGesture(null);
+            interactionLogger.record('prioritized_actions_displayed', { n_actions: 1 });
+            expect(interactionLogger.getLog().map(e => e.gesture)).toEqual([click, undefined, undefined]);
+            expect(interactionLogger.hasLogged(click)).toBe(true);
+        });
+
+        it('stamps a settled event with the gesture that made it, not the one that ends it', () => {
+            const typing = { n: 2, kind: 'input' as const, on: 'search', value: 'ab' };
+            interactionLogger.setGesture(typing);
+            interactionLogger.recordSettled('input_changed', { control: 'search', value: 'ab' });
+            // It counts as logged at once: the generic event is not needed.
+            expect(interactionLogger.hasLogged(typing)).toBe(true);
+            interactionLogger.setGesture(click);
+            interactionLogger.record('diagram_tab_changed', { tab: 'n' });
+            expect(interactionLogger.getLog().map(e => e.gesture)).toEqual([typing, click]);
+        });
+    });
+
+    it('counts its scopes: a new one each time the log restarts', () => {
+        const { scope } = interactionLogger;
+        interactionLogger.record('zoom_in', { tab: 'n' });
+        expect(interactionLogger.scope).toBe(scope);
+        interactionLogger.startStudyScope();
+        expect(interactionLogger.scope).toBe(scope + 1);
+    });
+
     describe('restore (Load Session)', () => {
         it('puts the saved log back, the reload\'s own events after it', () => {
             const saved: InteractionLogEntry[] = [
@@ -328,7 +437,9 @@ describe('interactionLogger', () => {
                 { seq: 7, timestamp: 't1', type: 'action_favorited', details: { action_id: 'a' } },
             ];
             interactionLogger.record('zoom_in', { tab: 'n' }); // before the reload: dropped
-            const since = interactionLogger.getLog().length;
+            const { scope } = interactionLogger;
+            const since = interactionLogger.startReload();
+            expect(interactionLogger.scope).toBe(scope + 1);
             interactionLogger.record('view_state', { flow_metric: 'p' }); // the reload's reset
 
             interactionLogger.restore(saved, since);

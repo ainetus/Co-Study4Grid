@@ -223,7 +223,8 @@ Co-Study4Grid/
 │       │                            # useOverflowIframe / …
 │       ├── utils/                   # svgUtils (barrel) + svg/* submodules,
 │       │                            # svgPatch, actionTypes, sessionUtils,
-│       │                            # interactionLogger, mergeAnalysisResult, …
+│       │                            # interactionLogger, screenLog, serverAnswers,
+│       │                            # mergeAnalysisResult, …
 │       ├── components/              # Header, ActionFeed, VisualizationPanel,
 │       │                            # CombinedActionsModal, AppSidebar,
 │       │                            # SidebarSummary, NoticesPanel, DiagramLegend,
@@ -237,7 +238,8 @@ Co-Study4Grid/
 │                                # recommender_models.md)
 ├── benchmarks/                  # Offline micro-benches (warm / cold timings)
 ├── scripts/                     # Parity + quality gates + PyPSA-EUR pipeline +
-│                                # game_mode/ (Codabench replay)
+│                                # game_mode/ (Codabench replay) + log_replay/ (a
+│                                # session redone and filmed from its log)
 ├── deploy/huggingface/          # HuggingFace Docker Space README + SETUP.md
 ├── Dockerfile                   # Single-container same-origin SPA + API image
 ├── config.default.json          # Bundled first-run settings (fr225_400 grid)
@@ -901,6 +903,15 @@ python expert_backend/test_backend.py                # Config + branches + analy
 python scripts/profile_diagram_perf.py               # NAD rendering profiler
 python scripts/pypsa_eur/test_pipeline.py            # PyPSA-EUR end-to-end smoke test
 pytest scripts/pypsa_eur                             # PyPSA-EUR pipeline unit tests
+```
+
+A session can be redone from its interaction log alone, in a real browser
+([`scripts/log_replay/README.md`](scripts/log_replay/README.md)); these start
+their own app and backend, and need Playwright:
+
+```bash
+python scripts/log_replay/replay.py <session folder> --out <folder>   # Films the operator's screen
+python scripts/log_replay/check_replay.py            # Reference sessions: does the replay show the same screens?
 ```
 
 ### Standalone Interface

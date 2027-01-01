@@ -56,6 +56,11 @@ import logging
 import re
 from pathlib import Path
 
+# The gestures made in the viewer, told to the app for its interaction log.
+from expert_backend.services.overflow_gestures import (
+    GESTURES_BLOCK,
+    SCRIPT_ID as _GESTURES_SCRIPT_ID,
+)
 # The viewer in the app's colours: Impacts palette, structural swatches.
 from expert_backend.services.overflow_palette import (
     PALETTE_BLOCK,
@@ -349,7 +354,7 @@ def _build_overlay_block() -> str:
     panel.innerHTML =
       '<div class="filters-header">'
       +   '<label class="pins-toggle" title="Show / hide action pins on the overflow graph">'
-      +     '<input type="checkbox" data-pins-toggle />'
+      +     '<input type="checkbox" id="cs4g-pins-toggle" data-pins-toggle />'
       +     '<span aria-hidden>\U0001F4CC</span>'
       +     '<span>Action pins filters</span>'
       +   '</label>'
@@ -360,11 +365,11 @@ def _build_overlay_block() -> str:
       + '</div>'
       + '<div class="row toggles">'
       +   '<label class="toggle">'
-      +     '<input type="checkbox" data-filter="show-unsimulated" />'
+      +     '<input type="checkbox" id="cs4g-show-unsimulated" data-filter="show-unsimulated" />'
       +     '<span style="color:#6b7280">Show unsimulated</span>'
       +   '</label>'
       +   '<label class="toggle" title="Show only the pins of the combined actions. The actions they combine stay on the graph, dimmed, for context.">'
-      +     '<input type="checkbox" data-filter="combined-only" />'
+      +     '<input type="checkbox" id="cs4g-combined-only" data-filter="combined-only" />'
       +     '<span style="color:#6b7280">Combined only</span>'
       +   '</label>'
       + '</div>';
@@ -1037,7 +1042,7 @@ def _build_overlay_block() -> str:
     // control before any pin payload arrives.
     buildFiltersPanel();
     renderFilterState();
-    window.parent.postMessage({{ type: 'cs4g:overlay-ready' }}, '*');
+    window.parent.postMessage({{ type: 'cs4g:overlay-ready', title: document.title }}, '*');
   }});
 }})();
 </script>
@@ -1066,7 +1071,8 @@ def inject_overlay(html: str) -> str:
     for marker in ('<style id="cs4g-overlay-style">', '<script id="cs4g-overlay-script">',
                    f'<style id="{_PALETTE_STYLE_ID}">',
                    f'<style id="{_READABILITY_STYLE_ID}">', f'<script id="{_READABILITY_SCRIPT_ID}">',
-                   f'<style id="{_SELECTION_STYLE_ID}">', f'<script id="{_SELECTION_SCRIPT_ID}">'):
+                   f'<style id="{_SELECTION_STYLE_ID}">', f'<script id="{_SELECTION_SCRIPT_ID}">',
+                   f'<script id="{_GESTURES_SCRIPT_ID}">'):
         start = html.find(marker)
         if start == -1:
             continue
@@ -1081,7 +1087,7 @@ def inject_overlay(html: str) -> str:
     # is unavailable — e.g. a runtime image that ships only the built bundle —
     # degrade gracefully: serve the upstream viewer unchanged rather than 500.
     try:
-        block = _build_overlay_block() + PALETTE_BLOCK + READABILITY_BLOCK + SELECTION_BLOCK
+        block = _build_overlay_block() + PALETTE_BLOCK + READABILITY_BLOCK + SELECTION_BLOCK + GESTURES_BLOCK
     except OSError:
         logger.warning(
             "pinGlyph.js unavailable — serving the overflow viewer without the "

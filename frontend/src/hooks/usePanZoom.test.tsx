@@ -88,6 +88,23 @@ describe('usePanZoom', () => {
         expect(svg.getAttribute('viewBox')).toBe('100 200 500 400');
     });
 
+    it.each(['off', 'canvas'] as const)('goes where a replay says a gesture left it, and settles there (%s)', mode => {
+        setSmoothPanZoomMode(mode);
+        const { container, svg } = createMockSvgContainer('0 0 500 500');
+        const onGestureSettled = vi.fn();
+        const options = { onGestureSettled };
+        const { result, unmount } = renderHook(() => usePanZoom({ current: container }, initialVB, true, options));
+        const view = { x: 10.25, y: -3, w: 400, h: 320 };
+        const setView = () => act(() => { container.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: view })); });
+        setView();
+        expect(svg.getAttribute('viewBox')).toBe('10.25 -3 400 320');
+        expect(result.current.viewBox).toEqual(view);
+        expect(onGestureSettled.mock.calls).toEqual([[view, expect.any(HTMLElement)]]);
+        unmount();
+        setView();
+        expect(onGestureSettled).toHaveBeenCalledTimes(1);
+    });
+
     it('preserves viewBox across active/inactive transitions', () => {
         const { container, svg } = createMockSvgContainer('0 0 500 500');
         const ref = { current: container };
@@ -662,7 +679,7 @@ describe('usePanZoom', () => {
             document.body.innerHTML = '';
         });
 
-        const setup = (options?: { gestureProxy?: boolean }) => {
+        const setup = (options?: Parameters<typeof usePanZoom>[3]) => {
             const { container, svg } = createMockSvgContainer('0 0 1000 800');
             document.body.appendChild(container);
             svg.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => ({}) });
@@ -670,7 +687,7 @@ describe('usePanZoom', () => {
                 Object.defineProperty(el, 'clientWidth', { configurable: true, value: 1000 });
                 Object.defineProperty(el, 'clientHeight', { configurable: true, value: 800 });
             }
-            const hook = renderHook(() => usePanZoom({ current: container }, initialVB, true, options));
+            const hook = renderHook((box: ViewBox = initialVB) => usePanZoom({ current: container }, box, true, options));
             return { container, svg, hook };
         };
         const press = (el: Element, x: number, y = 100) => act(() => { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: x, clientY: y })); });
@@ -759,6 +776,54 @@ describe('usePanZoom', () => {
             release();
             act(() => { vi.advanceTimersByTime(400); });
             expect(svg.getAttribute('viewBox')).toBe(`${-(CLICK_SLOP_PX + 4)} 0 1000 800`);
+        });
+
+        it('a replay says where the drag under way leads: it still ends by itself, its view reported once', () => {
+            const onGestureSettled = vi.fn();
+            const { container, svg } = setup({ onGestureSettled });
+            press(container, 100);
+            move(140);
+            flushFrames();
+            move(150); // its frame is still to come
+            const view = { x: -50.25, y: 0, w: 1000, h: 800 };
+            act(() => { container.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: view })); });
+            expect(shown()).toBe(true);
+            release();
+            act(() => { vi.advanceTimersByTime(399); });
+            expect(svg.getAttribute('viewBox')).toBe('0 0 1000 800');
+            act(() => { vi.advanceTimersByTime(1); });
+            expect(svg.getAttribute('viewBox')).toBe('-50.25 0 1000 800');
+            act(() => { vi.advanceTimersByTime(1000); });
+            flushFrames();
+            expect(shown()).toBe(false);
+            expect(onGestureSettled.mock.calls).toEqual([[view, container]]);
+        });
+
+        it('a replay says where the wheel leads: what it still had to apply is in it', () => {
+            const onGestureSettled = vi.fn();
+            const { container, svg } = setup({ onGestureSettled });
+            const view = { x: 12, y: 8, w: 400, h: 320 };
+            act(() => {
+                container.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: 500, clientY: 400 }));
+                container.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: view }));
+            });
+            flushFrames();
+            act(() => { vi.advanceTimersByTime(400); });
+            expect(svg.getAttribute('viewBox')).toBe('12 8 400 320');
+            expect(onGestureSettled.mock.calls).toEqual([[view, container]]);
+        });
+
+        it('a diagram that comes while the wheel turns leaves it working', () => {
+            const { container, svg, hook } = setup();
+            const turn = () => act(() => { container.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100, clientX: 500, clientY: 400 })); });
+            turn();
+            // The page is busy: no frame is drawn before the next diagram is there.
+            frames = [];
+            hook.rerender({ x: 0, y: 0, w: 500, h: 400 });
+            turn();
+            flushFrames();
+            act(() => { vi.advanceTimersByTime(400); });
+            expect(Number(svg.getAttribute('viewBox')!.split(' ')[2])).toBeLessThan(500);
         });
 
         it('zooms on the canvas and bakes after the wheel pause', () => {

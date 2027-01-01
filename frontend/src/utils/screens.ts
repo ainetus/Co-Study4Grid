@@ -66,6 +66,64 @@ export const freeAreaBesideApp = (): ScreenArea | null => {
         .reduce<ScreenArea | null>((best, a) => (best == null || a.width * a.height > best.width * best.height ? a : best), null);
 };
 
+/**
+ * The screen a window is on, its area free of the system's bars: with the
+ * window's place, all `freeAreaBesideApp` reads.
+ */
+export const screenOf = (win: Window) => {
+    const s = win.screen as Screen & { availLeft?: number; availTop?: number };
+    return { x: s.availLeft ?? 0, y: s.availTop ?? 0, width: s.availWidth, height: s.availHeight };
+};
+
+const SOME_LETTERS = 'Hamburgefonstiv 0123456789 %';
+let lettersWidth = 0;
+
+/**
+ * How wide this machine writes a line of reference in the app's font, in px
+ * at 100 px: with another font, the same page is laid out otherwise. Measured
+ * once.
+ */
+export const measureLetters = (): number => {
+    if (lettersWidth === 0) {
+        const line = document.createElement('span');
+        line.textContent = SOME_LETTERS;
+        line.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font-size:100px';
+        document.body.append(line);
+        lettersWidth = Math.round(line.getBoundingClientRect().width);
+        line.remove();
+    }
+    return lettersWidth;
+};
+
+/** What this machine draws the app with. Logged with the view a study opens in. */
+export const appMachine = () => ({
+    browser: navigator.userAgent,
+    // A number field reads 0,95 in a French browser.
+    language: navigator.language,
+    letters: measureLetters(),
+    reduced_motion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+});
+
+const barsOf = new WeakMap<Window, { ratio: number; width: number }>();
+
+/**
+ * The room a scroll bar takes in `win`, in px: about 15 on Windows, none
+ * where it lies over the page; less as the browser zooms in, when it is
+ * measured again.
+ */
+export const scrollBarsOf = (win: Window): number => {
+    const ratio = win.devicePixelRatio;
+    const known = barsOf.get(win);
+    if (known && known.ratio === ratio) return known.width;
+    const area = win.document.createElement('div');
+    area.style.cssText = 'position:absolute;visibility:hidden;overflow:scroll;width:50px;height:50px';
+    win.document.body.append(area);
+    const width = area.offsetWidth - area.clientWidth;
+    area.remove();
+    barsOf.set(win, { ratio, width });
+    return width;
+};
+
 /** Whether the desktop spans more than one screen (no permission asked). */
 export const hasOtherScreen = (): boolean =>
     (window.screen as Screen & { isExtended?: boolean }).isExtended === true;

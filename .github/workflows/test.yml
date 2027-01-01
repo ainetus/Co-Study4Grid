@@ -61,6 +61,8 @@ jobs:
   # suite is green from a fresh clone. scripts/game_mode/test_score.py is
   # pure stdlib and pins score.py to the shared golden fixture the
   # frontend's scoring.test.ts also asserts — locking cross-language parity.
+  # scripts/log_replay's unit tests need no browser; its check_replay.py
+  # does, and is run by hand.
   # ------------------------------------------------------------------
   test-data-pipeline:
     name: Data pipeline + scorer parity
@@ -78,7 +80,7 @@ jobs:
           pip install ".[test]"
       - name: Run pipeline + scorer + config-consistency tests (hermetic slice)
         run: >-
-          pytest scripts/pypsa_eur scripts/game_mode
+          pytest scripts/pypsa_eur scripts/game_mode scripts/log_replay
           scripts/test_recommender_pin_consistency.py
           scripts/test_extract_network_zip.py -q
 

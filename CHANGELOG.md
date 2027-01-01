@@ -7,6 +7,55 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — a session replayed from its log, screen included
+
+- **The interaction log is complete.** Each entry now says which gesture it
+  comes from: what was pressed, where, in which window, and how the pointer came
+  there. And how it went on, every tenth of a second: the turns of the wheel, the
+  way of a drag, the letters typed. What no event stood for is logged too: a
+  panel unfolded, a field typed in, a text read by resting the pointer on it, a
+  list scrolled, a window moved. So is every answer of the server: when it came,
+  when the page had drawn it, why it failed when it did. A log starts with what
+  the study is seen in: each window, its zoom and the density of its screen, the
+  browser and its language, the versions the server calculates with.
+  - Missing before: the zoom of the single-line diagram and of the hierarchical
+    graph, the place of the tables and of the windows, the gestures made in the
+    hierarchical graph, closing the selected action by its ✕, letting a staged
+    maneuver go, how far a click slips.
+- **`scripts/log_replay/replay.py` replays a session from its log alone**, in a
+  real browser and against a real server, and films the operator's screen over
+  its whole length. A game is replayed likewise, from its exported log or from
+  its record on the server.
+- **`scripts/log_replay/check_replay.py` checks that a replay is faithful**:
+  thirteen reference sessions are made in the app, replayed, and compared entry
+  by entry and pixel by pixel. To run after a change to the interface.
+- A log made before this one says which buttons were used, not where nor on
+  which screen: it cannot be replayed this way.
+- The replay showed eight defects, fixed:
+  - a click on the single-line diagram was lost when an answer came during the
+    press, an estimate or an action: the diagram was written again at each
+    change on screen. It now stays in place, and follows a pan more easily;
+  - the tab of a contingency or of an action could stay highlighted when another
+    study was loaded;
+  - the *Context* tab showed the map of the study before while another one was
+    loading, once the page had been refreshed or a load refused. On the
+    multi-player Space, from a second study on, it stayed empty until the study
+    was loaded: it now shows the map as soon as the server has it;
+  - the countdown of a game slowed down on a busy page or in the background: it
+    now reads the clock;
+  - the hierarchical overflow graph of one contingency could be laid out in two
+    ways, from one start of the server to the next;
+  - while a study was loading, the contingency and voltage-level lists still
+    offered those of the study before;
+  - in a detached tab, the values and names written over the network stayed
+    behind for a second when its window was resized;
+  - the wheel no longer zoomed on a tab once its diagram had been replaced in
+    the middle of a turn.
+- A random recommender returns the seed it drew from; sent back
+  (`seed` of `/api/run-analysis-step2`), it suggests the same actions.
+- See [`docs/features/interaction-logging.md`](docs/features/interaction-logging.md#replaying-a-session)
+  and [`scripts/log_replay/README.md`](scripts/log_replay/README.md).
+
 ### Features — several actions together, estimated as you select them
 
 - **Any number of actions.** *Combine Actions* stopped at two. All the actions

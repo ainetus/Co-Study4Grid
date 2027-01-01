@@ -7,6 +7,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useDetachedWindow } from '../hooks/useDetachedWindow';
+import { useFramePlaceLog } from '../hooks/useFramePlaceLog';
+import { useKeptState } from '../hooks/useKeptState';
 import {
     FLOATING_Z,
     FRONT_FLOATING_Z,
@@ -48,6 +50,8 @@ interface FloatingWindowProps {
      *  app — the free part of its screen, else the other screen) or back
      *  into the app. */
     onWindowChange?: (detached: boolean, auto: boolean) => void;
+    /** Under which name the log says its place at a study load, which it outlives. */
+    keptAs?: string;
     children: (shell: FloatingShell) => React.ReactNode;
 }
 
@@ -92,9 +96,9 @@ const isControl = (el: EventTarget | null): boolean =>
  * windows (and the SLD overlay) when touched.
  */
 const FloatingWindow: React.FC<FloatingWindowProps> = ({
-    open, name, title, testId, labelledBy, onClose, onWindowChange, children,
+    open, name, title, testId, labelledBy, onClose, onWindowChange, keptAs, children,
 }) => {
-    const [geometry, setGeometry] = useState<Geometry | null>(null);
+    const [geometry, setGeometry] = useKeptState<Geometry | null>(keptAs, null);
     // Each opening where the last one was left; the first over the visualisation.
     if (open && geometry == null) setGeometry(defaultGeometry());
 
@@ -154,6 +158,7 @@ const FloatingWindow: React.FC<FloatingWindowProps> = ({
             setDiagramOccluder(name, null);
         };
     }, [open, detached, geometry, name]);
+    useFramePlaceLog(frameRef, open && !detached, geometry, geometry);
 
     if (!open || geometry == null) return null;
 

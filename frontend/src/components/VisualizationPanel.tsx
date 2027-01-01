@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
-import React, { useState, useMemo, useCallback, type RefObject } from 'react';
+import React, { useMemo, useCallback, type RefObject } from 'react';
 import { interactionLogger } from '../utils/interactionLogger';
 import type { ActionDetail, DiagramData, AnalysisResult, TabId, VlOverlay, SldTab, MetadataIndex, ActionOverviewFilters, UnsimulatedActionScoreInfo, FeedRevealState, FlowMetric, BranchLabelControls } from '../types';
 import MemoizedSvgContainer from './MemoizedSvgContainer';
@@ -30,6 +30,7 @@ import type { ContextMapState } from '../hooks/useContextMap';
 import type { DetachedTabsMap } from '../hooks/useDetachedTabs';
 import type { TabTables } from '../hooks/useStateTable';
 import type { PZInstance } from '../hooks/useTiedTabsSync';
+import { useKeptState } from '../hooks/useKeptState';
 import { useOverflowIframe } from '../hooks/useOverflowIframe';
 import { API_BASE_URL } from '../api';
 import { colors } from '../styles/tokens';
@@ -413,8 +414,8 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
     // Pins exist once an analysis or a manual simulation has given actions:
     // the Contingency tab's Pins switch only shows then.
     const hasPins = !!hasActions || !!unsimulatedActionIds?.length;
-    const [warningDismissed, setWarningDismissed] = useState(false);
-    const [voltageFilterExpanded, setVoltageFilterExpanded] = useState(false);
+    const [warningDismissed, setWarningDismissed] = useKeptState('path_warning_dismissed', false);
+    const [voltageFilterExpanded, setVoltageFilterExpanded] = useKeptState('kv_strip_open', false);
 
     const hasAnyDiagram = !!(nDiagram?.svg || n1Diagram?.svg || actionDiagram?.svg);
     const showPathWarning = !warningDismissed && !hasAnyDiagram;
@@ -1184,6 +1185,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         return (
                             <button
                                 className="voltage-sidebar-toggle"
+                                data-testid="kv-filter-open"
                                 onClick={() => setVoltageFilterExpanded(true)}
                                 title="Show voltage filter"
                             >
@@ -1192,8 +1194,9 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                         );
                     }
                     return (
-                        <div className="voltage-sidebar">
+                        <div className="voltage-sidebar" data-testid="kv-filter">
                             <button
+                                data-testid="kv-filter-close"
                                 onClick={() => setVoltageFilterExpanded(false)}
                                 title="Hide voltage filter"
                                 style={{
@@ -1219,7 +1222,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                     const lowZ = collapsedAtMax ? 5 : 3;
                                     return (
                                         <>
-                                            <input type="range"
+                                            <input type="range" data-testid="kv-filter-min"
                                                 min={logMin} max={logMax} step="any"
                                                 value={Math.log(voltageRange[0])}
                                                 onChange={e => {
@@ -1231,7 +1234,7 @@ const VisualizationPanel: React.FC<VisualizationPanelProps> = ({
                                                 }}
                                                 style={{ zIndex: lowZ, height: '100%' }}
                                             />
-                                            <input type="range"
+                                            <input type="range" data-testid="kv-filter-max"
                                                 min={logMin} max={logMax} step="any"
                                                 value={Math.log(voltageRange[1])}
                                                 onChange={e => {

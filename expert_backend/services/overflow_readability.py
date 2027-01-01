@@ -262,7 +262,7 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
     }
     const centre = nodeCentre(f.nodes[Math.floor(f.nodes.length / 2)]);
     if (centre) {
-      const badge = el('g', { 'class': 'cs4g-fold-badge' });
+      const badge = el('g', { 'class': 'cs4g-fold-badge', id: 'cs4g-unfold-' + f.nodes[0] });
       const title = el('title', {});
       title.textContent = 'Folded: ' + f.nodes.map(nodeLabel).join(', ') + ' (click to unfold)';
       badge.appendChild(title);
@@ -310,13 +310,13 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
     '<h2>Readability</h2>'
     + '<div class="row" title="Dim the edges whose report is under this value (overloads stay)">'
     +   '<span class="row-label">Dim reports under</span>'
-    +   '<input type="range" min="0" max="' + max + '" step="' + (max > 200 ? 5 : 1) + '" value="0" data-threshold />'
+    +   '<input type="range" id="cs4g-min-report" min="0" max="' + max + '" step="' + (max > 200 ? 5 : 1) + '" value="0" data-threshold />'
     +   '<span data-threshold-value>0 MW</span>'
     + '</div>'
     + '<div class="row">'
     +   '<label class="toggle' + (folds.length ? '' : ' disabled') + '"'
     +     ' title="Draw each run of passive nodes (no production or consumption, two edges) as one line">'
-    +     '<input type="checkbox" data-fold' + (folds.length ? '' : ' disabled') + ' />'
+    +     '<input type="checkbox" id="cs4g-fold-chains" data-fold' + (folds.length ? '' : ' disabled') + ' />'
     +     '<span>Fold passive chains (' + folded + ' nodes)</span>'
     +   '</label>'
     + '</div>';

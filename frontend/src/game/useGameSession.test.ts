@@ -82,6 +82,27 @@ describe('useGameSession', () => {
     noteSessionSeated();
   });
 
+  it('counts the seconds of the clock, those a busy page missed included', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useGameSession());
+    await act(async () => {
+      result.current.startSession(CONFIG);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(result.current.secondsLeft).toBe(598);
+
+    // Three seconds and a half without a timer: a large network being drawn.
+    vi.setSystemTime(Date.now() + 3500);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(result.current.secondsLeft).toBe(594);
+    // Back on the study's own seconds, whenever that timer ran.
+    await act(async () => { await vi.advanceTimersByTimeAsync(499); });
+    expect(result.current.secondsLeft).toBe(594);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(result.current.secondsLeft).toBe(593);
+  });
+
   describe('a seat the multi-player server ended', () => {
     it('reloads the study, its timer resuming where it was', async () => {
       vi.useFakeTimers();
@@ -667,9 +688,15 @@ describe('useGameSession', () => {
       const started = log[0].details;
       expect(started).toMatchObject({
         session_name: 'Test session', player: 'tester', timer_seconds: 600, max_actions: 3,
-        record_session: false,
+        record_session: false, require_first_guess: false,
       });
-      expect((started.studies as unknown[]).length).toBe(3);
+      // A study with all a replay needs to load it.
+      expect(started.studies).toHaveLength(3);
+      expect((started.studies as unknown[])[0]).toEqual({
+        study_id: 's1', label: CONFIG.studies[0].label, contingency: 'ctg_s1', contingency_label: 'Contingency s1',
+        network_path: CONFIG.studies[0].networkPath, action_file_path: CONFIG.studies[0].actionFilePath,
+        layout_path: null, lines_monitoring_path: null,
+      });
 
       // The study's start/ready pair shares a correlation id.
       const s1 = log.find((e) => e.type === 'game_study_started')!;
@@ -703,6 +730,7 @@ describe('useGameSession', () => {
       expect(logged.correlation_id).toBe(commit.correlation_id);
       expect(logged.details).toEqual({
         study_id: 's1', new_proposition: true, new_levers: ['action:a'], effective: true, bonus_points: 20,
+        frequencies: logResponse().frequencies,
       });
     });
 

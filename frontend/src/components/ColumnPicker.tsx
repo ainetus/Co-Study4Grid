@@ -74,10 +74,11 @@ const ColumnPicker: React.FC<ColumnPickerProps> = ({ label, options, value, onCh
                 <span aria-hidden className="column-picker__arrow">▾</span>
             </button>
             {open && (
-                <div className="column-picker__menu" role="listbox" aria-multiselectable aria-label={label}>
+                <div className="column-picker__menu" role="listbox" aria-multiselectable aria-label={label} data-testid={testId && `${testId}-options`}>
                     {options.length >= SEARCH_FROM && (
                         <input
                             type="search"
+                            data-testid={testId && `${testId}-search`}
                             className="column-picker__search"
                             value={query}
                             onChange={e => setQuery(e.target.value)}

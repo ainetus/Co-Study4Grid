@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useAnalysis } from './useAnalysis';
 import { interactionLogger } from '../utils/interactionLogger';
+import { recordStreamPart } from '../utils/serverAnswers';
 import { notifications, DEFAULT_TIMEOUT_MS, type NotificationSeverity } from '../utils/notifications';
 
 /** Messages currently in the notification store for a given severity. */
@@ -26,6 +27,8 @@ vi.mock('../api', () => ({
         runAnalysisStep2Stream: (...args: unknown[]) => mockRunAnalysisStep2Stream(...args),
     },
 }));
+
+vi.mock('../utils/serverAnswers', () => ({ recordStreamPart: vi.fn() }));
 
 /** Helper: build a ReadableStream from an NDJSON string */
 function makeStream(ndjson: string): ReadableStream<Uint8Array> {
@@ -735,6 +738,8 @@ describe('useAnalysis', () => {
                 lines_overloaded: detected,
                 message: 'Done', dc_fallback: false,
                 active_model: 'expert', compute_overflow_graph: true,
+                seed: 7, overflow_graph_time: 1.5, action_prediction_time: 0.25, assessment_time: 2,
+                step1_time: 0.5, enrichment_time: 0.125,
             });
             const stream = makeStream(`${pdfEvent}\n${resultEvent}\n`);
             mockRunAnalysisStep2Stream.mockResolvedValue({ ok: true, body: stream });
@@ -767,7 +772,18 @@ describe('useAnalysis', () => {
             expect(s2End.details).toEqual({
                 n_actions: 1, action_ids: ['act_1'], dc_fallback: false, message: 'Done',
                 pdf_url: '/results/pdf/g.html', active_model: 'expert', compute_overflow_graph: true,
+                // What a random model drew from, and the times the feed shows.
+                seed: 7,
+                times: {
+                    overflow_graph_time: 1.5, action_prediction_time: 0.25, assessment_time: 2,
+                    step1_time: 0.5, enrichment_time: 0.125, wall_clock_time: expect.any(Number),
+                },
             });
+            // Each part of the stream is logged as it reaches the screen.
+            expect(vi.mocked(recordStreamPart).mock.calls).toEqual([
+                ['run-analysis-step2', 'pdf', undefined],
+                ['run-analysis-step2', 'result', undefined],
+            ]);
         });
 
         it('logs analysis_cancelled once when the operator cancels a running analysis', async () => {

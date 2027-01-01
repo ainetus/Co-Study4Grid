@@ -384,6 +384,7 @@ function OverloadInfoPopover({
   return (
     <div
       data-testid="overload-info-popover"
+      data-hover-card
       role="dialog"
       style={{
         ...fixedPos,

@@ -114,7 +114,7 @@ _CONFIG_FIELDS = frozenset({
     "pypowsybl_fast_mode", "model", "compute_overflow_graph",
 })
 # Display settings added after the original contract — absent from older logs.
-_CONFIG_OPTIONAL_FIELDS = frozenset({"n_initial_suggestions"})
+_CONFIG_OPTIONAL_FIELDS = frozenset({"n_initial_suggestions", "require_first_guess", "context_site_min_mw", "config_file_path"})
 
 
 def _spec_row(required: set[str], optional: set[str] = frozenset()) -> dict:
@@ -123,7 +123,8 @@ def _spec_row(required: set[str], optional: set[str] = frozenset()) -> dict:
 
 SPEC_DETAILS: dict[str, dict] = {
     # --- Configuration & Study Loading ---
-    "config_loaded":           _spec_row(_CONFIG_FIELDS, optional=_CONFIG_OPTIONAL_FIELDS),
+    "study_load_requested":    _spec_row(_CONFIG_FIELDS, optional=_CONFIG_OPTIONAL_FIELDS),
+    "config_loaded":           _spec_row(_CONFIG_FIELDS, optional=_CONFIG_OPTIONAL_FIELDS | {"versions"}),
     "settings_opened":         _spec_row({"tab"}),
     "settings_tab_changed":    _spec_row({"from_tab", "to_tab"}),
     "settings_applied":        _spec_row(_CONFIG_FIELDS, optional=_CONFIG_OPTIONAL_FIELDS),
@@ -158,7 +159,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "suggested_actions_cleared": _spec_row({"n_cleared"}),
     "analysis_step2_completed": _spec_row({
         "n_actions", "action_ids", "dc_fallback", "message", "pdf_url",
-    }, optional={"active_model", "compute_overflow_graph"}),
+    }, optional={"active_model", "compute_overflow_graph", "seed", "times"}),
     "prioritized_actions_displayed": _spec_row({"n_actions"}),
     # Progressive reveal of the Suggested Actions list.
     "suggestions_show_more":    _spec_row({"step", "n_shown"}),
@@ -229,6 +230,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "overflow_node_double_clicked": _spec_row({"name"}),
     "overflow_loop_selected":   _spec_row({"line", "loops"}),
     "overflow_loop_cleared":    _spec_row({"reason"}),
+    "overflow_graph_view_settled": _spec_row({"x", "y", "w", "h"}),
     "voltage_range_changed":    _spec_row({"min", "max"}),
     "asset_clicked":            _spec_row({"action_id", "asset_name", "tab"}),
     "zoom_in":                  _spec_row({"tab"}),
@@ -241,7 +243,8 @@ SPEC_DETAILS: dict[str, dict] = {
         "view_mode", "sld_overflow_graph", "flow_metric", "show_values", "show_vl_names",
         "theme", "pan_zoom_mode", "sidebar_collapsed", "detached_tabs",
         "contingency_pins",
-    }, optional={"sld_in_detached_window", "tables_beside_app", "other_screen"}),
+    }, optional={"sld_in_detached_window", "tables_beside_app", "other_screen",
+                 "kept", "windows", "machine"}),
     "inspect_query_changed":    _spec_row({"query"}, optional={"target_tab", "source"}),
     "overflow_popover_closed":  _spec_row({"reason"}),
     "vl_names_toggled":         _spec_row({"show"}),
@@ -249,8 +252,8 @@ SPEC_DETAILS: dict[str, dict] = {
     # --- Action Overview Diagram ---
     "overview_shown":           _spec_row({"has_pins", "pin_count"}),
     "overview_hidden":          _spec_row(set()),
-    "overview_pin_clicked":     _spec_row({"action_id"}),
-    "overview_pin_double_clicked": _spec_row({"action_id"}),
+    "overview_pin_clicked":     _spec_row({"action_id"}, optional={"tab"}),
+    "overview_pin_double_clicked": _spec_row({"action_id"}, optional={"tab"}),
     "overview_popover_closed":  _spec_row({"reason"}),
     "overview_zoom_in":         _spec_row(set()),
     "overview_zoom_out":        _spec_row(set()),
@@ -259,7 +262,7 @@ SPEC_DETAILS: dict[str, dict] = {
     "overview_inspect_changed": _spec_row({"query", "action"}),
     "overview_filter_changed":  _spec_row({"kind"}, optional={"category", "enabled", "threshold", "action_type", "filters", "scope"}),
     "overview_unsimulated_toggled":     _spec_row({"enabled"}),
-    "overview_unsimulated_pin_simulated": _spec_row({"action_id"}),
+    "overview_unsimulated_pin_simulated": _spec_row({"action_id"}, optional={"tab"}),
     # --- SLD Overlay ---
     "sld_overlay_opened":       _spec_row({"vl_name", "action_id"}, optional={"forced_tab", "from_tab", "window"}),
     "sld_feeder_navigated":     _spec_row({"from_vl", "to_vl"}),
@@ -272,11 +275,12 @@ SPEC_DETAILS: dict[str, dict] = {
     "sld_edit_reset":           _spec_row(set()),
     "sld_injection_staged":     _spec_row({"equipment_id", "kind", "target_mw"}),
     "sld_injection_removed":    _spec_row({"equipment_id"}),
-    "sld_topology_simulated":   _spec_row({"voltage_level_id", "switches"}, {"combined_with", "injections", "source"}),
+    "sld_topology_simulated":   _spec_row({"voltage_level_id", "switches"}, {"combined_with", "injections", "source", "action_id"}),
+    "sld_view_settled":         _spec_row({"scale", "tx", "ty"}),
     # --- Session Management ---
     "session_saved":            _spec_row({"output_folder"}),
     "session_reload_modal_opened": _spec_row(set()),
-    "session_reloaded":         _spec_row({"session_name"}),
+    "session_reloaded":         _spec_row({"session_name", "output_folder"}),
     # --- Sidebar layout / contingency clear ---
     "sidebar_collapsed_toggled": _spec_row({"collapsed"}),
     "contingency_clear_requested": _spec_row({"had_analysis_state"}),
@@ -289,8 +293,21 @@ SPEC_DETAILS: dict[str, dict] = {
     "context_filter_changed":   _spec_row({"kind", "shown", "min_load"}, optional={"filiere"}),
     "context_view_changed":     _spec_row({"gesture", "x", "y", "w", "h"}),
     "context_mark_cleared":     _spec_row(set()),
+    # --- Gestures on screen, arrivals (utils/screenLog.ts, serverAnswers.ts) ---
+    "control_clicked":          _spec_row({"control", "label"}),
+    "key_pressed":              _spec_row({"key", "control"}),
+    "input_changed":            _spec_row({"control", "value"}),
+    "pointer_dragged":          _spec_row({"control"}),
+    "pointer_rested":           _spec_row({"control", "tooltip"}),
+    "scroll_settled":           _spec_row({"area", "top", "left"}),
+    "floating_window_placed":   _spec_row({"frame", "x", "y", "width", "height"}),
+    "window_placed":            _spec_row({
+        "window", "x", "y", "width", "height", "frame_width", "frame_height", "pixel_ratio", "scroll_bars", "screen",
+    }),
+    "window_closed":            _spec_row({"window"}),
+    "server_answered":          _spec_row({"request", "n", "ok"}, optional={"part", "action_id", "status", "code", "detail", "title"}),
     # --- Game Mode (one log per game session) ---
-    "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "record_session", "studies"}),
+    "game_session_started":     _spec_row({"session_name", "player", "timer_seconds", "max_actions", "assistance", "record_session", "studies"}, optional={"require_first_guess"}),
     "game_study_started":       _spec_row({"study_id", "study_index", "label", "contingency", "network_path"}, optional={"contingency_label", "reload_reason"}),
     "game_study_ready":         _spec_row({"study_id", "timer_seconds"}),
     "game_study_load_failed":   _spec_row({"study_id", "error"}),
@@ -298,11 +315,11 @@ SPEC_DETAILS: dict[str, dict] = {
         "study_id", "study_index", "trigger", "duration_ms", "chosen_action_ids",
         "baseline_max_rho", "final_max_rho", "solved",
     }),
-    "game_solution_logged":     _spec_row({"study_id", "new_proposition", "new_levers", "effective", "bonus_points"}),
+    "game_solution_logged":     _spec_row({"study_id", "new_proposition", "new_levers", "effective", "bonus_points"}, optional={"frequencies"}),
     "game_session_finished":    _spec_row({"reason", "n_studies_played", "n_studies_total"}),
     "game_session_quit":        _spec_row({"phase", "study_index", "n_studies_played", "n_studies_total"}),
     "game_log_exported":        _spec_row({"format"}),
-    "game_hints_shown":         _spec_row({"study_id", "levers", "total_retentions"}),
+    "game_hints_shown":         _spec_row({"study_id", "levers", "total_retentions"}, optional={"shown"}),
     "game_hints_panel_toggled": _spec_row({"open"}),
     "game_hint_lever_activated": _spec_row({"signature", "category", "mode"}, optional={"action_id", "status"}),
 }
@@ -313,7 +330,7 @@ SPEC_DETAILS: dict[str, dict] = {
 # emit `buildConfigInteractionDetails()`), so deferred treatment must
 # apply symmetrically: a bare-call details argument is a false-positive
 # mismatch on either side.
-_DEFERRED_TYPES = frozenset({"config_loaded", "settings_applied"})
+_DEFERRED_TYPES = frozenset({"study_load_requested", "config_loaded", "settings_applied"})
 
 
 # ---------------------------------------------------------------------
@@ -377,7 +394,7 @@ def extract_settings_state_fields(hook_path: Path) -> set[str]:
 
 
 RECORD_CALL = re.compile(
-    r"interactionLogger\.record\(\s*['\"]([a-z0-9_]+)['\"]",
+    r"interactionLogger\.record(?:Settled)?\(\s*['\"]([a-z0-9_]+)['\"]",
 )
 RECORD_COMPLETION_CALL = re.compile(
     r"interactionLogger\.recordCompletion\(\s*['\"]([a-z0-9_]+)['\"]",

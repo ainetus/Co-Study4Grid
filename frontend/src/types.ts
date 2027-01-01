@@ -259,6 +259,9 @@ export interface AnalysisResult {
     // overhead. Difference vs. the sum of the per-stage timings above
     // is the "transit" overhead.
     wall_clock_time?: number;
+    // What a random model drew its suggestions from: logged, for a replay
+    // to ask for the same ones.
+    seed?: number;
     // Present only when the contingency islands a radial ("antenne")
     // pocket: the overflow graph is a synthetic downstream graph of the
     // disconnected zone and recommendations are injection-only (load
@@ -644,6 +647,8 @@ export interface ContextMapData {
     case_date?: string | null;
     /** Stamp of the network capture this map was built from. */
     capture_id?: number;
+    /** The `load_id` of the /api/config that loaded this network. */
+    load_id?: string | null;
     basemap: ContextMapCountry[];
     country_labels: { text: string; x: number; y: number }[];
     zones: ContextMapZone[];
@@ -683,6 +688,7 @@ export interface ContextMapUnavailable {
     mesh?: 'region' | 'country';
     case_date?: string | null;
     capture_id?: number;
+    load_id?: string | null;
 }
 
 /** A studied element drawn on the Context map, with its role in the study. */
@@ -1030,6 +1036,7 @@ export interface SessionResult {
 // ===== Interaction Logging =====
 
 export type InteractionType =
+    | 'study_load_requested'
     | 'config_loaded'
     | 'settings_opened'
     | 'settings_tab_changed'
@@ -1167,7 +1174,59 @@ export type InteractionType =
     | 'game_log_exported'
     | 'game_hints_shown'
     | 'game_hints_panel_toggled'
-    | 'game_hint_lever_activated';
+    | 'game_hint_lever_activated'
+    // Any other gesture on screen (utils/screenLog.ts) — none is left out
+    | 'control_clicked'
+    | 'key_pressed'
+    | 'input_changed'
+    | 'pointer_dragged'
+    | 'pointer_rested'
+    | 'scroll_settled'
+    | 'floating_window_placed'
+    | 'sld_view_settled'
+    | 'overflow_graph_view_settled'
+    | 'window_placed'
+    | 'window_closed'
+    // Arrivals: what the server answered, when it showed (utils/serverAnswers.ts)
+    | 'server_answered';
+
+/**
+ * The gesture on screen an entry comes from, as the page got it — where and
+ * how to redo it. Several entries may come from one gesture (same `n`).
+ */
+export interface ScreenGesture {
+    /** Its rank since the page opened. */
+    n: number;
+    kind: 'click' | 'drag' | 'key' | 'input' | 'hover' | 'scroll';
+    /** The browser window — or the frame — it was made in: absent for the app's own. */
+    window?: string;
+    /** The nearest named element: its `data-testid`, else its `id` ('' for none). */
+    on: string;
+    /** Where in the window (CSS px): the press of a click or a drag, the pointer at rest or as the wheel turned. */
+    at?: [number, number];
+    /** Where the press was released, when elsewhere: a click's too — a view may
+     *  follow the pointer from the first px, and take it for a pan. */
+    to?: [number, number];
+    /** When the button went down, and how long it stayed so (ms): an answer
+     *  may come in between, and take what is pressed away. */
+    pressed?: string;
+    held?: number;
+    /** The press's rank in a double- or triple-click, from the second on. */
+    count?: number;
+    /** The key pressed: `Tab`, `Shift+Tab`. */
+    key?: string;
+    /** What the field reads after the input. */
+    value?: string;
+    /** What the field read before, and how long before that (ms): letter after letter. */
+    typed?: [number, string][];
+    /** How the pointer came there since the gesture before: when, then where,
+     *  place after place — `2027-01-11T09:12:51.100Z 1371,38 +110 1300,60 …`,
+     *  `main:1300,60` in another window, `1300,60~-120,-120` as the wheel
+     *  turned there, turn after turn (`utils/pointerWay.ts`). */
+    way?: string;
+    /** Where a drag went from `at` to `to`, likewise, since it was `pressed`. */
+    along?: string;
+}
 
 export interface InteractionLogEntry {
     seq: number;
@@ -1176,6 +1235,12 @@ export interface InteractionLogEntry {
     details: Record<string, unknown>;
     correlation_id?: string;
     duration_ms?: number;
+    /** How long the page then worked before it drew what this entry changed;
+     *  absent under 0.1 s (`utils/drawTimes.ts`). */
+    drawn_ms?: number;
+    /** The gesture it comes from; absent when it follows from something else
+     *  (an answer, a delay) — and in logs from before 2027. */
+    gesture?: ScreenGesture;
     /**
      * The elements the details name (log name → element id): the log reads
      * them by display name, a replay maps them back (`toReplayLog`).
@@ -1232,85 +1297,6 @@ export interface UnsimulatedActionScoreInfo {
      */
     substation?: string | null;
 }
-
-// =====================================================================
-// Overflow-iframe postMessage envelope
-// =====================================================================
-
-export interface OverflowIframeScreenRect {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-}
-
-export type IframeToParentMessage =
-    | { type: 'cs4g:overlay-ready' }
-    | {
-        type: 'cs4g:pin-clicked';
-        actionId: string;
-        screenRect?: OverflowIframeScreenRect;
-    }
-    | {
-        type: 'cs4g:pin-double-clicked';
-        actionId: string;
-        substation: string;
-    }
-    | {
-        type: 'cs4g:overflow-unsimulated-pin-double-clicked';
-        actionId: string;
-    }
-    | {
-        type: 'cs4g:overflow-filter-changed';
-        filters: ActionOverviewFilters;
-    }
-    | {
-        type: 'cs4g:overflow-layer-toggled';
-        key: string;
-        label: string;
-        visible: boolean;
-    }
-    | {
-        type: 'cs4g:overflow-select-all-layers';
-        visible: boolean;
-    }
-    | {
-        type: 'cs4g:overflow-node-double-clicked';
-        name: string;
-    }
-    | {
-        type: 'cs4g:overflow-pins-toggled';
-        enabled: boolean;
-    };
-
-export type IframeToParentMessageType = IframeToParentMessage['type'];
-
-export type ParentToIframeMessage =
-    | {
-        type: 'cs4g:pins';
-        visible: boolean;
-        pins: ReadonlyArray<unknown>;
-    }
-    | {
-        type: 'cs4g:filters';
-        filters: ActionOverviewFilters;
-    }
-    | {
-        // Total execution time (seconds) for creating + generating the
-        // overflow analysis graph. Posted by the React parent once the
-        // step-2 ``result`` event arrives — the overlay JS renders it
-        // as a subtitle just below the sidebar ``<h1>`` so the operator
-        // can see how long the graph took to produce.
-        type: 'cs4g:overflow-meta';
-        overflowGraphTime: number | null;
-    }
-    | {
-        // Light/dark theme of the host app. Posted on overlay-ready and
-        // whenever the parent's `<html data-theme>` flips, so the
-        // embedded overflow viewer can match the surrounding chrome.
-        type: 'cs4g:theme';
-        theme: 'light' | 'dark';
-    };
 
 // ---------------------------------------------------------------------
 // Game Mode solution capitalisation — POST /api/game/log-solution wire

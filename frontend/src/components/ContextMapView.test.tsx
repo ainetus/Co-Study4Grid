@@ -970,6 +970,34 @@ describe('ContextMapView', () => {
         vi.useRealTimers();
     });
 
+    it('goes where a replay says a gesture left it, and logs that gesture', () => {
+        vi.useFakeTimers();
+        const record = vi.spyOn(interactionLogger, 'record');
+        render(<ContextMapView state={state()} />);
+        const svg = screen.getByRole('img', { name: /Situation map/ });
+        act(() => {
+            svg.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: { gesture: 'wheel', x: 12, y: 8, w: 200, h: 150 } }));
+        });
+        expect(svg.getAttribute('viewBox')).toBe('12 8 200 150');
+        act(() => { vi.runAllTimers(); });
+        expect(record.mock.calls.filter(([type]) => type === 'context_view_changed').map(([, d]) => d))
+            .toEqual([{ gesture: 'wheel', x: 12, y: 8, w: 200, h: 150 }]);
+
+        // The wheel made again logs it itself, as it ends.
+        record.mockClear();
+        fireEvent.wheel(svg, { deltaY: -100, clientX: 50, clientY: 40 });
+        act(() => {
+            svg.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: { gesture: 'wheel', x: 14, y: 9, w: 150, h: 112 } }));
+        });
+        expect(svg.getAttribute('viewBox')).toBe('14 9 150 112');
+        act(() => { vi.advanceTimersByTime(399); });
+        expect(record).not.toHaveBeenCalled();
+        act(() => { vi.advanceTimersByTime(1); });
+        expect(record.mock.calls).toEqual([['context_view_changed', { gesture: 'wheel', x: 14, y: 9, w: 150, h: 112 }]]);
+        record.mockRestore();
+        vi.useRealTimers();
+    });
+
     it('describes a zone on hover', () => {
         render(<ContextMapView state={state()} />);
         fireEvent.mouseEnter(screen.getByTestId('context-map-zone-LYON'), { clientX: 10, clientY: 10 });

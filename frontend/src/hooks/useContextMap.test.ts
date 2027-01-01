@@ -33,9 +33,9 @@ const sitesOf = (captureId: number, minMw: number): ContextMapSites => ({
     capture_id: captureId, min_mw: minMw, total: 0, plants: [], units: [],
 });
 
-const map = (captureId: number): ContextMapData => ({
+const map = (captureId: number, loadId: string | null = null): ContextMapData => ({
     mesh: 'region', home: 'FR', frame: 'geo', bounds: [0, -52, 11, 11], georef: null,
-    flows_available: true, capture_id: captureId, basemap: [], country_labels: [],
+    flows_available: true, capture_id: captureId, load_id: loadId, basemap: [], country_labels: [],
     zones: [], flows: [], totals: { production: 0, consumption: 0, net_export: 0 },
 });
 
@@ -118,8 +118,8 @@ describe('useContextMap', () => {
         // Next study: the backend still serves capture 1, then capture 2.
         mockApi.getContextMap
             .mockResolvedValueOnce(map(1))
-            .mockResolvedValueOnce(map(2));
-        act(() => signalStudyLoad('start'));
+            .mockResolvedValueOnce(map(2, 'second'));
+        act(() => signalStudyLoad('start', 'second'));
         expect(result.current.data).toBeNull();
         expect(result.current.loading).toBe(true);
         await waitFor(() => expect(result.current.data?.capture_id).toBe(2), { timeout: 3000 });
@@ -128,19 +128,37 @@ describe('useContextMap', () => {
         // /api/config answers: the confirmation fetch returns the same map —
         // nothing is replaced.
         const shown = result.current.data;
-        mockApi.getContextMap.mockResolvedValue(map(2));
-        act(() => signalStudyLoad('loaded'));
+        mockApi.getContextMap.mockResolvedValue(map(2, 'second'));
+        act(() => signalStudyLoad('loaded', 'second'));
         rerender(args({ studyGeneration: 2 }));
         await waitFor(() => expect(mockApi.getContextMap).toHaveBeenCalledTimes(4));
         expect(result.current.data).toBe(shown);
     });
 
+    it('never shows the study the server had before this page: opened again, or a load refused', async () => {
+        // A server started again counts its captures from 1, too.
+        mockApi.getContextMap.mockResolvedValue(map(1, 'of another page'));
+        const { result } = renderHook(() => useContextMap(args()));
+        act(() => signalStudyLoad('start', 'first'));
+        await waitFor(() => expect(mockApi.getContextMap).toHaveBeenCalledTimes(2), { timeout: 3000 });
+        expect(result.current.data).toBeNull();
+        act(() => signalStudyLoad('failed', 'first'));
+        act(() => signalStudyLoad('start', 'second'));
+        await waitFor(() => expect(mockApi.getContextMap).toHaveBeenCalledTimes(4), { timeout: 3000 });
+        expect(result.current.data).toBeNull();
+        expect(result.current.loading).toBe(true);
+
+        mockApi.getContextMap.mockResolvedValue(map(1, 'second'));
+        await waitFor(() => expect(result.current.data?.load_id).toBe('second'), { timeout: 3000 });
+        expect(result.current.loading).toBe(false);
+    });
+
     it('stops the early read when the study load fails', async () => {
         mockApi.getContextMap.mockRejectedValue(new Error('404'));
         const { result } = renderHook(() => useContextMap(args()));
-        act(() => signalStudyLoad('start'));
+        act(() => signalStudyLoad('start', 'first'));
         expect(result.current.loading).toBe(true);
-        act(() => signalStudyLoad('failed'));
+        act(() => signalStudyLoad('failed', 'first'));
         expect(result.current.loading).toBe(false);
         const calls = mockApi.getContextMap.mock.calls.length;
         await new Promise(r => setTimeout(r, 900));
@@ -198,11 +216,12 @@ describe('useContextMap', () => {
             expect(mockApi.getContextMapElements).toHaveBeenCalledWith(['GEN']);
             // Neither the contingency nor an overload.
             expect(result.current.highlights).toEqual([]);
-            expect(interactionLogger.getLog().map(e => [e.type, e.details]))
+            const gestures = () => interactionLogger.getLog().filter(e => e.type !== 'server_answered');
+            expect(gestures().map(e => [e.type, e.details]))
                 .toEqual([['asset_clicked', { action_id: '', asset_name: 'GEN', tab: 'context' }]]);
             act(() => result.current.locate(null));
             expect(result.current.located).toBeNull();
-            expect(interactionLogger.getLog().map(e => e.type)).toEqual(['asset_clicked', 'context_mark_cleared']);
+            expect(gestures().map(e => e.type)).toEqual(['asset_clicked', 'context_mark_cleared']);
         });
 
         it('asked for again is a new request, read once: the map frames it again', async () => {

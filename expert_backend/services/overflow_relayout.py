@@ -42,6 +42,8 @@ from typing import Any, Iterable, Mapping
 
 from lxml import etree
 
+from expert_backend.services.overflow_graph_model import in_steady_order
+
 logger = logging.getLogger(__name__)
 
 MARKER = "<!-- cs4g-relayout:1 -->"
@@ -175,12 +177,12 @@ def build_dot_graph(
     graph.set_node_defaults(fontname=_FONT)
     graph.set_edge_defaults(fontname=_FONT)
 
-    for node in model.get("nodes", []):
+    nodes, edges = in_steady_order(model)
+    for node in nodes:
         name = node["name"]
         attrs = node_attrs(name, node.get("attrs", {}), names, nominal_voltages)
         graph.add_node(pydot.Node(_node_id(name), **_dot_attrs(attrs)))
 
-    edges = model.get("edges", [])
     max_report = max((abs(_report(e.get("attrs", {})) or 0.0) for e in edges), default=0.0)
     for edge in edges:
         attrs = edge_attrs(edge.get("attrs", {}), max_report)

@@ -55,7 +55,7 @@ const InspectSearchField: React.FC<{
     return (
         <div style={{ position: 'relative' }}>
             <input
-                data-testid={inputTestId}
+                data-testid={inputTestId ?? `inspect-input-${tabId}`}
                 value={inspectQuery}
                 onChange={e => onChangeQuery(tabId, e.target.value)}
                 onFocus={() => {
@@ -88,6 +88,7 @@ const InspectSearchField: React.FC<{
             />
             {showDropdown && (
                 <div
+                    data-testid={`inspect-options-${tabId}`}
                     style={{
                         position: 'absolute',
                         bottom: '100%',

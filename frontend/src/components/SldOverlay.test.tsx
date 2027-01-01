@@ -6,10 +6,11 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import SldOverlay from './SldOverlay';
 import type { VlOverlay, SldTab, DiagramData, AnalysisResult } from '../types';
+import { interactionLogger } from '../utils/interactionLogger';
 
 const getOverflowGraph = vi.fn();
 vi.mock('../api', async (importOriginal) => {
@@ -1727,6 +1728,20 @@ describe('SldOverlay', () => {
                 expect(btns[0].nextElementSibling).toBe(container.querySelector('.sld-injection-name-label'));
             });
         });
+    });
+
+    it('goes where a replay says a wheel or a drag left the drawing, and logs it', () => {
+        vi.useFakeTimers();
+        interactionLogger.clear();
+        render(<SldOverlay {...defaultProps} />);
+        const body = screen.getByTestId('sld-overlay-body');
+        const view = { scale: 1.44, tx: -20, ty: 35.5 };
+        act(() => { body.dispatchEvent(new CustomEvent('cs4g:set-view', { detail: view })); });
+        expect(body.querySelector<HTMLElement>('[style*="transform"]')!.style.transform).toBe('translate(-20px,35.5px) scale(1.44)');
+        vi.advanceTimersByTime(1000);
+        expect(interactionLogger.getLog().map(({ type, details }) => ({ type, details })))
+            .toEqual([{ type: 'sld_view_settled', details: view }]);
+        vi.useRealTimers();
     });
 
     describe('Implicit edit mode (no toggle) + auto-size', () => {

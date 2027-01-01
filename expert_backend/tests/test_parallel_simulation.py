@@ -408,6 +408,7 @@ def test_step_2_is_the_same_with_helpers(small_grid, graph_in_dc):
     assert how["parallel"] and 2 <= how["workers"] <= 3
 
     assert len(alone["actions"]) >= 10  # not vacuous
+    assert shared.pop("seed") != alone.pop("seed")  # what a random model draws from
     assert shared == alone
     assert states.keys() == states_alone.keys()
     for action_id, state in states.items():

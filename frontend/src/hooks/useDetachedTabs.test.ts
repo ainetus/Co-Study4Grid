@@ -17,12 +17,14 @@ vi.mock('../utils/embedding', () => ({
 
 interface FakePopup {
     document: Document;
+    screen: Screen;
     closed: boolean;
     listeners: Record<string, Array<() => void>>;
     close: () => void;
     focus: () => void;
     addEventListener: (event: string, handler: () => void) => void;
     removeEventListener: (event: string, handler: () => void) => void;
+    clearTimeout: (id?: number) => void;
     dispatch: (event: string) => void;
 }
 
@@ -35,6 +37,7 @@ function createFakePopup(): FakePopup {
     const listeners: Record<string, Array<() => void>> = {};
     const popup: FakePopup = {
         document: popupDoc,
+        screen: window.screen,
         closed: false,
         listeners,
         close: () => { popup.closed = true; popup.dispatch('pagehide'); },
@@ -48,6 +51,7 @@ function createFakePopup(): FakePopup {
             const idx = arr.indexOf(handler);
             if (idx >= 0) arr.splice(idx, 1);
         },
+        clearTimeout: vi.fn(),
         dispatch: (event) => {
             (listeners[event] || []).slice().forEach(fn => fn());
         },
@@ -89,6 +93,14 @@ describe('useDetachedTabs', () => {
         expect(result.current.detachedTabs['contingency']).toBeDefined();
         expect(result.current.isDetached('contingency')).toBe(true);
         expect(result.current.detachedTabs['contingency']!.mountNode.id).toBe('costudy4grid-detached-root');
+    });
+
+    it('opens the windows a replayed study started with', () => {
+        const { result } = renderHook(() => useDetachedTabs());
+        act(() => {
+            window.dispatchEvent(new CustomEvent('cs4g:set-kept', { detail: { detached_tabs: ['n', 'overflow'] } }));
+        });
+        expect(Object.keys(result.current.detachedTabs)).toEqual(['n', 'overflow']);
     });
 
     it('detaching the same tab twice focuses the existing popup', () => {

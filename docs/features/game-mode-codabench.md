@@ -45,7 +45,8 @@ Launch the frontend with `?game=1` (e.g. `http://localhost:5173/?game=1`):
    pre-filled with the difficulty's reference set; add more from the **preset
    contingency** dropdown or add custom studies (network + action file +
    contingency id).
-2. **Play** — a fixed HUD shows the study, a live countdown, the action
+2. **Play** — a fixed HUD shows the study, a live countdown (read off the
+   clock: a busy page, or one in the background, does not slow it), the action
    counter (`X/3`), and the current best resulting loading. The workspace
    underneath is the unchanged Co-Study4Grid tool (with **Require a first
    guess** on, *Show prioritized actions* stays locked until the player has
@@ -348,6 +349,10 @@ runs through the whole game, and Game Mode gives it the game's frame:
   Elements read by name there (the ids ride in each entry's `ids`, see
   [Elements by name](interaction-logging.md#elements-by-name)).
 
+- **Replay**: from that log, or from the record below, `scripts/log_replay/replay.py`
+  plays the game again and films the player's screen
+  ([README](../../scripts/log_replay/README.md)).
+
 Full event contract: [`interaction-logging.md` § Game Mode](interaction-logging.md#game-mode).
 
 ## Session records
@@ -380,6 +385,11 @@ HuggingFace bucket / volume at `/data`, `COSTUDY4GRID_DATA_DIR=/data`).
   received so far), plus `status` (`in_progress`, then `completed` /
   `terminated` / `finished_early`), `final`, `n_studies_committed` /
   `n_studies_total`, `version`, `created_at` / `updated_at`.
+- **What it says of the player.** Since 2027 the interaction log has every
+  gesture: where the pointer went, what was typed in each field, the hover texts
+  read, the size and place of the windows, the browser and its language
+  ([`interaction-logging.md` § Gestures on screen](interaction-logging.md#gestures-on-screen)).
+  Nothing outside the app's own windows.
 - **Where.** `<root>/game_sessions/<player>/<session_name>__<session_id>.json`
   (`_anonymous/` without a player), `session_id` a UUID drawn at ▶ Start. Root:
   `COSTUDY4GRID_GAME_SESSIONS_DIR` → `COSTUDY4GRID_DATA_DIR/game_sessions` →
@@ -391,7 +401,7 @@ HuggingFace bucket / volume at `/data`, `COSTUDY4GRID_DATA_DIR=/data`).
   of order never take the record back. A failed save never stops the game —
   the next one carries the whole game again.
 - **Limits.** The session id must be a UUID and a record stays under 16 MB
-  (a game's log weighs tens of kB per study); like the other `/api/game/*`
+  (a game's log weighs a few hundred kB per study at most, every gesture included); like the other `/api/game/*`
   routes it is not lockdown-gated and, behind the multi-player gateway, served
   by the gateway process itself.
 
@@ -400,7 +410,8 @@ HuggingFace bucket / volume at `/data`, `COSTUDY4GRID_DATA_DIR=/data`).
 - Frontend: `frontend/src/game/scoring.test.ts` (Vitest) — scoring + log/CSV
   + the shared golden-fixture parity block. `useGameSession.test.ts`,
   `GameHintsPanel.test.tsx` and `GameResults.test.tsx` pin the interaction log
-  (one log per game, the `game_*` events, the ⬇ Interaction log download);
+  (one log per game, the `game_*` events, the ⬇ Interaction log download) and
+  the countdown read off the clock;
   `useGameSession.test.ts` § session record the versions stored (none when the
   session is not recorded, none before the first commit, one per Next /
   timeout, the final one on Terminate / the last study, the late-feedback

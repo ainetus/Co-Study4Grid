@@ -9,6 +9,7 @@ import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
 import type { StateTable, StateTableRequest } from './utils/stateTables';
 import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
+import { withLoggedAnswers } from './utils/serverAnswers';
 import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapSites, ContextMapUnavailable, OverflowGraph, CombinedAction, SimulationResult } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
@@ -116,7 +117,11 @@ export interface ModelDescriptor {
     params: ModelParamSpec[];
 }
 
-export const api = {
+/** A failed `fetch`, its status where axios puts it. */
+const httpError = (message: string, status: number, detail?: string) =>
+    Object.assign(new Error(message), { response: { status, data: { detail } } });
+
+const calls = {
     getUserConfig: async (): Promise<UserConfig> => {
         const response = await axios.get<UserConfig>(`${API_BASE_URL}/api/user-config`);
         return response.data;
@@ -137,14 +142,15 @@ export const api = {
     updateConfig: async (config: ConfigRequest) => {
         // Lets the Context tab read its map while the backend is still
         // loading the action space (see utils/studyLoadSignal).
-        signalStudyLoad('start');
+        const loadId = newSessionId();
+        signalStudyLoad('start', loadId);
         try {
-            const response = await axios.post(`${API_BASE_URL}/api/config`, config);
-            signalStudyLoad('loaded');
+            const response = await axios.post(`${API_BASE_URL}/api/config`, { ...config, load_id: loadId });
+            signalStudyLoad('loaded', loadId);
             if (MULTI_SESSION) noteSessionSeated();
             return response.data;
         } catch (err) {
-            signalStudyLoad('failed');
+            signalStudyLoad('failed', loadId);
             throw err;
         }
     },
@@ -216,9 +222,7 @@ export const api = {
         noteGone(res.status);
         if (!res.ok) {
             const detail = await res.text().catch(() => '');
-            const err = new Error(`HTTP ${res.status}: ${detail || res.statusText}`) as Error & { response?: unknown };
-            err.response = { status: res.status, data: { detail } };
-            throw err;
+            throw httpError(`HTTP ${res.status}: ${detail || res.statusText}`, res.status, detail);
         }
         const body = await res.text();
         const nl = body.indexOf('\n');
@@ -444,7 +448,7 @@ export const api = {
         });
         noteGone(response.status);
         if (!response.ok) {
-            throw new Error(`Analysis Resolution failed: ${response.statusText}`);
+            throw httpError(`Analysis Resolution failed: ${response.statusText}`, response.status);
         }
         return response;
     },
@@ -474,7 +478,7 @@ export const api = {
         });
         noteGone(response.status);
         if (!response.ok) {
-            throw new Error(`Simulate-and-variant-diagram failed: ${response.statusText}`);
+            throw httpError(`Simulate-and-variant-diagram failed: ${response.statusText}`, response.status);
         }
         return response;
     },
@@ -490,3 +494,55 @@ export const api = {
         return response.data;
     },
 };
+
+/**
+ * The calls whose answers the interaction log dates — what they bring shows
+ * on screen —, by endpoint. The others: `SILENT_CALLS` (api.test.ts holds
+ * the two lists to the calls above).
+ */
+export const LOGGED_CALLS: { readonly [K in keyof typeof calls]?: string } = {
+    setConfigFilePath: 'config-file-path',
+    updateConfig: 'config',
+    getBranches: 'branches',
+    getVoltageLevels: 'voltage-levels',
+    getNominalVoltages: 'nominal-voltages',
+    getVoltageLevelSubstations: 'voltage-level-substations',
+    getElementVoltageLevels: 'element-voltage-levels',
+    getContextMapNetwork: 'context-map/network',
+    getContextMapSites: 'context-map/sites',
+    getContextMapElements: 'context-map/elements',
+    getNetworkDiagram: 'network-diagram',
+    getContingencyDiagram: 'contingency-diagram',
+    getContingencyDiagramPatch: 'contingency-diagram-patch',
+    getActionVariantDiagram: 'action-variant-diagram',
+    getActionVariantDiagramPatch: 'action-variant-diagram-patch',
+    getStateTable: 'state-table',
+    getAvailableActions: 'actions',
+    simulateManualAction: 'simulate-manual-action',
+    simulateAndVariantDiagramStream: 'simulate-and-variant-diagram',
+    computeSuperposition: 'compute-superposition',
+    getOverflowGraph: 'overflow-graph',
+    pickPath: 'pick-path',
+    getNSld: 'n-sld',
+    getContingencySld: 'contingency-sld',
+    getActionVariantSld: 'action-variant-sld',
+    getSldTopologyPreview: 'sld-topology-preview',
+    saveSession: 'save-session',
+    listSessions: 'list-sessions',
+    loadSession: 'load-session',
+    restoreAnalysisContext: 'restore-analysis-context',
+    runAnalysisStep1: 'run-analysis-step1',
+    runAnalysisStep2Stream: 'run-analysis-step2',
+};
+
+/** They show nothing, or an event of their own says it: `getContextMap` is
+ *  polled while the study loads (`useContextMap` logs the map it shows, or why none). */
+export const SILENT_CALLS: readonly (keyof typeof calls)[] = [
+    'getUserConfig', 'saveUserConfig', 'getConfigFilePath', 'getModels', 'getContextMap',
+    'setRecommenderModel', 'logGameSolution', 'getGameLeverStats', 'saveGameSessionRecord', 'getPlayerSessions',
+    'getSeats',
+];
+
+const STREAMS: ReadonlySet<string> = new Set(['run-analysis-step2', 'simulate-and-variant-diagram']);
+
+export const api = withLoggedAnswers(calls, LOGGED_CALLS, STREAMS);

@@ -66,6 +66,9 @@ Co-Study4Grid/
 │   │   │                          # redispatch, legend swatches as the Geo view's
 │   │   ├── overflow_selection.py  # Back to the whole graph after selecting a
 │   │   │                          # node: empty space, Show all; a pan is no click
+│   │   ├── overflow_gestures.py   # The gestures made in the viewer, told to the
+│   │   │                          # app for the interaction log
+│   │   ├── versions.py            # What the server calculates with (config_loaded)
 │   │   ├── overflow_graph_model.py # The overflow graph as data (nodes, lines +
 │   │   │                          # reports + flags, layers) for the Geo view —
 │   │   │                          # GET /api/overflow-graph (overflow_graph_api.py)
@@ -152,6 +155,7 @@ Co-Study4Grid/
 │       ├── App.tsx                # State orchestration hub (~1400 lines)
 │       ├── api.ts                 # Axios HTTP client (base URL: 127.0.0.1:8000)
 │       ├── types.ts               # All TypeScript interfaces (one file)
+│       ├── overflowMessages.ts    # …but the messages of the overflow viewer's iframe
 │       ├── styles/                # Design-token palette (PR #120, 0.7.0):
 │       │                          # tokens.css (CSS custom properties) +
 │       │                          # tokens.ts (typed colors / space / text /
@@ -194,7 +198,10 @@ Co-Study4Grid/
 │       │                          # element marked from one state to the next, what a
 │       │                          # row's click does) / useDetachedWindow (one
 │       │                          # element in a window of its own — the tables') /
-│       │                          # useSidebarNotices (the header pill's notices)
+│       │                          # useSidebarNotices (the header pill's notices) /
+│       │                          # useKeptState (a piece of view that outlives a study
+│       │                          # load: `view_state.kept`) / useFramePlaceLog (where
+│       │                          # a floating window is put)
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
@@ -283,11 +290,19 @@ Co-Study4Grid/
 │                                  # combinations (actions applied together: ids, what
 │                                  # each one does, what still holds), simulatedDetail
 │                                  # (a simulation as the card reads it),
-│                                  # overloadHighlights, sessionUtils, interactionLogger,
+│                                  # overloadHighlights, sessionUtils, interactionLogger
+│                                  # (+ screenLog: every gesture, with where it was made;
+│                                  # pointerWay: how the pointer came there, where
+│                                  # a drag went; drawTimes: when the page had drawn
+│                                  # what an entry changed;
+│                                  # serverAnswers: every answer, when it came; replay:
+│                                  # what scripts/log_replay asks of the app),
 │                                  # popoverPlacement, mergeAnalysisResult, actionTypes
 │                                  # (classifyActionType + DEFAULT_ACTION_OVERVIEW_FILTERS),
 │                                  # inspectables (filterInspectables — match an element
 │                                  # by its displayed name, not just its raw id),
+│                                  # ownWindow (a timer, a frame, of the window an
+│                                  # element is in: a detached tab has its own),
 │                                  # stateTables + dataTable (the tabs' tables: their
 │                                  # states and views; filters, sort, CSV — pure) +
 │                                  # placeColumns / branchTable / injectionTable /
@@ -350,7 +365,11 @@ Co-Study4Grid/
 │                              # `test_estimation_vs_simulation_small_grid.py`,
 │                              # `pypsa_eur/` (full PyPSA-EUR → XIIDM pipeline
 │                              # with its own pytest coverage; `build_pipeline.py`
-│                              # writes a per-bundle provenance.json, D8), and
+│                              # writes a per-bundle provenance.json, D8),
+│                              # `log_replay/` (a session redone from its
+│                              # interaction log, step by step: `replay.py` films
+│                              # it, `check_replay.py` compares the screens of
+│                              # reference sessions with their replay's), and
 │                              # `game_mode/` (`e2e_game_session.py` — real-backend
 │                              # Game Mode replay; `scoring_program/score.py` —
 │                              # in-repo Codabench scorer twin of scoring.ts,
@@ -382,7 +401,7 @@ Co-Study4Grid/
 | `docs/user-guide/README.md` | Printable getting-started guide (French + English PDFs, 21 pages) and its scripted capture / build pipeline — regenerate it after a UI change |
 | `docs/features/save-results.md` | Save / reload session contract (JSON schema, reload flow, regression-guard matrix) |
 | `docs/features/adding-action-type.md` | Cross-cutting checklist for adding/upgrading a remedial-action type (lib → backend → frontend → save/log/reload triad → regression specs) |
-| `docs/features/interaction-logging.md` | Replay-ready event log contract |
+| `docs/features/interaction-logging.md` | Interaction log contract: every gesture (with where it was made) and every answer of the server; a session replayed from its log alone (`scripts/log_replay/`); § *When the interface changes*, what a new control / view / window / call has to do to stay in the log |
 | `docs/features/combined-actions.md` | Several actions together, any number of them: the *Combine Actions* window (the selected actions estimated on the fly, one click to simulate), a combination applies its actions as they are, the superposition estimate (method, refusals, accuracy measured against simulations, why not the library's pairs) |
 | `docs/features/sld-topology-edit.md` | Interactive SLD topology edit → manual action card |
 | `docs/features/sld-diagram-feeder-labels.md` | SLD feeders relabelled by far-end VL name (+ parallel index); generators / loads / busbars / switches / the title by display name (ids on hover / copy); overload-halo friendly-name↔IIDM-id bridge; the charging-current annotation explaining the "after" loading of a line opened at one end |
@@ -464,6 +483,7 @@ backend suite; the rest require a running backend with real data:
 
 ```bash
 pytest scripts/pypsa_eur                           # Pipeline unit tests
+python scripts/log_replay/check_replay.py          # Sessions replayed from their log: same screens? (Playwright)
 python scripts/pypsa_eur/test_pipeline.py          # End-to-end smoke test
 python scripts/pypsa_eur/test_n1_calibration.py    # N-1 flow calibration check
 python scripts/pypsa_eur/test_grid_layout.py       # Layout loading sanity check
@@ -530,7 +550,7 @@ guards the reductions documented in
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
 | POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` — an action of a reloaded session, that the server has no result of. A manual simulation calls `/api/simulate-manual-action`, then `/api/action-variant-diagram-patch` |
 | POST | `/api/compute-superposition` | Estimate the effect of several actions together, any number of them (`action_ids`), by the superposition theorem: `betas`, max loading, loading left on the overload to solve — or the `error` that says why they cannot be estimated. `action_content`: each action's topology, so that it is estimated at the MW / tap its card shows |
-| GET  | `/api/context-map` | Context tab situation map: zones (RTE regions via `regionCvg`, else countries) with production mix / consumption, inter-zone transfers, neighbour exchanges, European basemap — projected, built from the snapshot taken at `/api/config` (no network lock; served while the NAD is still generating; `capture_id` tells studies apart) |
+| GET  | `/api/context-map` | Context tab situation map: zones (RTE regions via `regionCvg`, else countries) with production mix / consumption, inter-zone transfers, neighbour exchanges, European basemap — projected, built from the snapshot taken at `/api/config` (no network lock; served while the NAD is still generating; `load_id`, sent with the config, tells whose map it is) |
 | GET  | `/api/context-map/sites?min_mw=` | Context tab production sites of every type but nuclear — the generators of one type in one substation, from `min_mw` MW (200 by default, the Settings threshold) of installed capacity — in the shapes of the nuclear layer, each with its type, capacity and how it was identified (Pmax / plant database / output). Apart from the map so the threshold never rebuilds it |
 | GET  | `/api/context-map/network` | Context tab network outline (Carte-Front's *liseré*): the 400 / 225 kV circuits as segments in the map's frame, parallel circuits melted — optional and heavier than the map, read once when the operator ticks it (the consignations ride in `/api/context-map`) |
 | POST | `/api/context-map/elements` | Map position (voltage-level points, else zone points) of the elements the Context tab highlights — the contingency and its overloads |
@@ -605,7 +625,7 @@ guards the reductions documented in
 - **Save**: `buildSessionResult()` in `sessionUtils.ts` serializes all state (config, contingency, actions with status tags, combinations) -> `POST /api/save-session` writes to disk
 - **Load**: `POST /api/load-session` reads `session.json` -> frontend restores all state without re-simulating actions
 - **Output folder**: `<output_folder>/costudy4grid_session_<contingency>_<timestamp>/` contains `session.json` + overflow PDF
-- **Interaction logging**: Every user interaction is logged as a timestamped, replay-ready event via `interactionLogger`. Saved as `interaction_log.json` alongside `session.json`.
+- **Interaction logging**: Every gesture and every answer of the server is logged as a timestamped, replay-ready event via `interactionLogger` (`utils/screenLog.ts`, `utils/serverAnswers.ts`). Saved as `interaction_log.json` alongside `session.json`. `scripts/log_replay/replay.py` redoes the session from it and films the screen; run `check_replay.py` after a change to the interface or to the log.
 - See `docs/features/save-results.md` for session save/load, `docs/features/interaction-logging.md` for the replay contract, and `docs/features/action-overview-diagram.md` for the actions overview (pins on the N-1 network — the Overflow Analysis & Actions tab's Geo view)
 
 ### SVG Visualization

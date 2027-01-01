@@ -16,9 +16,9 @@ const RELABEL_MARKS = '[data-feeder-relabel], [data-feeder-nav]';
 /**
  * Relabel SLD branch feeders with the far-end VL name (Issue 1) AND wrap every
  * remaining long feeder NAME (generators / loads / unmatched branches) so the
- * names stop overlapping at the substation extremities. Owns the
- * render-every-time + self-gate so a pan reconciliation that drops either pass
- * re-applies it, mirroring the other SldOverlay label passes.
+ * names stop overlapping at the substation extremities. Runs every render and
+ * self-gates, so another diagram gets both, mirroring the other SldOverlay
+ * label passes.
  */
 export function useSldFeederRelabel(
     bodyRef: RefObject<HTMLDivElement | null>,
@@ -44,8 +44,8 @@ export function useSldFeederRelabel(
         });
         const relabelPresent = container.querySelector(RELABEL_MARKS) !== null;
         const wrapPresent = container.querySelector('[data-feeder-wrap]') !== null;
-        // Re-run when the inputs changed, or when a reconciliation dropped the
-        // marks we last produced (the DOM diverged from our recorded state).
+        // Re-run when the inputs changed, or when the marks we last produced
+        // are gone (the DOM diverged from our recorded state).
         const consistent =
             stateRef.current.relabel === relabelPresent &&
             stateRef.current.wrap === wrapPresent;

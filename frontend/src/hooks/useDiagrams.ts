@@ -20,20 +20,22 @@ import { useOverflowLayout } from './useOverflowLayout';
 import { useActionDiagramCache } from './useActionDiagramCache';
 import type { DiagramData, ViewBox, MetadataIndex, TabId, VlOverlay, SldTab, AnalysisResult, ActionDetail, FlowMetric } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
+import { recordStreamPart } from '../utils/serverAnswers';
 import { fitBoxInBand, getDiagramOccluder, visibleBand } from '../utils/diagramOcclusion';
-import { hasOtherScreen, tablesBesideApp } from '../utils/screens';
+import { openWindows, recordOn } from '../utils/screenLog';
+import { appMachine, hasOtherScreen, tablesBesideApp } from '../utils/screens';
 import { getSmoothPanZoomMode } from '../utils/smoothPanZoom';
 import { combinedParts, topologiesOf } from '../utils/combinations';
+import { keptView } from './useKeptState';
 import { useSldOverlay } from './useSldOverlay';
 
-const roundUnit = (v: number) => Math.round(v * 100) / 100;
-
 // A wheel / drag view settled on an NAD tab — logged as `diagram_view_settled`
-// (the zoom buttons log zoom_in / zoom_out / zoom_reset themselves).
+// (the zoom buttons log zoom_in / zoom_out / zoom_reset themselves). To the
+// last digit: the values drawn over the diagram are laid out from it.
 const viewSettledLogging = (tab: TabId) => ({
-  onGestureSettled: (vb: ViewBox) => interactionLogger.record('diagram_view_settled', {
-    tab, x: roundUnit(vb.x), y: roundUnit(vb.y), w: roundUnit(vb.w), h: roundUnit(vb.h),
-  }),
+  onGestureSettled: (vb: ViewBox, container: HTMLElement) => recordOn(container, () => interactionLogger.record('diagram_view_settled', {
+    tab, x: vb.x, y: vb.y, w: vb.w, h: vb.h,
+  })),
 });
 /** The view every study opens in: a new study resets to it (`resetViewDefaults`). */
 export const VIEW_DEFAULTS = {
@@ -380,10 +382,13 @@ export function useDiagrams(
     setShowValues(VIEW_DEFAULTS.showValues);
     setShowVoltageLevelNames(VIEW_DEFAULTS.showVoltageLevelNames);
     setContingencyPinsOverride(null);
+    // No tab glows for what the study before had ready.
+    setN1Pending(false);
+    setActionPending(false);
     setViewResetGeneration(g => g + 1);
     // The study's log then says which view it starts from — the defaults,
-    // and the preferences that outlive a study (theme, pan/zoom rendering,
-    // sidebar, detached windows).
+    // the preferences that outlive a study (theme, pan/zoom rendering,
+    // sidebar, detached windows…), and the windows it is seen in.
     interactionLogger.record('view_state', {
       view_mode: VIEW_DEFAULTS.viewMode,
       sld_overflow_graph: VIEW_DEFAULTS.sldOverflowGraph,
@@ -398,6 +403,9 @@ export function useDiagrams(
       sld_in_detached_window: sldInDetachedWindowRef.current,
       tables_beside_app: tablesBesideApp(),
       other_screen: hasOtherScreen(),
+      kept: keptView(),
+      windows: openWindows(),
+      machine: appMachine(),
     });
   }, []);
 
@@ -598,6 +606,9 @@ export function useDiagrams(
 
     if (actionId !== null) {
       interactionLogger.record('action_selected', { action_id: actionId });
+    } else if (selectedActionId !== null) {
+      // The ✕ of the Remedial action tab.
+      interactionLogger.record('action_deselected', { previous_action_id: selectedActionId });
     }
     setSelectedActionId(actionId);
     // A simulation that lands while the operator looks at the pins —
@@ -713,6 +724,7 @@ export function useDiagrams(
           let streamErr: string | null = null;
           for await (const raw of parseNdjsonStream(response)) {
             const event = raw as Record<string, unknown>;
+            if (typeof event.type === 'string') recordStreamPart('simulate-and-variant-diagram', event.type);
             if (event.type === 'metrics') {
               const simRes = event as unknown as {
                 description_unitaire: string;

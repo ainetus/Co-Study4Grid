@@ -14,6 +14,7 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { DEFAULT_REVEAL_STEP } from '../utils/feedEntries';
 import { DEFAULT_SITE_MIN_MW, siteMinMw } from '../utils/contextMapGeometry';
 import { primeOtherScreen, setTablesBesideApp as publishTablesBesideApp } from '../utils/screens';
+import { useKeptState } from './useKeptState';
 
 export interface SettingsState {
   configFilePath: string;
@@ -186,7 +187,9 @@ export function useSettings(): SettingsState {
   const [actionDictStats, setActionDictStats] = useState<{ reco: number; disco: number; pst: number; open_coupling: number; close_coupling: number; total: number } | null>(null);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<'recommender' | 'configurations' | 'paths'>('paths');
+  // The dialog stays there while the study it applies loads: a log that starts then says on which tab.
+  const [settingsTab, setSettingsTab] = useKeptState<'recommender' | 'configurations' | 'paths'>(
+    isSettingsOpen ? 'settings_tab' : undefined, 'paths');
   const [settingsBackup, setSettingsBackup] = useState<SettingsBackup | null>(null);
 
   const configLoadedRef = useRef(false);
@@ -437,7 +440,7 @@ export function useSettings(): SettingsState {
     setSettingsBackup(createCurrentBackup());
     setSettingsTab(tab);
     setIsSettingsOpen(true);
-  }, [createCurrentBackup]);
+  }, [createCurrentBackup, setSettingsTab]);
 
   const handleCloseSettings = useCallback(() => {
     interactionLogger.record('settings_cancelled');
@@ -563,7 +566,7 @@ export function useSettings(): SettingsState {
     recommenderModel, computeOverflowGraph, availableModels,
     linesMonitoringPath, monitoredLinesCount, totalLinesCount, showMonitoringWarning, monitoringFactor, preExistingOverloadThreshold, pypowsyblFastMode,
     actionDictFileName, actionDictStats,
-    isSettingsOpen, settingsTab, settingsBackup,
+    isSettingsOpen, settingsTab, setSettingsTab, settingsBackup,
     configFilePath, changeConfigFilePath,
     pickSettingsPath, handleOpenSettings, handleCloseSettings, buildConfigRequest, configRequestFromUserConfig, applyConfigResponse, studyGeneration, createCurrentBackup
   ]);

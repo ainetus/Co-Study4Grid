@@ -898,7 +898,8 @@ a hard ceiling at 250: any growth past that fails the gate.
 
 ### 15.2 Typed postMessage envelope (frontend)
 
-`frontend/src/types.ts` gained a discriminated-union envelope for
+`frontend/src/types.ts` gained a discriminated-union envelope
+(`frontend/src/overflowMessages.ts` since 2027) for
 the iframe ↔ parent postMessage bridge between the React shell and
 the interactive overflow viewer:
 

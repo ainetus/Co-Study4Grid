@@ -221,7 +221,9 @@ expert_backend/
 │   │                              # halo. Served once per file (cache); raw
 │   │                              # layout if dot fails
 │   ├── overflow_graph_model.py    # The overflow graph as data for the Geo view
-│   │                              # (GET /api/overflow-graph, overflow_graph_api.py)
+│   │                              # (GET /api/overflow-graph, overflow_graph_api.py);
+│   │                              # in_steady_order: its nodes and lines in the
+│   │                              # same order in every process
 │   ├── overflow_readability.py    # <style>+<script> the overlay injects:
 │   │                              # report threshold, passive-chain folding,
 │   │                              # app font, label outlines; DELTA_* palette
@@ -233,6 +235,12 @@ expert_backend/
 │   │                              # to the whole graph after a node selection
 │   │                              # (empty space, the node again, Show all chip,
 │   │                              # Clear selection); a pan is not a click
+│   ├── overflow_gestures.py       # <script> the overlay injects: every gesture
+│   │                              # made in the viewer told to the app, for its
+│   │                              # interaction log (where, on what, what moves
+│   │                              # the view or the sidebar)
+│   ├── versions.py                # The packages the server calculates with —
+│   │                              # /api/config's answer, config_loaded.versions
 │   ├── overflow_overlay.py        # PR #116 (0.7.0) — pin / filter overlay
 │   │                              # injector for the interactive HTML overflow
 │   │                              # viewer. `inject_overlay(html)` grafts the
@@ -600,7 +608,8 @@ follow-ups in
   `context_map_service.reset()` alongside `recommender_service.reset()`). It
   never raises; the map itself is built lazily by the first
   `GET /api/context-map`, which may arrive while `update_config` is still
-  running (the frontend polls early and tells studies apart by `capture_id`).
+  running (the frontend polls early and knows its study by the `load_id` it
+  sent with the config).
   See `docs/features/context-tab.md`.
 
 - **Re-load** (any subsequent `/api/config`): `recommender_service.reset()`

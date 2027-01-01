@@ -15,10 +15,14 @@ import { useSldFeederNav } from '../hooks/useSldFeederNav';
 import { useSldInjectionNameButtons } from '../hooks/useSldInjectionNameButtons';
 import { useSldFlowVisuals } from '../hooks/useSldFlowVisuals';
 import { useOverflowGraph } from '../hooks/useOverflowGraph';
+import { useFramePlaceLog } from '../hooks/useFramePlaceLog';
 import { overflowReportsOf } from '../utils/svg/overflowGeo';
 import { sldStateActionId } from '../hooks/useSldOverlay';
 import { colors } from '../styles/tokens';
 import { SLD, SLD_ABOVE_TABLE_Z, bringToFront, sldAboveTable, subscribeOcclusion } from '../utils/diagramOcclusion';
+import { interactionLogger } from '../utils/interactionLogger';
+import { onReplay } from '../utils/replay';
+import { recordOn } from '../utils/screenLog';
 import SldEditPanel from './SldEditPanel';
 import ActionName from './ActionName';
 import CopyIdButton from './CopyIdButton';
@@ -187,6 +191,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     displayName,
     inDetachedWindow = false,
 }) => {
+    const frameRef = useRef<HTMLDivElement>(null);
     const overlayBodyRef = useRef<HTMLDivElement>(null);
     // True once a press-drag has moved the pointer beyond a small slop
     // radius — used to tell a deliberate switch click apart from a
@@ -199,6 +204,11 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     // target the baseline SVG) are suppressed.
     const previewActive = !!previewSvg;
     const activeSvg = previewSvg ?? vlOverlay.svg;
+    // One object as long as the diagram is the same: given another, React 19
+    // writes the HTML again at every render — what the passes below painted
+    // on it goes, and so does the click whose press an answer comes under:
+    // the browser makes none of an element replaced before the release.
+    const drawing = useMemo(() => ({ __html: activeSvg ?? '' }), [activeSvg]);
     const activeMetadata = previewMetadata ?? vlOverlay.sldMetadata;
     const [overlayPos, setOverlayPos] = useState(inDetachedWindow ? OPEN_POS_DETACHED : OPEN_POS);
     // In front of the floating table windows when it opens (often from the
@@ -212,12 +222,29 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     // SVG-identity layout effect reads it, it still mirrors the transform
     // the SVG is currently rendered with (auto-size hasn't run yet).
     const overlayTransformRef = useRef(overlayTransform);
-    useEffect(() => { overlayTransformRef.current = overlayTransform; }, [overlayTransform]);
+    // Zoomed or panned by hand — not fitted to a new diagram: logged.
+    const viewMovedRef = useRef(false);
+    useEffect(() => {
+        overlayTransformRef.current = overlayTransform;
+        const body = overlayBodyRef.current;
+        if (!viewMovedRef.current || !body) return;
+        viewMovedRef.current = false;
+        const { scale, tx, ty } = overlayTransform;
+        recordOn(body, () => interactionLogger.recordSettled('sld_view_settled', { scale, tx, ty }));
+    }, [overlayTransform]);
+    useEffect(() => {
+        const body = overlayBodyRef.current;
+        return body ? onReplay<{ scale: number; tx: number; ty: number }>(body, 'cs4g:set-view', view => {
+            viewMovedRef.current = true;
+            setOverlayTransform(view);
+        }) : undefined;
+    }, []);
     // Auto-computed overlay window size (fits the VL diagram on open). Null
     // until the first SVG is measured → falls back to the default size. Only
     // re-set when a NEW diagram loads, so a manual resize (resize: both)
     // persists between renders.
     const [overlaySize, setOverlaySize] = useState<{ w: number; h: number } | null>(null);
+    useFramePlaceLog(frameRef, true, overlayPos, overlaySize);
     const autoSizedKeyRef = useRef<string>('');
     // Open injection editor: the clicked load / generator + a body-relative
     // (untransformed) anchor for the floating ``SldInjectionPopover``.
@@ -302,9 +329,9 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
     //
     // Uses `useLayoutEffect` with no deps (runs after every render) plus a
     // signature-based guard so we only rewrite the DOM when the highlight
-    // inputs actually change, BUT we also detect when the clones have been
-    // wiped out from under us (e.g. when the pan transform causes React to
-    // reconcile the innerHTML div and replace its children) and re-apply.
+    // inputs actually change, BUT we also detect when the clones are gone —
+    // another diagram, or flow values painted again, which the clones copy
+    // (`useSldFlowVisuals` removes them) — and re-apply.
     const appliedSigRef = useRef<string>('');
     useLayoutEffect(() => {
         const container = overlayBodyRef.current;
@@ -314,8 +341,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
         // Compute a signature that summarises what SHOULD be highlighted
         // right now. If the signature hasn't changed AND the clones are
         // still in the DOM, there is nothing to do. If the signature is
-        // the same but the clones are missing (pan reconciliation ate
-        // them), re-apply.
+        // the same but the clones are missing, re-apply.
         const actionDetailForSig = stateActionDetail;
         // Overloaded lines to halo: the very lists the NAD halos read
         // (utils/overloadHighlights), so the SLD and the NAD agree. N-1
@@ -462,6 +488,9 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             const clone = el.cloneNode(true) as SVGGraphicsElement;
             clone.removeAttribute('id');
             clone.querySelectorAll('[id]').forEach(child => child.removeAttribute('id'));
+            // A halo is of the shapes: names, values and what the passes
+            // below hung on them stay the original's.
+            clone.querySelectorAll('text, title, .sld-injection-name-btn').forEach(child => child.remove());
             clone.classList.add('sld-highlight-clone', highlightClass);
             el.parentNode?.insertBefore(clone, el);
             el.classList.add(highlightClass + '-original');
@@ -645,9 +674,8 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
 
         // No deps on purpose: this layoutEffect intentionally runs after
         // every render and self-gates via `appliedSigRef` + `clonesExist`.
-        // That way, if React reconciles the innerHTML container during a
-        // pan and drops the clones, we immediately replant them instead
-        // of waiting for a tab switch to re-trigger the effect.
+        // That way, whatever drops the clones, we immediately replant them
+        // instead of waiting for a tab switch to re-trigger the effect.
     });
 
     // Repaint pending switch toggles whenever the override map or the
@@ -881,8 +909,8 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             // Near-miss: snap to the closest editable switch within
             // SNAP_PX (breakers are the small targets that need this;
             // load / gen glyphs are large enough for an exact hit).
-            // Resolve elements fresh on each click — a pan reconciliation
-            // can replace the inner SVG nodes, so cached references go stale.
+            // Resolve elements fresh on each click — another diagram
+            // replaces the inner SVG nodes, so cached references go stale.
             if (!canSwitch) return;
             const elMap = new Map<string, Element>();
             container.querySelectorAll('[id]').forEach(el => elMap.set(el.id, el));
@@ -922,6 +950,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             const rect = el.getBoundingClientRect();
             const cx = e.clientX - rect.left;
             const cy = e.clientY - rect.top;
+            viewMovedRef.current = true;
             setOverlayTransform(prev => {
                 const s = Math.max(0.1, Math.min(10, prev.scale * factor));
                 return { scale: s, tx: cx - (cx - prev.tx) * (s / prev.scale), ty: cy - (cy - prev.ty) * (s / prev.scale) };
@@ -956,6 +985,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
             if (Math.abs(ev.clientX - x0) > 3 || Math.abs(ev.clientY - y0) > 3) {
                 panMovedRef.current = true;
             }
+            viewMovedRef.current = true;
             setOverlayTransform(prev => ({ ...prev, tx: tx0 + ev.clientX - x0, ty: ty0 + ev.clientY - y0 }));
         };
         const onUp = () => { ownerWindow.removeEventListener('mousemove', onMove); ownerWindow.removeEventListener('mouseup', onUp); };
@@ -965,6 +995,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
 
     return (
         <div
+            ref={frameRef}
             data-testid="sld-overlay"
             data-vl-name={vlOverlay.vlName}
             onPointerDownCapture={() => bringToFront(SLD)}
@@ -1067,7 +1098,7 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                             transformOrigin: '0 0',
                             transform: `translate(${overlayTransform.tx}px,${overlayTransform.ty}px) scale(${overlayTransform.scale})`,
                             padding: '4px',
-                        }} dangerouslySetInnerHTML={{ __html: activeSvg }} />
+                        }} dangerouslySetInnerHTML={drawing} />
                 )}
                 {previewLoading && (
                     <div data-testid="sld-preview-loading" style={{

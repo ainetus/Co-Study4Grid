@@ -9,6 +9,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { TabId } from '../types';
 import { colors } from '../styles/tokens';
 import { isInCrossOriginFrame, notifyDetachNeedsOwnTab } from '../utils/embedding';
+import { onReplay } from '../utils/replay';
+import { watchWindow } from '../utils/screenLog';
 
 /** Resolve the opener's current theme ('dark' | 'light'). */
 function currentTheme(): 'dark' | 'light' {
@@ -184,7 +186,8 @@ export function useDetachedTabs(
             return null;
         }
 
-        const popup = window.open('', `costudy4grid_tab_${tabId}`, DEFAULT_POPUP_FEATURES);
+        const name = `costudy4grid_tab_${tabId}`;
+        const popup = window.open('', name, DEFAULT_POPUP_FEATURES);
         if (!popup) {
             onPopupBlockedRef.current?.();
             return null;
@@ -204,11 +207,16 @@ export function useDetachedTabs(
         const handleClose = () => pruneTab(tabId);
         popup.addEventListener('pagehide', handleClose);
         popup.addEventListener('beforeunload', handleClose);
+        watchWindow(popup, name);
 
         const entry: DetachedTabEntry = { window: popup, mountNode };
         setDetachedTabs(prev => ({ ...prev, [tabId]: entry }));
         return entry;
     }, [pruneTab]);
+
+    // A window detached for an earlier study is still there when a log starts.
+    useEffect(() => onReplay<{ detached_tabs?: TabId[] }>(window, 'cs4g:set-kept',
+        ({ detached_tabs = [] }) => detached_tabs.forEach(tabId => detach(tabId))), [detach]);
 
     // Keep open popups in sync with live theme toggles (QW19): observe the
     // opener's <html> data-theme and mirror every change onto each popup

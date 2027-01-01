@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { buildMountNode, cloneStylesIntoPopup, mirrorTheme, type DetachedTabEntry } from './useDetachedTabs';
 import { isInCrossOriginFrame, notifyDetachNeedsOwnTab } from '../utils/embedding';
 import { notifyError } from '../utils/notifications';
+import { watchWindow } from '../utils/screenLog';
 import { popupFeatures, type ScreenArea } from '../utils/screens';
 
 const POPUP_SIZE = { width: 1400, height: 760 };
@@ -87,6 +88,7 @@ export function useDetachedWindow({ name, title, onClosedByUser }: {
         const next: DetachedTabEntry = { window: popup, mountNode: buildMountNode(popup.document) };
         popup.addEventListener('pagehide', () => gone(popup));
         popup.addEventListener('beforeunload', () => gone(popup));
+        watchWindow(popup, name);
         entryRef.current = next;
         setEntry(next);
         return true;

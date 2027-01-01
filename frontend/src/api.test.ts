@@ -7,7 +7,9 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import axios from 'axios';
-import { api } from './api';
+import { api, LOGGED_CALLS, SILENT_CALLS } from './api';
+import type { ConfigRequest } from './types';
+import { onStudyLoad } from './utils/studyLoadSignal';
 
 vi.mock('axios');
 const mockedAxios = vi.mocked(axios, true);
@@ -15,6 +17,13 @@ const mockedAxios = vi.mocked(axios, true);
 describe('api client', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    it('says of every call whether the interaction log dates its answers', () => {
+        const listed = [...Object.keys(LOGGED_CALLS), ...SILENT_CALLS];
+        // One list or the other, never both: a new call shows something new, or not.
+        expect([...listed].sort()).toEqual(Object.keys(api).sort());
+        expect(new Set(listed).size).toBe(listed.length);
     });
 
     describe('updateConfig', () => {
@@ -37,9 +46,23 @@ describe('api client', () => {
             const result = await api.updateConfig(config);
             expect(mockedAxios.post).toHaveBeenCalledWith(
                 'http://127.0.0.1:8000/api/config',
-                config,
+                { ...config, load_id: expect.any(String) },
             );
             expect(result).toEqual({ status: 'success' });
+        });
+
+        it('names each load, for the page to know the map of the study it loads', async () => {
+            const heard: [string, string][] = [];
+            const stop = onStudyLoad((phase, loadId) => { heard.push([phase, loadId]); });
+            const config = { network_path: '/n', action_file_path: '/a' } as ConfigRequest;
+            mockedAxios.post.mockResolvedValueOnce({ data: {} });
+            await api.updateConfig(config);
+            mockedAxios.post.mockRejectedValueOnce(new Error('refused'));
+            await expect(api.updateConfig(config)).rejects.toThrow('refused');
+            stop();
+            const [first, second] = mockedAxios.post.mock.calls.map(([, body]) => (body as ConfigRequest & { load_id: string }).load_id);
+            expect(heard).toEqual([['start', first], ['loaded', first], ['start', second], ['failed', second]]);
+            expect(first).not.toBe(second);
         });
     });
 

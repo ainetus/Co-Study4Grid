@@ -16,7 +16,8 @@
  * part of `api`) so suites that mock `api` wholesale are unaffected.
  */
 export type StudyLoadPhase = 'start' | 'loaded' | 'failed';
-type Listener = (phase: StudyLoadPhase) => void;
+/** `loadId`: the `load_id` of that config, which the study's map carries. */
+type Listener = (phase: StudyLoadPhase, loadId: string) => void;
 
 const listeners = new Set<Listener>();
 
@@ -26,6 +27,6 @@ export const onStudyLoad = (listener: Listener): (() => void) => {
     return () => { listeners.delete(listener); };
 };
 
-export const signalStudyLoad = (phase: StudyLoadPhase): void => {
-    listeners.forEach(l => l(phase));
+export const signalStudyLoad = (phase: StudyLoadPhase, loadId: string): void => {
+    listeners.forEach(l => l(phase, loadId));
 };

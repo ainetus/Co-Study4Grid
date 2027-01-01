@@ -71,7 +71,7 @@ const ReloadSessionModal: React.FC<ReloadSessionModalProps> = ({
           From: {outputFolderPath}
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '10px 20px' }}>
+        <div data-testid="reload-session-list" style={{ flex: 1, overflowY: 'auto', padding: '10px 20px' }}>
           {sessionListLoading ? (
             <div style={{ padding: '30px', textAlign: 'center', color: colors.textTertiary }}>
               Loading sessions...

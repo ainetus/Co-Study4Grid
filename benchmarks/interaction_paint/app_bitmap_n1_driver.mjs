@@ -26,7 +26,7 @@ window.__holdDrag=(d)=>{const c=[...document.querySelectorAll('.svg-container')]
 log('mode:', await evalJs(`window.__setMode('bitmap')`, true));
 
 // Select contingency + trigger (react-select then Trigger button).
-await evalJs(`(()=>{const inp=document.querySelector('#react-select-3-input');if(!inp)return;inp.focus();const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;s.call(inp,${JSON.stringify(BRANCH)});inp.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+await evalJs(`(()=>{const inp=document.querySelector('#react-select-contingency-input');if(!inp)return;inp.focus();const s=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set;s.call(inp,${JSON.stringify(BRANCH)});inp.dispatchEvent(new Event('input',{bubbles:true}));})()`);
 await sleep(1300);
 await evalJs(`(()=>{const o=document.querySelector('[class*=cs4g-contingency__option]');if(o){o.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));o.click();}})()`);
 await sleep(600);

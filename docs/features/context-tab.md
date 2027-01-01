@@ -456,7 +456,8 @@ with each study (`key = capture_id`). The pure parts are `unitFilieres`,
 `siteLoad`, `drawnUnits`, `toggleFiliere` and `soloFiliere`
 (`utils/contextMapGeometry.ts`). Each gesture is logged as
 `context_filter_changed` with the types it leaves shown and the least load (a
-drag of the slider once, 400 ms after its last move).
+drag of the slider once, 400 ms after its last move). What the pointer reads on
+the map — a region's card — is logged too, as `pointer_rested`.
 
 ## Matched power plants (untyped networks)
 
@@ -557,9 +558,10 @@ When fewer than two zones can be placed on the ground, there is no map at all
   the next capture. Payload ~100 kB, gzipped to ~25 kB.
 - The frontend does not wait for `/api/config` to answer: `api.updateConfig`
   emits a study-load signal (`utils/studyLoadSignal.ts`) and `useContextMap`
-  polls the map meanwhile, accepting it only once its **`capture_id`** differs
-  from the map on screen (the backend keeps serving the previous study's map
-  until its reset). `useSettings.studyGeneration`, bumped by
+  polls the map meanwhile, accepting only the one that carries the **`load_id`**
+  sent with that config. The backend keeps serving the previous study's map
+  until its reset, and the page may know nothing of that study: it was refreshed
+  since, or the last load was refused. `useSettings.studyGeneration`, bumped by
   `applyConfigResponse`, confirms it afterwards (a no-op when already shown).
 - The consignations are detected in that same capture (~0.25 s more on the
   French THT grid, see *Network layers*); the network outline is built and read
@@ -571,7 +573,7 @@ When fewer than two zones can be placed on the ground, there is no map at all
 
 | Endpoint | Returns |
 |----------|---------|
-| `GET /api/context-map` | `ContextMapData` (`types.ts`): `available` (`true`), `mesh`, `home`, `frame`, `bounds` `[x, y, w, h]`, `georef`, `flows_available`, `case_date`, `capture_id`, `basemap`, `country_labels`, `zones`, `flows`, `nuclear`, `consignations` (`{items, total}`, see *Network layers*), `plant_source` (the plant database credited when matched types are used, else `null`), `situation` (`{at_utc, dispatch, sources}` of a rebuilt real hour, else `null`), `totals`. Every position is already projected (`x = lon·cos(lat0)`, `y = −lat`). A network without the prerequisite gets `ContextMapUnavailable`: `{available: false, unavailable_reason, mesh, case_date, capture_id}`. 404 before a study is loaded. |
+| `GET /api/context-map` | `ContextMapData` (`types.ts`): `available` (`true`), `mesh`, `home`, `frame`, `bounds` `[x, y, w, h]`, `georef`, `flows_available`, `case_date`, `capture_id`, `load_id` (the one of the `/api/config` that loaded the network), `basemap`, `country_labels`, `zones`, `flows`, `nuclear`, `consignations` (`{items, total}`, see *Network layers*), `plant_source` (the plant database credited when matched types are used, else `null`), `situation` (`{at_utc, dispatch, sources}` of a rebuilt real hour, else `null`), `totals`. Every position is already projected (`x = lon·cos(lat0)`, `y = −lat`). A network without the prerequisite gets `ContextMapUnavailable`: `{available: false, unavailable_reason, mesh, case_date, capture_id}`. 404 before a study is loaded. |
 | `GET /api/context-map/sites?min_mw=200` | `ContextMapSites` (`types.ts`): `{min_mw, total, capture_id, plants, units}` — the production sites of `min_mw` MW (0 – 1 000 000, default 200) of capacity or more, in the shapes of the nuclear layer: `plants` (`id` `<substation>\|<type>`, `name`, `filiere`, `x`, `y`, `r`, `units`, `running`, `production`, `capacity`, `capacity_source` `pmax` / `database` / `output`, `matched`) and `units` (`id`, `name`, `plant`, `x`, `y`, `running`, `p`, `pmax`, `level`); `total` counts them all, `plants` the 2 000 largest at most. Gzipped. 404 before a study is loaded, 422 for a threshold out of range. |
 | `GET /api/context-map/network` | `ContextMapNetwork`: `{segments: {"400 kV": [[x1, y1, x2, y2], …], "225 kV": […]}, capture_id}` — the network outline in the map's frame, ~100 m precision. Gzipped. 404 before a study is loaded. |
 | `POST /api/context-map/elements` `{element_ids}` | `{elements: ContextMapElement[]}` — `points` (voltage-level positions, `null` without georeference), `zone_points`, `zones`, `kind`, `name`. At most 500 ids. |

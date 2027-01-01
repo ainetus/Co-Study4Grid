@@ -52,6 +52,16 @@ describe('AppSidebar', () => {
         expect(screen.queryByText('⚡ Select Contingency')).not.toBeInTheDocument();
     });
 
+    it('names its field the same from one study to the next', () => {
+        // The interaction log calls it by its id.
+        const { rerender } = render(<AppSidebar {...baseProps} />);
+        const name = screen.getByRole('combobox').id;
+        rerender(<AppSidebar {...baseProps} branches={[]} />);
+        rerender(<AppSidebar {...baseProps} />);
+        expect(name).toBe('react-select-contingency-input');
+        expect(screen.getByRole('combobox').id).toBe(name);
+    });
+
     describe('Collapse mode', () => {
         it('renders a thin strip with an expand button when collapsed=true', () => {
             const onToggleCollapsed = vi.fn();

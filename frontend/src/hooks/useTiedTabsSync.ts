@@ -5,8 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { TabId, ViewBox } from '../types';
+import { useKeptState } from './useKeptState';
 import type { usePanZoom } from './usePanZoom';
 import { interactionLogger } from '../utils/interactionLogger';
 
@@ -49,6 +50,8 @@ export interface PZMap {
 const PZ_TABS = ['n', 'contingency', 'action', 'overflow'] as const;
 type PZTab = typeof PZ_TABS[number];
 
+const NONE_TIED: readonly TabId[] = [];
+
 export interface UseTiedTabsSyncResult {
     /** Which detached tabs are currently tied to the main window. */
     tiedTabs: Set<TabId>;
@@ -74,7 +77,8 @@ export function useTiedTabsSync(
     activeTab: TabId,
     detachedTabs: Partial<Record<TabId, unknown>>,
 ): UseTiedTabsSyncResult {
-    const [tiedTabs, setTiedTabs] = useState<Set<TabId>>(() => new Set());
+    const [tied, setTied] = useKeptState<readonly TabId[]>('tied_tabs', NONE_TIED);
+    const tiedTabs = useMemo(() => new Set(tied), [tied]);
     // Guard: set to true just before we call setViewBox from the
     // mirroring effect so that the next effect run (triggered by
     // the mirrored viewBox update) skips re-mirroring and breaks
@@ -97,38 +101,21 @@ export function useTiedTabsSync(
     const prevTiedRef = useRef<Set<TabId>>(new Set());
 
     const tie = useCallback((tabId: TabId) => {
-        setTiedTabs(prev => {
-            if (prev.has(tabId)) return prev;
-            const next = new Set(prev);
-            next.add(tabId);
-            interactionLogger.record('tab_tied', { tab: tabId });
-            return next;
-        });
-    }, []);
+        if (tiedTabs.has(tabId)) return;
+        interactionLogger.record('tab_tied', { tab: tabId });
+        setTied(prev => [...prev, tabId]);
+    }, [tiedTabs, setTied]);
 
     const untie = useCallback((tabId: TabId) => {
-        setTiedTabs(prev => {
-            if (!prev.has(tabId)) return prev;
-            const next = new Set(prev);
-            next.delete(tabId);
-            interactionLogger.record('tab_untied', { tab: tabId });
-            return next;
-        });
-    }, []);
+        if (!tiedTabs.has(tabId)) return;
+        interactionLogger.record('tab_untied', { tab: tabId });
+        setTied(prev => prev.filter(t => t !== tabId));
+    }, [tiedTabs, setTied]);
 
     const toggleTie = useCallback((tabId: TabId) => {
-        setTiedTabs(prev => {
-            const next = new Set(prev);
-            if (next.has(tabId)) {
-                next.delete(tabId);
-                interactionLogger.record('tab_untied', { tab: tabId });
-            } else {
-                next.add(tabId);
-                interactionLogger.record('tab_tied', { tab: tabId });
-            }
-            return next;
-        });
-    }, []);
+        if (tiedTabs.has(tabId)) untie(tabId);
+        else tie(tabId);
+    }, [tiedTabs, tie, untie]);
 
     const isTied = useCallback((tabId: TabId) => tiedTabs.has(tabId), [tiedTabs]);
 

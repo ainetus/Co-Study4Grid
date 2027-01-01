@@ -130,6 +130,10 @@ pipelines; see §§19–20 of the analysis doc.
 - Keep PRs focused. One logical change per PR.
 - Run `pytest`, `npm run test`, `npm run lint`, and
   `python scripts/check_code_quality.py` before opening a PR.
+- After a change to the interface, run `python scripts/log_replay/check_replay.py`:
+  every session must still be replayed from its log, screens included. What a
+  new control, view or window needs for that is in
+  [`docs/features/interaction-logging.md`](./docs/features/interaction-logging.md#when-the-interface-changes).
 - Update [`docs/architecture/code-quality-analysis.md`](./docs/architecture/code-quality-analysis.md)
   when a fix resolves a documented issue.
 

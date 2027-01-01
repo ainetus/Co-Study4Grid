@@ -36,6 +36,8 @@ from the code.
                       │   ▲ cs4g:overflow-filter-changed            │
                       │   ▲ cs4g:overflow-layer-toggled             │
                       │   ▲ cs4g:overflow-node-double-clicked       │
+                      │   ▲ cs4g:gesture / -done, cs4g:pointer      │
+                      │   ▲ cs4g:view-changed, cs4g:scrolled        │
                       │   ▲ cs4g:overlay-ready                      │
 ┌─────────────────────▼──────────────────────────────────────────────┐
 │ Backend dynamic GET /results/pdf/{filename}: replaces the static    │
@@ -1104,7 +1106,12 @@ parent React app, where they're recorded by `interactionLogger`
 
 | Wire-format type                   | Interaction event                | Payload fields              |
 |------------------------------------|----------------------------------|-----------------------------|
-| `cs4g:overlay-ready`               | (handshake — not logged)         | —                           |
+| `cs4g:overlay-ready`               | `server_answered` (`request: 'results/pdf'`) | `title`, the page's heading |
+| `cs4g:gesture`, `cs4g:gesture-done` | the `gesture` of what comes between them; a generic event (`control_clicked`, `pointer_rested`, …) when nothing does | `gesture`, `label`, `tooltip` |
+| `cs4g:pointer`                     | the `way` of the next gesture; the `along` of the drag under way (`dragging`) | `time`, `at`, `elsewhere`, `turns`, `aside`, `dragging` |
+| `cs4g:dragged`                     | the end of that drag: its `held` | `mover`                     |
+| `cs4g:view-changed`                | `overflow_graph_view_settled`    | `x`, `y`, `w`, `h`, `mover` |
+| `cs4g:scrolled`                    | `scroll_settled`                 | `area`, `top`, `left`, `mover` |
 | `cs4g:pin-clicked`                 | `overflow_pin_clicked`           | `actionId`                  |
 | `cs4g:pin-double-clicked`          | `overflow_pin_double_clicked`    | `actionId`, `substation`    |
 | `cs4g:overflow-unsimulated-pin-double-clicked` | `overview_unsimulated_pin_simulated` | `action_id` |
@@ -1114,6 +1121,13 @@ parent React app, where they're recorded by `interactionLogger`
 | `cs4g:overflow-filter-changed`     | `overview_filter_changed`        | `kind: 'overflow_iframe'`   |
 | `cs4g:overflow-pins-toggled`       | `overflow_pins_toggled`          | `enabled`                   |
 | (parent layout control)            | `overflow_layout_mode_toggled`   | `to`                        |
+
+The gestures, the view and the scrolls come from
+`services/overflow_gestures.py`: the parent cannot
+listen to the frame, so its page tells every gesture made in it, where a click
+or a drag was made and what the pointer rested on. `mover` is the wheel or the
+drag that moves the view or the sidebar. See
+[`interaction-logging.md` § Gestures on screen](interaction-logging.md#gestures-on-screen).
 
 Parent-only emitter:
 - `overflow_pin_double_clicked` is logged only when
@@ -1135,7 +1149,8 @@ enforce these field sets.
 | `alphaDeesp/core/interactive_html.py` | Layer-index builder, section grouping, JS template, CTM-safe SVG-edge-id alignment. |
 | `expert_backend/main.py` | Dynamic `GET /results/pdf/{filename}` route + path-traversal guard. |
 | `expert_backend/services/overflow_overlay.py` | `inject_overlay` + the entire overlay JS payload (filters panel, pin layer, click handlers, message router). |
-| `expert_backend/overflow_graph_api.py`, `expert_backend/services/overflow_graph_model.py` | `GET /api/overflow-graph`: the graph as data for the Geo view (§ 4). |
+| `expert_backend/services/overflow_gestures.py` | The gestures made in the iframe, told to the parent for the interaction log (§ 8). |
+| `expert_backend/overflow_graph_api.py`, `expert_backend/services/overflow_graph_model.py` | `GET /api/overflow-graph`: the graph as data for the Geo view (§ 4). `in_steady_order`: its nodes and lines, for both views, in the same order in every process (the recommender's follow its sets, which made two layouts of one graph). |
 | `frontend/src/components/OverflowGeoView.tsx`, `OverflowGeoLayersPanel.tsx` | The Geo view over the N-1 NAD — graph and action pins — and its panel (§ 4). |
 | `frontend/src/hooks/useOverflowGeoGraph.ts`, `useOverviewPins.ts`, `usePinPopover.ts` | The Geo view's graph layer (fetch, layers, threshold, draw), its pins (shared filters), its pin popover (§ 4). |
 | `frontend/src/utils/svg/overflowGeo.ts`, `overflowGeoRender.ts`, `dimmedNad.ts` | Routing / dimming (pure), the drawn layer, the dimmed N-1 copy (§ 4). |
@@ -1144,6 +1159,7 @@ enforce these field sets.
 | `expert_backend/services/overflow_readability.py` | The layer rule (an unticked layer takes its members off, § 3), report threshold, passive-chain folding, unticked evacuation antennas leaving the drawing (+ the view hook), app font and label outlines in the iframe (§ 4d); the Impacts palette constants. |
 | `expert_backend/services/analysis/overflow_cut.py` | The overflow analysis as a card: the lines the graph cut, the `disco_` id, the dictionary entries it lacks, the step-2 card (§ 6.8b). |
 | `expert_backend/services/overflow_selection.py` | Back to the whole graph after selecting a node or a reconnection loop: empty space, the selected node or line again, *Show all* chip, *Clear selection*; a pan is not a click (§ 4d). |
+| `frontend/src/overflowMessages.ts` | The types of the messages the iframe and the app exchange (§ 8). |
 | `frontend/src/utils/svg/pinGlyph.js` | **SHARED** plain-JS pin-glyph factory, consumed by both `actionPinRender.ts` and the iframe overlay. |
 | `frontend/src/utils/svg/pinGlyph.d.ts` | TypeScript declarations for the shared module. |
 | `frontend/src/utils/svg/actionPinRender.ts` | Action Overview NAD pin renderer; calls the shared `createPinGlyph`. |
@@ -1170,8 +1186,11 @@ enforce these field sets.
   **`pin.title` is consumed when present (fallback to actionId
   otherwise)**.
 - `test_overflow_graph_api.py` — the graph as data (display names, no
-  grid source, lines with report / flags / loadings, layers' members),
-  the route's path guard and 404s.
+  grid source, lines with report / flags / loadings, layers' members, the
+  same whatever order the model comes in), the route's path guard and 404s.
+- `test_overflow_gestures.py` — block injected once; in jsdom, what the page
+  tells of a click, a drag, a wheel, a key, an input, a scroll and the pointer
+  at rest, before and after what the viewer posts itself.
 - `test_overflow_labels.py` — display-name relabel (one line smaller,
   two lines, untouched nodes, names source).
 - `test_overflow_relayout.py` — graph rebuilt from the model (labels,

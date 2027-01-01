@@ -56,6 +56,17 @@ describe('GameShell — seat notice', () => {
   });
 });
 
+describe('GameShell — a replay', () => {
+  afterEach(cleanup);
+
+  it('starts the game it is given, without the config screen', () => {
+    session = state({ phase: 'config', config: null });
+    render(<GameShell />);
+    window.dispatchEvent(new CustomEvent('cs4g:start-game', { detail: CONFIG }));
+    expect(session.startSession).toHaveBeenCalledWith(CONFIG);
+  });
+});
+
 describe('GameShell — Terminate', () => {
   beforeEach(() => { session = state(); });
   afterEach(cleanup);

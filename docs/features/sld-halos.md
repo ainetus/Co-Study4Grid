@@ -83,10 +83,22 @@ opaque in Impacts mode.
 The pass is a `useLayoutEffect` with no dependency array: it runs after every
 render and self-gates on a signature (SVG / metadata size, tab, action, the
 contingency, **the overload list it computed**, changed switches, injection
-magnitudes) plus the presence of its clones. A pan that makes React
-reconcile the SVG wrapper re-plants the clones at once; the N-1 diagram
-arriving after the SLD, or a change of the overload selection, changes the
-signature and redraws them.
+magnitudes) plus the presence of its clones. The N-1 diagram arriving after
+the SLD, or a change of the overload selection, changes the signature and
+redraws them; so do flow values painted again (another view), which remove the
+clones: these copy the cells, arrows included. A clone keeps the shapes only —
+no name, no value, no name button.
+
+The drawing itself stays in place from one render to the next: `SldOverlay`
+hands React one `{ __html }` object per diagram. Given a new one at each
+render, React 19 writes the HTML again each time — a pan redrew the whole
+diagram at every frame, and a click was lost when an answer came between its
+press and its release (the browser makes no click of an element that is gone;
+found by the [replay of the interaction logs](../../scripts/log_replay/README.md),
+2026-12). The passes that paint on it therefore start from what they left:
+`components/SldOverlay.drawing.test.tsx` checks that, from any state to any
+other, the drawing reads as if it had just been drawn. A new pass, or a new
+input of one, goes in its `STATES`.
 
 ## Tests
 

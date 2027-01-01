@@ -174,14 +174,11 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
     useEffect(() => { loggedFilters.current = {}; }, [studyGeneration]);
     useEffect(() => {
         if (!state || !view || viewFilters === (loggedFilters.current[view] ?? NO_FILTERS)) return;
-        const timer = setTimeout(() => {
-            loggedFilters.current[view] = viewFilters;
-            interactionLogger.record('state_table_filtered', {
-                state, view, action_id: actionId,
-                text: viewFilters.text, picks: viewFilters.picks, thresholds: viewFilters.thresholds, options: viewFilters.options,
-            });
-        }, FILTER_LOG_DELAY_MS);
-        return () => clearTimeout(timer);
+        loggedFilters.current[view] = viewFilters;
+        interactionLogger.recordSettled('state_table_filtered', {
+            state, view, action_id: actionId,
+            text: viewFilters.text, picks: viewFilters.picks, thresholds: viewFilters.thresholds, options: viewFilters.options,
+        }, 'state_table_filtered', FILTER_LOG_DELAY_MS);
     }, [viewFilters, state, view, actionId]);
 
     // The focus goes to the name filter when the window opens — not when it
@@ -314,6 +311,7 @@ const StateTableWindow: React.FC<StateTableWindowProps> = ({
             title={state ? `${stateLabel(state, contingency)} — table` : 'Table'}
             testId="state-table-panel"
             labelledBy={TITLE_ID}
+            keptAs="state_table_place"
             onClose={onClose}
             onWindowChange={(detached, auto) => {
                 if (detached) interactionLogger.record('state_table_detached', { state, view, action_id: actionId, auto });

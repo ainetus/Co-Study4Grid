@@ -226,7 +226,7 @@ export default function AppSidebar({
         onOverviewFiltersChange={onOverviewFiltersChange}
         hasActions={hasActions}
       />
-      <div style={{ flex: 1, overflowY: 'auto', padding: space[4], minHeight: 0, display: 'flex', flexDirection: 'column', gap: space[4] }}>
+      <div data-testid="sidebar-scroll" style={{ flex: 1, overflowY: 'auto', padding: space[4], minHeight: 0, display: 'flex', flexDirection: 'column', gap: space[4] }}>
         {branches.length > 0 && !hideContingencyPicker && (
           <div style={{ flexShrink: 0, padding: `${space[3]} ${space[4]}`, background: colors.surface, borderRadius: radius.lg, border: `1px solid ${colors.border}`, boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: space[2], marginBottom: '5px' }}>
@@ -259,6 +259,9 @@ export default function AppSidebar({
               </button>
             </div>
             <Select<ContingencyOption, true>
+              // Its field and its options keep their ids from one study to the
+              // next: the interaction log names them so.
+              instanceId="contingency"
               isMulti
               isClearable={false}
               options={branchOptions}

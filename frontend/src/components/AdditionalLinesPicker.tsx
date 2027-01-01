@@ -132,6 +132,7 @@ const AdditionalLinesPicker: React.FC<AdditionalLinesPickerProps> = ({
                 <span style={{ position: 'relative', display: 'inline-block' }}>
                     <input
                         type="text"
+                        data-testid="additional-lines-input"
                         value={query}
                         placeholder="Add line ID…"
                         onChange={e => setQuery(e.target.value)}
@@ -171,6 +172,7 @@ const AdditionalLinesPicker: React.FC<AdditionalLinesPickerProps> = ({
                     {focused && query.length > 0 && suggestions.length > 0 && (
                         <div
                             role="listbox"
+                            data-testid="additional-lines-options"
                             style={{
                                 position: 'absolute',
                                 top: '100%',

@@ -91,9 +91,11 @@ A complete state reset occurs when:
 | **Analysis flow** | `selectedOverloads`, `monitorDeselected` | `new Set()` / `false` |
 | **Visualization** | `activeTab`, `vlOverlay` | `'context'` / `null` |
 | **View** (`diagrams.resetViewDefaults`, `VIEW_DEFAULTS` in `useDiagrams.ts`) | `actionViewMode` (Flows / Impacts), `flowMetric` (MW / Loading %), `showValues` (Values), `showVoltageLevelNames` (🏷 VL), and the detached windows' own view mode / metric (`useDiagramHighlights`, through `viewResetGeneration`) | `'network'` / `'p'` / `true` / `true` / dropped — logged as `view_state` |
+| **Glow** (`diagrams.resetViewDefaults`) | `n1Pending`, `actionPending`: no tab glows for what the study before had ready | `false` |
 | **Action filters** | `overviewFilters` (severity, Max loading, action type, Show unsimulated, Combined only — shared by the feed, the pins and the overflow iframe) | `DEFAULT_ACTION_OVERVIEW_FILTERS` |
 | **Context tab** | the map's frame and legend layers (`ContextMapView`, keyed by the capture) | its defaults, on the new study's map |
 | **Branch** | `selectedBranch`, `committedBranchRef`, `inspectQuery` | `''` |
+| **Study lists** | `branches`, `voltageLevels`, `nameMap`, `nominalVoltageMap`, `uniqueVoltages`: no contingency to pick, no kV filter until the new ones are there | empty |
 | **Messages** | `error`, `infoMessage`, `showMonitoringWarning` | `''` / `false` |
 | **Refs** | `lastZoomState`, `actionSyncSourceRef` | Reset to defaults |
 
@@ -105,8 +107,9 @@ A complete state reset occurs when:
 - `monitoringFactor`, `preExistingOverloadThreshold`
 - `ignoreReconnections`, `pypowsyblFastMode`
 - The operator's display preferences: theme, Pan/zoom rendering mode,
-  sidebar collapsed, detached / tied windows (each new study logs them in
-  its `view_state`)
+  sidebar collapsed, detached / tied windows, the voltage strip unfolded,
+  the notices dismissed (each new study logs them in its `view_state`; a new
+  one goes through `hooks/useKeptState.ts`)
 
 Until 2026-11 MW / Loading %, Values, the detached windows' view and the
 action filters survived a study load: the operator could open a new study

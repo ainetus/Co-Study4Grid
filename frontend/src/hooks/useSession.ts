@@ -258,7 +258,7 @@ export function useSession(): SessionState {
     // !sameElements`` evaluates true and fires "Change Contingency?",
     // which on Confirm wipes the just-restored suggestions.
     // Where the reload's own events (its view reset, session_reloaded) start.
-    const reloadLogStart = interactionLogger.getLog().length;
+    const reloadLogStart = interactionLogger.startReload();
     ctx.resetAllState?.();
     setSessionRestoring(true);
     ctx.restoringSessionRef.current = true;
@@ -526,7 +526,7 @@ export function useSession(): SessionState {
       ctx.setPendingContingency?.(restoredElements);
 
       setShowReloadModal(false);
-      interactionLogger.record('session_reloaded', { session_name: sessionName });
+      interactionLogger.record('session_reloaded', { session_name: sessionName, output_folder: ctx.outputFolderPath });
       notifySuccess(`Session "${sessionName}" restored`);
     } catch (err: unknown) {
       // If the restore aborts before useContingencyFetch had a chance

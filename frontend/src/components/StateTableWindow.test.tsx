@@ -384,7 +384,7 @@ describe('StateTableWindow', () => {
     it('opens in a window of its own and comes back, without reading the table again', async () => {
         const popupDoc = document.implementation.createHTMLDocument('popup');
         const close = vi.fn();
-        const popup = { document: popupDoc, closed: false, close, focus: vi.fn(), addEventListener: vi.fn() };
+        const popup = { document: popupDoc, screen: window.screen, closed: false, close, focus: vi.fn(), addEventListener: vi.fn() };
         const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
         await renderReady({ target: on('n') });
         fireEvent.click(screen.getByTestId('state-table-window'));

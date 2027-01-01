@@ -19,8 +19,8 @@ import type { SldTab, VlInjection } from '../types';
  * highlight effect CLONES cells (the clone is inserted before the original and
  * later removed), so (a) we must skip clones when matching the name text —
  * otherwise the button lands on the soon-to-be-removed clone and the action
- * target's name loses its button — and (b) we must re-apply if a reconciliation
- * / tab switch drops the buttons.
+ * target's name loses its button — and (b) we must re-apply if another
+ * diagram / tab switch drops the buttons.
  */
 export function useSldInjectionNameButtons(
     bodyRef: RefObject<HTMLDivElement | null>,
