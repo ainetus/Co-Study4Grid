@@ -151,13 +151,24 @@
       },
       "ComputeSuperpositionRequest": {
         "properties": {
-          "action1_id": {
-            "title": "Action1 Id",
-            "type": "string"
+          "action_content": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Content"
           },
-          "action2_id": {
-            "title": "Action2 Id",
-            "type": "string"
+          "action_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Action Ids",
+            "type": "array"
           },
           "disconnected_elements": {
             "items": {
@@ -168,8 +179,7 @@
           }
         },
         "required": [
-          "action1_id",
-          "action2_id",
+          "action_ids",
           "disconnected_elements"
         ],
         "title": "ComputeSuperpositionRequest",

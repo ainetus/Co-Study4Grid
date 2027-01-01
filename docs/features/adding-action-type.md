@@ -84,7 +84,8 @@ the allowed families and an empty list keeps all.
 ### 3.3 Rendering
 - `components/ActionCard.tsx` (+ popover): render `<type>_details` (editor / headroom display).
 - `components/ActionSearchDropdown.tsx` (Manual Selection score table): if the action is injection-based (LS, curtailment, redispatch), add an editable MW column. Redispatch uses a signed "Δ MW" column; LS/curtailment use the existing "Target MW" column. Edits sync through `cardEditMw` / `onCardEditMwChange`.
-- `components/ExplorePairsTab.tsx` (Explore Pairs tab in Combine mode): injection rows render an editable MW input with type-aware bounds. The edited value is forwarded as `targetMw` to `onSimulateSingle` → `CombinedActionsModal.handleSimulate` → `api.simulateManualAction`.
+- `components/ExplorePairsTab.tsx` (Explore Combinations tab of Combine Actions): injection rows render an editable MW input with type-aware bounds. The kind of MW comes from `scoredMwKind` (`utils/injectionActions.ts`: a `reduction` to shed or curtail, or the signed `delta` of a redispatch), from the action's id or its score type: teach it the new type.
+- **Combinations** (`docs/features/combined-actions.md`): the estimate reads what an action does from its simulated state, so a new way to switch something or to set an MW / a tap needs nothing. A new **setpoint field** of the topology does: `SETPOINT_KEYS` (`services/simulation_helpers.py`) and `SETPOINTS` + `GIVEN` (`utils/combinations.ts`), for a combination to apply the action as its card has it.
 - `utils/svg/*` / `svgUtils`: if the card supports zoom-to-asset, extract the VL id from `<type>_details` like the other families.
 
 ### 3.4 Settings plumbing (`hooks/useSettings.ts` + `components/modals/SettingsModal.tsx`)

@@ -222,9 +222,7 @@ describe('overflow overlay — render() actually attaches pin glyphs', () => {
                     },
                     {
                         actionId: 'a+b',
-                        isCombined: true,
-                        action1Id: 'a',
-                        action2Id: 'b',
+                        combinedActionIds: ['a', 'b'],
                         substation: '',
                         label: '70%', severity: 'red',
                         isSelected: false, isRejected: false,
@@ -241,8 +239,8 @@ describe('overflow overlay — render() actually attaches pin glyphs', () => {
         expect(ids).toContain('a');
         expect(ids).toContain('b');
         expect(ids).toContain('a+b');
-        // Dashed connector path between the two constituents.
-        expect(layer.querySelector('.cs4g-overflow-combined-curve')).not.toBeNull();
+        // One dashed link, from one constituent to the other.
+        expect(layer.querySelectorAll('.cs4g-overflow-combined-curve')).toHaveLength(1);
         // Constituents are NOT auto-dimmed. The Action Overview pin
         // layer's contract is "filter pipeline owns dimming, the
         // combined-pin renderer doesn't touch unitary opacity" —
@@ -251,6 +249,45 @@ describe('overflow overlay — render() actually attaches pin glyphs', () => {
         expect(layer.querySelectorAll(
             '[data-combined-constituent="1"]',
         )).toHaveLength(0);
+
+        cleanup();
+    });
+
+    it('the pin of three actions stands amid theirs, a dashed link to each', () => {
+        const { cleanup } = buildSyntheticOverflowDom(
+            [
+                { name: 'NODE_A', x: 100, y: 100 },
+                { name: 'NODE_B', x: 700, y: 100 },
+                { name: 'NODE_C', x: 400, y: 700 },
+            ],
+            [],
+        );
+        const overlay = loadOverlayScript();
+        new Function(overlay)();
+        const unitary = (actionId: string, substation: string) => ({
+            actionId, substation, label: '50%', severity: 'green', isSelected: false, isRejected: false,
+        });
+        window.dispatchEvent(new MessageEvent('message', {
+            data: {
+                type: 'cs4g:pins',
+                visible: true,
+                pins: [
+                    unitary('a', 'NODE_A'), unitary('b', 'NODE_B'), unitary('c', 'NODE_C'),
+                    { ...unitary('a+b+c', ''), combinedActionIds: ['a', 'b', 'c'] },
+                ],
+            },
+        }));
+
+        const layer = document.querySelector('g.cs4g-pin-layer')!;
+        const links = Array.from(layer.querySelectorAll('.cs4g-overflow-combined-curve')).map(l => l.getAttribute('d'));
+        expect(links).toHaveLength(3);
+        const at = (id: string) => layer.querySelector(`[data-action-id="${id}"]`)!.getAttribute('transform')!
+            .match(/-?[\d.]+/g)!.slice(0, 2).map(Number);
+        const [x, y] = at('a+b+c');
+        const ends = ['a', 'b', 'c'].map(at);
+        expect(x).toBeCloseTo((ends[0][0] + ends[1][0] + ends[2][0]) / 3, 6);
+        expect(y).toBeCloseTo((ends[0][1] + ends[1][1] + ends[2][1]) / 3, 6);
+        links.forEach((d, i) => expect(d!.startsWith(`M ${ends[i][0]} ${ends[i][1]} L `)).toBe(true));
 
         cleanup();
     });
@@ -286,9 +323,7 @@ describe('overflow overlay — render() actually attaches pin glyphs', () => {
                     },
                     {
                         actionId: 'a+ghost',
-                        isCombined: true,
-                        action1Id: 'a',
-                        action2Id: 'ghost-not-in-pins',
+                        combinedActionIds: ['a', 'ghost-not-in-pins'],
                         substation: '',
                         label: '70%', severity: 'red',
                         isSelected: false, isRejected: false,

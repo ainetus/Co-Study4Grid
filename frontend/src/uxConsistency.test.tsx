@@ -466,6 +466,15 @@ describe('UX consistency — the Flows table reads in the map\'s loading colours
     });
 });
 
+describe('UX consistency — the headers of the action tables', () => {
+    it('keep their words whole, though a cell may break its long ids anywhere', () => {
+        const css = readFileSync(resolve(__dirname, 'index.css'), 'utf-8');
+        const rule = css.split('\n.action-table th {')[1]?.split('}')[0];
+        expect(rule).toContain('overflow-wrap: normal;');
+        expect(rule).toContain('word-break: normal;');
+    });
+});
+
 // ------------------------------------------------------------------
 // The SLD's Loading % view (CSS contract of utils/svg/sldFlowVisuals.ts)
 // ------------------------------------------------------------------

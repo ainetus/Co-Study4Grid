@@ -59,9 +59,12 @@ body {
   word-break: break-word;
 }
 
+/* A header keeps its words whole, so its column is as wide as the longest. */
 .action-table th {
   background: var(--color-surface-muted);
   font-weight: 600;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .action-table tr:hover {

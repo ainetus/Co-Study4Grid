@@ -57,10 +57,9 @@ src/
 ├── components/                  # Presentational components (no API calls)
 │   ├── Header, ActionFeed, ActionCard, ActionCardPopover,
 │   ├── OverflowGeoView, ActionSearchDropdown,
-│   ├── ActionTypeFilterChips,                              # Shared chip row
 │   ├── AppSidebar, SidebarSummary, StatusToasts,           # Sidebar layout
 │   ├── VisualizationPanel, OverloadPanel, CombinedActionsModal,
-│   ├── ComputedPairsTable, ExplorePairsTab,
+│   ├── ComputedPairsTable, ExplorePairsTab, CombinationCard,
 │   ├── DetachableTabHost, MemoizedSvgContainer, SldOverlay,
 │   ├── ErrorBoundary
 │   └── modals/

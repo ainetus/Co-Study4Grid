@@ -108,6 +108,11 @@ expert_backend/
 │   │   ├── mw_start_scoring.py    # - MW-at-start dispatcher + per-type math
 │   │   │                          #   (incl. the `redispatch` classify tag, 0.8.0)
 │   │   ├── analysis_runner.py     # - AC→DC fallback worker, PDF-polling stream
+│   │   ├── action_cards.py        # - the card of one action, and what names it
+│   │   │                          #   before its simulation
+│   │   ├── step2_actions.py       # - step 2 action by action (`stream_actions`)
+│   │   ├── combined_pairs.py      # - the suggestions two by two, estimated with the
+│   │   │                          #   results (superposition.py, not the library's)
 │   │   ├── overflow_cut.py        # - the lines the overflow graph cut, as a step-2
 │   │   │                          #   card (`disco_` ids, origin overflow_analysis)
 │   │   └── pdf_watcher.py         # - overflow PDF glob + mtime filter
@@ -136,10 +141,18 @@ expert_backend/
 │   ├── simulation_mixin.py        # Manual-action + superposition orchestrator
 │   ├── simulation_helpers.py      # PR #104 decomposition — stateless helpers
 │   │                              # (setpoint math incl. redispatch, PST parsing,
-│   │                              # care mask, metrics, result serialisation,
-│   │                              # is_injection_action for the GST path,
-│   │                              # split_target_mw: an action's MW total
-│   │                              # spread pro rata over its elements, …)
+│   │                              # monitored lines, metrics, result serialisation,
+│   │                              # apply_setpoints: an action at the MW / tap its
+│   │                              # card shows, split_target_mw: an action's MW
+│   │                              # total spread pro rata over its elements, …)
+│   ├── superposition.py           # Several actions together, any number of them,
+│   │                              # estimated from each one simulated alone:
+│   │                              # read_action (what it switched or set, from the
+│   │                              # states), superposition_betas,
+│   │                              # estimated_loadings, Monitoring. Every estimate
+│   │                              # the interface shows goes through
+│   │                              # estimate_combination. Pure; see
+│   │                              # docs/features/combined-actions.md
 │   ├── antenna_aggregates.py      # Evacuation-antenna aggregates (recommender
 │   │                              # 0.3.4+): curtail_/redispatch_<antenna_id>
 │   │                              # name their antenna, not a generator — rebuilt
@@ -396,13 +409,12 @@ shipped two mirror-drift bugs.
 
 **Mixin → helper-package decomposition (PR #104 / #106).** Each
 mixin is now a **thin orchestrator** that delegates stateless pure
-numerics to sibling packages: `services/diagram/` (7 modules),
-`services/analysis/` (8 modules), and `services/simulation_helpers.py`
-(14 free functions). The split keeps the mixins manageable while
-preserving `@patch` compatibility — helpers that need service
-collaborators (`get_virtual_line_flow`, `run_analysis`, …) accept
-them as optional callables and the mixin reads those from its own
-module namespace at call time, so legacy
+numerics to sibling packages: `services/diagram/`, `services/analysis/`,
+`services/simulation_helpers.py` and `services/superposition.py`. The split
+keeps the mixins manageable while preserving `@patch` compatibility —
+helpers that need service collaborators (`get_virtual_line_flow`,
+`run_analysis`, …) accept them as optional callables and the mixin reads
+those from its own module namespace at call time, so legacy
 `@patch('expert_backend.services.analysis_mixin.*')` tests keep
 working unchanged.
 
@@ -707,7 +719,12 @@ Analysis:
   draws it over the N-1 NAD, under the action pins; it reads the
   file, so it serves a reloaded session too. Replaces the server-side
   geo SVG transform (`/api/regenerate-overflow-graph`, retired).
-- `POST /api/simulate-manual-action` — one-off simulation. Optional
+- `POST /api/simulate-manual-action` — one-off simulation, of one action or of
+  several (`a+b+c`). **A combination applies its actions as they are**: each at
+  the MW / tap of its topology in `action_content` (the card's), and a
+  `target_mw` / `target_tap` on it is a 400 — it is set on one action, which
+  keeps it. Of several that set one element, the last in id order is applied.
+  `action_topology.actions` tells what each did. Optional
   `voltage_level_id` field used to auto-name user-built manual actions in
   display names (`describe_manual_action`: `"Manoeuvre manuelle sur
   MANDARINS 400kV: disjoncteur MANDAL71WARAN ouvert"`, raw ids without a
@@ -716,7 +733,10 @@ Analysis:
   emitting `{type:"metrics"}` then `{type:"diagram"}`: an action of a
   reloaded session, that the service has no result of. The other manual
   simulations take their diagram from the action's patch.
-- `POST /api/compute-superposition` — combined-pair effect.
+- `POST /api/compute-superposition` — several actions together, any number of
+  them, estimated from each one simulated alone (simulated first when it was
+  not, or was at another MW). `error` in place of the figures when they cannot be
+  estimated. See `docs/features/combined-actions.md`.
 
 Session & user config:
 - `POST /api/save-session`, `GET /api/list-sessions`,

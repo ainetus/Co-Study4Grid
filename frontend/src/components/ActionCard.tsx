@@ -19,6 +19,7 @@ import { ActionTypeIcon } from './ActionTypeIcon';
 import { Glyph, type GlyphKind } from './Glyph';
 import CopyIdButton from './CopyIdButton';
 import ResolvedConstraintsPill from './ResolvedConstraintsPill';
+import SetpointEditor from './SetpointEditor';
 
 interface ActionCardProps {
     id: string;
@@ -43,6 +44,10 @@ interface ActionCardProps {
     onCardEditTapChange: (actionId: string, value: string) => void;
     onResimulate: (actionId: string, newMw: number) => void;
     onResimulateTap: (actionId: string, newTap: number) => void;
+    /** Whether the card sets the MW, the tap: not that of a combination of
+     *  which several actions have one (``setpointOwner``). */
+    setsMw?: boolean;
+    setsTap?: boolean;
     /** Resolve an element ID to its human-readable display name. Falls back to the ID. */
     displayName?: (id: string) => string;
     /**
@@ -120,6 +125,8 @@ const ActionCard: React.FC<ActionCardProps> = ({
     onCardEditTapChange,
     onResimulate,
     onResimulateTap,
+    setsMw = true,
+    setsTap = true,
     displayName = (id: string) => id,
     availableModels,
     alsoSuggestedBy,
@@ -362,6 +369,16 @@ const ActionCard: React.FC<ActionCardProps> = ({
         marginTop: '6px',
         borderRadius: radius.sm,
         fontWeight: 500,
+    };
+    const mwEditor = {
+        step: 0.1, typed: cardEditMw[id], editable: setsMw, resimulating: resimulating === id,
+        onType: (value: string) => onCardEditMwChange(id, value),
+        fieldTestId: `edit-mw-${id}`, buttonTestId: `resimulate-${id}`,
+    };
+    // At the MW typed, else at the one the action is at — in full, not as the field rounds it.
+    const resimulateAt = (current: number, allowed: (mw: number) => number | null) => {
+        const mw = allowed(parseFloat(cardEditMw[id] ?? String(current)));
+        if (mw !== null && !isNaN(mw)) onResimulate(id, mw);
     };
     const railButtonStyle: React.CSSProperties = {
         background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: radius.sm,
@@ -619,57 +636,19 @@ const ActionCard: React.FC<ActionCardProps> = ({
                     >
                         {details.load_shedding_details && details.load_shedding_details.length > 0 && (
                             <div style={{ ...editorRowStyle, background: colors.warningSoft, color: colors.warningText, border: `1px solid ${colors.warningBorder}` }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                    <span>Shedding on {renderElements(details.load_shedding_details.map(ls => ({ name: ls.load_name, mw: ls.shedded_mw })))} in MW:</span>
-                                    <input
-                                        data-testid={`edit-mw-${id}`}
-                                        type="number"
-                                        min={0}
-                                        step={0.1}
-                                        value={cardEditMw[id] ?? sheddedMw.toFixed(1)}
-                                        onChange={(e) => onCardEditMwChange(id, e.target.value)}
-                                        style={{ width: '65px', fontSize: text.xs, fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${colors.warningStrong}`, borderRadius: '3px', textAlign: 'right' }}
-                                    />
-                                    <button
-                                        data-testid={`resimulate-${id}`}
-                                        onClick={() => {
-                                            const mwVal = parseFloat(cardEditMw[id] ?? String(sheddedMw));
-                                            if (!isNaN(mwVal) && mwVal >= 0) onResimulate(id, mwVal);
-                                        }}
-                                        disabled={resimulating === id}
-                                        style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '3px', border: `1px solid ${colors.warningStrong}`, background: colors.warning, color: colors.textOnBright, cursor: resimulating === id ? 'wait' : 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}
-                                    >
-                                        {resimulating === id ? 'Simulating...' : 'Re-simulate'}
-                                    </button>
-                                </div>
+                                <SetpointEditor {...mwEditor} tone="warning" min={0} value={sheddedMw.toFixed(1)}
+                                    label={<>Shedding on {renderElements(details.load_shedding_details.map(ls => ({ name: ls.load_name, mw: ls.shedded_mw })))} in MW:</>}
+                                    onResimulate={() => resimulateAt(sheddedMw, mw => (mw >= 0 ? mw : null))}
+                                />
                             </div>
                         )}
 
                         {details.curtailment_details && details.curtailment_details.length > 0 && (
                             <div style={{ ...editorRowStyle, background: colors.infoSoft, color: colors.infoText, border: `1px solid ${colors.infoBorder}` }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                    <span>Curtailment on {renderElements(details.curtailment_details.map(rc => ({ name: rc.gen_name, mw: rc.curtailed_mw })))} in MW:</span>
-                                    <input
-                                        data-testid={`edit-mw-${id}`}
-                                        type="number"
-                                        min={0}
-                                        step={0.1}
-                                        value={cardEditMw[id] ?? curtailedMw.toFixed(1)}
-                                        onChange={(e) => onCardEditMwChange(id, e.target.value)}
-                                        style={{ width: '65px', fontSize: text.xs, fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${colors.info}`, borderRadius: '3px', textAlign: 'right' }}
-                                    />
-                                    <button
-                                        data-testid={`resimulate-${id}`}
-                                        onClick={() => {
-                                            const mwVal = parseFloat(cardEditMw[id] ?? String(curtailedMw));
-                                            if (!isNaN(mwVal) && mwVal >= 0) onResimulate(id, mwVal);
-                                        }}
-                                        disabled={resimulating === id}
-                                        style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '3px', border: `1px solid ${colors.info}`, background: colors.infoBorder, color: colors.infoText, cursor: resimulating === id ? 'wait' : 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}
-                                    >
-                                        {resimulating === id ? 'Simulating...' : 'Re-simulate'}
-                                    </button>
-                                </div>
+                                <SetpointEditor {...mwEditor} tone="info" min={0} value={curtailedMw.toFixed(1)}
+                                    label={<>Curtailment on {renderElements(details.curtailment_details.map(rc => ({ name: rc.gen_name, mw: rc.curtailed_mw })))} in MW:</>}
+                                    onResimulate={() => resimulateAt(curtailedMw, mw => (mw >= 0 ? mw : null))}
+                                />
                             </div>
                         )}
 
@@ -677,53 +656,34 @@ const ActionCard: React.FC<ActionCardProps> = ({
                             <div style={{ ...editorRowStyle, background: colors.infoSoft, color: colors.infoText, border: `1px solid ${colors.infoBorder}` }}>
                                 {/* Signed-delta bounds from the generators' [min_p, max_p]:
                                     a raise can go up to +max raise, a lower down to -max lower. */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                    <span>Redispatch on {renderElements(details.redispatch_details.map(rd => ({ name: rd.gen_name, mw: rd.delta_mw })))} ({redispatch.direction === 'up' ? 'raise' : 'lower'}) in MW:</span>
-                                    <input
-                                        data-testid={`edit-mw-${id}`}
-                                        type="number"
-                                        step={0.1}
-                                        min={redispatch.minDeltaMw}
-                                        max={redispatch.maxDeltaMw}
-                                        value={cardEditMw[id] ?? redispatch.deltaMw.toFixed(1)}
-                                        onChange={(e) => onCardEditMwChange(id, e.target.value)}
-                                        style={{ width: '65px', fontSize: text.xs, fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${colors.info}`, borderRadius: '3px', textAlign: 'right' }}
-                                    />
+                                <SetpointEditor {...mwEditor} tone="info" min={redispatch.minDeltaMw} max={redispatch.maxDeltaMw} value={redispatch.deltaMw.toFixed(1)}
+                                    label={<>Redispatch on {renderElements(details.redispatch_details.map(rd => ({ name: rd.gen_name, mw: rd.delta_mw })))} ({redispatch.direction === 'up' ? 'raise' : 'lower'}) in MW:</>}
+                                    onResimulate={() => resimulateAt(redispatch.deltaMw, mw => clampRedispatchDelta(redispatch, mw))}
+                                >
                                     {redispatch.headroomMw != null && (
                                         <span style={{ fontSize: '10px', color: colors.info }}>
                                             max {redispatch.direction === 'up' ? 'raise' : 'lower'}: {redispatch.headroomMw.toFixed(0)} MW
                                         </span>
                                     )}
-                                    <button
-                                        data-testid={`resimulate-${id}`}
-                                        onClick={() => {
-                                            const raw = parseFloat(cardEditMw[id] ?? String(redispatch.deltaMw));
-                                            if (!isNaN(raw)) onResimulate(id, clampRedispatchDelta(redispatch, raw));
-                                        }}
-                                        disabled={resimulating === id}
-                                        style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '3px', border: `1px solid ${colors.info}`, background: colors.infoBorder, color: colors.infoText, cursor: resimulating === id ? 'wait' : 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}
-                                    >
-                                        {resimulating === id ? 'Simulating...' : 'Re-simulate'}
-                                    </button>
-                                </div>
+                                </SetpointEditor>
                             </div>
                         )}
 
                         {details.pst_details && details.pst_details.length > 0 && (
-                            <div style={{ ...editorRowStyle, background: colors.accentSoft, color: colors.accentText, border: `1px solid ${colors.accentBorder}` }}>
-                                {details.pst_details.map((pst, i) => (
-                                    <div key={pst.pst_name} style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: i > 0 ? '4px' : 0 }}>
-                                        <span>PST <strong title={pst.pst_name}>{displayName(pst.pst_name)}</strong> tap:</span>
-                                        <input
-                                            data-testid={`edit-tap-${id}`}
-                                            type="number"
-                                            min={pst.low_tap ?? undefined}
-                                            max={pst.high_tap ?? undefined}
-                                            step={1}
-                                            value={cardEditTap[id] ?? pst.tap_position}
-                                            onChange={(e) => onCardEditTapChange(id, e.target.value)}
-                                            style={{ width: '55px', fontSize: text.xs, fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${colors.accent}`, borderRadius: '3px', textAlign: 'right' }}
-                                        />
+                            <div style={{ ...editorRowStyle, display: 'flex', flexDirection: 'column', gap: '4px', background: colors.accentSoft, color: colors.accentText, border: `1px solid ${colors.accentBorder}` }}>
+                                {details.pst_details.map(pst => (
+                                    <SetpointEditor key={pst.pst_name} tone="accent" width="55px" step={1}
+                                        min={pst.low_tap ?? undefined} max={pst.high_tap ?? undefined}
+                                        label={<>PST <strong title={pst.pst_name}>{displayName(pst.pst_name)}</strong> tap:</>}
+                                        value={String(pst.tap_position)} typed={cardEditTap[id]}
+                                        editable={setsTap} resimulating={resimulating === id}
+                                        onType={value => onCardEditTapChange(id, value)}
+                                        onResimulate={() => {
+                                            const tapVal = parseInt(cardEditTap[id] ?? String(pst.tap_position), 10);
+                                            if (!isNaN(tapVal)) onResimulateTap(id, tapVal);
+                                        }}
+                                        fieldTestId={`edit-tap-${id}`} buttonTestId={`resimulate-tap-${id}`}
+                                    >
                                         {pst.low_tap != null && pst.high_tap != null && (
                                             <span style={{ fontSize: '10px', color: colors.accent }}>
                                                 [{pst.low_tap}..{pst.high_tap}]
@@ -736,18 +696,7 @@ const ActionCard: React.FC<ActionCardProps> = ({
                                                 style={{ fontSize: text.xs, color: colors.accentText, cursor: 'help', whiteSpace: 'nowrap' }}
                                             >start <strong>{pst.tap_start}</strong></span>
                                         )}
-                                        <button
-                                            data-testid={`resimulate-tap-${id}`}
-                                            onClick={() => {
-                                                const tapVal = parseInt(cardEditTap[id] ?? String(pst.tap_position), 10);
-                                                if (!isNaN(tapVal)) onResimulateTap(id, tapVal);
-                                            }}
-                                            disabled={resimulating === id}
-                                            style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '3px', border: `1px solid ${colors.accent}`, background: colors.accentBorder, color: colors.accentText, cursor: resimulating === id ? 'wait' : 'pointer', fontWeight: 600, whiteSpace: 'nowrap' }}
-                                        >
-                                            {resimulating === id ? 'Simulating...' : 'Re-simulate'}
-                                        </button>
-                                    </div>
+                                    </SetpointEditor>
                                 ))}
                             </div>
                         )}

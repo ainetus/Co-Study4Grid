@@ -68,6 +68,11 @@ export function createPinGlyph(
     opts: PinGlyphOptions,
 ): SVGGElement;
 
+/** Where the pin of actions applied together stands amid theirs, and its links to them (path data). */
+export function combinedPinLinks(
+    ends: ReadonlyArray<{ x: number; y: number }>,
+): { x: number; y: number; links: string[] };
+
 /** Footprint pitch of a pin, in radii (horizontal / vertical). */
 export const SPREAD_PITCH_X: number;
 export const SPREAD_PITCH_Y: number;

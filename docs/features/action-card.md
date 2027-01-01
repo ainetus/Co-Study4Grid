@@ -136,7 +136,9 @@ After:
 5. **The rest** — fault pills
    (load-flow failure, islanding, pre-existing N overloads), the parameter
    editors (shedding / curtailment / redispatch MW, PST tap — with the tap
-   it **starts from** beside the input: `tap: [29] [0..32] start 24`), and last the
+   it **starts from** beside the input: `tap: [29] [0..32] start 24`; on a
+   combination's card, see *An MW or a tap set from a combination's card*
+   below), and last the
    provenance: source pictogram (a person for a manual simulation, a chip
    for a recommender model) and the raw action id with a copy button — and,
    on a line of its own under it, *also suggested by Expert system* when the
@@ -146,6 +148,26 @@ After:
 Progressive disclosure is kept: at rest a card is three lines (title,
 description, max loading); the SLD chips, the editors, the overloads-after
 line and the provenance only open on the viewing card.
+
+**The description follows the action.** That of a manoeuvre made in the SLD
+says the MW it sets, and is written again when another one is. An action the
+analysis gives no description of has none, simulated again or restored from a
+session included; a combination tells those of its actions that have one.
+
+## An MW or a tap set from a combination's card
+
+The card of a combination shows the MW and the taps its actions set. A
+combination applies its actions as they are
+([`combined-actions.md`](combined-actions.md#a-combination-applies-its-actions-as-they-are)),
+so what is set there is set on **one** of them (`utils/combinations.ts`,
+`setpointOwner`):
+
+- one action sets what the editor shows: **Re-simulate** simulates it alone at
+  the new value — its own card follows —, then the combination;
+- several actions do (two loads shed by two actions): the value is told, without
+  a field — *set on each action's own card*;
+- the action is a manoeuvre made in the SLD on top of the others: it has no card
+  and gets none, the combination's card tells it.
 
 ## Title convention
 
@@ -242,9 +264,10 @@ overlay already showed for un-simulated pins and now gets for every pin).
 
 The modals that list actions name them by the same title, as text:
 `Coupling - MANDARINS 400kV`, `Exchange - with GB`, `Solar - WARANDE
-400kV`, a pair's parts in the Computed Pairs columns. That covers the
-Manual Selection score tables and search results, and the Combine Actions
-Computed Pairs columns, Explore Pairs rows and selection chips.
+400kV`, the actions of a combination one after the other, a `+` between. That
+covers the Manual Selection score tables and search results, and in Combine
+Actions the Computed Combinations, the Explore Combinations rows, the chips of
+the selected actions and what keeps a combination from being estimated.
 `ActionName` renders it: the raw id is its tooltip and sits behind a copy
 button.
 
@@ -260,7 +283,7 @@ restate it under a table section that already gives the type.
 The Manual Selection search matches the title and the description with its
 ids named (shown that way under each result, the raw text on hover), as well
 as the id and the raw description. The lines (*Simulated Line*, *Line
-(Est.)*, `target: … on …`, the comparison card) read by name with their id
+(Est.)*, `target: … on …`, the combination's card) read by name with their id
 on hover. Everything the tables send or record stays an id: sorting, the
 filters, the simulate buttons, the session file and the interaction log.
 

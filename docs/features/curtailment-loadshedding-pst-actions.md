@@ -342,7 +342,7 @@ a float for the per-generator candidates), `evacuation_antenna_id`,
   all its elements (per-element MW in the tooltip), on the **total**
   (`totalReductionMw`, `redispatchTotal`: summed delta, headroom and bounds).
   It used to render one input per element, all bound to the same value.
-- The score table and the Explore Pairs tab default their MW input to the
+- The score table and the Explore Combinations tab default their MW input to the
   same totals (they read the first element only).
 - Simulating an aggregate before any card carries its topology sends its
   generators as `action_content` (`antennaAggregateContent`, read from the
@@ -401,7 +401,7 @@ When `target_tap` is provided:
 - **Action card**: Shows editable tap input with valid range `[0..max_tap]`
 - **Re-simulate button**: Triggers re-simulation with updated `target_tap`
 - **PST details**: Purple background (`#f3e8ff`), shows transformer name and tap value
-- **Combined actions**: After re-simulation, refreshes all combined pair estimations involving this PST action
+- **Combined actions**: the estimates of the combinations this action is part of are asked again (`useOutdatedCombinations`)
 
 ### PST Details Metadata
 
@@ -422,107 +422,67 @@ When a user manually simulates `pst_tap_<name>_inc<N>`, the backend:
 3. Computes `new_tap = current_tap + N` (clamped to valid range)
 4. Creates topology: `{"pst_tap": {"<name>": new_tap}}`
 
-## 10. PST Actions in Superposition Estimation
+## 10. These Actions in a Combination
 
-PST tap changes require special handling in the superposition theorem because they don't disconnect/reconnect elements. The standard no-op detection (comparing line status arrays) fails for PSTs.
+Any number of actions are estimated together from each of them simulated alone
+([`combined-actions.md`](combined-actions.md)). A load shedding, a curtailment, a
+redispatch or a tap change **moves power and switches nothing**: its coefficient
+is 1, whatever it is combined with. This is read from the states before and after
+the action (`read_action` in `services/superposition.py`), so no flag has to say
+that an action is a tap change.
 
-### The `is_pst` Flag
+An MW or a tap is set on one action, never on a combination. When one of these
+actions is simulated again at another value:
 
-When computing superposition for a pair that includes a PST action, the backend passes `act1_is_pst=True` or `act2_is_pst=True` to `compute_combined_pair_superposition()`. This tells the library to use **flow-based no-op detection** (comparing `p_or` deltas) instead of line-status comparison.
-
-```python
-# In compute_superposition():
-act1_is_pst = _is_pst_action(action1_id)
-act2_is_pst = _is_pst_action(action2_id)
-
-result = compute_combined_pair_superposition(
-    ...,
-    act1_is_pst=act1_is_pst,
-    act2_is_pst=act2_is_pst,
-)
-```
-
-Detection heuristic (`_is_pst_action`):
-- `ActionClassifier.identify_action_type()` returns `"pst"` or `"pst_tap"`
-- OR the action ID contains `"pst_tap"` or `"pst_"`
-
-### PST Element Identification Fallback
-
-`_identify_action_elements()` may return empty line indices for PST actions (since they don't disconnect lines). The fallback extracts the transformer index from the `pst_tap` content in `_dict_action`:
-
-```python
-if len(line_idxs) == 0 and _is_pst_action(aid):
-    pst_content = _dict_action.get(aid, {}).get("content", {}).get("pst_tap", {})
-    for pst_name in pst_content:
-        idx = name_line.index(pst_name)  # find index in env.name_line
-        line_idxs = [idx]
-```
-
-### Re-simulation and Combined Pair Refresh
-
-When a PST tap is re-simulated at a different position:
-1. The PST action's observation is updated in `_last_result["prioritized_actions"]`
-2. All combined pairs containing this PST action are re-estimated via `refreshCombinedEstimations()`
-3. The superposition formula uses the updated observation for the new betas computation
+1. its entry in `_last_result["prioritized_actions"]` is replaced;
+2. the estimates of the combinations it is part of are asked again
+   (`useOutdatedCombinations`);
+3. a combination simulated before no longer reads as simulated in the Combine
+   Actions window, its card in the feed still telling what was simulated then.
 
 ## 11. Monitoring Consistency (Estimation vs Simulation)
 
-The superposition estimation (`compute_superposition`) and the full simulation (`simulate_manual_action`) must use the **same set of monitored lines** for `max_rho` computation. Inconsistency leads to the estimation and simulation reporting different worst-case lines.
+An estimate (`compute_superposition`) and a simulation (`simulate_manual_action`)
+are judged by the **same lines**, or their `max_rho` would not compare.
 
 ### Monitored Lines Definition
 
-Both paths use a `care_mask` built identically:
-
 1. **lines_we_care_about** — from analysis context or all lines (configurable)
 2. **AND branches_with_limits** — lines with permanent thermal limits in pypowsybl (type=CURRENT, acceptable_duration=-1)
-3. **EXCLUDE** pre-existing N-state overloads unless the action **worsens** them beyond a threshold (default 2%)
+3. **EXCLUDE** pre-existing N-state overloads the action leaves within a threshold of what they were (default 2%), above or below
 4. **FORCE-INCLUDE** `lines_overloaded_ids` — the N-1 overloaded lines under active monitoring
 
 ```
-care_mask = (lines_we_care_about & branches_with_limits)
-          & ~(pre_existing & not_worsened)
-          | lines_overloaded_ids
+counted = (lines_we_care_about & branches_with_limits)
+        & ~(pre_existing & not_moved)
+        | lines_overloaded_ids
 ```
+
+Both read it from `services/simulation_helpers.py`: `monitored_lines` (1 and 2) and
+`without_unmoved_overloads` (3 and 4), which `build_care_mask` puts together for a
+simulation and `Monitoring.outcome` (`services/superposition.py`) for an estimate.
 
 ### lines_overloaded_ids Priority
 
-Both `compute_superposition` and `simulate_manual_action` use the same priority for determining `lines_overloaded_ids`:
+`resolve_lines_overloaded`, for both:
 
-1. **Analysis context** (`_analysis_context["lines_overloaded"]`) — set during step1 analysis, contains line names already filtered by monitoring parameters
-2. **Recomputation fallback** — lines with `rho >= monitoring_factor` in N-1 state, filtered by `lines_we_care_about` AND `branches_with_limits`
+1. **Analysis context** (`_analysis_context["lines_overloaded_names"]`, or `["lines_overloaded"]` after a session reload) — set by step 1, already filtered by the monitoring parameters
+2. **The caller's list** (a simulation only)
+3. **Recomputation fallback** — lines with `rho >= monitoring_factor` in N-1 state, filtered by `lines_we_care_about` AND `branches_with_limits`
 
 ### branches_with_limits Resolution
 
-The `_get_monitoring_parameters()` method queries pypowsybl for permanent thermal limits:
+`_get_monitoring_parameters()` reads the branches with a permanent limit on the
+network (`elements_with_permanent_limit`). If this read fails, every branch is
+kept, and the failure is logged.
 
-```python
-limits = network.get_operational_limits()
-perm_limits = limits[(limits['type'] == 'CURRENT') & (limits['acceptable_duration'] == -1)]
-branches_with_limits = set(perm_limits['element_id'].unique())
-```
+### How far an estimate is from the simulation
 
-If this query fails (e.g., `'type'` column not found), the fallback includes ALL lines. This warning appears as:
-```
-Warning: Failed to identify branches with limits: 'type'
-```
-
-### Superposition Estimation Accuracy
-
-The superposition formula `rho_combined = |(1-β₁-β₂)·ρ_N1 + β₁·ρ_act1 + β₂·ρ_act2|` is a **linear approximation** of the nonlinear power flow. Typical accuracy is within ~1-2% of the full simulation, but:
-
-- Lines with loading driven by **nonlinear redistribution** (not direct action effect) may be under/overestimated
-- When two lines have very close loading (e.g., 93.1% vs 93.6%), the ~1% estimation error can **flip the ranking** of which line appears as the worst
-- The estimated `max_rho_line` may differ from the simulated one, even though both are within the accuracy band
-- This is an inherent limitation of the linear superposition approach, not a code bug
-
-**Example from real data:**
-
-| Line | Estimated rho | Simulated rho | Error |
-|------|--------------|---------------|-------|
-| CANTEY761 | 93.6% | 92.8% | +0.8% (overestimate) |
-| .BIESL61PRAGN | 93.1% | 94.4% | -1.3% (underestimate) |
-
-Estimation picks CANTEY761 as worst; simulation picks .BIESL61PRAGN. Both are correct within the linear approximation error band.
+In AC the theorem is an approximation: see
+[`combined-actions.md`](combined-actions.md#how-far-it-is-from-the-simulation) for
+the figures. Two lines of nearly the same loading may come in another order in the
+estimate than in the simulation, so `max_rho_line` can differ while both loadings
+are right.
 
 ## 12. Testing
 
@@ -534,32 +494,23 @@ Estimation picks CANTEY761 as worst; simulation picks .BIESL61PRAGN. Both are co
 - `test_manual_action_enrichment.py` — enrichment with new topology format
 - `test_dynamic_actions.py` — on-the-fly action creation
 - `test_mw_start.py` — MW start computation for all action types
-- `test_configurable_mw.py` — 8 tests for configurable MW reduction
+- `test_configurable_mw.py` — configurable MW reduction; a combination applies its actions as they are
 - `test_antenna_aggregates.py` — evacuation-antenna aggregates: params
   lookup, descriptions, pro-rata `split_target_mw`, rebuild from the score
   params, MW at start, card description
 
 #### PST & Superposition Tests
-- `test_superposition_service.py` — PST flag passing, element identification fallback, dict_action merge preservation
-- `test_superposition_accuracy.py` — estimation vs simulation discrepancy detection
+- `test_pst_combined_actions.py` — a tap change simulated with other actions, simulated again at another tap
+- `test_superposition.py` — the calculation, on a grid solved in DC (`dc_grid.py`) where it is exact: tap changes and injections included
+- `test_superposition_service.py` — the states an estimate starts from, the actions it simulates first, the pairs of an analysis
+- `test_superposition_accuracy.py` — estimates against simulations, in AC, on the small grid
 - `test_superposition_filtering_regression.py` — heavily loaded lines not filtered from max_rho
-- `test_superposition_monitoring_consistency.py` — 11 tests for monitoring alignment:
-  - Lines without thermal limits excluded from max_rho (CIVAUY712 regression)
-  - Fallback lines_overloaded_ids filtered by lines_we_care_about AND branches_with_limits
-  - N-1 overloaded lines force-included despite pre-existing N-state overloads
-  - Analysis context lines_overloaded takes priority over recomputation
-  - Pre-existing N-state overloads excluded unless combined action worsens them
-  - Pre-existing overloads included when worsened beyond threshold
-  - All monitored lines eligible without N-state overloads
-  - Global max scan across all monitored lines (no caching)
-  - PST + switching pair monitors same lines as switching + switching
-  - is_rho_reduction computed on overloaded lines
-  - max_rho scaled by monitoring_factor
+- `test_superposition_monitoring_consistency.py` — the lines an estimate is judged by, those of a simulation
 
 ### Frontend (`frontend/src/`)
 - `ActionFeed.test.tsx` — rendering of load shedding/curtailment/PST details
 - `ActionCard.test.tsx` / `utils/injectionActions.test.ts` — one MW editor on
   the total of a multi-element action, summed redispatch headroom, aggregate
   content from the score params
-- `CombinedActionsModal.test.tsx` — combined action pair computation modal
+- `CombinedActionsModal.test.tsx` — the Combine Actions window
 - `svgUtils.test.ts` — target detection with all topology formats

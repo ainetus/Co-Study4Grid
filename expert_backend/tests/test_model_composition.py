@@ -181,7 +181,7 @@ def _seed_step2_state(svc, tmp_path):
     svc._narrow_context_to_selected_overloads = MagicMock(side_effect=lambda ctx, *a, **k: ctx)
     svc._get_latest_pdf_path = MagicMock(return_value=str(pdf))
     svc._enrich_actions = MagicMock(return_value={})
-    svc._augment_combined_actions_with_target_max_rho = MagicMock()
+    svc._estimated_pairs = MagicMock(return_value={})
     svc._compute_mw_start_for_scores = MagicMock(return_value={})
     return str(pdf)
 
@@ -389,7 +389,7 @@ def test_result_event_restores_antenna_meta_from_discovery():
     }
     svc._narrow_context_to_selected_overloads = MagicMock(side_effect=lambda ctx, *a, **k: ctx)
     svc._enrich_actions = MagicMock(return_value={})
-    svc._augment_combined_actions_with_target_max_rho = MagicMock()
+    svc._estimated_pairs = MagicMock(return_value={})
     svc._compute_mw_start_for_scores = MagicMock(return_value={})
 
     no_graph_rec = MagicMock()
@@ -427,7 +427,7 @@ def test_result_event_forwards_structural_antennas_from_discovery():
     }
     svc._narrow_context_to_selected_overloads = MagicMock(side_effect=lambda ctx, *a, **k: ctx)
     svc._enrich_actions = MagicMock(return_value={})
-    svc._augment_combined_actions_with_target_max_rho = MagicMock()
+    svc._estimated_pairs = MagicMock(return_value={})
     svc._compute_mw_start_for_scores = MagicMock(return_value={})
 
     no_graph_rec = MagicMock()

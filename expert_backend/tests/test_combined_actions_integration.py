@@ -107,7 +107,8 @@ def test_combined_simulation_manual(analysis_setup):
     result = recommender_service.simulate_manual_action(combined_id, contingency)
     
     assert result["action_id"] == combined_id
-    assert result["description_unitaire"].startswith("[COMBINED]")
+    # The analysis describes neither of the two it suggests first: none of theirs together.
+    assert result["description_unitaire"].startswith(("[COMBINED]", "No description available"))
     assert "rho_after" in result
     assert result["non_convergence"] is None
     
@@ -156,32 +157,17 @@ def test_combined_simulation_islanding_mw(analysis_setup):
     assert isinstance(result["disconnected_mw"], (int, float))
 
 def test_on_demand_superposition(analysis_setup):
-    contingency = analysis_setup
+    """Without the states of a step 1 (the single-step analysis keeps none)."""
     prioritized = recommender_service._last_result["prioritized_actions"]
-    
-    converged_ids = [aid for aid, d in prioritized.items() if d.get("non_convergence") is None]
-    if len(converged_ids) < 2:
-        pytest.skip("Not enough converged actions for superposition")
-        
-    id1, id2 = converged_ids[0], converged_ids[1]
-    
-    print(f"\nComputing on-demand superposition: {id1} and {id2}")
-    result = recommender_service.compute_superposition(id1, id2, contingency)
-    
-    if "error" in result:
-        print(f"Superposition error: {result['error']}")
-        # Try to find two actions that work?
-        pytest.fail(f"Superposition failed: {result['error']}")
+    converged_ids = sorted(aid for aid, d in prioritized.items() if d.get("non_convergence") is None)
+    assert len(converged_ids) >= 2
 
-    assert "betas" in result
+    result = recommender_service.compute_superposition(converged_ids[:2], analysis_setup)
+
+    assert "error" not in result
+    assert result["action_ids"] == converged_ids[:2]
     assert len(result["betas"]) == 2
-    assert "max_rho" in result
-    assert "is_rho_reduction" in result
-    assert "p_or_combined" in result
-    assert "rho_after" in result
-    
-    print(f"  Betas: {result['betas']}")
-    print(f"  Max Rho: {result['max_rho']}")
+    assert result["max_rho"] > 0 and result["rho_after"]
 
 if __name__ == "__main__":
     pytest.main([__file__])

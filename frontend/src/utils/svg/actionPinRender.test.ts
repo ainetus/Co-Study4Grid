@@ -110,8 +110,7 @@ describe('applyActionOverviewPins — progressive reveal of the feed', () => {
         id, x, y: 100, severity: 'green', label: '60%', title: id,
     });
     const combined: CombinedPinInfo = {
-        pairId: 'a+b', action1Id: 'a', action2Id: 'b',
-        p1: { x: 50, y: 100 }, p2: { x: 150, y: 100 },
+        id: 'a+b', actionIds: ['a', 'b'], links: ['M 50 100 Q 100 20 150 100'],
         x: 100, y: 60, label: '55%', title: 'a+b', severity: 'green',
     };
 

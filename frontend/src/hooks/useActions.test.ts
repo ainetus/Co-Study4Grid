@@ -244,6 +244,46 @@ describe('useActions — interaction logging', () => {
         });
     });
 
+    // An estimate describes its actions as they were last simulated: one of
+    // them at another MW since, wherever from, makes it wrong until asked again.
+    describe('the estimates of the combinations of an action simulated again', () => {
+        const shedding = (mw: number): ActionDetail => ({
+            description_unitaire: 'test', rho_before: [1.1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'LINE_X', is_rho_reduction: true,
+            action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, loads_p: { LOAD_A: mw } },
+        });
+        const [detail, atAnotherMw] = [shedding(30), shedding(10)];
+        const estimate = (action_ids: string[]) => ({ action_ids, betas: action_ids.map(() => 1), max_rho: 0.8, max_rho_line: 'LINE_X' });
+        const before: AnalysisResult = {
+            pdf_path: null, pdf_url: null, lines_overloaded: [], message: '', dc_fallback: false,
+            actions: { act_1: detail, act_2: detail, act_3: detail },
+            combined_actions: {
+                'act_1+act_2': estimate(['act_1', 'act_2']),
+                'act_1+act_2+act_3': estimate(['act_1', 'act_2', 'act_3']),
+                'act_2+act_3': estimate(['act_2', 'act_3']),
+            },
+        };
+        const outdatedAfter = (simulate: (actions: ReturnType<typeof useActions>, setResult: React.Dispatch<React.SetStateAction<AnalysisResult | null>>) => void) => {
+            const { result } = renderHook(() => useActions());
+            let after: AnalysisResult | null = before;
+            act(() => simulate(result.current, updater => { after = typeof updater === 'function' ? updater(after) : updater; }));
+            const combined = after!.combined_actions!;
+            return Object.keys(combined).filter(id => combined[id].outdated);
+        };
+
+        it('are marked as outdated, from its card or from a table', () => {
+            const outdated = ['act_1+act_2', 'act_1+act_2+act_3'];
+            expect(outdatedAfter((actions, setResult) => actions.handleActionResimulated('act_1', atAnotherMw, [], setResult, vi.fn()))).toEqual(outdated);
+            expect(outdatedAfter((actions, setResult) => actions.handleManualActionAdded('act_1', atAnotherMw, [], setResult, vi.fn()))).toEqual(outdated);
+        });
+
+        it('are left alone by the simulation of the same action as it was, of a combination, or of another action', () => {
+            expect(outdatedAfter((actions, setResult) => actions.handleActionResimulated('act_1', shedding(30), [], setResult, vi.fn()))).toEqual([]);
+            expect(outdatedAfter((actions, setResult) => actions.handleManualActionAdded('act_1', shedding(30), [], setResult, vi.fn()))).toEqual([]);
+            expect(outdatedAfter((actions, setResult) => actions.handleManualActionAdded('act_1+act_2', atAnotherMw, [], setResult, vi.fn()))).toEqual([]);
+            expect(outdatedAfter((actions, setResult) => actions.handleManualActionAdded('act_4', atAnotherMw, [], setResult, vi.fn()))).toEqual([]);
+        });
+    });
+
     // Regression for the manual-sim overload-name fix. The backend's
     // ``simulate_manual_action`` returns ``lines_overloaded`` populated
     // from ``obs.name_line`` — grid2op's synthetic ``line_<i>`` strings

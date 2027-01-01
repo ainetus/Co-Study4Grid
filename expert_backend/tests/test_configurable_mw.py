@@ -10,7 +10,10 @@
 When target_mw is provided to simulate_manual_action, the backend should:
 1. For dynamic actions: compute setpoint = current_mw - target_mw (clamped >= 0)
 2. For existing actions: update set_load_p / set_gen_p before simulation
+3. For a combination: refuse, its actions apply as they are
 """
+
+import copy
 
 import numpy as np
 import pytest
@@ -33,6 +36,12 @@ class MockAction:
         self.pst_tap = content.get("pst_tap", {})
         self.loads_p = content.get("set_load_p", {})
         self.gens_p = content.get("set_gen_p", {})
+
+    def __add__(self, other):
+        both = copy.copy(self)
+        for field in vars(self):
+            setattr(both, field, {**getattr(self, field), **getattr(other, field)})
+        return both
 
 
 def _setup_env_mock(name_load=None, load_p=None, name_gen=None, gen_p=None):
@@ -309,3 +318,101 @@ class TestActionTopologyPersistence:
             assert topo["gens_p"]["GEN_WIND"] == 60.0
         finally:
             patcher.stop()
+
+
+class TestACombinationAppliesItsActionsAsTheyAre:
+    """Regression: an MW asked for on a combination was given to every action of
+    it, and stayed: each action alone, and every other combination with it, then
+    simulated at another MW than its card told."""
+
+    ACTIONS = {
+        "load_shedding_LOAD_A": {"content": {"set_load_p": {"LOAD_A": 30.0}}},
+        "pst_tap_T1_inc2": {"content": {"pst_tap": {"T1": 5}}},
+        "redispatch_GEN_GAS": {"content": {"set_gen_p": {"GEN_GAS": 90.0}}},
+    }
+
+    @pytest.fixture
+    def service(self):
+        patcher, env = _setup_env_mock(name_load=["LOAD_A"], load_p=[100.0], name_gen=["GEN_GAS"], gen_p=[80.0])
+        env.get_obs.return_value.simulate.return_value[0].load_p = np.array([30.0])
+        service = RecommenderService()
+        service._dict_action = copy.deepcopy(self.ACTIONS)
+        with patch.object(service, "_get_monitoring_parameters", return_value=(set(), set())):
+            yield service
+        patcher.stop()
+
+    def contents(self, service):
+        return {action_id: service._dict_action[action_id]["content"] for action_id in self.ACTIONS}
+
+    @pytest.mark.parametrize("target", [{"target_mw": 10.0}, {"target_mw": 0.0}, {"target_tap": 3}])
+    def test_an_mw_or_a_tap_is_set_on_one_action(self, service, target):
+        with pytest.raises(ValueError, match="applies its actions as they are"):
+            service.simulate_manual_action("load_shedding_LOAD_A+pst_tap_T1_inc2", "LINE_X", **target)
+        assert service._dict_action == self.ACTIONS
+
+    def test_its_card_tells_what_each_action_sets(self, service):
+        """The id of each action says whether its generator is redispatched."""
+        told = service.simulate_manual_action("+".join(self.ACTIONS), "LINE_X")
+        assert [(d["load_name"], d["shedded_mw"]) for d in told["load_shedding_details"]] == [("LOAD_A", 70.0)]
+        assert [(d["gen_name"], d["delta_mw"]) for d in told["redispatch_details"]] == [("GEN_GAS", 10.0)]
+        assert [(d["pst_name"], d["tap_position"]) for d in told["pst_details"]] == [("T1", 5)]
+        assert told["curtailment_details"] is None
+        assert self.contents(service) == {a: entry["content"] for a, entry in self.ACTIONS.items()}
+
+    def test_an_element_that_two_actions_set_counts_once(self, service):
+        """The last one is applied. Regression: a load shed, then set in the SLD
+        on top, was shed twice on the card of both."""
+        told = service.simulate_manual_action(
+            "load_shedding_LOAD_A+redispatch_GEN_GAS+user_topo_VL_A_1", "LINE_X",
+            action_content={"user_topo_VL_A_1": {"loads_p": {"LOAD_A": 30.0}, "gens_p": {"GEN_GAS": 50.0}}})
+        assert [(d["load_name"], d["shedded_mw"]) for d in told["load_shedding_details"]] == [("LOAD_A", 70.0)]
+        assert [(d["gen_name"], d["delta_mw"]) for d in told["redispatch_details"]] == [("GEN_GAS", -30.0)]
+        assert told["curtailment_details"] is None
+
+    def test_its_topology_tells_what_each_action_does(self, service):
+        """Regression: a manoeuvre made in the SLD on top of an action has no card
+        of its own; in a reloaded session nothing said any more what it does."""
+        manoeuvre = {"switches": {"SW1": True}, "gens_p": {"GEN_GAS": 50.0}}
+        told = service.simulate_manual_action("load_shedding_LOAD_A+user_topo_VL_A_1", "LINE_X", action_content={
+            "user_topo_VL_A_1": manoeuvre})["action_topology"]
+        assert told["actions"] == {"load_shedding_LOAD_A": {"loads_p": {"LOAD_A": 30.0}}, "user_topo_VL_A_1": manoeuvre}
+        assert (told["loads_p"], told["gens_p"]) == ({"LOAD_A": 30.0}, {"GEN_GAS": 50.0})
+
+        del service._dict_action["user_topo_VL_A_1"]
+        again = service.simulate_manual_action(
+            "load_shedding_LOAD_A+user_topo_VL_A_1", "LINE_X", action_content=told["actions"])
+        assert again["action_topology"] == told
+        assert "actions" not in service.simulate_manual_action("load_shedding_LOAD_A", "LINE_X")["action_topology"]
+
+    def test_a_manoeuvre_reads_by_the_mw_it_is_at(self, service):
+        """Regression: simulated again at another MW, it still told the first one."""
+        made, reads = "user_topo_VL_A_1", "Manoeuvre manuelle sur VL_A: LOAD_A P={} MW"
+        first = service.simulate_manual_action(
+            made, "LINE_X", action_content={"loads_p": {"LOAD_A": 50.0}}, voltage_level_id="VL_A")
+        assert first["description_unitaire"] == reads.format("50.0")
+        again = service.simulate_manual_action(made, "LINE_X", target_mw=20.0)
+        assert again["description_unitaire"] == reads.format("80.0")
+        combined = service.simulate_manual_action(f"redispatch_GEN_GAS+{made}", "LINE_X")
+        assert combined["description_unitaire"].endswith(reads.format("80.0"))
+
+        del service._dict_action[made]
+        reloaded = service.simulate_manual_action(made, "LINE_X", action_content={"loads_p": {"LOAD_A": 65.0}})
+        assert reloaded["description_unitaire"] == reads.format("65.0")
+
+    def test_the_mw_of_a_card_is_the_one_applied(self, service):
+        """A reloaded session's: the dictionary has the action at its own MW."""
+        told = service.simulate_manual_action("load_shedding_LOAD_A+redispatch_GEN_GAS", "LINE_X", action_content={
+            "redispatch_GEN_GAS": {"gens_p": {"GEN_GAS": 65.0}, "loads_p": {"LOAD_A": 0.0}}})
+        assert told["redispatch_details"][0]["delta_mw"] == -15.0
+        assert told["action_topology"]["loads_p"] == {"LOAD_A": 30.0}
+        assert self.contents(service)["redispatch_GEN_GAS"] == {"set_gen_p": {"GEN_GAS": 65.0}}
+
+    def test_an_action_unknown_here_comes_with_its_own_topology(self, service):
+        del service._dict_action["pst_tap_T1_inc2"]
+        service.simulate_manual_action("load_shedding_LOAD_A+pst_tap_T1_inc2", "LINE_X", action_content={
+            "load_shedding_LOAD_A": {"loads_p": {"LOAD_A": 30.0}}, "pst_tap_T1_inc2": {"pst_tap": {"T1": 7}}})
+        assert self.contents(service) == {
+            "load_shedding_LOAD_A": {"set_load_p": {"LOAD_A": 30.0}},
+            "pst_tap_T1_inc2": {"pst_tap": {"T1": 7}},
+            "redispatch_GEN_GAS": {"set_gen_p": {"GEN_GAS": 90.0}},
+        }

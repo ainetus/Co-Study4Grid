@@ -40,7 +40,6 @@ export {
     resolveActionAnchor,
     buildActionOverviewPins,
     buildUnsimulatedActionPins,
-    curveMidpoint,
     buildCombinedActionPins,
     type ActionPinInfo,
     type CombinedPinInfo,

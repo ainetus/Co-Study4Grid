@@ -71,13 +71,12 @@ gate is the trigger, not the goal — extract along a seam that improves
 readability, or leave it.
 
 1. **`simulation_mixin.py` (1110/1150) — highest priority.**
-   It is the "manual-action **+** superposition orchestrator" (two
-   concerns on one `self`). Extract the **superposition** slice
-   (`compute_superposition`, `_augment_superposition_result`,
-   `_superposition_lines_overloaded`, `_ensure_pair_simulated`,
-   `_build_combined_action_object`) into a `SuperpositionMixin` (or a
-   `services/simulation/superposition.py` helper package, mirroring the
-   PR #104 mixin→helper pattern). Restores ~150–200 lines of headroom.
+   ~~It is the "manual-action **+** superposition orchestrator" (two
+   concerns on one `self`). Extract the **superposition** slice into a
+   helper module, mirroring the PR #104 mixin→helper pattern.~~
+   **Done**: the calculation is `services/superposition.py`, for any
+   number of actions; the mixin keeps `compute_superposition`, which
+   gathers the states, and is back under 870 lines.
 
 2. **`overflow_overlay.py` (1055/1150) — high leverage, low risk.**
    924 of its lines are the `_build_overlay_block` template f-string
@@ -122,8 +121,7 @@ readability, or leave it.
 
 ## Suggested order (by urgency = tightest margin)
 
-1. `simulation_mixin.py` superposition split (+40 module margin, and it
-   is actively growing).
+1. ~~`simulation_mixin.py` superposition split~~ — done.
 2. `VisualizationPanel.tsx` (+43, frontend gate trigger).
 3. `_run_analysis_step2_with_model` (+14 function margin).
 4. `overflow_overlay.py` template-to-asset (high leverage, also retires

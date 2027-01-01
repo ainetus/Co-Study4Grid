@@ -113,8 +113,9 @@ guide for plugging in a new model, troubleshooting — is in
         │                                                 calls recommender.recommend(inputs, params)
         │                                                 reassesses every action
         │                                                 (simulation → rho-before / rho-after
-        │                                                  / non-convergence /
-        │                                                  combined-pair superposition)
+        │                                                  / non-convergence)
+        │     _estimated_pairs                            the suggestions two by two
+        │                                                 (superposition)
         │
         ├→  yield { type: "pdf",     pdf_path }          first event so the UI can
         │                                                 paint the overflow tab early
@@ -308,8 +309,8 @@ Run: `pytest expert_backend/tests` (or plain `pytest`).
   user event captured for replay (settings tab includes model selection).
 - [Interactive Overflow Analysis](../features/interactive-overflow-analysis.md)
   — the HTML viewer that replaced the static PDF.
-- [Combined Actions](../features/combined-actions.md) — superposition
-  estimation + full pair simulation modal.
+- [Combined Actions](../features/combined-actions.md) — several actions
+  together: the superposition estimate and the simulation.
 - Top-level [README](../../README.md) — stack, getting started, full
   API reference, performance highlights.
 - Library-side contract:

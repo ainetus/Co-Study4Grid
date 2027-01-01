@@ -434,33 +434,26 @@ const renderCombinedPin = (
     onPinClick: (actionId: string, screenPos: { x: number; y: number }) => void,
     onPinDoubleClick: ((actionId: string) => void) | undefined,
 ) => {
-    const feed = feedStateOf(cp.pairId, feedReveal);
-    // Curved connection line between the two unitary pins.
-    const dx = cp.p2.x - cp.p1.x;
-    const dy = cp.p2.y - cp.p1.y;
-    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const offsetFraction = 0.3;
-    const ctrlX = (cp.p1.x + cp.p2.x) / 2 + (-dy / dist) * dist * offsetFraction;
-    const ctrlY = (cp.p1.y + cp.p2.y) / 2 + (dx / dist) * dist * offsetFraction;
-
-    const curvePath = document.createElementNS(SVG_NS, 'path');
-    curvePath.setAttribute('d',
-        `M ${cp.p1.x} ${cp.p1.y} Q ${ctrlX} ${ctrlY} ${cp.p2.x} ${cp.p2.y}`);
-    curvePath.setAttribute('class', 'nad-combined-action-curve');
-    curvePath.setAttribute('fill', 'none');
-    curvePath.setAttribute('stroke', severityFill[cp.severity]);
-    curvePath.setAttribute('stroke-width', String(edgeStrokeW));
-    curvePath.setAttribute('stroke-dasharray', `${edgeStrokeW * 2.5} ${edgeStrokeW * 1.5}`);
-    curvePath.setAttribute('stroke-linecap', 'round');
-    curvePath.setAttribute('pointer-events', 'none');
-    if (feed === 'hidden') curvePath.setAttribute('opacity', String(FEED_HIDDEN_OPACITY));
-    frag.appendChild(curvePath);
+    const feed = feedStateOf(cp.id, feedReveal);
+    for (const link of cp.links) {
+        const path = document.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', link);
+        path.setAttribute('class', 'nad-combined-action-curve');
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', severityFill[cp.severity]);
+        path.setAttribute('stroke-width', String(edgeStrokeW));
+        path.setAttribute('stroke-dasharray', `${edgeStrokeW * 2.5} ${edgeStrokeW * 1.5}`);
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('pointer-events', 'none');
+        if (feed === 'hidden') path.setAttribute('opacity', String(FEED_HIDDEN_OPACITY));
+        frag.appendChild(path);
+    }
 
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', 'nad-action-overview-pin nad-combined-action-pin');
     g.setAttribute('transform', `translate(${cp.x} ${cp.y})`);
     pinAnchors.set(g, { x: cp.x, y: cp.y });
-    g.setAttribute('data-action-id', cp.pairId);
+    g.setAttribute('data-action-id', cp.id);
     (g as SVGGElement).style.cursor = 'pointer';
 
     const body = document.createElementNS(SVG_NS, 'g');
@@ -468,7 +461,7 @@ const renderCombinedPin = (
     body.setAttribute('transform', 'scale(1)');
     g.appendChild(body);
 
-    const { fill, stroke } = resolvePinFill(cp.severity, selectedIds?.has(cp.pairId) ?? false, rejectedIds?.has(cp.pairId) ?? false);
+    const { fill, stroke } = resolvePinFill(cp.severity, selectedIds?.has(cp.id) ?? false, rejectedIds?.has(cp.id) ?? false);
     buildPinGlyph(body, r, labelFont, fill, cp.label, cp.title, stroke, stroke ? r * 0.12 : undefined);
 
     // "+" badge on the bubble top to indicate it's a combined pin.
@@ -501,7 +494,7 @@ const renderCombinedPin = (
     if (feed === 'shown') appendFeedBadge(document, body, r);
     if (feed === 'hidden') g.setAttribute('opacity', String(FEED_HIDDEN_OPACITY));
 
-    attachPinClickListeners(g, cp.pairId, onPinClick, onPinDoubleClick);
+    attachPinClickListeners(g, cp.id, onPinClick, onPinDoubleClick);
     frag.appendChild(g);
 };
 

@@ -37,7 +37,7 @@ React UI                FastAPI                  RecommenderService             
    ├─ POST /api/run-analysis-step2 ───▶│ run_analysis_step2_discovery                          │
    │  {selected_overloads}             │  RecommenderModel.recommend(inputs)                   │
    │                       │           │  reassess_prioritized_actions                         │ ×N obs.simulate(action)
-   │                       │           │  compute_combined_pairs (superposition)               │
+   │                       │           │  estimate the pairs (superposition, § 6)              │
    │                       │◀── stream {type:"pdf"} ──◀ overflow_graph_path
    │                       │◀── stream {type:"action"} ×N, one per simulated action
    │                       │◀── stream {type:"result",                                         │
@@ -50,7 +50,7 @@ React UI                FastAPI                  RecommenderService             
    │                       │◀───────────│  serialize result (NumPy → JSON)                     │
 ```
 
-Every UI gesture (`branch select`, `action star`, `pair compute`) ends
+Every UI gesture (`branch select`, `action star`, `combine`) ends
 up at one of the five endpoints above. The backend is **stateless from
 the client's perspective** — every request carries the contingency
 and the action ids it needs — but **stateful internally**: a single
@@ -66,7 +66,8 @@ expert_backend/services/
 ├── diagram_mixin.py + diagram/    # NAD/SLD rendering (not in this doc)
 ├── analysis_mixin.py + analysis/  # run_analysis_step1, step2
 ├── simulation_mixin.py            # simulate_manual_action, compute_superposition
-└── simulation_helpers.py          # 14 pure helpers (metrics, setpoints, …)
+├── simulation_helpers.py          # pure helpers (metrics, setpoints, …)
+└── superposition.py               # several actions estimated from each alone
 ```
 
 ### 2.1 Two module-level singletons
@@ -150,7 +151,7 @@ study's cache.
 ### 3.3 Session reload (`POST /api/load-session`)
 
 Restores a previously saved `session.json` (config + contingency +
-prioritized actions with status tags + combined pairs). Calls
+prioritized actions with status tags + combinations). Calls
 `restore_analysis_context()` to repopulate `_analysis_context`,
 `_last_result`, `_dict_action` injections, `_saved_computed_pairs`.
 
@@ -236,8 +237,10 @@ Inside `analysis_runner`:
    - Reassesses every action via `reassess_prioritized_actions`:
      each candidate gets its own `obs.simulate(action,
      fast_mode=actual_fast_mode, keep_variant=True)`.
-   - Computes combined pairs via `compute_combined_pairs`
-     (superposition theorem over the top-K reassessed actions).
+   - Computes pairs of its own (`compute_combined_pairs`), which the
+     backend leaves aside for those of `estimated_pairs`
+     (`services/analysis/combined_pairs.py`), made as every other
+     estimate is (§ 6).
 4. Backend serialises the result (NumPy → native via
    `sanitize_for_json`) and emits the `result` event.
 
@@ -254,11 +257,8 @@ Hypotheses in step 2:
   it only enriches each action with `max_rho`, `rho_after`,
   `is_rho_reduction`, `is_islanded`, `n_components`, `non_convergence`,
   plus type-specific details for LS / curtail / redispatch / PST.
-- `compute_combined_pairs` uses the **superposition theorem** on the
-  per-line rho impacts. It is an estimate, not a full re-simulation
-  — see [`docs/features/combined-actions.md`](../features/combined-actions.md)
-  for the contract and [`docs/superposition_module.md`](https://github.com/marota/Expert_op4grid_recommender/blob/main/docs/superposition_module.md)
-  in the lib for the math.
+- The pairs of the suggestions are **estimates** by the superposition
+  theorem, not simulations (§ 6).
 
 ### 4.3 Pre-existing overload threshold
 
@@ -274,7 +274,7 @@ it to rho=4.345 (+0.005), the action is **not** flagged as
 Every `obs.simulate(...)` call inside step 1 and step 2 forwards
 `fast_mode=actual_fast_mode` down to
 `NetworkManager.run_load_flow(fast=…)`. The same applies to manual
-simulations (§ 5) and combined-pair re-simulations (§ 6). Resolved at
+simulations (§ 5), of one action or of several. Resolved at
 the top of `lib.run_analysis`:
 
 ```python
@@ -364,8 +364,8 @@ Pipeline:
    step 1.
 3. **Resolve the action**:
    - Split combined ids (`action1+action2+…`).
-   - Inject restored topology entries from `action_content` if any
-     (session reload path).
+   - Add to `_dict_action` the actions it lacks, from `action_content`
+     (a manoeuvre made in the SLD, a reloaded session).
    - Build dynamic LS / curtail / redispatch / PST / reconnect actions
      if the id is not already in `_dict_action` (heuristic action
      generation). Redispatch is an **injection** action (signed
@@ -376,12 +376,16 @@ Pipeline:
    keep numerical alignment with step 1 and the library's
    `compute_superposition`. Falls back to a fresh
    `simulate_contingency_pypowsybl` if the context is empty.
-5. **Apply setpoint overrides**: `target_mw` rewrites
-   `set_load_p[load_id]` / `set_gen_p[gen_id]`; `target_tap` rewrites
-   `pst_tap[transformer_id]`. The promoted action is reinjected into
-   `_dict_action` so future simulations see the updated setpoint.
-6. **Build the combined action object** (via the lib's
-   `ActionSpace`).
+5. **Apply the setpoints**: each action gets the MW and the taps its
+   topology has in `action_content` (`apply_setpoints`), then
+   `target_mw` rewrites `set_load_p[load_id]` / `set_gen_p[gen_id]` and
+   `target_tap` rewrites `pst_tap[transformer_id]`. The action keeps
+   them in `_dict_action`, so future simulations see them. A
+   combination applies its actions as they are: `target_mw` /
+   `target_tap` on one is refused (400).
+6. **Build the action object** (via the lib's `ActionSpace`), the
+   actions of a combination added up. Of several that set one element,
+   the last in the order of the ids is applied.
 7. **Simulate**: `obs_simu_defaut.simulate(action, keep_variant=True,
    fast_mode=config.PYPOWSYBL_FAST_MODE)`. The kept variant is owned
    by the library; the backend does NOT clean it up — see the
@@ -394,9 +398,11 @@ Pipeline:
    inspected by `normalise_non_convergence` — produces a readable
    string like `"Load flow did not converge: ComponentStatus.MAX_ITERATION_REACHED"`
    that the UI surfaces on the action card.
-10. **Enrich** with curtailment / load-shedding / PST details, register
-    on `_dict_action` (for subsequent superposition computations),
-    serialise with `serialize_action_result`.
+10. **Enrich** with curtailment / load-shedding / redispatch / PST
+    details — and, for a combination, what each of its actions did
+    (`action_topology.actions`) —, register on `_last_result` (for the
+    variant diagrams and the estimates), serialise with
+    `serialize_action_result`.
 
 Same `fast_mode` resolution rule as § 4.4: the simulate call uses
 `fast_mode=config.PYPOWSYBL_FAST_MODE` (UI checkbox), which is `True`
@@ -428,39 +434,41 @@ if used_context_obs:
 
 ## 6. Superposition (`POST /api/compute-superposition`)
 
-Given two prioritized actions `(action1, action2)`, estimate the
-combined `max_rho` without simulating `action1+action2` explicitly.
-Uses the per-line rho deltas captured during step 2 reassessment and
-the superposition theorem:
+Given any number of actions, estimate their effect together from the N-1
+state and from the state after each action alone:
 
 ```
-rho_combined[line] ≈ rho_N1[line]
-                   + (rho_action1[line] - rho_N1[line])
-                   + (rho_action2[line] - rho_N1[line])
+p = (1 − Σβ)·p_N1 + Σ βᵢ·pᵢ
 ```
+
+`SimulationMixin.compute_superposition` gathers the states,
+`services/superposition.py` makes the estimate:
+
+1. The ids are split into their unitary actions, each once.
+2. An action not simulated alone on this contingency yet, or simulated at
+   another MW or tap than the one its card shows (`action_content`), is
+   simulated first by `simulate_manual_action`.
+3. `read_action` tells, from the states before and after it, what each
+   action switched or set.
+4. `superposition_betas` solves the coefficients, `estimated_loadings` the
+   loading of every line, and `Monitoring.outcome` reads `max_rho` over the
+   lines a simulation is judged by.
 
 Hypotheses:
-- Linear superposition holds well in DC, and **approximately** in AC
-  for small perturbations.
-- The two actions must be reassessed against the **same** N-1
-  baseline. The backend's `compute_superposition` re-runs the per-
-  action simulation via `simulate_manual_action` if either member is
-  missing from `_last_result` — same `_analysis_context` re-use
-  semantics as § 5.
-- **Injection-action pairs are now estimable.** Pairs that mix a
-  topology action with an **injection** action (load shedding,
-  curtailment, redispatch) — previously simulation-only — are handled
-  through the **Generalized Superposition Theorem (GST)** path. The
-  backend tags each member via
-  `simulation_helpers.is_injection_action(action_id, dict_action,
-  classifier)` and forwards `act1_is_injection` / `act2_is_injection`
-  to the library's `compute_combined_pair_gst` (plumbed through
-  `compute_combined_pair_superposition`); the injection action is
-  returned with `beta = 1.0`.
+- Exact in DC, whatever the number of actions; an approximation in AC,
+  whose error is measured by `scripts/superposition_accuracy.py`.
+- All the actions start from the **same** N-1 state: the estimate reads the
+  one of `_analysis_context`, as § 5 does.
+- When the estimate would mean nothing (two actions on one element,
+  coefficients above 10, …), the answer holds an `error` that says why in
+  place of the figures. The actions can still be simulated together.
 
-The full math + caveats are documented at
-[`docs/features/combined-actions.md`](../features/combined-actions.md)
-+ the lib's `docs/superposition_module.md`.
+The pairs of the suggestions come with step 2's result, from the same
+calculation. The library's (`compute_combined_pairs`) are only served by the
+legacy `/api/run-analysis`.
+
+The method, its accuracy and its limits:
+[`docs/features/combined-actions.md`](../features/combined-actions.md).
 
 ## 7. Modes exposed to the UI
 
@@ -549,14 +557,16 @@ the layer-toggle bar, and the `cs4g:filters` postMessage bridge.
   `run_analysis_step2`.
 - `expert_backend/services/simulation_mixin.py` — `simulate_manual_action`,
   `compute_superposition`.
+- `expert_backend/services/superposition.py` — the estimate of several
+  actions together (§ 6).
 - `expert_backend/services/recommender_service.py` — singleton +
   lifecycle (`__init__`, `reset`, `update_config`).
-- `expert_backend/services/simulation_helpers.py` — 14 pure helpers
-  used by the simulation mixin.
+- `expert_backend/services/simulation_helpers.py` — pure helpers
+  used by the simulation mixin and the estimates.
 - [`docs/features/save-results.md`](../features/save-results.md) —
   session save / reload contract.
 - [`docs/features/combined-actions.md`](../features/combined-actions.md)
-  — combined-action UI + superposition contract.
+  — combinations of actions: the window, the estimate, its accuracy.
 - [`docs/features/interactive-overflow-analysis.md`](../features/interactive-overflow-analysis.md)
   — overflow viewer + layer toggles.
 - [`docs/features/state-reset-and-confirmation-dialogs.md`](../features/state-reset-and-confirmation-dialogs.md)

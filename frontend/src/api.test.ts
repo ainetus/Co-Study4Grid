@@ -204,6 +204,26 @@ describe('api client', () => {
         });
     });
 
+    describe('computeSuperposition', () => {
+        const estimate = { action_ids: ['a', 'b', 'c'], betas: [1, 0.9, 1], max_rho: 0.8, max_rho_line: 'LINE_A' };
+
+        it('sends every action of the combination, each as its card has it', async () => {
+            mockedAxios.post.mockResolvedValue({ data: estimate });
+            const content = { a: { loads_p: { LOAD_A: 12 } } };
+            expect(await api.computeSuperposition(['a', 'b', 'c'], ['LINE_B'], content)).toEqual(estimate);
+            expect(mockedAxios.post).toHaveBeenCalledWith(
+                'http://127.0.0.1:8000/api/compute-superposition',
+                { action_ids: ['a', 'b', 'c'], disconnected_elements: ['LINE_B'], action_content: content },
+            );
+        });
+
+        it('sends no content for actions the backend knows by their id', async () => {
+            mockedAxios.post.mockResolvedValue({ data: estimate });
+            await api.computeSuperposition(['a', 'b'], ['LINE_B'], null);
+            expect(mockedAxios.post.mock.lastCall?.[1]).toMatchObject({ action_content: null });
+        });
+    });
+
     describe('pickPath', () => {
         it('sends GET with file type parameter', async () => {
             mockedAxios.get.mockResolvedValue({

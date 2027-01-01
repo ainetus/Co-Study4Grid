@@ -68,7 +68,7 @@ def overflow_cut_action_id(lines: Iterable[str]) -> str | None:
 def ensure_disconnections(
     dict_action: Any,
     lines: Iterable[str],
-    build_entry: Callable[[str, dict], dict],
+    build_entry: Callable[[dict], dict],
 ) -> list[str]:
     """Add the ``disco_<line>`` the action dictionary lacks; their ids.
 
@@ -80,7 +80,7 @@ def ensure_disconnections(
         action_id = f"{DISCO_PREFIX}{line}"
         if action_id in dict_action:
             continue
-        entry = build_entry(action_id, {"lines_or_bus": {line: -1}, "lines_ex_bus": {line: -1}})
+        entry = build_entry({"lines_or_bus": {line: -1}, "lines_ex_bus": {line: -1}})
         entry["description"] = f"Disconnection of line/transformer '{line}'"
         entry["description_unitaire"] = f"Ouverture de la ligne '{line}'"
         dict_action[action_id] = entry

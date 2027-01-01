@@ -74,10 +74,11 @@ Every test file passes when it runs alone, and the full suite gives it nothing m
 | `test_step2_keeps_earlier_simulations.py` | A new analysis keeps the actions simulated before it on its contingency (`AnalysisMixin._with_earlier_simulations`): a simulated entry records its contingency, a first guess survives step 2 (an N-2 in any order) and its ACTION-state SLD renders, another contingency's / an untagged entry goes, the fresh result wins on a shared id, a starred suggestion survives a re-run, nothing kept is suggested again — plus the same through `run_analysis_step2` (real recommender only). |
 | `test_overflow_cut.py` | The overflow analysis as a step-2 card (`services/analysis/overflow_cut.py`): the lines the graph cut (kept overloads then extras, none in antenna mode), the sorted `disco_` id, the disconnections the dictionary lacks, the card's origin / description, `AnalysisMixin._simulate_overflow_cut` (simulated on the step-1 contingency, its combined id out of the action dictionary again — the next discovery reads it —, not simulated again when the recommender suggested it, a failed simulation gives no card) and `overflow_cut.add_to_suggestions` (one card with a recommender suggestion). The card simulated after the discovery, in the result event's suggestions and in `_last_result`, is in `test_model_composition.py`. |
 | `test_step1_outcome_normalization.py` | `_normalize_step1_outcome` — tolerates the recommender's typed-pipeline return (single `AnalysisContext`/`AnalysisResult`) as well as the legacy `(res, context)` 2-tuple; tuple + isinstance + structural-fallback paths, plus the service short-circuit/proceed decision. Real-dataclass cases skip under the mock layer. |
-| `test_combined_actions_integration.py` | Combined action workflow integration (incl. PR #114 LS/curtailment in combined pairs) |
+| `test_combined_actions_integration.py` | Combined action workflow integration, on the real small grid (incl. PR #114 LS/curtailment among the pairs) |
 | `test_combined_actions_scenario.py` | Real-world combined action scenarios |
+| `test_combined_actions_payload_slim.py` | The pairs of an analysis ship no per-line array |
 | `test_stream_pdf_integration.py` | Streaming NDJSON + PDF event integration |
-| `test_resimulate_regression.py` | Re-simulation correctness after action state changes |
+| `test_resimulate_regression.py` | Re-simulation correctness after action state changes; no description invented for an action that has none |
 | `test_second_contingency_reset.py` | Guards that switching contingency clears the prior N-1 variant cleanly |
 | `test_get_n1_variant_clones_from_n_state.py` | `_get_n1_variant()` clones from the clean N baseline, never from a leftover action variant |
 
@@ -89,7 +90,7 @@ Every test file passes when it runs alone, and the full suite gives it nothing m
 | `test_manual_action_enrichment.py` | Manual action enrichment (topology, description, details) |
 | `test_dynamic_actions.py` | On-the-fly action creation for `load_shedding_*`, `curtail_*`, `pst_*`, `reco_*` (PR #110) |
 | `test_mw_start.py` | MW Start computation for scoring (line disco, PST, load shedding, open coupling) |
-| `test_configurable_mw.py` | Configurable MW reduction thresholds |
+| `test_configurable_mw.py` | An action simulated at another MW; a combination applies its actions as they are (`TestACombinationAppliesItsActionsAsTheyAre`): each at the MW of its topology, a `target_mw` refused, an element set by two of them counted once, what each did (`action_topology.actions`), a manoeuvre's description at its MW |
 | `test_antenna_aggregates.py` | Evacuation-antenna aggregates (`curtail_` / `redispatch_<antenna_id>`, recommender 0.3.4+): params lookup, descriptions, pro-rata `split_target_mw` (production / headroom / equal fallback), rebuild from the score params instead of the id, MW at start summed over the generators, card description |
 
 #### Core Computation
@@ -108,18 +109,24 @@ Every test file passes when it runs alone, and the full suite gives it nothing m
 | `test_environment_detection.py` | Non-reconnectable element detection with analysis_date |
 
 #### Superposition
+The calculation is `services/superposition.py`, the service around it
+`compute_superposition`. A change of the calculation is checked on the DC grid
+first, where any error is its own, then measured on a real one with
+`scripts/superposition_accuracy.py`.
+
 | File | Description |
 |------|-------------|
-| `test_superposition_accuracy.py` | Superposition vs simulation discrepancy detection |
+| `test_superposition.py` | The calculation against `dc_grid.py`, a small network solved exactly in DC: lines opened and put back, nodes split and merged, injections, tap changes, breakers of a diagram, 1 to 5 actions together, a flow that turns round, what is refused and why |
+| `test_superposition_service.py` | The service: the states an estimate starts from, the actions it simulates first (never simulated, or at another MW), the pairs that come with an analysis, a failure that leaves the results without pairs |
+| `test_superposition_accuracy.py` | Estimates against simulations, in AC, on the real small grid |
 | `test_superposition_filtering_regression.py` | Max rho filtering for heavily loaded lines |
-| `test_superposition_service.py` | On-demand superposition computation, incl. the **GST** cases for injection-action pairs (topology+injection, injection-first, injection+injection, `is_injection_action`) — 0.8.0 |
-| `test_superposition_monitoring_consistency.py` | Monitoring alignment between estimation and simulation |
+| `test_superposition_monitoring_consistency.py` | An estimate is judged by the lines a simulation is judged by |
 | `test_pst_combined_actions.py` | PST tap + combined action simulation, topology preservation, fast_mode protection |
 
 #### PR #104 decomposition — extracted helper packages
 | File | Description |
 |------|-------------|
-| `test_simulation_helpers.py` | Tests for the stateless helpers extracted from `simulate_manual_action` + `compute_superposition` (incl. `compute_redispatch_setpoint` + `is_injection_action`, 0.8.0) |
+| `test_simulation_helpers.py` | Tests for the stateless helpers of `simulate_manual_action` + `compute_superposition` (incl. `compute_redispatch_setpoint`, `apply_setpoints` / `has_setpoints`) |
 | `test_analysis_helpers.py` | Tests for `services/analysis/` (MW-start, action enrichment incl. redispatch details, PDF watcher, analysis runner) |
 | `test_diagram_helpers.py` | 39 tests for `services/diagram/` (layout cache, NAD params, NAD render, SLD render, overloads, flows, deltas) |
 | `test_diagram_mixin.py` | Orchestrator-level coverage for `DiagramMixin` after the decomposition, incl. the Loading view's data: the attach helpers, the limits cache, the NAD payloads and the three SLD payloads (narrowed to the voltage level's branches, a failed read leaving the SLD without them) |
@@ -192,7 +199,7 @@ request and back to the diagrams).
 Every presentational component has a colocated test file —
 `ActionCard`, `ActionCardPopover`, `ActionFeed`, `ActionFilterRings`,
 `ActionSearchDropdown`, `ActionTypeIcon`,
-`AdditionalLinesPicker`, `AppSidebar`, `CombinedActionsModal`,
+`AdditionalLinesPicker`, `AppSidebar`, `CombinationCard`, `CombinedActionsModal`,
 `BranchLabelLayer`, `ComputedPairsTable`, `DetachableTabHost`,
 `DiagramLabelToggles`, `DiagramLegend`, `FlowViewToggles`,
 `ErrorBoundary`, `ExplorePairsTab`, `Header`, `MemoizedSvgContainer`,
@@ -205,10 +212,11 @@ plus the three modals (`SettingsModal`, `ReloadSessionModal`,
 
 ### Hooks (`frontend/src/hooks/*.test.ts[x]`)
 
-One test file per hook — `useActions`, `useAnalysis`, `useDetachedTabs`,
-`useDiagramHighlights`, `useDiagrams`, `useOverflowIframe`, `usePanZoom`,
+One test file per hook — `useActions`, `useAnalysis`, `useCombinationEstimate`,
+`useDetachedTabs`, `useDiagramHighlights`, `useDiagrams`, `useOutdatedCombinations`,
+`useOverflowIframe`, `usePanZoom`,
 `useSession`, `useSettings`, `useSidebarNotices`, `useSldFlowVisuals`, `useSldOverlay`, `useSldTopologyEdit`,
-`useStateTable`, `useTheme`, `useTiedTabsSync`, plus the D4-extracted hooks
+`useStateTable`, `useTheme`, `useTiedTabsSync`, `useTypedMw`, plus the D4-extracted hooks
 `useManualSimulation`, `useOverflowLayout`, `useActionDiagramCache`.
 `useContingencyFetch` is covered transitively by `useDiagrams` + the
 App-integration suite.
@@ -224,6 +232,9 @@ App-integration suite.
 | `sessionUtils.test.ts` | Session snapshot building + interaction-log serialization |
 | `interactionLogger.test.ts` | Singleton event-log contract (sequence numbers, correlation IDs) |
 | `mergeAnalysisResult.test.ts` | Step1+step2 field merging |
+| `combinations.test.ts` | Actions applied together: ids, the topologies sent with a request, who sets the MW / the tap of a combination's card, what still holds once an action changed |
+| `simulatedDetail.test.ts` | A simulation as the cards read it |
+| `injectionActions.test.ts`, `suggestionMerge.test.ts` | The MW of an injection action (totals, typed values, aggregates); suggestions joining the displayed ones, their pairs asked again when the operator has an action at another MW |
 | `overloadHighlights.test.ts` | N-1 overload classification |
 | `popoverPlacement.test.ts` | Pin-popover positioning |
 | `dataTable.test.ts` | The tables' engine: thresholds, text / picked / threshold filters, either end, choice and options, sort and its ties, picker values and counts, CSV |

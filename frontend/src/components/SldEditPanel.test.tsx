@@ -86,13 +86,13 @@ describe('SldEditPanel', () => {
         expect(screen.getByTestId('sld-edit-values-hint')).toHaveTextContent('Values as before these maneuvers — simulate to update them');
     });
 
-    it('shows a combined-with badge when combinedWithActionId is provided', () => {
+    it('says which action the maneuvers are simulated with', () => {
         render(<SldEditPanel
             {...defaultProps}
             pendingChanges={[{ switchId: 'SW_A', baselineOpen: false, targetOpen: true }]}
-            combinedWithActionId="disco_LINE_42"
+            combinedWith={<b>Branch - LINE_42</b>}
         />);
-        expect(screen.getByText(/combined with disco_LINE_42/i)).toBeInTheDocument();
+        expect(screen.getByText(/combined with/)).toHaveTextContent('(combined with Branch - LINE_42)');
     });
 
     it('disables Simulate when busy', () => {

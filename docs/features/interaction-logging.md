@@ -111,12 +111,12 @@ type InteractionType =
   // === Combined Actions ===
   | 'combine_modal_opened'         // User opened Combine Actions modal
   | 'combine_modal_closed'         // User closed Combine Actions modal
-  | 'combine_modal_tab_changed'    // User switched Computed Pairs / Explore Pairs
-  | 'combine_pair_toggled'         // User toggled an action in pair selection
-  | 'combine_selection_cleared'    // User cleared the pair selection
-  | 'combine_pair_estimated'       // Superposition estimation computed
-  | 'combine_pair_simulated'       // Full simulation of combined pair
-  | 'combine_single_simulated'     // Simulation of ONE action from Explore Pairs (editable MW)
+  | 'combine_modal_tab_changed'    // User switched Computed Combinations / Explore Combinations
+  | 'combine_pair_toggled'         // User selected an action to combine, or took it out
+  | 'combine_selection_cleared'    // User cleared the selection
+  | 'combine_pair_estimated'       // The estimate of the selected actions came
+  | 'combine_pair_simulated'       // Simulation of a combination, of two actions or more
+  | 'combine_single_simulated'     // Simulation of ONE action of Explore Combinations (editable MW)
   // === Compare Actions ===
   | 'compare_modal_opened'         // User opened the Compare Actions table
   | 'compare_modal_closed'         // User closed the Compare Actions table
@@ -291,21 +291,25 @@ Each event's `details` field contains **all parameters needed to replay** the us
 | `manual_search_toggled` | `{ open: boolean }` — the **+ Manual Selection** dropdown / score table opened or closed (button, ✕, outside click). | Click + Manual Selection |
 | `manual_action_requested` | `{ action_id: string, target_mw: number\|null, target_tap: number\|null }` — the Simulate click in the Manual Selection, with the MW / tap the score table lets the operator set first (`null` = the backend default). Wait-point: `manual_action_simulated` follows once the card is in; none follows when the simulation fails. | Search action (or edit its Δ MW / tap) → click Simulate |
 | `manual_action_simulated` | `{ action_id: string, origin?: string, max_rho?: number\|null, max_rho_line?: string\|null }` — a simulated action's card landed in the feed. Emitted by **every** simulate path once it succeeds (Manual Selection, un-simulated pin double-click, SLD edit, Game Mode lever), after the gesture's own event (`manual_action_requested`, `overview_unsimulated_pin_simulated`, `sld_topology_simulated`, `game_hint_lever_activated`). `origin` is the card's provenance (`'user'` or the recommender model id that scored it), `max_rho` / `max_rho_line` its outcome. | *(wait point — informational)* |
-| `action_mw_resimulated` | `{ action_id: string, target_mw: number }` — the raw user-entered MW value (backend may clamp). Wait-point: the action card updates with new `rho_after`, `load_shedding_details` / `curtailment_details`. The action stays in its current bucket (suggested vs. manual). | Edit Target MW input on a load-shedding or curtailment card → click Re-simulate |
-| `pst_tap_resimulated` | `{ action_id: string, target_tap: number }` — the raw user-entered tap integer. Backend clamps to `[low_tap, high_tap]`. Wait-point: same as MW re-simulation but the `pst_details.tap_position` is updated instead. | Edit Target Tap input on a PST card → click Re-simulate |
+| `action_mw_resimulated` | `{ action_id: string, target_mw: number }` — the raw user-entered MW value (backend may clamp). `action_id` is the card's: on the card of a combination, the action of it that has this MW is simulated alone at the new value, then the combination. Wait-point: the action card updates with new `rho_after`, `load_shedding_details` / `curtailment_details`. The action stays in its current bucket (suggested vs. manual). | Edit Target MW input on a load-shedding or curtailment card → click Re-simulate |
+| `pst_tap_resimulated` | `{ action_id: string, target_tap: number }` — the raw user-entered tap integer. Backend clamps to `[low_tap, high_tap]`. Wait-point: same as MW re-simulation (on a combination's card too) but the `pst_details.tap_position` is updated instead. | Edit Target Tap input on a PST card → click Re-simulate |
 
 ### Combined Actions
+
+A combination has two actions or more: `action_ids` lists them, sorted, and
+`combined_id` joins them with `+`. The events are named after the pairs it was
+limited to.
 
 | Event | Details | Replay Action |
 |-------|---------|---------------|
 | `combine_modal_opened` | `{}` | Click "Combine Actions" button |
 | `combine_modal_closed` | `{}` | Close modal |
-| `combine_modal_tab_changed` | `{ tab: 'computed' \| 'explore' }` | Click Computed Pairs / Explore Pairs |
-| `combine_pair_toggled` | `{ action_id: string, selected: bool }` | Toggle checkbox in pair selection |
-| `combine_selection_cleared` | `{}` | Click Clear selection in Explore Pairs |
-| `combine_pair_estimated` | `{ action1_id, action2_id, estimated_max_rho: number, estimated_max_rho_line: string }` | *(auto after pair selected — wait point)* |
-| `combine_pair_simulated` | `{ combined_id: string, action1_id, action2_id, simulated_max_rho: number\|null }` | Click "Simulate" on pair row |
-| `combine_single_simulated` | `{ action_id: string, target_mw: number\|null, simulated_max_rho: number\|null }` — one action of the Explore Pairs table simulated alone, with its editable MW (before 2026-11 it was logged as a `combine_pair_simulated` with no `action2_id`). | Edit the MW of a row → click Simulate |
+| `combine_modal_tab_changed` | `{ tab: 'computed' \| 'explore' }` | Click Computed Combinations / Explore Combinations |
+| `combine_pair_toggled` | `{ action_id: string, selected: bool }` | Click the action's row in Explore Combinations |
+| `combine_selection_cleared` | `{}` | Click Clear All in Explore Combinations |
+| `combine_pair_estimated` | `{ action_ids: string[], estimated_max_rho: number, estimated_max_rho_line: string }` — comes by itself, for the selection as it stands once it rests: actions picked quickly one after the other give one estimate. None when the actions cannot be estimated together. | *(no gesture — wait point)* |
+| `combine_pair_simulated` | `{ combined_id: string, action_ids: string[], simulated_max_rho: number\|null }` | Click Simulate on the row of a computed combination, or Simulate Combined |
+| `combine_single_simulated` | `{ action_id: string, target_mw: number\|null, simulated_max_rho: number\|null }` — one action of the Explore Combinations table simulated alone. `target_mw` is what was typed in its row, `null` when nothing was. An MW typed for a **selected** action is simulated without a click, once the typing rests, for the estimate to count it. (Before 2026-11 it was logged as a `combine_pair_simulated` with no second action.) | Edit the MW of a row → click Simulate, unless the row is selected |
 
 ### Compare Actions
 
@@ -516,9 +520,10 @@ These events trigger async API calls. The replay agent must wait for the operati
 | `action_selected` | Action diagram loaded (or simulation fallback complete) |
 | `manual_action_requested` | Action card appears in feed (`manual_action_simulated`) — or the error toast when the simulation fails |
 | `sld_topology_simulated` | A manual-action card appears in the feed and the SLD focuses its `action` tab |
-| `combine_single_simulated` | Simulation values appear in the Explore Pairs row |
+| `combine_single_simulated` | Simulation values appear in the Explore Combinations row |
 | `action_mw_resimulated` | Action card updates with new `rho_after` and refreshed `load_shedding_details` / `curtailment_details`; the card stays in its current bucket |
 | `pst_tap_resimulated` | Action card updates with new `rho_after` and refreshed `pst_details.tap_position`; the card stays in its current bucket |
+| `combine_pair_toggled` | From two selected actions on, the card under the table shows their estimate, or why there is none |
 | `combine_pair_estimated` | Estimation values appear in modal |
 | `combine_pair_simulated` | Simulation values appear in modal |
 | `session_reloaded` | Full session state restored (see "Session reload fidelity" below) |

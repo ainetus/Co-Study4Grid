@@ -23,6 +23,7 @@ import { interactionLogger } from '../utils/interactionLogger';
 import { fitBoxInBand, getDiagramOccluder, visibleBand } from '../utils/diagramOcclusion';
 import { hasOtherScreen, tablesBesideApp } from '../utils/screens';
 import { getSmoothPanZoomMode } from '../utils/smoothPanZoom';
+import { combinedParts, topologiesOf } from '../utils/combinations';
 import { useSldOverlay } from './useSldOverlay';
 
 const roundUnit = (v: number) => Math.round(v * 100) / 100;
@@ -269,10 +270,11 @@ export interface DiagramsState {
 
   /**
    * Forget what the server said of the actions last looked at
-   * (`useActionDiagramCache`): a new analysis simulates its actions again.
-   * Another contingency forgets it by itself.
+   * (`useActionDiagramCache`): a new analysis simulates its actions again —
+   * or of this action, simulated again on its own. Another contingency forgets
+   * it by itself.
    */
-  forgetActionPatches: () => void;
+  forgetActionPatches: (actionId?: string) => void;
 
   /**
    * Re-fetch the SLD overlay if it is currently open on the given
@@ -698,25 +700,14 @@ export function useDiagrams(
         // endpoint: the action card's rho numbers update as soon as the
         // simulation completes (≈5 s earlier than the diagram on large grids).
         try {
-          let actionContent: Record<string, unknown> | null = null;
-          if (actionId.includes('+')) {
-            const parts = actionId.split('+');
-            const perAction: Record<string, unknown> = {};
-            for (const part of parts) {
-              const partDetail = result?.actions?.[part];
-              if (partDetail?.action_topology) perAction[part] = partDetail.action_topology;
-            }
-            if (Object.keys(perAction).length > 0) actionContent = perAction;
-          } else {
-            const detail = result?.actions?.[actionId];
-            actionContent = (detail?.action_topology as unknown as Record<string, unknown>) ?? null;
-          }
           const linesOvl = result?.lines_overloaded?.length ? result.lines_overloaded : null;
 
           const response = await api.simulateAndVariantDiagramStream({
             action_id: actionId,
             disconnected_elements: selectedContingencyArg,
-            action_content: actionContent,
+            // Those of a combination as they were together: its card's figures are theirs.
+            action_content: result?.actions?.[actionId]?.action_topology?.actions
+              ?? topologiesOf(combinedParts(actionId), result?.actions, result?.action_scores),
             lines_overloaded: linesOvl,
           });
           let streamErr: string | null = null;

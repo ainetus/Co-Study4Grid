@@ -285,6 +285,40 @@ export function createPinGlyph(doc, opts) {
     return g;
 }
 
+// --- Combined pins -------------------------------------------------------
+// The pin of actions applied together stands amid the pins of its actions,
+// a dashed link to each: between two, on the middle of an arc from one to the
+// other, off the straight line that often is the branch they share; among
+// more, at their centre.
+
+const ARC_BEND = 0.3;
+
+/**
+ * @param {Array<{x: number, y: number}>} ends  The pins of the actions, two or more.
+ * @returns {{x: number, y: number, links: string[]}} Where the combined pin
+ *   stands, and its links (path data).
+ */
+export function combinedPinLinks(ends) {
+    if (ends.length === 2) {
+        const p1 = ends[0];
+        const p2 = ends[1];
+        const ctrlX = (p1.x + p2.x) / 2 - (p2.y - p1.y) * ARC_BEND;
+        const ctrlY = (p1.y + p2.y) / 2 + (p2.x - p1.x) * ARC_BEND;
+        return {
+            x: (p1.x + 2 * ctrlX + p2.x) / 4,
+            y: (p1.y + 2 * ctrlY + p2.y) / 4,
+            links: ['M ' + p1.x + ' ' + p1.y + ' Q ' + ctrlX + ' ' + ctrlY + ' ' + p2.x + ' ' + p2.y],
+        };
+    }
+    const x = ends.reduce(function (sum, end) { return sum + end.x; }, 0) / ends.length;
+    const y = ends.reduce(function (sum, end) { return sum + end.y; }, 0) / ends.length;
+    return {
+        x: x,
+        y: y,
+        links: ends.map(function (end) { return 'M ' + end.x + ' ' + end.y + ' L ' + x + ' ' + y; }),
+    };
+}
+
 // --- Overlapping pins ----------------------------------------------------
 // Pins crowd wherever several actions target nearby equipment. A pin is
 // a teardrop of radius r with its tip on the anchor: footprint 2r wide

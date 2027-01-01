@@ -6,8 +6,23 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import type { ActionDetail, AnalysisResult } from '../types';
+import { outdatedBy } from './combinations';
 
 type Actions = Record<string, ActionDetail>;
+
+/** The pairs of an analysis, those of an action the operator has at another MW
+ *  or tap than it suggests marked: they hold the suggested one. */
+const pairsBeside = (own: Actions, incoming: AnalysisResult): AnalysisResult['combined_actions'] =>
+  Object.entries(own).reduce(
+    (pairs, [id, detail]) => outdatedBy(id, detail, incoming.actions[id], pairs), incoming.combined_actions);
+
+/** An analysis not displayed yet, as Combine Actions reads it beside the
+ *  operator's own actions: the pairs that hold another version of one are left
+ *  out, and estimated there like any other combination. */
+export function analysisBeside(own: Actions, incoming: AnalysisResult): AnalysisResult {
+  const pairs = Object.entries(pairsBeside(own, incoming) ?? {}).filter(([, { outdated }]) => !outdated);
+  return { ...incoming, combined_actions: Object.fromEntries(pairs) };
+}
 
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -59,7 +74,9 @@ export function stampSuggestions(actions: Actions, existing: Actions | undefined
  *
  * The operator's own entries win over their suggested twins: the `is_manual`
  * ones ("first guess", starred suggestions — read from the flag rather than
- * from `selectedActionIds` alone, which a re-run trims) and the `keptIds`.
+ * from `selectedActionIds` alone, which a re-run trims) and the `keptIds`. The
+ * pairs of the analysis that hold a twin at another MW or tap are asked again
+ * (`useOutdatedCombinations`).
  */
 export function mergeDisplayedSuggestions(
   prev: AnalysisResult | null,
@@ -83,7 +100,8 @@ export function mergeDisplayedSuggestions(
       origin: known.origin ?? data.origin,
     };
   }
-  return { ...prev, ...incoming, actions: { ...merged, ...own } };
+  const pairs = pairsBeside(own, incoming);
+  return { ...prev, ...incoming, actions: { ...merged, ...own }, ...(pairs && { combined_actions: pairs }) };
 }
 
 /**

@@ -311,7 +311,7 @@ class TestBuildActionEntryFromTopology:
     def test_pst_tap_included_in_content(self):
         """pst_tap topology field must be mapped to content.pst_tap."""
         topo = {"pst_tap": {".ARKA TD 661": 32}}
-        entry = RecommenderService._build_action_entry_from_topology("pst_action", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "pst_tap" in entry["content"], \
             f"pst_tap must be in content. Got: {list(entry['content'].keys())}"
@@ -324,7 +324,7 @@ class TestBuildActionEntryFromTopology:
             "lines_ex_bus": {"LINE_B": 2},
             "switches": {"SW_1": True},
         }
-        entry = RecommenderService._build_action_entry_from_topology("combined", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "pst_tap" in entry["content"]
         assert "switches" in entry["content"]
@@ -334,7 +334,7 @@ class TestBuildActionEntryFromTopology:
     def test_empty_pst_tap_not_included(self):
         """Empty pst_tap dict should not appear in content."""
         topo = {"pst_tap": {}, "switches": {"SW_1": True}}
-        entry = RecommenderService._build_action_entry_from_topology("action", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "pst_tap" not in entry["content"], \
             "Empty pst_tap should not be in content"

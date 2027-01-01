@@ -5,21 +5,12 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import React, { useState } from 'react';
+import React from 'react';
 import type { ActionDetail, CombinedAction, AnalysisResult } from '../types';
 import { colors } from '../styles/tokens';
-import { redispatchTotal, totalReductionMw } from '../utils/injectionActions';
+import { currentMw, scoredMwKind, typedMw } from '../utils/injectionActions';
+import type { SimulationFeedback } from '../utils/combinations';
 import ActionName from './ActionName';
-import { idTooltip } from '../utils/actionLabels';
-
-interface SimulationFeedback {
-    max_rho: number | null;
-    max_rho_line: string;
-    is_rho_reduction: boolean;
-    is_islanded?: boolean;
-    disconnected_mw?: number;
-    non_convergence?: string | null;
-}
 
 export interface ScoredActionEntry {
     actionId: string;
@@ -33,22 +24,20 @@ interface ExplorePairsTabProps {
     selectedIds: Set<string>;
     onToggle: (id: string) => void;
     onClearSelection: () => void;
-    preview: CombinedAction | null;
-    simulationFeedback: SimulationFeedback | null;
-    sessionSimResults: Record<string, SimulationFeedback>;
+    /** The selected actions together: each chip tells its action's coefficient. */
+    estimate: CombinedAction | null;
+    /** The simulation of an action alone, once there is one. */
+    simulationOf: (id: string) => SimulationFeedback | null;
     analysisResult: AnalysisResult | null;
-    loading: boolean;
-    error: string | null;
     simulating: boolean;
-    hasRestricted: boolean;
     monitoringFactor: number;
-    onEstimate: () => void;
-    onSimulate: () => void;
-    /** Simulate a single action from a row. ``targetMw`` carries the
-     *  edited injection setpoint: the target shed / curtail amount for
-     *  load-shedding / curtailment, or the signed delta for redispatch.
-     *  Left undefined for non-injection rows (and injection rows whose
-     *  input is blank, which fall back to the recommender default). */
+    /** What is typed in the MW field of each row (``useTypedMw``). */
+    typed: Readonly<Record<string, string>>;
+    onTypeMw: (actionId: string, text: string) => void;
+    /** Simulate a single action from its row, with the MW typed there: the
+     *  amount to shed / curtail, or the signed change of a redispatch. None
+     *  typed, it is simulated as it is — as the recommender makes it, when it
+     *  never was. */
     onSimulateSingle: (actionId: string, targetMw?: number) => void;
     /** Names the actions (their card title) and the lines; ids on hover. */
     displayName?: (id: string) => string;
@@ -57,47 +46,34 @@ interface ExplorePairsTabProps {
     actionDetails?: Record<string, ActionDetail>;
 }
 
-/** Injection action types whose MW setpoint is editable before
- *  simulating: load shedding (target shed amount), renewable
- *  curtailment (target curtail amount) and redispatch (signed delta). */
-const classifyInjection = (type: string): 'ls_rc' | 'redispatch' | null => {
-    const t = type.toLowerCase();
-    if (t.includes('redispatch')) return 'redispatch';
-    if (t.includes('load_shedding') || t.includes('renewable_curtailment') || t.includes('curtail')) return 'ls_rc';
-    return null;
-};
-
+/**
+ * The actions to combine, any number of them: a click on a row selects its
+ * action, and `CombinationCard`, below, tells what the selected ones do together.
+ */
 const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
     scoredActionsList,
     selectedIds,
     onToggle,
     onClearSelection,
-    preview,
-    simulationFeedback,
-    sessionSimResults,
+    estimate,
+    simulationOf,
     analysisResult,
-    loading,
-    error,
     simulating,
-    hasRestricted,
     monitoringFactor,
-    onEstimate,
-    onSimulate,
+    typed,
+    onTypeMw,
     onSimulateSingle,
     displayName = (id: string) => id,
     actionDetails = analysisResult?.actions,
 }) => {
     const scoreTypeOf = (id: string) => scoredActionsList.find(item => item.actionId === id)?.type;
-    // Per-row editable injection setpoint (target MW for LS/curtailment,
-    // signed delta for redispatch), keyed by action id. Drives both the
-    // input value and the MW passed to onSimulateSingle.
-    const [editMw, setEditMw] = useState<Record<string, string>>({});
+    const betaOf = (id: string) => estimate?.betas?.[estimate.action_ids.indexOf(id)];
     return (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             {/* Selection Chips Header */}
             <div style={{ background: colors.surfaceMuted, padding: '10px 15px', borderRadius: '6px', marginBottom: '15px', border: `1px solid ${colors.border}` }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 'bold', color: colors.textSecondary }}>Selected Actions ({selectedIds.size}/2)</div>
+                    <div style={{ fontSize: '12px', fontWeight: 'bold', color: colors.textSecondary }}>Selected Actions ({selectedIds.size})</div>
                     <button
                         onClick={onClearSelection}
                         disabled={selectedIds.size === 0}
@@ -108,20 +84,28 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                     {selectedIds.size === 0 ? (
                         <div style={{ color: colors.textTertiary, fontSize: '12px', fontStyle: 'italic', display: 'flex', alignItems: 'center' }}>Click rows in the table below to select...</div>
                     ) : (
-                        Array.from(selectedIds).map(id => (
-                            <div key={id} data-testid={`chip-${id}`} style={{ background: colors.brandSoft, color: colors.brand, padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', border: `1px solid ${colors.brand}`, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <ActionName id={id} displayName={displayName} details={actionDetails?.[id]}
-                                    actionScores={analysisResult?.action_scores} type={scoreTypeOf(id)} copy={false} />
-                                <span onClick={(e) => { e.stopPropagation(); onToggle(id); }} style={{ cursor: 'pointer', fontSize: '14px', lineHeight: '10px' }}>&times;</span>
-                            </div>
-                        ))
+                        Array.from(selectedIds).map(id => {
+                            const beta = betaOf(id);
+                            return (
+                                <div key={id} data-testid={`chip-${id}`} style={{ background: colors.brandSoft, color: colors.brand, padding: '4px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 'bold', border: `1px solid ${colors.brand}`, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <ActionName id={id} displayName={displayName} details={actionDetails?.[id]}
+                                        actionScores={analysisResult?.action_scores} type={scoreTypeOf(id)} copy={false} />
+                                    {beta !== undefined && (
+                                        <span title="Superposition coefficient: 1 when the other actions change nothing to the effect of this one" style={{ fontWeight: 'normal', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                                            β {beta.toFixed(2)}
+                                        </span>
+                                    )}
+                                    <span onClick={(e) => { e.stopPropagation(); onToggle(id); }} style={{ cursor: 'pointer', fontSize: '14px', lineHeight: '10px' }}>&times;</span>
+                                </div>
+                            );
+                        })
                     )}
                 </div>
             </div>
 
             {/* Grouped Table — the row set is already filtered by the
                 shared ActionFilterRings in the modal header. It takes the
-                window's height the chips and the comparison card leave. */}
+                window's height the chips and the combination's card leave. */}
             <div data-testid="explore-pairs-scroll" style={{ flexGrow: 1, flexBasis: 0, minHeight: 160, overflowY: 'auto', border: `1px solid ${colors.borderSubtle}`, borderRadius: '4px', marginBottom: '15px' }}>
                 {(() => {
                     const filteredList = scoredActionsList;
@@ -148,26 +132,12 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                         .filter(item => item.type === type)
                                         .map(({ actionId, score, mwStart }) => {
                                             const isSelected = selectedIds.has(actionId);
-                                            const simResult = sessionSimResults[actionId] || (analysisResult?.actions?.[actionId]?.rho_after ? analysisResult.actions[actionId] : null);
+                                            const simResult = simulationOf(actionId);
 
-                                            // Injection rows (LS / curtailment / redispatch) expose an
-                                            // editable MW setpoint: the target shed / curtail amount, or
-                                            // the signed redispatch delta. Default to the simulated value
-                                            // when the action has already been computed — its total over
-                                            // the elements (an evacuation-antenna aggregate has several).
-                                            const injectionKind = classifyInjection(type);
-                                            const computedDetail = analysisResult?.actions?.[actionId];
-                                            const storedMw = injectionKind === 'redispatch'
-                                                ? (redispatchTotal(computedDetail?.redispatch_details)?.deltaMw ?? null)
-                                                : injectionKind === 'ls_rc'
-                                                    ? totalReductionMw(computedDetail)
-                                                    : null;
-                                            const effectiveMwStr = editMw[actionId] ?? (storedMw != null ? storedMw.toFixed(1) : '');
-                                            const resolveTargetMw = (): number | undefined => {
-                                                if (!injectionKind || effectiveMwStr === '') return undefined;
-                                                const v = parseFloat(effectiveMwStr);
-                                                return Number.isNaN(v) ? undefined : v;
-                                            };
+                                            // The field of an action that sets an MW reads the one it is
+                                            // at, once simulated, until another one is typed over it.
+                                            const mwKind = scoredMwKind(actionId, type);
+                                            const mwText = typed[actionId] ?? currentMw(mwKind, actionDetails?.[actionId])?.toFixed(1) ?? '';
 
                                             return (
                                                 <tr
@@ -183,19 +153,19 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                                         <ActionName id={actionId} displayName={displayName} details={actionDetails?.[actionId]}
                                                             actionScores={analysisResult?.action_scores} type={type} testId={`explore-name-${actionId}`} />
                                                     </td>
-                                                    {injectionKind ? (
+                                                    {mwKind ? (
                                                         <td onClick={(e) => e.stopPropagation()} style={{ width: '72px', textAlign: 'right', paddingRight: '4px' }}>
                                                             <input
                                                                 data-testid={`explore-mw-${actionId}`}
                                                                 type="number"
                                                                 step={0.1}
-                                                                min={injectionKind === 'ls_rc' ? 0 : undefined}
-                                                                max={injectionKind === 'ls_rc' ? (mwStart ?? undefined) : undefined}
-                                                                placeholder={injectionKind === 'redispatch' ? 'Δ' : (mwStart != null ? mwStart.toFixed(1) : '0')}
-                                                                title={injectionKind === 'redispatch' ? 'Signed redispatch increment (MW): raise > 0, lower < 0.' : 'Target MW to shed / curtail.'}
-                                                                value={effectiveMwStr}
-                                                                onChange={(e) => setEditMw(prev => ({ ...prev, [actionId]: e.target.value }))}
-                                                                style={{ width: '64px', fontSize: '11px', fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${injectionKind === 'redispatch' ? colors.info : colors.border}`, borderRadius: '3px', textAlign: 'right' }}
+                                                                min={mwKind === 'reduction' ? 0 : undefined}
+                                                                max={mwKind === 'reduction' ? (mwStart ?? undefined) : undefined}
+                                                                placeholder={mwKind === 'delta' ? 'Δ' : (mwStart != null ? mwStart.toFixed(1) : '0')}
+                                                                title={`${mwKind === 'delta' ? 'Signed redispatch increment (MW): raise > 0, lower < 0.' : 'Target MW to shed / curtail.'} Typed for a selected action, it counts at once in the estimate.`}
+                                                                value={mwText}
+                                                                onChange={(e) => onTypeMw(actionId, e.target.value)}
+                                                                style={{ width: '64px', fontSize: '11px', fontFamily: 'monospace', padding: '2px 4px', border: `1px solid ${mwKind === 'delta' ? colors.info : colors.border}`, borderRadius: '3px', textAlign: 'right' }}
                                                             />
                                                         </td>
                                                     ) : (
@@ -209,7 +179,11 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                                         </span>
                                                     </td>
                                                     <td style={{ width: '80px', textAlign: 'right' }}>
-                                                        {simResult ? (
+                                                        {!simResult ? (
+                                                            <span style={{ color: colors.textTertiary, fontStyle: 'italic', fontSize: '10px' }}>Untested</span>
+                                                        ) : simResult.non_convergence ? (
+                                                            <span title={simResult.non_convergence} style={{ color: colors.danger, fontSize: '11px', fontWeight: 600, cursor: 'help' }}>divergent</span>
+                                                        ) : (
                                                             <span className="metric-badge metric-rho" style={{
                                                                 transform: 'scale(0.9)',
                                                                 display: 'inline-block',
@@ -219,13 +193,11 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                                                             }}>
                                                                 {((simResult.max_rho ?? 0) * 100).toFixed(1)}%
                                                             </span>
-                                                        ) : (
-                                                            <span style={{ color: colors.textTertiary, fontStyle: 'italic', fontSize: '10px' }}>Untested</span>
                                                         )}
                                                     </td>
                                                     <td onClick={(e) => e.stopPropagation()} style={{ width: '100px', textAlign: 'right', paddingRight: '12px' }}>
                                                         <button
-                                                            onClick={() => onSimulateSingle(actionId, resolveTargetMw())}
+                                                            onClick={() => onSimulateSingle(actionId, typedMw(mwKind, typed[actionId]))}
                                                             disabled={simulating}
                                                             style={{
                                                                 padding: '3px 10px',
@@ -251,158 +223,6 @@ const ExplorePairsTab: React.FC<ExplorePairsTabProps> = ({
                         </div>
                     ));
                 })()}
-            </div>
-
-            {/* Action Bar / Comparison Card */}
-            <div style={{ marginTop: '5px' }}>
-                {!preview && !simulationFeedback && !simulating && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <button
-                            onClick={onEstimate}
-                            disabled={selectedIds.size !== 2 || loading || hasRestricted}
-                            data-testid="estimate-button"
-                            title={hasRestricted ? 'Estimation is not available when a load shedding or curtailment action is selected — use Simulate Combined instead.' : undefined}
-                            style={{
-                                width: '100%',
-                                padding: '12px',
-                                background: (selectedIds.size === 2 && !loading && !hasRestricted) ? colors.brand : colors.surfaceMuted,
-                                color: (selectedIds.size === 2 && !loading && !hasRestricted) ? colors.textOnBrand : colors.textTertiary,
-                                border: 'none',
-                                borderRadius: '6px',
-                                cursor: (selectedIds.size !== 2 || loading || hasRestricted) ? 'not-allowed' : 'pointer',
-                                fontWeight: 'bold',
-                                fontSize: '14px',
-                                transition: 'all 0.2s',
-                                boxShadow: (selectedIds.size === 2 && !loading && !hasRestricted) ? '0 4px 6px rgba(52, 152, 219, 0.2)' : 'none'
-                            }}
-                        >
-                            {loading ? '⚙️ Estimating Combination...' : (selectedIds.size === 2 ? (hasRestricted ? 'Estimation not available for load shedding / curtailment' : 'Estimate combination effect') : 'Select 2 actions to estimate')}
-                        </button>
-                        <button
-                            onClick={onSimulate}
-                            disabled={selectedIds.size !== 2 || simulating}
-                            data-testid="simulate-combined-button"
-                            style={{
-                                width: '100%',
-                                padding: '10px',
-                                background: (selectedIds.size === 2 && !simulating) ? colors.success : colors.surfaceMuted,
-                                color: (selectedIds.size === 2 && !simulating) ? colors.textOnBrand : colors.textTertiary,
-                                border: 'none',
-                                borderRadius: '6px',
-                                cursor: (selectedIds.size !== 2 || simulating) ? 'not-allowed' : 'pointer',
-                                fontWeight: 'bold',
-                                fontSize: '13px',
-                                transition: 'all 0.2s',
-                                boxShadow: (selectedIds.size === 2 && !simulating) ? '0 2px 4px rgba(39,174,96,0.2)' : 'none'
-                            }}
-                        >
-                            {simulating ? '⌛ Simulating...' : (selectedIds.size === 2 ? 'Simulate Combined' : 'Select 2 actions to simulate')}
-                        </button>
-                    </div>
-                )}
-
-                {preview && !simulationFeedback && (
-                    <button
-                        onClick={onSimulate}
-                        disabled={simulating}
-                        data-testid="simulate-combined-top-button"
-                        style={{
-                            width: '100%',
-                            padding: '10px',
-                            marginBottom: '8px',
-                            background: simulating ? colors.textSecondary : colors.success,
-                            color: colors.textOnBrand,
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: simulating ? 'not-allowed' : 'pointer',
-                            fontWeight: 'bold',
-                            fontSize: '13px',
-                            boxShadow: simulating ? 'none' : '0 2px 4px rgba(39,174,96,0.2)',
-                            transition: 'all 0.2s'
-                        }}
-                    >
-                        {simulating ? '⌛ Simulating...' : 'Simulate Combined'}
-                    </button>
-                )}
-
-                {(preview || simulationFeedback || simulating) && (
-                    <div style={{
-                        padding: '15px',
-                        background: error ? colors.warningSoft : colors.infoSoft,
-                        borderRadius: '8px',
-                        borderLeft: '5px solid ' + (error ? colors.warningText : colors.info),
-                        boxShadow: '0 2px 5px rgba(0,0,0,0.05)'
-                    }} data-testid="comparison-card">
-                        <div style={{ marginBottom: '10px' }}>
-                            {preview?.betas && (
-                                <div style={{ marginBottom: '8px', fontSize: '11px', color: colors.textTertiary, background: 'rgba(255,255,255,0.6)', padding: '2px 8px', borderRadius: '4px', display: 'inline-block', fontWeight: 600 }}>
-                                    Betas: {preview.betas.map(b => b.toFixed(3)).join(', ')}
-                                </div>
-                            )}
-                            <div style={{ fontWeight: 800, color: error ? colors.warningText : colors.infoText, fontSize: '15px' }}>
-                                {error ? '⚠️ Estimation Failed' : (preview ? 'Explore Pairs Comparison' : 'Simulation Result')}
-                            </div>
-                        </div>
-
-                        {!error && (
-                            <div style={{ display: 'flex', gap: '30px', borderTop: '1px solid rgba(0,0,0,0.05)', paddingTop: '12px' }}>
-                                {preview && (
-                                    <div style={{ flex: 1, borderRight: '1px solid rgba(0,0,0,0.05)', paddingRight: '15px' }}>
-                                        <div style={{ fontSize: '11px', fontWeight: 700, color: colors.textTertiary, textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>Estimated Effect</div>
-                                        <div style={{ fontSize: '13px', marginBottom: '4px' }}>
-                                            Estimated Max Loading: <strong style={{ color: (preview.estimated_max_rho ?? preview.max_rho ?? 0) <= monitoringFactor ? colors.success : colors.warningStrong, fontSize: '16px' }}>{((preview.estimated_max_rho ?? preview.max_rho ?? 0) * 100).toFixed(1)}%</strong>
-                                            {preview.is_islanded && (
-                                                <span style={{ marginLeft: '6px' }} title="Estimation suspect due to islanding">⚠️</span>
-                                            )}
-                                        </div>
-                                        <div style={{ fontSize: '12px', color: colors.textTertiary }} title={idTooltip(preview.estimated_max_rho_line ?? preview.max_rho_line, displayName)}>
-                                            Line: {displayName(preview.estimated_max_rho_line ?? preview.max_rho_line)}
-                                        </div>
-                                        {preview.target_max_rho != null && preview.target_max_rho_line && preview.target_max_rho_line !== 'N/A' && preview.target_max_rho_line !== (preview.estimated_max_rho_line ?? preview.max_rho_line) && (
-                                            <div style={{ fontSize: '11px', color: colors.textSecondary, marginTop: '6px', padding: '4px 8px', background: 'rgba(255,255,255,0.6)', borderRadius: '4px', display: 'inline-block' }} data-testid="target-max-rho" title={idTooltip(preview.target_max_rho_line, displayName)}>
-                                                Target overload: <strong style={{ color: (preview.target_max_rho ?? 0) <= monitoringFactor ? colors.success : colors.warningStrong }}>{((preview.target_max_rho ?? 0) * 100).toFixed(1)}%</strong> on {displayName(preview.target_max_rho_line)}
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-                                <div style={{ flex: 1 }}>
-                                    <div style={{ fontSize: '11px', fontWeight: 700, color: colors.textTertiary, textTransform: 'uppercase', marginBottom: '8px', letterSpacing: '0.5px' }}>Simulation Result</div>
-                                    {simulating && (
-                                        <div style={{ color: colors.brandStrong, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                            <span>⌛</span> Simulating combined action...
-                                        </div>
-                                    )}
-                                    {!simulating && simulationFeedback && (
-                                        <div data-testid="simulation-feedback">
-                                            <div style={{ fontSize: '13px', marginBottom: '4px' }}>
-                                                Actual Max Loading: <strong style={{ color: (simulationFeedback.max_rho ?? 1) <= monitoringFactor ? colors.success : colors.warningStrong, fontSize: '16px' }}>{simulationFeedback.max_rho != null ? `${(simulationFeedback.max_rho * 100).toFixed(1)}%` : 'N/A'}</strong>
-                                            </div>
-                                            <div style={{ fontSize: '12px', color: colors.textTertiary }} title={idTooltip(simulationFeedback.max_rho_line, displayName)}>
-                                                Line: {displayName(simulationFeedback.max_rho_line)}
-                                            </div>
-                                            {simulationFeedback.is_islanded && (
-                                                <div style={{ fontSize: '11px', color: colors.danger, marginTop: '6px', fontWeight: 600, background: colors.dangerSoft, padding: '2px 8px', borderRadius: '4px', display: 'inline-block' }}>
-                                                    Islanding detected ({simulationFeedback.disconnected_mw?.toFixed(1)} MW disconnected)
-                                                </div>
-                                            )}
-                                            {simulationFeedback.non_convergence && (
-                                                <div style={{ fontSize: '11px', color: colors.danger, marginTop: '6px', fontWeight: 600, background: colors.dangerSoft, padding: '2px 8px', borderRadius: '4px', display: 'inline-block' }}>
-                                                    Non-convergence: {simulationFeedback.non_convergence}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                    {!simulating && !simulationFeedback && (
-                                        <div style={{ color: colors.textTertiary, fontSize: '12px', fontStyle: 'italic', marginTop: '5px' }}>Click "Simulate Combined" above to run</div>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-                        {error && (
-                            <div style={{ fontSize: '13px', color: colors.warningText }}>{error}</div>
-                        )}
-                    </div>
-                )}
             </div>
         </div>
     );

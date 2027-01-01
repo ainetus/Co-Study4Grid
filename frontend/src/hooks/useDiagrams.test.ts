@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useContingencyPinsArrival, useDiagrams, computeKnownItemsSet } from './useDiagrams';
-import type { MetadataIndex, NodeMeta, EdgeMeta, SldTab, TabId } from '../types';
+import type { ActionDetail, ActionTopology, MetadataIndex, NodeMeta, EdgeMeta, SldTab, TabId } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 
 const makeIndex = (nodes: string[], edges: string[]): MetadataIndex => ({
@@ -619,6 +619,36 @@ describe('useDiagrams — interaction logging', () => {
             expect(api.getActionVariantDiagramPatch).not.toHaveBeenCalled();
             // Fallback full-fetch IS called.
             expect(api.getActionVariantDiagram).toHaveBeenCalledWith('act_42');
+        });
+    });
+
+    describe('the diagram of an action the backend no longer has (a reloaded session)', () => {
+        const topology = (over: Partial<ActionTopology>): ActionTopology => ({
+            lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, ...over,
+        });
+        const card = (action_topology: ActionTopology): ActionDetail => ({
+            description_unitaire: 'd', rho_before: [1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'L1', is_rho_reduction: true, action_topology,
+        });
+        const shed = (mw: number) => topology({ loads_p: { L_A: mw } });
+        const manoeuvre = topology({ switches: { SW: true } });
+
+        it.each<[string, Record<string, ActionDetail>, Record<string, ActionTopology>]>([
+            ['as its card has it', { shed: card(shed(12)) }, { shed: shed(12) }],
+            [
+                'as the actions of a combination were together, not as they are since',
+                { shed: card(shed(40)), 'shed+user_topo_VL_1': card(topology({ actions: { shed: shed(12), user_topo_VL_1: manoeuvre } })) },
+                { shed: shed(12), user_topo_VL_1: manoeuvre },
+            ],
+        ])('is simulated again %s', async (_, actions, expected) => {
+            const { api } = await import('../api');
+            vi.mocked(api.getActionVariantDiagram).mockRejectedValueOnce(new Error('no result'));
+            const id = Object.keys(actions).at(-1)!;
+            const { result } = renderHook(() => useDiagrams([], [], ['CONT']));
+            await act(async () => {
+                await result.current.handleActionSelect(
+                    id, { pdf_path: null, pdf_url: null, actions, lines_overloaded: ['L1'], message: '', dc_fallback: false }, ['CONT'], 0, vi.fn(), vi.fn());
+            });
+            expect(vi.mocked(api.simulateAndVariantDiagramStream).mock.lastCall![0]).toMatchObject({ action_id: id, action_content: expected });
         });
     });
 

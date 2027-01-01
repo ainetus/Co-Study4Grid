@@ -363,7 +363,7 @@ def _build_overlay_block() -> str:
       +     '<input type="checkbox" data-filter="show-unsimulated" />'
       +     '<span style="color:#6b7280">Show unsimulated</span>'
       +   '</label>'
-      +   '<label class="toggle" title="Show only pins related to combined actions (computed pairs). Constituents stay on the graph dimmed for context.">'
+      +   '<label class="toggle" title="Show only the pins of the combined actions. The actions they combine stay on the graph, dimmed, for context.">'
       +     '<input type="checkbox" data-filter="combined-only" />'
       +     '<span style="color:#6b7280">Combined only</span>'
       +   '</label>'
@@ -740,22 +740,6 @@ def _build_overlay_block() -> str:
     return g;
   }}
 
-  // Quadratic-Bézier midpoint identical to ``curveMidpoint`` in
-  // ``actionPinData.ts``: control point offset perpendicular to the
-  // chord by ``dist * offsetFraction``, midpoint at t=0.5.
-  function combinedCurveMidpoint(p1, p2, offsetFraction) {{
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const f = (typeof offsetFraction === 'number') ? offsetFraction : 0.3;
-    const ctrlX = (p1.x + p2.x) / 2 + (-dy / dist) * dist * f;
-    const ctrlY = (p1.y + p2.y) / 2 + (dx / dist) * dist * f;
-    const t = 0.5;
-    const midX = (1 - t) * (1 - t) * p1.x + 2 * t * (1 - t) * ctrlX + t * t * p2.x;
-    const midY = (1 - t) * (1 - t) * p1.y + 2 * t * (1 - t) * ctrlY + t * t * p2.y;
-    return {{ ctrlX: ctrlX, ctrlY: ctrlY, midX: midX, midY: midY }};
-  }}
-
   // The shared ``pinGlyph.js`` block above already declares
   // ``const SEVERITY_FILL`` at the top of this same IIFE
   // (pinGlyph.js:33). Re-declaring it here was a duplicate
@@ -763,8 +747,8 @@ def _build_overlay_block() -> str:
   // has already been declared`` at parse time, silently disabling
   // the entire overlay script — every pin disappeared from the
   // graph in 0.7.0 until this duplicate was removed. We reuse the
-  // upstream constant for the dashed connector curve between a
-  // combined pin and its unitary constituents.
+  // upstream constant for the dashed links between a combined pin
+  // and its unitary constituents.
 
   function render() {{
     const layer = ensureLayer();
@@ -783,7 +767,7 @@ def _build_overlay_block() -> str:
     const combined = [];
     const positions = new Map();   // pin.actionId -> position record
     for (const pin of lastPins) {{
-      if (pin && pin.isCombined && pin.action1Id && pin.action2Id) {{
+      if (pin && Array.isArray(pin.combinedActionIds)) {{
         combined.push(pin);
         continue;
       }}
@@ -805,9 +789,9 @@ def _build_overlay_block() -> str:
     // Pass 2 — keep every pin visible: pins whose footprints overlap
     // are regrouped above their anchors, each with a leader line back
     // to it (shared ``spreadPins`` / ``setPinOffset``, the Action
-    // Overview's rule). Combined pins take part, anchored on their
-    // curve's midpoint. Pins scale with the graph here, so one layout
-    // per render holds at every zoom.
+    // Overview's rule). Combined pins take part, anchored amid the
+    // pins of their actions. Pins scale with the graph here, so one
+    // layout per render holds at every zoom.
     const spreadIds = [];
     const spreadAnchors = [];
     for (const pin of unitary) {{
@@ -815,13 +799,14 @@ def _build_overlay_block() -> str:
       spreadIds.push(pin.actionId);
       spreadAnchors.push({{ x: p.x, y: p.y }});
     }}
+    const amid = new Map();   // combined pin.actionId -> its place and links
     for (const cp of combined) {{
-      const p1 = positions.get(cp.action1Id);
-      const p2 = positions.get(cp.action2Id);
-      if (!p1 || !p2) continue;
-      const mid = combinedCurveMidpoint(p1, p2, 0.3);
+      const ends = cp.combinedActionIds.map(id => positions.get(id));
+      if (ends.length < 2 || !ends.every(Boolean)) continue;
+      const place = combinedPinLinks(ends);
+      amid.set(cp.actionId, place);
       spreadIds.push(cp.actionId);
-      spreadAnchors.push({{ x: mid.midX, y: mid.midY }});
+      spreadAnchors.push({{ x: place.x, y: place.y }});
     }}
     const spread = spreadPins(spreadAnchors, baseR);
     const offsets = new Map();
@@ -844,47 +829,44 @@ def _build_overlay_block() -> str:
     // job, not the combined-pin renderer's. The previous auto-dim
     // pass that lived here was removed so an operator can read the
     // constituent's own loading rate at full strength even while a
-    // combined pair is highlighted.
+    // combined action is highlighted.
 
     let drawn = 0;
     const svgNs = 'http://www.w3.org/2000/svg';
 
-    // Render combined-pin dashed connectors first so the unitary
-    // pins draw on top of the curve at its endpoints. Each iteration
+    // Render combined-pin dashed links first so the unitary pins
+    // draw on top of them at their ends. Each iteration
     // is wrapped in try/catch so a single malformed combined pin
     // can't abort the whole render — the unitary loop below MUST
     // always run, otherwise selecting a combined action would
     // silently erase every pin from the graph.
     for (const cp of combined) {{
       try {{
-        const p1 = positions.get(cp.action1Id);
-        const p2 = positions.get(cp.action2Id);
-        if (!p1 || !p2) continue;
-        const mid = combinedCurveMidpoint(p1, p2, 0.3);
+        const place = amid.get(cp.actionId);
+        if (!place) continue;
         const stroke = SEVERITY_FILL[cp.severity] || SEVERITY_FILL.grey;
         const sw = Math.max(2, baseR * 0.18);
 
-        const curve = document.createElementNS(svgNs, 'path');
-        curve.setAttribute('class', 'cs4g-overflow-combined-curve');
-        curve.setAttribute('d',
-          'M ' + p1.x + ' ' + p1.y +
-          ' Q ' + mid.ctrlX + ' ' + mid.ctrlY +
-          ' ' + p2.x + ' ' + p2.y);
-        curve.setAttribute('fill', 'none');
-        curve.setAttribute('stroke', stroke);
-        curve.setAttribute('stroke-width', String(sw));
-        curve.setAttribute('stroke-dasharray', String(sw * 2.5) + ' ' + String(sw * 1.5));
-        curve.setAttribute('stroke-linecap', 'round');
-        curve.setAttribute('pointer-events', 'none');
-        // A pair whose card the action feed still hides fades with its pin.
-        curve.setAttribute('opacity',
-          cp.feed === 'hidden' ? String(FEED_HIDDEN_OPACITY) : '0.85');
-        layer.appendChild(curve);
+        for (const link of place.links) {{
+          const curve = document.createElementNS(svgNs, 'path');
+          curve.setAttribute('class', 'cs4g-overflow-combined-curve');
+          curve.setAttribute('d', link);
+          curve.setAttribute('fill', 'none');
+          curve.setAttribute('stroke', stroke);
+          curve.setAttribute('stroke-width', String(sw));
+          curve.setAttribute('stroke-dasharray', String(sw * 2.5) + ' ' + String(sw * 1.5));
+          curve.setAttribute('stroke-linecap', 'round');
+          curve.setAttribute('pointer-events', 'none');
+          // One whose card the action feed still hides fades with its pin.
+          curve.setAttribute('opacity',
+            cp.feed === 'hidden' ? String(FEED_HIDDEN_OPACITY) : '0.85');
+          layer.appendChild(curve);
+        }}
 
-        // Combined pin sits at the curve midpoint. Wrap as a normal
-        // pin descriptor so ``buildPin`` reuses the click / dblclick
-        // semantics — the parent receives ``cs4g:pin-clicked`` /
-        // ``cs4g:pin-double-clicked`` keyed on the pair id.
+        // Wrapped as a normal pin descriptor so ``buildPin`` reuses the
+        // click / dblclick semantics — the parent receives
+        // ``cs4g:pin-clicked`` / ``cs4g:pin-double-clicked`` keyed on
+        // the combined action's id.
         const pinDesc = {{
           actionId: cp.actionId,
           substation: cp.substation || '',
@@ -895,8 +877,7 @@ def _build_overlay_block() -> str:
           isRejected: !!cp.isRejected,
           feed: cp.feed,
         }};
-        const g = buildPin(pinDesc, {{ x: mid.midX, y: mid.midY }}, layer);
-        g.setAttribute('data-combined-pair', '1');
+        const g = buildPin(pinDesc, {{ x: place.x, y: place.y }}, layer);
 
         // "+" badge on top of the body, mirroring renderCombinedPin
         // in ``actionPinRender.ts``. Falls back to appending on the

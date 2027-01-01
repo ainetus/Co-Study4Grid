@@ -307,12 +307,11 @@ describe('buildOverflowPinPayload — anchor priority', () => {
         expect(out[0].lineNames).toContain('LINE_AB');
     });
 
-    it('combined-action key (id1+id2) emits an isCombined descriptor with both halves', () => {
-        // A simulated combined pair has its own ``actions`` entry
-        // whose key carries ``+``. The overflow overlay places the
-        // combined pin at the midpoint of a curve drawn between the
-        // two unitary pins, so the descriptor must carry the ids of
-        // both halves and skip the per-edge anchor logic.
+    it('a combined action (id1+id2) carries the ids of the actions it combines', () => {
+        // A simulated combination has its own ``actions`` entry whose
+        // key carries ``+``. The overflow overlay places its pin amid
+        // the pins of its actions, so the descriptor must carry their
+        // ids and skip the per-edge anchor logic.
         const actions: Record<string, ActionDetail> = {
             ls_a: {
                 description_unitaire: 'load shedding A',
@@ -341,18 +340,17 @@ describe('buildOverflowPinPayload — anchor priority', () => {
             actions, meta, { VLA: 'SUB_A', VLB: 'SUB_B' }, 0.95,
             new Set(), new Set(),
         );
-        const combined = out.filter(p => p.isCombined);
+        const combined = out.filter(p => p.combinedActionIds);
         expect(combined).toHaveLength(1);
-        expect(combined[0].action1Id).toBe('ls_a');
-        expect(combined[0].action2Id).toBe('ls_b');
         expect(combined[0].actionId).toBe('ls_a+ls_b');
-        // Unitary halves must also be in the payload — the overlay
-        // draws the connector between THEIR positions.
-        expect(out.some(p => p.actionId === 'ls_a' && !p.isCombined)).toBe(true);
-        expect(out.some(p => p.actionId === 'ls_b' && !p.isCombined)).toBe(true);
+        expect(combined[0].combinedActionIds).toEqual(['ls_a', 'ls_b']);
+        // The actions themselves must also be in the payload — the
+        // overlay draws the links to THEIR positions.
+        expect(out.some(p => p.actionId === 'ls_a' && !p.combinedActionIds)).toBe(true);
+        expect(out.some(p => p.actionId === 'ls_b' && !p.combinedActionIds)).toBe(true);
     });
 
-    it('combined-action descriptor is dropped when one half does not resolve', () => {
+    it('combined-action descriptor is dropped when one of its actions does not resolve', () => {
         const actions: Record<string, ActionDetail> = {
             // Only ls_a resolves — ls_b has no anchor (no metadata for VLB).
             ls_a: {
@@ -372,7 +370,37 @@ describe('buildOverflowPinPayload — anchor priority', () => {
             actions, meta, { VLA: 'SUB_A' }, 0.95,
             new Set(), new Set(),
         );
-        expect(out.some(p => p.isCombined)).toBe(false);
+        expect(out.some(p => p.combinedActionIds)).toBe(false);
+    });
+
+    it('three actions combined: kept for any of them, which all stay as context', () => {
+        const shedding = (vlId: string, maxRho: number) => ({
+            description_unitaire: `load shedding ${vlId}`,
+            max_rho: maxRho,
+            load_shedding_details: [{ load_name: `L_${vlId}`, voltage_level_id: vlId, shedded_mw: 10 }],
+        }) as unknown as ActionDetail;
+        const actions: Record<string, ActionDetail> = {
+            load_shedding_a: shedding('VLA', 1.2),
+            load_shedding_b: shedding('VLB', 1.2),
+            disco_c: { description_unitaire: 'Ouverture de la ligne c', max_rho: 1.2, max_rho_line: 'c' } as unknown as ActionDetail,
+            'disco_c+load_shedding_a+load_shedding_b': { description_unitaire: 'all three', max_rho: 0.7 } as unknown as ActionDetail,
+        };
+        const meta = makeMetaIndex(
+            { VLA: { equipmentId: 'VLA' }, VLB: { equipmentId: 'VLB' } },
+            { c: { equipmentId: 'c', node1: 'svg-VLA', node2: 'svg-VLB' } },
+        );
+        const pinsFor = (actionType: ActionOverviewFilters['actionType']) => buildOverflowPinPayload(
+            actions, meta, { VLA: 'SUB_A', VLB: 'SUB_B' }, 0.95, new Set(), new Set(), undefined,
+            { ...DEFAULT_ACTION_OVERVIEW_FILTERS, threshold: 1.0, actionType },
+        );
+        for (const type of ['ls', 'disco'] as const) {
+            const pins = pinsFor(type);
+            expect(pins.filter(p => p.dimmedByFilter).map(p => p.actionId).sort())
+                .toEqual(['disco_c', 'load_shedding_a', 'load_shedding_b']);
+            expect(pins.find(p => p.combinedActionIds)?.combinedActionIds)
+                .toEqual(['disco_c', 'load_shedding_a', 'load_shedding_b']);
+        }
+        expect(pinsFor('pst')).toEqual([]);
     });
 
     it('keeps a passing combined pin even when one constituent fails the threshold (dimmed, not dropped)', () => {
@@ -417,7 +445,7 @@ describe('buildOverflowPinPayload — anchor priority', () => {
             new Set(), new Set(), undefined, filters,
         );
         const byId = new Map(out.map(p => [p.actionId, p]));
-        expect(byId.get('ls_a+ls_b')?.isCombined).toBe(true);
+        expect(byId.get('ls_a+ls_b')?.combinedActionIds).toEqual(['ls_a', 'ls_b']);
         const aPin = byId.get('ls_a');
         expect(aPin).toBeDefined();
         expect(aPin?.dimmedByFilter).toBeFalsy();
@@ -671,7 +699,7 @@ describe('buildOverflowPinPayload — showCombinedOnly', () => {
         expect(byId.get('ls_b')?.dimmedByFilter).toBe(true);
         // Combined pin itself is NOT dimmed — it's the focus of the mode.
         expect(byId.get('ls_a+ls_b')?.dimmedByFilter).toBeFalsy();
-        expect(byId.get('ls_a+ls_b')?.isCombined).toBe(true);
+        expect(byId.get('ls_a+ls_b')?.combinedActionIds).toEqual(['ls_a', 'ls_b']);
     });
 
     it('returns no unitary pins at all when no combined pair exists', () => {

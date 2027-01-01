@@ -266,6 +266,8 @@ class TestRestoreAnalysisContext:
         assert service._analysis_context["lines_we_care_about"] == ["LINE_A", "LINE_B"]
         assert service._analysis_context["lines_overloaded"] == ["LINE_A"]
         assert service._last_disconnected_elements == ["LINE_X"]
+        # What tells a simulation on another contingency (TestEnsureN1StateReady)
+        assert service._analysis_context["current_lines_defaut"] == ["LINE_X"]
 
     def test_restore_with_none_lines(self):
         service = RecommenderService()
@@ -783,6 +785,19 @@ class TestEnsureN1StateReady:
         with patch.object(service, "_drain_pending_base_nad_prefetch"), \
              patch.object(service, "_get_contingency_variant", side_effect=RuntimeError("LF diverged")):
             service._ensure_contingency_state_ready("LINE_A")  # Must not re-raise.
+
+    @pytest.mark.parametrize("asked, kept", [
+        (["LINE_A", "LINE_B"], True), (["LINE_B", "LINE_A"], True), (["LINE_C"], False), ([], True)])
+    def test_leaves_the_analysis_of_another_contingency(self, asked, kept):
+        """Regression: an action simulated on a second contingency without a new
+        analysis started from the N-1 state of the first one."""
+        service = RecommenderService()
+        service._base_network = MagicMock(name="net")
+        service._analysis_context = context = {"current_lines_defaut": ["LINE_A", "LINE_B"], "obs_simu_defaut": "N-1"}
+        with patch.object(service, "_drain_pending_base_nad_prefetch"), \
+             patch.object(service, "_get_contingency_variant"):
+            service._ensure_contingency_state_ready(asked)
+        assert service._analysis_context is (context if kept else None)
 
 
 class TestOverflowFileCache:

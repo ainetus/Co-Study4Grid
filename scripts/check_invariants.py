@@ -160,15 +160,15 @@ INVARIANTS: list[Invariant] = [
     Invariant(
         name="combined_pairs_filter_estimated",
         description=(
-            "Dashed-line combined-pair connections must render only "
-            "for SIMULATED pairs — not for recommender estimation-only "
+            "The dashed links of a combination's pin must render only "
+            "for SIMULATED combinations — not for estimation-only "
             "entries marked `is_estimated: true`.  Without this "
             "filter, the Overview is pre-polluted with curves before "
             "the user has opened the Combine modal (commit 56643a8)."
         ),
         react={
-            # The React side relies on STORAGE separation — estimated
-            # pairs live in `combined_actions`, simulated ones move to
+            # The React side relies on STORAGE separation — the estimates
+            # live in `combined_actions`, a simulated combination in
             # `actions` after simulation.  `buildCombinedActionPins`
             # iterates only `actions`.  Check that storage split.
             "file_hint": "frontend/src/utils/svg/actionPinData.ts",

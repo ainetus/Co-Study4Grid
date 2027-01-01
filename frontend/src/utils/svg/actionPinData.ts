@@ -21,6 +21,7 @@ import type {
 } from '../../types';
 import { pinColors, pinColorsDimmed, pinColorsHighlighted } from '../../styles/tokens';
 import { getActionTargetLines, getActionTargetVoltageLevels } from './highlights';
+import { combinedPinLinks } from './pinGlyph';
 
 export interface ActionPinInfo {
     id: string;
@@ -45,22 +46,15 @@ export interface ActionPinInfo {
     dimmedByFilter?: boolean;
 }
 
-/**
- * Descriptor for a combined-action pin — rendered at the midpoint of
- * a curved connection between the two unitary action pins it combines.
- */
+/** The pin of actions simulated together, amid theirs. */
 export interface CombinedPinInfo {
-    /** Pair key, e.g. "action1+action2". */
-    pairId: string;
-    /** The two unitary action ids. */
-    action1Id: string;
-    action2Id: string;
-    /** Anchor positions of the two unitary pins (endpoints of the curve). */
-    p1: { x: number; y: number };
-    p2: { x: number; y: number };
-    /** Midpoint of the curve (where the combined pin sits). */
+    /** The combination's id: its actions joined with `+`. */
+    id: string;
+    actionIds: string[];
     x: number;
     y: number;
+    /** From the pins of its actions to its own (path data). */
+    links: string[];
     /** Max loading after combined application. */
     label: string;
     title: string;
@@ -392,38 +386,9 @@ export const buildUnsimulatedActionPins = (
 };
 
 /**
- * Quadratic Bezier midpoint of (p1, ctrl, p2) at t=0.5.
- * Exported so the renderer can reuse the same control-point math for
- * drawing the connecting curve path.
- */
-export const curveMidpoint = (
-    p1: { x: number; y: number },
-    p2: { x: number; y: number },
-    offsetFraction = 0.3,
-): { ctrlX: number; ctrlY: number; midX: number; midY: number } => {
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const ctrlX = (p1.x + p2.x) / 2 + (-dy / dist) * dist * offsetFraction;
-    const ctrlY = (p1.y + p2.y) / 2 + (dx / dist) * dist * offsetFraction;
-    const t = 0.5;
-    const midX = (1 - t) * (1 - t) * p1.x + 2 * t * (1 - t) * ctrlX + t * t * p2.x;
-    const midY = (1 - t) * (1 - t) * p1.y + 2 * t * (1 - t) * ctrlY + t * t * p2.y;
-    return { ctrlX, ctrlY, midX, midY };
-};
-
-/**
- * Build descriptors for combined-action pins. A simulated combined
- * action is identified by an action key containing '+' in the
- * `actions` dict (e.g. "disco_X+reco_Y"). For each such entry the
- * function locates the two constituent unitary pins and produces a
- * `CombinedPinInfo` with a curved connection between them and a
- * dedicated pin at the curve midpoint.
- *
- * NOTE: simulated pairs land in `actions` (not `combined_actions`)
- * — see CombinedActionsModal's handleSimulate. That is why this
- * function scans `actions` for '+' keys rather than iterating over
- * `combined_actions`.
+ * The pins of the actions simulated together: the `+` keys of `actions`
+ * (`combined_actions` holds what is only estimated). One whose actions do not
+ * all have a pin of their own has none either.
  *
  * Pure function — no DOM access.
  */
@@ -436,43 +401,17 @@ export const buildCombinedActionPins = (
     if (!actions) return [];
     const pinById = new Map(unitaryPins.map(p => [p.id, p]));
     const result: CombinedPinInfo[] = [];
-
-    const combinedKeys = Object.keys(actions).filter(k => k.includes('+'));
-    if (combinedKeys.length > 0) {
-        console.log('[buildCombinedActionPins] combined keys in actions:', combinedKeys);
-        console.log('[buildCombinedActionPins] unitary pin ids:', [...pinById.keys()]);
-    }
-
-    for (const [actionId, detail] of Object.entries(actions)) {
-        if (!actionId.includes('+')) continue;
-
-        const parts = actionId.split('+');
-        if (parts.length !== 2) continue;
-        const [id1, id2] = parts;
-
-        const pin1 = pinById.get(id1);
-        const pin2 = pinById.get(id2);
-        if (!pin1 || !pin2) {
-            console.warn(`[buildCombinedActionPins] skipping "${actionId}": pin1(${id1})=${!!pin1}, pin2(${id2})=${!!pin2}`);
-            continue;
-        }
-
-        const { midX, midY } = curveMidpoint(pin1, pin2);
-        const severity = computeActionSeverity(detail, monitoringFactor);
-        const label = formatPinLabel(detail);
-        const title = titleOf ? titleOf(actionId, detail) : formatPinTitle(`${id1} + ${id2}`, detail);
-
+    for (const [id, detail] of Object.entries(actions)) {
+        const actionIds = id.split('+');
+        const ends = actionIds.flatMap(actionId => pinById.get(actionId) ?? []);
+        if (actionIds.length < 2 || ends.length < actionIds.length) continue;
         result.push({
-            pairId: actionId,
-            action1Id: id1,
-            action2Id: id2,
-            p1: { x: pin1.x, y: pin1.y },
-            p2: { x: pin2.x, y: pin2.y },
-            x: midX,
-            y: midY,
-            label,
-            title,
-            severity,
+            id,
+            actionIds,
+            ...combinedPinLinks(ends),
+            label: formatPinLabel(detail),
+            title: titleOf ? titleOf(id, detail) : formatPinTitle(actionIds.join(' + '), detail),
+            severity: computeActionSeverity(detail, monitoringFactor),
         });
     }
     return result;

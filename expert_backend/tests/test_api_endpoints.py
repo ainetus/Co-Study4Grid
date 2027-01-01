@@ -1352,6 +1352,27 @@ class TestSimulateAndVariantDiagramStream:
         assert diag_call.kwargs["mode"] == "delta"
 
 
+class TestComputeSuperposition:
+    """The estimate of the actions selected in the Combine Actions window."""
+
+    REQUEST = {"action_ids": ["a", "b", "c"], "disconnected_elements": ["LINE_B"]}
+
+    @pytest.mark.parametrize("cards", [None, {"a": {"loads_p": {"LOAD_1": 40.0}}}])
+    def test_the_actions_go_with_what_their_cards_say_of_them(self, client, mock_services, cards):
+        _, mock_rs = mock_services
+        mock_rs.compute_superposition.return_value = {"action_ids": ["a", "b", "c"], "betas": [1.0, 0.9, 1.1]}
+        response = client.post("/api/compute-superposition", json={**self.REQUEST, "action_content": cards})
+        assert (response.status_code, response.json()["betas"]) == (200, [1.0, 0.9, 1.1])
+        mock_rs.compute_superposition.assert_called_once_with(["a", "b", "c"], ["LINE_B"], cards)
+
+    def test_a_request_that_names_no_combination_says_why(self, client, mock_services):
+        _, mock_rs = mock_services
+        mock_rs.compute_superposition.side_effect = ValueError("A combination takes at least two different actions.")
+        response = client.post("/api/compute-superposition", json=self.REQUEST)
+        assert (response.status_code, response.json()["detail"]) == (
+            400, "A combination takes at least two different actions.")
+
+
 class TestDiagramGzipCompression:
     """Per-endpoint gzip on the 3 large SVG + 1 actions endpoints.
 

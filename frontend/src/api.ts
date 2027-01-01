@@ -9,7 +9,7 @@ import axios from 'axios';
 import { signalStudyLoad } from './utils/studyLoadSignal';
 import type { StateTable, StateTableRequest } from './utils/stateTables';
 import { newSessionId, noteSessionSeated, signalSessionExpired } from './utils/playerSession';
-import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapSites, ContextMapUnavailable, OverflowGraph } from './types';
+import type { ConfigRequest, BranchResponse, BranchLoading, DiagramData, DiagramPatch, FlowDelta, AssetDelta, AvailableAction, SessionResult, VlInjection, FeederLabel, ContextMapData, ContextMapElement, ContextMapNetwork, ContextMapSites, ContextMapUnavailable, OverflowGraph, CombinedAction, SimulationResult } from './types';
 
 // Same-origin by default when built with `VITE_API_BASE_URL=''` (the
 // frontend is served by the backend, e.g. on a HuggingFace Docker Space):
@@ -271,31 +271,7 @@ export const api = {
         );
         return response.data.actions;
     },
-    simulateManualAction: async (actionId: string, disconnectedElements: string[], actionContent?: Record<string, unknown> | null, linesOverloaded?: string[] | null, targetMw?: number | null, targetTap?: number | null, voltageLevelId?: string | null): Promise<{
-        action_id: string;
-        description_unitaire: string;
-        rho_before: number[] | null;
-        rho_after: number[] | null;
-        max_rho: number | null;
-        max_rho_line: string;
-        is_rho_reduction: boolean;
-        is_islanded?: boolean;
-        n_components?: number;
-        disconnected_mw?: number;
-        non_convergence: string | null;
-        lines_overloaded: string[];
-        lines_overloaded_after?: string[];
-        lines_overloaded_after_rho?: (number | null)[];
-        half_open_overloads?: Record<string, number>;
-        loading_evolution?: import('./types').LoadingEvolution | null;
-        switched_branches?: string[];
-        action_topology?: import('./types').ActionTopology;
-        load_shedding_details?: import('./types').LoadSheddingDetail[];
-        curtailment_details?: import('./types').CurtailmentDetail[];
-        redispatch_details?: import('./types').RedispatchDetail[];
-        pst_details?: import('./types').PstDetail[];
-    }> => {
-
+    simulateManualAction: async (actionId: string, disconnectedElements: string[], actionContent?: Record<string, unknown> | null, linesOverloaded?: string[] | null, targetMw?: number | null, targetTap?: number | null, voltageLevelId?: string | null): Promise<SimulationResult> => {
         const response = await axios.post(
             `${API_BASE_URL}/api/simulate-manual-action`,
             {
@@ -306,10 +282,10 @@ export const api = {
         );
         return response.data;
     },
-    computeSuperposition: async (action1_id: string, action2_id: string, disconnectedElements: string[]): Promise<import('./types').CombinedAction> => {
+    computeSuperposition: async (actionIds: readonly string[], disconnectedElements: string[], actionContent?: Record<string, unknown> | null): Promise<CombinedAction> => {
         const response = await axios.post(
             `${API_BASE_URL}/api/compute-superposition`,
-            { action1_id, action2_id, disconnected_elements: disconnectedElements }
+            { action_ids: actionIds, disconnected_elements: disconnectedElements, action_content: actionContent ?? null }
         );
         return response.data;
     },

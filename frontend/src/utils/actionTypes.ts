@@ -9,7 +9,7 @@
  * Shared action-type classifier + filter tokens.
  *
  * Three call sites need the same taxonomy today:
- *   - ExplorePairsTab (filter chips on the combined-pair explorer),
+ *   - CombinedActionsModal (the combinations and their explorer),
  *   - OverflowGeoView / useOverviewPins (the pins on Overflow Analysis & Actions),
  *   - ActionFeed (filter cards in Selected / Suggested / Rejected lists).
  *

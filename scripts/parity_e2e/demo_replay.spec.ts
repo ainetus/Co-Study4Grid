@@ -247,15 +247,13 @@ async function registerMockBackend(page: Page): Promise<void> {
                 max_rho: 0.9, max_rho_line: SMALL_GRID.overload, is_rho_reduction: true })});
     });
     await page.route('**/api/compute-superposition', (route) => {
-        const body = route.request().postDataJSON() as { action1_id?: string; action2_id?: string };
-        const id1 = body?.action1_id ?? 'A';
-        const id2 = body?.action2_id ?? 'B';
-        const match = COMBINED_PAIR_EXPECTED_RHO.find(p => p.combined_id === `${id1}+${id2}`);
+        const { action_ids: ids } = route.request().postDataJSON() as { action_ids: string[] };
+        const match = COMBINED_PAIR_EXPECTED_RHO.find(p => p.combined_id === ids.join('+'));
+        const rho = match?.rho ?? 0.7;
         route.fulfill({ status: 200, contentType: 'application/json',
-            body: JSON.stringify({ combined_id: `${id1}+${id2}`,
-                action1_id: id1, action2_id: id2,
-                simulated_max_rho: match?.rho ?? 0.7, simulated_max_rho_line: SMALL_GRID.overload,
-                estimated_max_rho: match?.rho ?? 0.7 })});
+            body: JSON.stringify({ action_ids: ids, betas: ids.map(() => 1), is_estimated: true,
+                max_rho: rho, max_rho_line: SMALL_GRID.overload,
+                target_max_rho: rho, target_max_rho_line: SMALL_GRID.overload, is_rho_reduction: true })});
     });
     await page.route('**/api/save-session', (route) =>
         route.fulfill({ status: 200, contentType: 'application/json',

@@ -3,138 +3,88 @@
 # If a copy of the Mozilla Public License, version 2.0 was not distributed with this file,
 # you can obtain one at http://mozilla.org/MPL/2.0/.
 # SPDX-License-Identifier: MPL-2.0
-# This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
+# This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
+"""The estimate of several actions against their simulation, on the small grid.
+
+The theorem is exact in DC (``test_superposition.py``); here the load flow is an
+AC one. More figures, on a larger grid: ``docs/features/combined-actions.md``.
+"""
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pypowsybl
 import pytest
-import numpy as np
-from unittest.mock import MagicMock, patch
-from expert_backend.services.recommender_service import RecommenderService
-from expert_op4grid_recommender.action_evaluation.classifier import ActionClassifier
 
-@pytest.fixture
-def mock_env():
-    env = MagicMock()
-    env.name_line = ["LINE1", "LINE2", "LINE3"]
-    env.action_space = MagicMock()
-    env.get_thermal_limit.return_value = np.array([100.0, 100.0, 100.0])
-    return env
+import expert_op4grid_recommender
+from expert_backend.services.recommender_service import recommender_service
 
-@pytest.fixture
-def service(mock_env):
-    with patch('expert_backend.services.recommender_service.load_actions', return_value={"dummy": {"content": {}}}):
-        service = RecommenderService()
-        service._env = mock_env
-        service._dict_action = {"dummy": {"content": {}}}
-        return service
+pytestmark = pytest.mark.skipif(
+    isinstance(pypowsybl, MagicMock) or isinstance(expert_op4grid_recommender, MagicMock),
+    reason="needs the real pypowsybl and expert_op4grid_recommender")
 
-def test_superposition_vs_simulation_discrepancy(service, mock_env):
-    # Setup a scenario where superposition should NOT be perfectly identical to simulation
-    # (e.g. by having some non-linearity or just checking that we don't accidentally return the same object)
-    
-    # Mock observation for N-1
-    obs_n1 = MagicMock()
-    obs_n1.rho = np.array([0.5, 0.5, 0.5])
-    obs_n1.name_line = ["LINE1", "LINE2", "LINE3"]
-    obs_n1.p_or = np.array([50.0, 50.0, 50.0])
-    obs_n1.n_components = 1
-    
-    # Mock observation for Action 1
-    obs_act1 = MagicMock()
-    obs_act1.rho = np.array([0.4, 0.6, 0.5])
-    obs_act1.name_line = ["LINE1", "LINE2", "LINE3"]
-    obs_act1.p_or = np.array([40.0, 60.0, 50.0])
-    
-    # Mock observation for Action 2
-    obs_act2 = MagicMock()
-    obs_act2.rho = np.array([0.6, 0.4, 0.5])
-    obs_act2.name_line = ["LINE1", "LINE2", "LINE3"]
-    obs_act2.p_or = np.array([60.0, 40.0, 50.0])
+DATA = Path(__file__).parents[2] / "data"
+CONTINGENCY = ["P.SAOL31RONCI"]
 
-    # Simulation results for single actions
-    service._last_result = {
-        "prioritized_actions": {
-            "act1": {
-                "observation": obs_act1,
-                "action": MagicMock(),
-                "max_rho": 0.6,
-                "max_rho_line": "LINE2"
-            },
-            "act2": {
-                "observation": obs_act2,
-                "action": MagicMock(),
-                "max_rho": 0.6,
-                "max_rho_line": "LINE1"
-            }
-        },
-        "combined_actions": {}
-    }
+OPEN = "disco_BEON L31P.SAO"
+CLOSE = "reco_GEN.PY762"
+CLOSE_TOO = "reco_CHALOL31LOUHA"
+MERGE = "node_merging_PYMONP3"
+SHED = "load_shedding_P.SAO3TR312"
+SHED_TOO = "load_shedding_BEON3 TR311"
 
-    # Mock compute_combined_pair_superposition to return something based on linear combination
-    # (1.0 - sum(betas))*rho_start + beta1*rho_act1 + beta2*rho_act2
-    # If we use betas [1.0, 1.0], it would be: -1.0*rho_start + 1.0*rho_act1 + 1.0*rho_act2
-    # = - [0.5, 0.5, 0.5] + [0.4, 0.6, 0.5] + [0.6, 0.4, 0.5] = [0.5, 0.5, 0.5]
-    
-    with patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_super:
-        mock_super.return_value = {
-            "betas": [1.0, 1.0],
-            "p_or_combined": [50.0, 50.0, 50.0]
-        }
-        
-        # We need to mock _identify_action_elements too
-        with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])):
-            with patch('expert_backend.services.recommender_service.config') as mock_config:
-                mock_config.MONITORING_FACTOR_THERMAL_LIMITS = 1.0
-                mock_config.PRE_EXISTING_OVERLOAD_WORSENING_THRESHOLD = 0.02
-                
-                # Mock monitoring parameters
-                service._get_monitoring_parameters = MagicMock(return_value=(["LINE1", "LINE2", "LINE3"], ["LINE1", "LINE2", "LINE3"]))
-                
-                # Mock variant helpers
-                service._get_simulation_env = MagicMock(return_value=mock_env)
-                service._get_n_variant = MagicMock(return_value="N")
-                service._get_contingency_variant = MagicMock(return_value="N1")
-                mock_env.network_manager.network.get_working_variant_id.return_value = "ORIG"
-                
-                # Mock environment observations
-                obs_n = MagicMock()
-                obs_n.rho = np.array([0.3, 0.3, 0.3])
-                obs_n.name_line = ["LINE1", "LINE2", "LINE3"]
-                obs_n.n_components = 1
-                
-                # compute_superposition calls get_obs twice (N-1 then N)
-                # simulate_manual_action calls get_obs twice (N then N-1)
-                mock_env.get_obs.side_effect = [obs_n1, obs_n, obs_n, obs_n1]
-                
-                # 1. First, check Estimation
-                est = service.compute_superposition("act1", "act2", "CONTINGENCY")
-                estimated_max_rho = est["max_rho"]
-                
-                # 2. Then, check Simulation
-                # Setup a slightly different result for simulation (to show non-linearity)
-                obs_sim = MagicMock()
-                obs_sim.rho = np.array([0.55, 0.45, 0.5]) # Slightly different from 0.5
-                obs_sim.name_line = ["LINE1", "LINE2", "LINE3"]
-                obs_sim.n_components = 1
-                
-                obs_n1.simulate.return_value = (obs_sim, None, None, {"exception": None})
-                
-                sim = service.simulate_manual_action("act1+act2", "CONTINGENCY")
-                simulated_max_rho = sim["max_rho"]
-                
-                print(f"Estimated: {estimated_max_rho}, Simulated: {simulated_max_rho}")
-                
-                # They SHOULD be different if the mock works
-                assert estimated_max_rho != simulated_max_rho
-                
-                # Now check if they are identical in the stored results
-                # In App.tsx logic: simulatedData = analysisResult.actions[id]
-                # data = analysisResult.combined_actions[id]
-                
-                # In our service:
-                # estimation is returned by compute_superposition
-                # simulation is in self._last_result["prioritized_actions"]["act1+act2"]
-                
-                # Wait! I just realized something.
-                # If simulate_manual_action updates prioritized_actions, but the modal
-                # still shows the estimation in the "Max Loading (Est.)" column...
-                # BOTH should be visible and DIFFERENT.
+
+@pytest.fixture(scope="module")
+def study(load_study):
+    load_study(SimpleNamespace(
+        network_path=str(DATA / "bare_env_small_grid_test"),
+        action_file_path=str(DATA / "action_space" / "reduced_model_actions_test.json"),
+        min_line_reconnections=1, min_close_coupling=1, min_open_coupling=1, min_line_disconnections=1,
+        n_prioritized_actions=20, monitoring_factor=0.95, pre_existing_overload_threshold=0.02,
+        lines_monitoring_path=None, pypowsybl_fast_mode=False, do_visualization=False))
+    overloads = recommender_service.run_analysis_step1(CONTINGENCY)["lines_overloaded"]
+    *_, result = recommender_service.run_analysis_step2(overloads, all_overloads=overloads)
+    return recommender_service, result
+
+
+@pytest.mark.parametrize("actions", [
+    pytest.param([OPEN, CLOSE], id="opened + closed"),
+    pytest.param([CLOSE, MERGE], id="closed + nodes merged"),
+    pytest.param([OPEN, SHED], id="opened + load shed"),
+    pytest.param([SHED, SHED_TOO], id="two loads shed"),
+    pytest.param([CLOSE, CLOSE_TOO, MERGE], id="three topological actions"),
+    pytest.param([CLOSE, CLOSE_TOO, SHED], id="two closed + load shed"),
+    pytest.param([CLOSE, CLOSE_TOO, MERGE, SHED], id="four actions"),
+])
+def test_close_to_the_simulation(study, actions):
+    """Within a point of loading, on the line the simulation finds."""
+    service, _ = study
+    estimated = service.compute_superposition(actions, CONTINGENCY)
+    simulated = service.simulate_manual_action("+".join(actions), CONTINGENCY)
+    assert "error" not in estimated
+    assert estimated["max_rho_line"] == simulated["max_rho_line"]
+    assert estimated["max_rho"] == pytest.approx(simulated["max_rho"], abs=0.01)
+    assert estimated["rho_after"] == pytest.approx(simulated["rho_after"], abs=0.01)
+
+
+def test_a_simulation_leaves_the_estimate_as_it_was(study):
+    """Both show side by side: simulating a combination must not change what is
+    estimated of it, nor of a larger one."""
+    service, _ = study
+    before = service.compute_superposition([OPEN, CLOSE, SHED], CONTINGENCY)
+    service.simulate_manual_action(f"{OPEN}+{CLOSE}", CONTINGENCY)
+    assert service.compute_superposition([OPEN, CLOSE, SHED], CONTINGENCY) == before
+    assert service.compute_superposition([f"{CLOSE}+{OPEN}", SHED], CONTINGENCY) == before
+
+
+def test_the_pairs_of_an_analysis_are_those_estimated_on_demand(study):
+    """A pair reads the same in the table of an analysis and once selected."""
+    service, result = study
+    cards = [aid for aid, card in result["actions"].items() if card["non_convergence"] is None]
+    pairs = result["combined_actions"]
+    assert len(pairs) == len(cards) * (len(cards) - 1) // 2 > 20
+    estimated = [pair_id for pair_id, pair in pairs.items() if "error" not in pair]
+    assert len(estimated) > len(pairs) / 2
+    for pair_id in estimated:
+        assert service.compute_superposition([pair_id], CONTINGENCY) == pairs[pair_id]

@@ -35,6 +35,7 @@ import { useLeverInteraction } from './hooks/useLeverInteraction';
 import { useSuggestionReveal } from './hooks/useSuggestionReveal';
 import { useContextMap } from './hooks/useContextMap';
 import { useSidebarNotices } from './hooks/useSidebarNotices';
+import { useOutdatedCombinations } from './hooks/useOutdatedCombinations';
 import { useStateTable } from './hooks/useStateTable';
 import { interactionLogger } from './utils/interactionLogger';
 import { useElementNames } from './hooks/useElementNames';
@@ -191,6 +192,7 @@ function App() {
     selectedOverloads, monitorDeselected,
     additionalLinesToCut, committedAdditionalLinesToCut,
   } = analysis;
+  useOutdatedCombinations(result, setResult, selectedContingency);
 
   const {
     activeTab, nDiagram, n1Diagram, n1Loading,
@@ -606,32 +608,17 @@ function App() {
   // and renewable-curtailment, and tap edits on PST — all three flow
   // through `onActionResimulated` in ActionFeed.tsx, so one refresh
   // hook-up covers them.
+  //
+  // `inBackground`: simulated for a combination it is part of, the action is
+  // not brought on view — unless it is there already, when its diagram follows.
   const wrappedActionResimulated = useCallback(
-    (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => {
-      actionsHook.handleActionResimulated(actionId, detail, linesOverloaded, setResult, wrappedForcedActionSelect);
+    (actionId: string, detail: ActionDetail, linesOverloaded: string[], inBackground = false) => {
+      const onView = !inBackground || diagrams.selectedActionId === actionId;
+      actionsHook.handleActionResimulated(
+        actionId, detail, linesOverloaded, setResult, onView ? wrappedForcedActionSelect : diagrams.forgetActionPatches);
       diagrams.refreshSldIfAction(actionId);
     },
     [actionsHook, setResult, wrappedForcedActionSelect, diagrams]
-  );
-
-  const handleUpdateCombinedEstimation = useCallback(
-    (pairId: string, estimation: { estimated_max_rho: number; estimated_max_rho_line: string }) => {
-      console.log('[handleUpdateCombinedEstimation] called with pairId:', pairId, 'estimation:', estimation);
-      setResult(prev => {
-        console.log('[handleUpdateCombinedEstimation] prev combined_actions keys:',
-          prev?.combined_actions ? Object.keys(prev.combined_actions) : 'null',
-          'pairId exists:', !!prev?.combined_actions?.[pairId]);
-        if (!prev?.combined_actions?.[pairId]) return prev;
-        return {
-          ...prev,
-          combined_actions: {
-            ...prev.combined_actions,
-            [pairId]: { ...prev.combined_actions[pairId], ...estimation },
-          },
-        };
-      });
-    },
-    [setResult]
   );
 
   const wrappedRunAnalysis = useCallback(
@@ -1527,7 +1514,6 @@ function App() {
             monitoringFactor={monitoringFactor}
             onVlDoubleClick={handleVlDoubleClick}
             onOpenTable={stateTable.openAction}
-            onUpdateCombinedEstimation={handleUpdateCombinedEstimation}
             displayName={displayName}
             overviewFilters={overviewFilters}
             onOverviewFiltersChange={setOverviewFilters}
@@ -1557,7 +1543,7 @@ function App() {
           />
           )}
         </AppSidebar>
-        <div style={{ flex: 1, background: 'white', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1, minWidth: 0, background: 'white', display: 'flex', flexDirection: 'column' }}>
           <VisualizationPanel
             activeTab={activeTab}
             contextMap={contextMap}

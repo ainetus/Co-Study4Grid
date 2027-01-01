@@ -70,14 +70,12 @@ EXPECTED_PRIORITIZED_IDS = (
 # Tolerance is 1% absolute on simulated_max_rho — comfortably larger
 # than observed loadflow drift on small_grid (< 0.001 in practice).
 COMBINED_PAIR_DISCO_RECO = {
-    "action1_id": "disco_BEON L31P.SAO",
-    "action2_id": "reco_GEN.PY762",
+    "action_ids": ["disco_BEON L31P.SAO", "reco_GEN.PY762"],
     "expected_rho": 0.6560,
     "tol": 0.01,
 }
 COMBINED_PAIR_DISCO_NODEMERGE = {
-    "action1_id": "disco_BEON L31P.SAO",
-    "action2_id": "node_merging_PYMONP3",
+    "action_ids": ["disco_BEON L31P.SAO", "node_merging_PYMONP3"],
     "expected_rho": 0.7004,
     "tol": 0.01,
 }
@@ -316,8 +314,7 @@ class TestDemoScenarioSmallGrid:
         resp = _loaded_client.post(
             "/api/compute-superposition",
             json={
-                "action1_id": pair["action1_id"],
-                "action2_id": pair["action2_id"],
+                "action_ids": pair["action_ids"],
                 "disconnected_elements": [DEMO_CONTINGENCY],
             },
         )
@@ -326,7 +323,7 @@ class TestDemoScenarioSmallGrid:
         rho = body.get("max_rho")
         assert rho is not None, f"max_rho missing from {body}"
         assert abs(rho - pair["expected_rho"]) <= pair["tol"], (
-            f"Pair ({pair['action1_id']!r}, {pair['action2_id']!r}): "
+            f"Pair {pair['action_ids']}: "
             f"max_rho={rho:.4f}, expected={pair['expected_rho']:.4f} "
             f"(tolerance ±{pair['tol']}). Recommender / loadflow drift?"
         )

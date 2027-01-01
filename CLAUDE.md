@@ -49,6 +49,9 @@ Co-Study4Grid/
 │   │   ├── state_table_mixin.py   # The Table of the N / N-1 / action states:
 │   │   │                          # positions the variants — rows in state_tables/
 │   │   ├── simulation_helpers.py  # Stateless helpers extracted from simulation_mixin (PR #104)
+│   │   ├── superposition.py       # Several actions together, any number of them,
+│   │   │                          # estimated from each one simulated alone: every
+│   │   │                          # estimate the interface shows
 │   │   ├── overflow_overlay.py    # Pin / filter overlay injector for the interactive
 │   │   │                          # HTML overflow viewer (PR #116, 0.7.0)
 │   │   ├── overflow_labels.py     # Overflow-graph nodes labelled by the display
@@ -129,7 +132,8 @@ Co-Study4Grid/
 │   │   │                          # per action as it is assessed: `stream_actions`),
 │   │   │                          # mw_start_scoring, analysis_runner, pdf_watcher,
 │   │   │                          # overflow_cut (the lines the overflow graph cut,
-│   │   │                          # disconnected: a step-2 card)
+│   │   │                          # disconnected: a step-2 card), combined_pairs (the
+│   │   │                          # suggestions two by two, estimated)
 │   │   └── diagram/               # PR #104 decomposition — layout_cache, nad_params,
 │   │                              # nad_render, sld_render, overloads, flows, deltas,
 │   │                              # obs_prewarm (post-contingency obs cache prewarm
@@ -174,7 +178,12 @@ Co-Study4Grid/
 │       │                          # the Contingency tab's optional pins) /
 │       │                          # useSldTopologyEdit (interactive SLD switch-edit →
 │       │                          # manual action, 0.8.0) / useTheme (light/dark theme
-│       │                          # toggle + persistence, 0.8.0) / useContextMap
+│       │                          # toggle + persistence, 0.8.0) /
+│       │                          # useCombinationEstimate / useOutdatedCombinations /
+│       │                          # useTypedMw (Combine Actions: the selected actions
+│       │                          # estimated as they are selected, the pairs asked
+│       │                          # again once one of their actions changed, the MW
+│       │                          # typed for one) / useContextMap
 │       │                          # (Context tab: situation map read while /api/config
 │       │                          # still runs + contingency/overload highlights) /
 │       │                          # useClickOrDoubleClick (a click told from a
@@ -189,6 +198,7 @@ Co-Study4Grid/
 │       ├── components/            # ContextMapView + ContextMapLayers (Context tab —
 │       │                          # leftmost, the Carte-Front situation map in SVG),
 │       │                          # Header, ActionFeed, ActionCard, ActionCardPopover,
+│       │                          # SetpointEditor (its MW / tap field),
 │       │                          # AnalysisStatusSlot (the feed during an
 │       │                          # analysis: the stage under way, "Show
 │       │                          # prioritized actions" once they are found),
@@ -198,7 +208,6 @@ Co-Study4Grid/
 │       │                          # for redispatch in score table),
 │       │                          # ActionName (an action's card title in the
 │       │                          # Manual Selection / Combine Actions tables),
-│       │                          # ActionTypeFilterChips,
 │       │                          # ActionFilterRings (shared severity + action-type +
 │       │                          # Max-loading ring strip, 0.8.0), ActionTypeIcon /
 │       │                          # SeverityIcon (action-type + severity pictograms),
@@ -231,7 +240,9 @@ Co-Study4Grid/
 │       │                          # reject per row, more suggestions revealed
 │       │                          # from its footer),
 │       │                          # CombinedActionsModal, ComputedPairsTable,
-│       │                          # ExplorePairsTab, SldOverlay, SldEditPanel
+│       │                          # ExplorePairsTab, CombinationCard (what the
+│       │                          # selected actions do together), SldOverlay,
+│       │                          # SldEditPanel
 │       │                          # (interactive maneuver list, 0.8.0),
 │       │                          # SldInjectionPopover (SLD load/gen active-
 │       │                          # power editor bubble), SldViewSwitches (its
@@ -269,6 +280,9 @@ Co-Study4Grid/
 │                                  # svgPatch (DOM-recycling patch applier),
 │                                  # suggestionMerge (suggestions joining the displayed
 │                                  # ones, one by one or together),
+│                                  # combinations (actions applied together: ids, what
+│                                  # each one does, what still holds), simulatedDetail
+│                                  # (a simulation as the card reads it),
 │                                  # overloadHighlights, sessionUtils, interactionLogger,
 │                                  # popoverPlacement, mergeAnalysisResult, actionTypes
 │                                  # (classifyActionType + DEFAULT_ACTION_OVERVIEW_FILTERS),
@@ -330,6 +344,8 @@ Co-Study4Grid/
 │                              # `check_openapi_contract.py` (D2 — diffs the live
 │                              # app.openapi() against expert_backend/openapi.snapshot.json),
 │                              # `code_quality_report.py`, `profile_diagram_perf.py`,
+│                              # `superposition_accuracy.py` (combinations of
+│                              # actions: estimated against simulated),
 │                              # `test_code_quality_report.py`,
 │                              # `test_estimation_vs_simulation_small_grid.py`,
 │                              # `pypsa_eur/` (full PyPSA-EUR → XIIDM pipeline
@@ -367,6 +383,7 @@ Co-Study4Grid/
 | `docs/features/save-results.md` | Save / reload session contract (JSON schema, reload flow, regression-guard matrix) |
 | `docs/features/adding-action-type.md` | Cross-cutting checklist for adding/upgrading a remedial-action type (lib → backend → frontend → save/log/reload triad → regression specs) |
 | `docs/features/interaction-logging.md` | Replay-ready event log contract |
+| `docs/features/combined-actions.md` | Several actions together, any number of them: the *Combine Actions* window (the selected actions estimated on the fly, one click to simulate), a combination applies its actions as they are, the superposition estimate (method, refusals, accuracy measured against simulations, why not the library's pairs) |
 | `docs/features/sld-topology-edit.md` | Interactive SLD topology edit → manual action card |
 | `docs/features/sld-diagram-feeder-labels.md` | SLD feeders relabelled by far-end VL name (+ parallel index); generators / loads / busbars / switches / the title by display name (ids on hover / copy); overload-halo friendly-name↔IIDM-id bridge; the charging-current annotation explaining the "after" loading of a line opened at one end |
 | `docs/features/loading-view-and-flow-labels.md` | NAD views MW / Loading % × Flows / Impacts (none on N): per-end `branch_loading` against each end's limit, `loading_deltas`, the colour scale, readable CSS-px flow labels (`BranchLabelLayer`: mid-branch zoomed out, per end zoomed in, voltage-coloured outline), the `Values` switch under the view toggles, branch hover tooltip; the SLD overlay in the same view (each branch feeder's end loading, its change in Impacts) |
@@ -512,7 +529,7 @@ guards the reductions documented in
 | GET  | `/api/overflow-graph?file=` | The overflow graph of an overflow HTML as data — voltage-level nodes, lines with their report and flags, the viewer's layers — that the Overflow Analysis & Actions tab's Geo view draws over the N-1 NAD, under the action pins |
 | POST | `/api/simulate-manual-action` | Simulate a specific action against a contingency. Accepts an optional `voltage_level_id` field used to auto-name switch-only user actions (interactive SLD-edit feature). |
 | POST | `/api/simulate-and-variant-diagram` | NDJSON stream: `{type:"metrics"}` then `{type:"diagram"}` — an action of a reloaded session, that the server has no result of. A manual simulation calls `/api/simulate-manual-action`, then `/api/action-variant-diagram-patch` |
-| POST | `/api/compute-superposition` | Compute combined effect of two actions (superposition theorem) |
+| POST | `/api/compute-superposition` | Estimate the effect of several actions together, any number of them (`action_ids`), by the superposition theorem: `betas`, max loading, loading left on the overload to solve — or the `error` that says why they cannot be estimated. `action_content`: each action's topology, so that it is estimated at the MW / tap its card shows |
 | GET  | `/api/context-map` | Context tab situation map: zones (RTE regions via `regionCvg`, else countries) with production mix / consumption, inter-zone transfers, neighbour exchanges, European basemap — projected, built from the snapshot taken at `/api/config` (no network lock; served while the NAD is still generating; `capture_id` tells studies apart) |
 | GET  | `/api/context-map/sites?min_mw=` | Context tab production sites of every type but nuclear — the generators of one type in one substation, from `min_mw` MW (200 by default, the Settings threshold) of installed capacity — in the shapes of the nuclear layer, each with its type, capacity and how it was identified (Pmax / plant database / output). Apart from the map so the threshold never rebuilds it |
 | GET  | `/api/context-map/network` | Context tab network outline (Carte-Front's *liseré*): the 400 / 225 kV circuits as segments in the map's frame, parallel circuits melted — optional and heavier than the map, read once when the operator ticks it (the consignations ride in `/api/context-map`) |
@@ -580,12 +597,12 @@ guards the reductions documented in
    - User selects which overloads to resolve
    - Step 2: `POST /api/run-analysis-step2` streams PDF event + action results
 5. Frontend opens the Overflow Analysis & Actions tab on its Geo view (the graph over the N-1 NAD); "Show prioritized actions" pins the action cards of the ActionFeed panel there
-6. User can star/reject actions, manually simulate others, compute combined pairs
+6. User can star/reject actions, manually simulate others, combine several of them (estimated on the fly, simulated on a click)
 7. Action selection triggers `POST /api/action-variant-diagram` -> post-action diagram on the Remedial action tab
 8. Session save captures full snapshot to `session.json` + overflow PDF copy
 
 ### Session Save/Load
-- **Save**: `buildSessionResult()` in `sessionUtils.ts` serializes all state (config, contingency, actions with status tags, combined pairs) -> `POST /api/save-session` writes to disk
+- **Save**: `buildSessionResult()` in `sessionUtils.ts` serializes all state (config, contingency, actions with status tags, combinations) -> `POST /api/save-session` writes to disk
 - **Load**: `POST /api/load-session` reads `session.json` -> frontend restores all state without re-simulating actions
 - **Output folder**: `<output_folder>/costudy4grid_session_<contingency>_<timestamp>/` contains `session.json` + overflow PDF
 - **Interaction logging**: Every user interaction is logged as a timestamped, replay-ready event via `interactionLogger`. Saved as `interaction_log.json` alongside `session.json`.

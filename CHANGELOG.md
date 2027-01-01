@@ -7,12 +7,56 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — several actions together, estimated as you select them
+
+- **Any number of actions.** *Combine Actions* stopped at two. All the actions
+  selected in *Explore Combinations* now count, and one combination is estimated:
+  the one made of all of them. *Computed Combinations* lists an action per line, its
+  coefficient beside it.
+- **Nothing to ask for.** The estimate comes as soon as two actions are selected
+  and follows the selection; an MW typed for a selected action counts at once.
+  *Simulate Combined* is the one click left. When the actions cannot be estimated
+  together, the window says why, and they can still be simulated.
+- **A closer estimate, the same in both tabs.** The app combines the currents at
+  the ends of the lines instead of adding loadings up, and no longer takes a tap
+  change for a line switched. On the French 225/400 kV grid, 509 combinations of 2
+  to 4 actions are within 0.3 point of loading of their simulation nine times out
+  of ten, 4.3 at worst. Adding the loadings up was off by 10 points or more one
+  time in ten.
+- **An MW or a tap is set on one action, never on a combination**, which applies
+  its actions as their cards have them. Set from the card of a combination, it goes
+  to the action it belongs to, then the combination is simulated again.
+- `POST /api/compute-superposition` takes `action_ids` instead of `action1_id` and
+  `action2_id`, and `action_content`.
+- See [`docs/features/combined-actions.md`](docs/features/combined-actions.md).
+
 ### Features — the tables of flows in the colours of the map
 
 - In the *Flows* table of N, of N-1 and of an action, each row is in the pastel of
   the colour its branch has on the map in *Loading %*, and each loading figure in
   the full colour. Below 50 %, grey on the map, nothing is coloured.
 - See [`docs/features/state-tables.md`](docs/features/state-tables.md).
+
+### Fixes — a combination that keeps up with its actions
+
+- **An MW or a tap set on the card of a combination** was given to every action of
+  it, and changed one of them without its own card saying so.
+- **A combination estimated or simulated before one of its actions changed** went on
+  showing the former figures. The pairs of an analysis are now estimated again by
+  themselves, and a former simulation is no longer shown.
+- **An element set by two of the actions**, a load shed then set to another MW on the
+  SLD, counted twice.
+- **After a reload**, an estimate forgot the MW set on a card, and a combination with a
+  manoeuvre made in the SLD no longer opened. A session now keeps what each action of a
+  combination did. In an older one, a manoeuvre of switches made on top of another
+  action is not in the file: the card reads, its diagram cannot be drawn again.
+- **On another contingency than the one analysed**, an action simulated before a new
+  analysis started from the state after the analysed one.
+- **A simulation that does not converge** read 0.0 % in green in *Combine Actions*. It
+  reads *divergent*.
+- A card simulated again keeps its switched lines and its description, which follows
+  the MW of a manoeuvre. The left panel keeps its width whatever the names on the right,
+  and the headers of the action tables their words whole.
 
 ### Fixes — an action judged on its own state, and on lines that have a limit
 

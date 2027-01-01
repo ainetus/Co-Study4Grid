@@ -10,8 +10,11 @@ import type { ActionDetail, RedispatchDetail } from '../types';
 import {
     antennaAggregateContent,
     clampRedispatchDelta,
+    currentMw,
     redispatchTotal,
+    scoredMwKind,
     totalReductionMw,
+    typedMw,
 } from './injectionActions';
 
 const base: ActionDetail = {
@@ -83,6 +86,50 @@ describe('redispatchTotal', () => {
     it('is null without rows', () => {
         expect(redispatchTotal(undefined)).toBeNull();
         expect(redispatchTotal([])).toBeNull();
+    });
+});
+
+describe('scoredMwKind', () => {
+    it('is an amount for a load shedding and a curtailment, a signed change for a redispatch', () => {
+        expect(scoredMwKind('load_shedding_L', 'load_shedding')).toBe('reduction');
+        expect(scoredMwKind('curtail_W', 'renewable_curtailment')).toBe('reduction');
+        expect(scoredMwKind('redispatch_G', 'redispatch')).toBe('delta');
+    });
+
+    it('is none for an action that sets no MW, nor for a combination, whose MW are those of its actions', () => {
+        expect(scoredMwKind('disco_L', 'line_disconnection')).toBeNull();
+        expect(scoredMwKind('pst_T', 'pst')).toBeNull();
+        expect(scoredMwKind('disco_L+load_shedding_L', 'load_shedding')).toBeNull();
+    });
+});
+
+describe('currentMw', () => {
+    const shed = { ...base, load_shedding_details: [{ load_name: 'L', voltage_level_id: null, shedded_mw: 4 }] };
+    const lowered = { ...base, redispatch_details: [rd({ delta_mw: -6, direction: 'down' }), rd({ delta_mw: -2, direction: 'down' })] };
+
+    it('is the MW an action is at, over all its elements', () => {
+        expect(currentMw('reduction', shed)).toBe(4);
+        expect(currentMw('delta', lowered)).toBe(-8);
+    });
+
+    it('is none before it is simulated, and for an action that sets none', () => {
+        expect(currentMw('reduction', undefined)).toBeNull();
+        expect(currentMw('delta', undefined)).toBeNull();
+        expect(currentMw(null, shed)).toBeNull();
+    });
+});
+
+describe('typedMw', () => {
+    it('reads a number, signed for a redispatch only', () => {
+        expect(typedMw('reduction', '12.5')).toBe(12.5);
+        expect(typedMw('reduction', '0')).toBe(0);
+        expect(typedMw('delta', '-7')).toBe(-7);
+        expect(typedMw('reduction', '-7')).toBeUndefined();
+    });
+
+    it('is none for a blank field, half a number, nothing typed, and an action that sets none', () => {
+        for (const text of ['', '-', undefined]) expect(typedMw('delta', text)).toBeUndefined();
+        expect(typedMw(null, '12')).toBeUndefined();
     });
 });
 

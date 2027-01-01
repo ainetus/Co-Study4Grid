@@ -10,6 +10,7 @@ import { api } from '../api';
 import { buildSessionResult } from '../utils/sessionUtils';
 import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage } from '../utils/apiError';
+import { actionsWithin, combinedId, combinedParts } from '../utils/combinations';
 import { notifySuccess } from '../utils/notifications';
 import type { AnalysisResult, CombinedAction, ActionDetail, SessionResult, DiagramData } from '../types';
 
@@ -445,27 +446,26 @@ export function useSession(): SessionState {
           if (entry.status.is_manually_simulated) restoredManual.add(id);
           if (entry.status.is_suggested) restoredSuggested.add(id);
         }
+        // A session saved before a combination told what each of its actions does.
+        for (const [id, detail] of Object.entries(restoredActions)) {
+          if (id.includes('+') && detail.action_topology && !detail.action_topology.actions) {
+            detail.action_topology = { ...detail.action_topology, actions: actionsWithin(id, restoredActions) };
+          }
+        }
 
         const restoredCombinedActions: Record<string, CombinedAction> = {};
-        if (a.combined_actions) {
-          for (const [id, ca] of Object.entries(a.combined_actions)) {
-            restoredCombinedActions[id] = {
-              action1_id: ca.action1_id,
-              action2_id: ca.action2_id,
-              betas: ca.betas,
-              p_or_combined: [],
-              max_rho: ca.max_rho,
-              max_rho_line: ca.max_rho_line,
-              is_rho_reduction: ca.is_rho_reduction,
-              description: ca.description,
-              rho_after: [],
-              rho_before: [],
-              estimated_max_rho: ca.estimated_max_rho,
-              estimated_max_rho_line: ca.estimated_max_rho_line,
-              is_islanded: ca.is_islanded,
-              disconnected_mw: ca.disconnected_mw,
-            };
-          }
+        for (const [id, ca] of Object.entries(a.combined_actions ?? {})) {
+          restoredCombinedActions[combinedId([id])] = {
+            // A session saved when a combination was a pair names its actions in its key alone.
+            action_ids: ca.action_ids ?? combinedParts(id),
+            betas: ca.betas,
+            max_rho: ca.estimated_max_rho ?? ca.max_rho,
+            max_rho_line: ca.estimated_max_rho_line ?? ca.max_rho_line,
+            target_max_rho: ca.target_max_rho,
+            target_max_rho_line: ca.target_max_rho_line,
+            is_rho_reduction: ca.is_rho_reduction,
+            error: ca.error,
+          };
         }
 
         const restoredResult: AnalysisResult = {

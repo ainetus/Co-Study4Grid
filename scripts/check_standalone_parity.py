@@ -182,12 +182,9 @@ SPEC_DETAILS: dict[str, dict] = {
     "combine_modal_closed":     _spec_row(set()),
     "combine_pair_toggled":     _spec_row({"action_id", "selected"}),
     "combine_pair_estimated":   _spec_row({
-        "action1_id", "action2_id",
-        "estimated_max_rho", "estimated_max_rho_line",
+        "action_ids", "estimated_max_rho", "estimated_max_rho_line",
     }),
-    "combine_pair_simulated":   _spec_row({
-        "combined_id", "action1_id", "action2_id", "simulated_max_rho",
-    }),
+    "combine_pair_simulated":   _spec_row({"combined_id", "action_ids", "simulated_max_rho"}),
     "combine_single_simulated": _spec_row({"action_id", "target_mw", "simulated_max_rho"}),
     "combine_modal_tab_changed": _spec_row({"tab"}),
     "combine_selection_cleared": _spec_row(set()),

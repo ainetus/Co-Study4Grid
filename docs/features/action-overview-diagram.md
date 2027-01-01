@@ -183,25 +183,25 @@ The score info (`type`, `score`, `rankInType`, `countInType`, `maxScoreInType`, 
 
 ### Filter-dimmed constituent pin
 
-When a combined action passes the category/threshold/action-type filter but one of its constituent unitary actions does not, the constituent pin is kept visible but **dimmed** so the combined pin's curve still has a visible endpoint to anchor on. It carries:
+When a combined action passes the category/threshold/action-type filter but one of its constituent unitary actions does not, the constituent pin is kept visible but **dimmed** so the combined pin's link still has a visible endpoint to anchor on. It carries:
 
 - `data-dimmed-by-filter="true"` attribute on the pin `<g>`,
 - the **dimmed-severity fill** (`severityFillDimmed[severity]`, same palette as rejected pins),
 - `opacity: 0.4` on the outer group (compared to 0.55 for rejected pins),
 - no status symbol (neither star nor cross).
 
-This "context-not-first-class-action" read is intentional: the operator sees the whole combined pair at a glance without being misled into thinking the constituents individually passed the filter.
+This "context-not-first-class-action" read is intentional: the operator sees the whole combination at a glance without being misled into thinking the constituents individually passed the filter.
 
 ### Combined action pin
 
-Simulated combined actions (pair key containing `+` in the `actions` dict) are rendered as a curved connection between the two constituent unitary pins, with a dedicated pin at the curve midpoint:
+Simulated combined actions (a key containing `+` in the `actions` dict) have a pin of their own amid the pins of their actions, a dashed link to each. Two actions are joined by a curve, off the straight line that often is the branch they share, with the pin on its middle; three or more are joined to the pin at their centre by straight links:
 
 ```
-<!-- Dashed curve from pin A to pin B -->
+<!-- Two actions: a dashed curve from pin A to pin B. More: one dashed link each -->
 <path class="nad-combined-action-curve" d="M ... Q ... ..."
       stroke="#28a745" stroke-width="5" stroke-dasharray="..." />
 
-<!-- Midpoint pin -->
+<!-- The combination's pin -->
 <g class="nad-action-overview-pin nad-combined-action-pin" transform="translate(mx my)"
    data-action-id="actionA+actionB">
   <g class="nad-action-overview-pin-body" transform="scale(k)">
@@ -211,7 +211,7 @@ Simulated combined actions (pair key containing `+` in the `actions` dict) are r
     <text>45%</text>                            ← label
     <circle fill="#28a745" stroke="white" />    ← "+" badge circle
     <text fill="white">+</text>                 ← "+" badge text
-    <g class="cs4g-pin-feed-badge">…</g>        ← feed badge (pair card listed in the feed)
+    <g class="cs4g-pin-feed-badge">…</g>        ← feed badge (its card listed in the feed)
   </g>
 </g>
 ```
@@ -268,16 +268,16 @@ Pins crowd wherever several actions target nearby equipment — the same line, o
 - `spreadPins(anchors, r)` (shared `utils/svg/pinGlyph.js`) keeps every pin whose footprint is clear on its anchor. It regroups the ones whose footprints overlap — `SPREAD_PITCH_X` × `SPREAD_PITCH_Y` = 2.4 × 3.5 radii, the teardrop plus its badge and symbol slot — into compact rows just above their cluster, merging clusters until no two pins overlap. Lowest anchors go to the bottom row, and each row is in anchor x order, so leaders stay short and seldom cross.
 - `setPinOffset(doc, g, dx, dy, r)` moves the glyph (wrapped in `.cs4g-pin-offset`) and draws a thin leader line (`.cs4g-pin-leader`, 1.5 px, non-scaling) from a small dot on the anchor (`.cs4g-pin-anchor`) to the pin tip; (0, 0) puts the pin back.
 - Pins are screen-constant here (22 px minimum radius), so how many crowd depends on the zoom: the layout is recomputed at the current pin size on every rescale (`rescaleActionOverviewPins` → `spreadOverviewPins`). Zooming in splits the clusters and returns pins to their anchors.
-- Unitary, combined (anchored on their curve's midpoint) and un-simulated pins all take part; combined curves still join the constituents' anchors.
+- Unitary, combined (anchored amid their actions' pins) and un-simulated pins all take part; the links still join the actions' anchors.
 - The click popover is placed against the glyph (`.cs4g-pin-offset`), not the leader.
 
 The overflow-graph overlay runs the same `spreadPins` / `setPinOffset` once per render: its pins scale with the graph, so one layout holds at every zoom.
 
 ### Combined action detection
 
-Simulated combined actions are identified by scanning the `actions` dict for keys containing `+` (e.g. `"disco_X+reco_Y"`). The key is split on `+` to locate the two constituent unitary pins. Only **simulated** pairs produce combined pins — estimation-only pairs from the superposition theorem (which live in `combined_actions` but not in `actions`) are not rendered on the overview.
+Simulated combined actions are identified by scanning the `actions` dict for keys containing `+` (e.g. `"disco_X+reco_Y"`). The key is split on `+` to locate the unitary pins of its actions, whatever their number; when one of them has none, the combination has none either. Only **simulated** combinations produce combined pins — those only estimated from the superposition theorem (which live in `combined_actions` but not in `actions`) are not rendered on the overview.
 
-The combined pin position is the midpoint of a quadratic Bezier curve whose control point is offset perpendicular to the line between the two constituent pins (30% of inter-pin distance).
+`combinedPinLinks(ends)` (shared `utils/svg/pinGlyph.js`, used by the overflow graph's overlay too) places the pin. Between two actions: the middle of a quadratic Bezier curve whose control point is offset perpendicular to the line between their pins (30% of inter-pin distance). Among more: their centre.
 
 ---
 
@@ -291,7 +291,7 @@ interface ActionOverviewFilters {
     threshold: number;            // ratio, e.g. 1.5 = 150 %
     showUnsimulated: boolean;
     actionType: 'all' | 'disco' | 'reco' | 'ls' | 'rc' | 'redispatch' | 'open' | 'close' | 'pst';
-    /** Pin-only: hide everything except combined pins + constituents. */
+    /** Pin-only: hide everything except combined pins + those of their actions. */
     showCombinedOnly: boolean;
 }
 ```
@@ -319,14 +319,14 @@ Any action whose **simulated** `max_rho` (or, when missing, the **estimated** `m
 
 ### Action-type chip row
 
-Single-select chip row (`ALL / DISCO / RECO / LS / RC / OPEN / CLOSE / PST`) rendered by the shared `<ActionTypeFilterChips>` component. Behind the chip is the pure classifier `classifyActionType(actionId, description, scoreType)` in `utils/actionTypes.ts`, consulted by three UI surfaces (overview, feed, explore-pairs) to guarantee they never drift:
+Single-select chip row (`ALL / DISCO / RECO / LS / RC / OPEN / CLOSE / PST`) rendered by the shared `<ActionTypeFilterChips>` component. Behind the chip is the pure classifier `classifyActionType(actionId, description, scoreType)` in `utils/actionTypes.ts`, consulted by three UI surfaces (overview, feed, Combine Actions) to guarantee they never drift:
 
 - The classifier's **coupling detector** (`isCouplingSignal`) checks id/type/description for `coupling`, `busbar`, `noeud`, `node_merging`, `node_splitting`, and the French `"du poste '<X>'"` marker.
 - The earlier `"poste" + "ouverture"` rule was replaced in PR #105 after it mis-classified line-opening actions with descriptions like `"... DJ_OC dans le poste POSTE"`. The new signal, `/du poste\s+['"]/`, correctly targets the coupling phrasing only.
 - A dedicated regression fixes a related issue where `"Ouverture … dans le poste"` was being routed to `open` instead of `disco`; the action-type commit `f356c2e` pins the expected bucket in `actionTypes.test.ts`.
 - OPEN/CLOSE land in their buckets only when the coupling signal is also present — otherwise `ouverture` / `fermeture` descriptors route to DISCO / RECO.
 
-For **combined-action pins**, the chip filter is satisfied if **either** constituent matches the active token (combined pairs are inherently multi-type, so requiring both would surprise the operator).
+For **combined-action pins**, the chip filter is satisfied if **any** of their actions matches the active token (combinations are inherently multi-type, so requiring all of them would surprise the operator).
 
 ### Protected constituent pins
 
@@ -337,18 +337,18 @@ The pin-building memo runs in **three passes** so combined-action constituents a
 3. Compute the `protectedIds` set = all unitary ids referenced by any surviving combined pin.
 4. Re-filter the unitary pins: passing pins go through as-is; `protectedIds` entries that fail come through with `dimmedByFilter: true`; everything else is dropped.
 
-This keeps the visual grammar intact: every combined-pair curve has two visible endpoints, and the operator sees the filter narrowing the view to "what matters under the current criteria" without breaking the topology of the combined pins that matter.
+This keeps the visual grammar intact: every link of a combined pin has its visible endpoint, and the operator sees the filter narrowing the view to "what matters under the current criteria" without breaking the topology of the combined pins that matter.
 
 ### Combined-only toggle (`showCombinedOnly`)
 
-A pin-scoped checkbox in the filter header restricts the overview to **combined-action pins + their two constituents** (the constituents come through dimmed via the same `dimmedByFilter` flag the protected-constituent path uses). Solo unitary pins and every un-simulated pin disappear so the operator can focus on the recommender's multi-action remediations without scrolling past every standalone pin.
+A pin-scoped checkbox in the filter header restricts the overview to **combined-action pins + the pins of their actions** (these come through dimmed via the same `dimmedByFilter` flag the protected-constituent path uses). Solo unitary pins and every un-simulated pin disappear so the operator can focus on the recommender's multi-action remediations without scrolling past every standalone pin.
 
 When `showCombinedOnly: true`:
-- Combined pins still go through their own severity / threshold / action-type filter (a pair that fails its own filter is dropped, and so are its constituents — nothing protects them).
+- Combined pins still go through their own severity / threshold / action-type filter (one that fails its own filter is dropped, and so are the pins of its actions — nothing protects them).
 - Unitary pins are emitted **only** when their id is in `protectedIds` (i.e. constituent of at least one passing combined pin), and always with `dimmedByFilter: true`.
-- The un-simulated pin layer (`buildUnsimulatedActionPins`) short-circuits to `[]` — un-simulated actions can never be in a computed pair.
+- The un-simulated pin layer (`buildUnsimulatedActionPins`) short-circuits to `[]` — an un-simulated action has no simulated combination.
 
-The flag is **pin-only**: the sidebar `ActionFeed` does NOT consult it, so cards remain visible even when the overview is restricted to pairs (the feed already exposes its own combined / unitary toggles via the explore-pairs surface). This asymmetry is intentional — the toggle is a focusing aid for the network view, not a global filter.
+The flag is **pin-only**: the sidebar `ActionFeed` does NOT consult it, so cards remain visible even when the overview is restricted to combinations (the *Combine Actions* window lists them). This asymmetry is intentional — the toggle is a focusing aid for the network view, not a global filter.
 
 The same flag drives the overflow-graph iframe via the shared `cs4g:filters` postMessage envelope; see `docs/features/interactive-overflow-analysis.md` §7 for the wire-format and round-trip contract.
 

@@ -4,7 +4,7 @@
 // you can obtain one at http://mozilla.org/MPL/2.0/.
 // SPDX-License-Identifier: MPL-2.0
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, type ReactNode } from 'react';
 import { colors, space, text, radius } from '../styles/tokens';
 import { interactionLogger } from '../utils/interactionLogger';
 import type { SwitchToggleEntry, InjectionChangeEntry } from '../hooks/useSldTopologyEdit';
@@ -26,13 +26,9 @@ export interface SldEditPanelProps {
      * is being simulated (`useManualSimulation`).
      */
     busy?: boolean;
-    /**
-     * If non-null, the simulation will be combined with this action
-     * (the SLD was opened from a recommended action's variant). The
-     * panel surfaces this explicitly so the operator knows the
-     * resulting card will appear as a combined action.
-     */
-    combinedWithActionId?: string | null;
+    /** The action the maneuvers are simulated with, by name: the one whose
+     *  state the SLD shows, a combination included. */
+    combinedWith?: ReactNode;
     /**
      * Maneuver-list interactions (mirrors ExpertOp's manoeuvre IHM):
      * click a row to focus a single switch, × to remove one maneuver,
@@ -51,7 +47,7 @@ export interface SldEditPanelProps {
 
 const SldEditPanel: React.FC<SldEditPanelProps> = ({
     pendingChanges, injectionChanges = [], onInjectionRemove,
-    onReset, onSimulate, onClose, busy = false, combinedWithActionId = null,
+    onReset, onSimulate, onClose, busy = false, combinedWith = null,
     focusedSwitchId = null, onFocus, onRemove, onRemoveMany, switchLabels, feederLabels,
 }) => {
     const hasSwitchChanges = pendingChanges.length > 0;
@@ -102,9 +98,9 @@ const SldEditPanel: React.FC<SldEditPanelProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: space[1] }}>
                 <span style={{ fontSize: text.sm, fontWeight: 600, color: colors.textPrimary }}>
                     Edit topology
-                    {combinedWithActionId
+                    {combinedWith
                         ? <span style={{ marginLeft: space[1], fontSize: text.xs, color: colors.brandStrong, fontWeight: 500 }}>
-                            (combined with {combinedWithActionId})
+                            (combined with {combinedWith})
                         </span>
                         : null}
                 </span>

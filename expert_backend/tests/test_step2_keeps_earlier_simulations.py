@@ -207,7 +207,7 @@ def test_step2_keeps_the_first_guess_out_of_its_suggestions():
     }
     svc._narrow_context_to_selected_overloads = MagicMock(side_effect=lambda ctx, *a, **k: ctx)
     svc._enrich_actions = MagicMock(side_effect=lambda actions, **kw: {aid: {} for aid in actions})
-    svc._augment_combined_actions_with_target_max_rho = MagicMock()
+    svc._estimated_pairs = MagicMock(return_value={})
     svc._compute_mw_start_for_scores = MagicMock(return_value={})
     recommender = MagicMock(requires_overflow_graph=False)
     recommender.name = "random"

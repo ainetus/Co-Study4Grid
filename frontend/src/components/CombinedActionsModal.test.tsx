@@ -7,11 +7,14 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import CombinedActionsModal from './CombinedActionsModal';
 import { api } from '../api';
-import type { AnalysisResult, CombinedAction } from '../types';
+import type { ActionDetail, ActionTopology, AnalysisResult, CombinedAction } from '../types';
+import { SELECTION_REST_MS } from '../hooks/useCombinationEstimate';
+import { TYPING_REST_MS } from '../hooks/useTypedMw';
+import { interactionLogger } from '../utils/interactionLogger';
 
 type SimulateResult = Awaited<ReturnType<typeof api.simulateManualAction>>;
 
@@ -24,18 +27,11 @@ describe('CombinedActionsModal', () => {
         },
         combined_actions: {
             'act1+act2': {
-                action1_id: 'act1',
-                action2_id: 'act2',
+                action_ids: ['act1', 'act2'],
                 betas: [1.0, 0.9],
-                max_rho: 0.72,
-                max_rho_line: 'L3',
-                estimated_max_rho: 0.75,
-                estimated_max_rho_line: 'L3_EST',
+                max_rho: 0.75,
+                max_rho_line: 'L3_EST',
                 is_rho_reduction: true,
-                description: 'Pre-computed Pair',
-                p_or_combined: [],
-                rho_before: [0.75],
-                rho_after: [0.72]
             }
         },
         action_scores: {
@@ -52,14 +48,14 @@ describe('CombinedActionsModal', () => {
         isOpen: true,
         onClose: vi.fn(),
         analysisResult: mockAnalysisResult,
-        disconnectedElement: 'L_FAULTY',
+        disconnectedElement: ['L_FAULTY'],
         onSimulateCombined: vi.fn(),
         onSimulateSingleAction: vi.fn(),
     };
 
     beforeEach(() => {
         vi.restoreAllMocks();
-        vi.spyOn(api, 'computeSuperposition').mockImplementation(() => Promise.resolve({} as unknown as CombinedAction));
+        vi.spyOn(api, 'computeSuperposition').mockImplementation(async ids => estimateOf(ids));
         vi.spyOn(api, 'simulateManualAction').mockImplementation(() => Promise.resolve({} as unknown as SimulateResult));
     });
 
@@ -69,13 +65,30 @@ describe('CombinedActionsModal', () => {
 
     const getExploreTab = () => screen.getByTestId('tab-explore');
 
-    it('renders and shows computed pairs by default', () => {
+    const estimateOf = (ids: readonly string[], max_rho = 0.66): CombinedAction => ({
+        action_ids: [...ids], betas: ids.map(() => 1), max_rho, max_rho_line: 'L_FLY', is_rho_reduction: true,
+    });
+    const simulationOf = (id: string, over: Partial<SimulateResult> = {}) => ({
+        action_id: id, description_unitaire: `Simulated ${id}`, rho_before: [0.8], rho_after: [0.73], max_rho: 0.73, max_rho_line: 'L3_SIM',
+        is_rho_reduction: true, is_islanded: false, non_convergence: null, lines_overloaded: [], is_estimated: false, ...over,
+    }) as SimulateResult;
+    /** Selects the actions in the Explore tab, by a click on their row. */
+    const select = (...ids: string[]) => {
+        fireEvent.click(getExploreTab());
+        for (const id of ids) fireEvent.click(within(screen.getByTestId('explore-pairs-scroll')).getByTestId(`explore-name-${id}`));
+    };
+    const card = () => screen.getByTestId('comparison-card');
+    const topology = (over: Partial<ActionTopology> = {}): ActionTopology => ({
+        lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, ...over,
+    });
+
+    it('renders and shows the computed combinations by default', () => {
         render(<CombinedActionsModal {...defaultProps} />);
-        expect(screen.getByText('Computed Pairs')).toBeInTheDocument();
+        expect(screen.getByText('Computed Combinations')).toBeInTheDocument();
         expect(screen.getByText('75.0%')).toBeInTheDocument();
     });
 
-    it('lists a pair the operator simulated, not the overflow analysis\'s card', () => {
+    it('lists the combinations the operator simulated, not the overflow analysis\'s card', () => {
         const simulated = (description: string, extra = {}) => ({
             description_unitaire: description, max_rho: 0.6, rho_before: [0.9], rho_after: [0.6],
             max_rho_line: 'L1', is_rho_reduction: true, ...extra,
@@ -84,22 +97,29 @@ describe('CombinedActionsModal', () => {
             ...mockAnalysisResult,
             actions: {
                 ...mockAnalysisResult.actions,
-                'act1+act3': simulated('[COMBINED] Action 1 + Action 3'),
+                'act1+act3': simulated('[COMBINED] Action 1 + Action 3', { estimated_max_rho: 0.61, estimated_max_rho_line: 'L_FLY' }),
+                'act1+act2+act3': simulated('[COMBINED] all three'),
                 'disco_L5+disco_L6': simulated('Overflow analysis: cut', { origin: 'overflow_analysis' }),
             },
         };
         render(<CombinedActionsModal {...defaultProps} analysisResult={analysisResult} />);
-        expect(screen.getAllByText('act3').length).toBeGreaterThan(0);
+        // One simulated from the Explore tab reads with the estimate it was
+        // simulated on; one simulated without any, with none.
+        const row = (id: string) => screen.getByTestId(`pair-${id}-action1`).closest('tr')!;
+        expect(row('act1+act3')).toHaveTextContent('61.0%');
+        expect(row('act1+act3').cells[3]).toHaveTextContent('60.0%');
+        expect(within(row('act1+act2+act3')).getAllByTestId(/-action\d$/).map(name => name.textContent)).toEqual(['act1', 'act2', 'act3']);
+        expect(row('act1+act2+act3').cells[1]).toHaveTextContent('—');
         expect(screen.queryByText('disco_L5')).toBeNull();
         expect(screen.queryByText('disco_L6')).toBeNull();
     });
 
-    it('hides Computed Pairs rows whose max-ρ exceeds the Max-loading threshold', async () => {
+    it('hides the computed combinations whose max-ρ exceeds the Max-loading threshold', async () => {
         // The Max-loading spinner in the shared ActionFilterRings
-        // must filter the Computed Pairs table the same way it
+        // must filter the computed table the same way it
         // filters the unitary score tables. The fixture's only pair
-        // is "estimated-only" (no ``simulated_max_rho``), so the
-        // threshold falls back to ``estimated_max_rho = 0.75`` (the
+        // is "estimated-only" (not simulated), so the threshold
+        // falls back to its estimate, 0.75 (the
         // 75.0 % the table renders by default). Setting the
         // threshold to 70 % (0.70) must hide it; bumping it back to
         // 100 % must restore the row.
@@ -173,7 +193,7 @@ describe('CombinedActionsModal', () => {
         expect(discoToggle.getAttribute('aria-pressed')).toBe('true');
     });
 
-    it('the severity ring in the modal header filters Explore-Pairs rows by outcome', async () => {
+    it('the severity ring in the modal header filters the Explore rows by outcome', async () => {
         // act1 / act2 / act3 all simulate to max_rho < 0.95 → green
         // severity. A single click on the red toggle "solos" it
         // (deferred by one double-click window), leaving only
@@ -211,29 +231,85 @@ describe('CombinedActionsModal', () => {
         expect(screen.getByText('ls_test')).toBeInTheDocument();
     });
 
+    describe('the estimate of the selected actions', () => {
+        const unestimated: AnalysisResult = { ...mockAnalysisResult, combined_actions: {} };
+
+        it('comes with the selection, with no other gesture', async () => {
+            render(<CombinedActionsModal {...defaultProps} analysisResult={unestimated} />);
+            select('act2', 'act1');
+            expect(screen.getByTestId('combination-estimating')).toBeInTheDocument();
+            expect(await screen.findByText('66.0%')).toBeInTheDocument();
+            expect(card()).toHaveTextContent('Estimated Effect (2 actions)');
+            expect(card()).toHaveTextContent('Line: L_FLY');
+            expect(api.computeSuperposition).toHaveBeenCalledTimes(1);
+            // Each action as its card has it.
+            expect(api.computeSuperposition).toHaveBeenCalledWith(['act1', 'act2'], ['L_FAULTY'], { act1: topology(), act2: topology() });
+            // Estimating simulates nothing: that is left to the operator.
+            expect(api.simulateManualAction).not.toHaveBeenCalled();
+        });
+
+        it('is of the three actions together when three are selected, and of nothing less', async () => {
+            render(<CombinedActionsModal {...defaultProps} analysisResult={unestimated} />);
+            select('act1', 'act2', 'act3');
+            expect(screen.getByText('Selected Actions (3)')).toBeInTheDocument();
+            expect(await screen.findByText('66.0%')).toBeInTheDocument();
+            expect(card()).toHaveTextContent('Estimated Effect (3 actions)');
+            expect(vi.mocked(api.computeSuperposition).mock.calls.map(([ids]) => ids)).toEqual([['act1', 'act2', 'act3']]);
+            for (const id of ['act1', 'act2', 'act3']) expect(screen.getByTestId(`chip-${id}`)).toHaveTextContent('β 1.00');
+        });
+
+        it('sets no limit to the number of actions', () => {
+            const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+            render(<CombinedActionsModal {...defaultProps} analysisResult={{
+                ...unestimated, action_scores: { disco: { scores: Object.fromEntries(ids.map((id, i) => [id, i])) } },
+            }} />);
+            select(...ids);
+            expect(screen.getByText('Selected Actions (6)')).toBeInTheDocument();
+            expect(card()).toHaveTextContent('Estimated Effect (6 actions)');
+        });
+
+        it('is read at once for a pair the analysis estimated', () => {
+            render(<CombinedActionsModal {...defaultProps} />);
+            select('act1', 'act2');
+            expect(within(card()).getByText('75.0%')).toBeInTheDocument();
+            expect(api.computeSuperposition).not.toHaveBeenCalled();
+        });
+
+        it('reads by name why the actions cannot be estimated together', async () => {
+            render(<CombinedActionsModal {...defaultProps} analysisResult={{
+                ...unestimated, actions: {}, action_scores: { line_disconnection: { scores: { disco_L1: 10, disco_L2: 8 } } },
+            }} displayName={id => ({ L1: 'MANDAL71WARAN', L2: 'ATTAQL61MANDA' }[id] ?? id)} />);
+            vi.mocked(api.computeSuperposition).mockResolvedValue({
+                action_ids: ['disco_L1', 'disco_L2'], error: "'disco_L1' and 'disco_L2' act on the same element: their effects do not add up.",
+            });
+            select('disco_L1', 'disco_L2');
+            expect(await screen.findByTestId('estimate-refusal')).toHaveTextContent(
+                'Not estimated. “Branch - MANDAL71WARAN” and “Branch - ATTAQL61MANDA” act on the same element');
+            expect(screen.getByTestId('simulate-combined-button')).toBeEnabled();
+        });
+
+        it('asks for nothing on the other tab, nor once the window is closed', async () => {
+            const { rerender } = render(<CombinedActionsModal {...defaultProps} analysisResult={unestimated} />);
+            select('act1', 'act2');
+            fireEvent.click(screen.getByTestId('tab-computed'));
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(api.computeSuperposition).not.toHaveBeenCalled();
+            fireEvent.click(getExploreTab());
+            rerender(<CombinedActionsModal {...defaultProps} analysisResult={unestimated} isOpen={false} />);
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(api.computeSuperposition).not.toHaveBeenCalled();
+            // It reopens with nothing selected.
+            rerender(<CombinedActionsModal {...defaultProps} analysisResult={unestimated} />);
+            fireEvent.click(getExploreTab());
+            expect(screen.getByText('Selected Actions (0)')).toBeInTheDocument();
+        });
+    });
+
     it('performs simulation and shows feedback', async () => {
-        vi.mocked(api.simulateManualAction).mockResolvedValueOnce({
-            action_id: 'act1+act2',
-            max_rho: 0.73,
-            max_rho_line: 'L3_SIM',
-            is_rho_reduction: true,
-            is_islanded: false,
-            description_unitaire: 'Simulated combined',
-            rho_before: [0.8],
-            rho_after: [0.73],
-            non_convergence: null,
-            lines_overloaded: [],
-            is_estimated: false
-        } as unknown as SimulateResult);
-
+        vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1+act2'));
         render(<CombinedActionsModal {...defaultProps} />);
-
-        fireEvent.click(getExploreTab());
-        fireEvent.click(screen.getByText('act1'));
-        fireEvent.click(screen.getByText('act2'));
-
-        const simButton = await screen.findByText('Simulate Combined');
-        fireEvent.click(simButton);
+        select('act1', 'act2');
+        fireEvent.click(screen.getByText('Simulate Combined'));
 
         await waitFor(() => {
             const feedback = screen.getByTestId('simulation-feedback');
@@ -242,19 +318,236 @@ describe('CombinedActionsModal', () => {
         });
     });
 
-    it('falls back to max_rho if estimated_max_rho is missing', () => {
-        const resultWithMissingEst: AnalysisResult = {
+    it('simulates three actions together, by the id the backend knows them by', async () => {
+        interactionLogger.clear();
+        vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1+act2+act3'));
+        const onSimulateCombined = vi.fn();
+        render(<CombinedActionsModal {...defaultProps} onSimulateCombined={onSimulateCombined} />);
+        select('act3', 'act1', 'act2');
+        await screen.findByText('66.0%');
+        fireEvent.click(screen.getByText('Simulate Combined'));
+        expect(await screen.findByTestId('simulation-feedback')).toHaveTextContent('73.0%');
+
+        const [id, contingency, content] = vi.mocked(api.simulateManualAction).mock.calls[0];
+        expect(id).toBe('act1+act2+act3');
+        expect(contingency).toEqual(['L_FAULTY']);
+        expect(Object.keys(content ?? {})).toEqual(['act1', 'act2', 'act3']);
+        // The card keeps the estimate it was simulated on, beside the result.
+        const [combined, detail] = onSimulateCombined.mock.calls[0];
+        expect(combined).toBe('act1+act2+act3');
+        expect(detail).toMatchObject({ max_rho: 0.73, estimated_max_rho: 0.66, estimated_max_rho_line: 'L_FLY', is_estimated: false });
+        const logged = interactionLogger.getLog().find(entry => entry.type === 'combine_pair_simulated');
+        expect(logged?.details).toEqual({ combined_id: 'act1+act2+act3', action_ids: ['act1', 'act2', 'act3'], simulated_max_rho: 0.73 });
+    });
+
+    it('tells that a simulation failed, on either tab, until the next one', async () => {
+        const onSimulateCombined = vi.fn();
+        vi.mocked(api.simulateManualAction).mockRejectedValueOnce(new Error('Network Error'));
+        render(<CombinedActionsModal {...defaultProps} onSimulateCombined={onSimulateCombined} />);
+        fireEvent.click(screen.getByText('Simulate'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Simulation failed: Network Error');
+        expect(onSimulateCombined).not.toHaveBeenCalled();
+        vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1+act2'));
+        fireEvent.click(screen.getByText('Simulate'));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(await screen.findByText('Re-Simulate')).toBeInTheDocument();
+    });
+
+    it('forgets the result of a combination once one of its actions is simulated again', async () => {
+        const simulatedAgain: ActionDetail = { ...mockAnalysisResult.actions.act2, rho_after: [0.5], max_rho: 0.5 };
+        vi.mocked(api.simulateManualAction).mockImplementation(async id => simulationOf(id));
+        const { rerender } = render(<CombinedActionsModal {...defaultProps} />);
+        select('act1', 'act2');
+        fireEvent.click(screen.getByText('Simulate Combined'));
+        expect(await screen.findByTestId('simulation-feedback')).toBeInTheDocument();
+        // Another action simulated again changes nothing to it.
+        rerender(<CombinedActionsModal {...defaultProps} simulatedActions={{ act3: { ...simulatedAgain } }} />);
+        expect(screen.getByTestId('simulation-feedback')).toBeInTheDocument();
+        rerender(<CombinedActionsModal {...defaultProps} simulatedActions={{ act2: simulatedAgain }} />);
+        expect(screen.queryByTestId('simulation-feedback')).not.toBeInTheDocument();
+        expect(screen.getByTestId('simulate-combined-button')).toBeEnabled();
+    });
+
+    describe('an action at another MW than when it was combined', () => {
+        const LS = 'load_shedding_L1';
+        const shedding = (mw: number, over: Partial<ActionDetail> = {}): ActionDetail => ({
+            description_unitaire: 'Load shedding', rho_before: [1.1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'L1', is_rho_reduction: true,
+            load_shedding_details: [{ load_name: 'L1', voltage_level_id: 'VL1', shedded_mw: mw }],
+            action_topology: topology({ loads_p: { L1: 50 - mw } }), ...over,
+        });
+        const together = shedding(12, { max_rho: 0.61, rho_after: [0.61], load_shedding_details: undefined, estimated_max_rho: 0.62, estimated_max_rho_line: 'L1' });
+        const at = (mw: number): AnalysisResult => ({
+            ...mockAnalysisResult,
+            combined_actions: {},
+            actions: { ...mockAnalysisResult.actions, [LS]: shedding(mw), [`act1+${LS}`]: together },
+            action_scores: { ...mockAnalysisResult.action_scores, load_shedding: { scores: { [LS]: 5 }, mw_start: { [LS]: 50 } } },
+        });
+        const row = () => screen.getByTestId(`pair-act1+${LS}-action1`).closest('tr')!;
+
+        it('leaves nothing of the combination it was in, on either tab, but its row to simulate it again', () => {
+            const { rerender } = render(<CombinedActionsModal {...defaultProps} analysisResult={at(12)} />);
+            expect(row().cells[1]).toHaveTextContent('62.0%');
+            expect(row().cells[3]).toHaveTextContent('61.0%');
+            rerender(<CombinedActionsModal {...defaultProps} analysisResult={at(20)} />);
+            expect(row()).not.toHaveTextContent('62.0%');
+            expect(row()).not.toHaveTextContent('61.0%');
+            expect(within(row()).getByRole('button', { name: 'Simulate' })).toBeEnabled();
+            select('act1', LS);
+            expect(screen.queryByTestId('simulation-feedback')).not.toBeInTheDocument();
+            rerender(<CombinedActionsModal {...defaultProps} analysisResult={at(12)} />);
+            expect(screen.getByTestId('simulation-feedback')).toHaveTextContent('61.0%');
+        });
+
+        it('is simulated with the others at the MW of its card', async () => {
+            vi.mocked(api.simulateManualAction).mockResolvedValue(simulationOf(`act1+${LS}`));
+            render(<CombinedActionsModal {...defaultProps} analysisResult={at(20)} />);
+            fireEvent.click(within(row()).getByRole('button', { name: 'Simulate' }));
+            await waitFor(() => expect(row().cells[3]).toHaveTextContent('73.0%'));
+            expect(vi.mocked(api.simulateManualAction).mock.calls).toEqual([[
+                `act1+${LS}`, ['L_FAULTY'], { act1: topology(), [LS]: topology({ loads_p: { L1: 30 } }) }, null, null,
+            ]]);
+        });
+
+        describe('typed in its row', () => {
+            beforeEach(() => { vi.useFakeTimers(); });
+            afterEach(() => { vi.useRealTimers(); });
+            const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+            const type = (mw: string) => fireEvent.change(screen.getByTestId(`explore-mw-${LS}`), { target: { value: mw } });
+            /** The window in the feed's hands: an action simulated again gets its new card. */
+            const Feed = (over: { onSimulateSingleAction?: typeof defaultProps.onSimulateSingleAction }) => {
+                const [result, setResult] = React.useState(at(12));
+                return (
+                    <CombinedActionsModal
+                        {...defaultProps}
+                        analysisResult={result}
+                        onSimulateSingleAction={(id: string, detail: ActionDetail, ...rest: unknown[]) => {
+                            over.onSimulateSingleAction?.(id, detail, ...rest);
+                            setResult(prev => ({ ...prev, actions: { ...prev.actions, [id]: detail } }));
+                        }}
+                    />
+                );
+            };
+            beforeEach(() => {
+                vi.mocked(api.simulateManualAction).mockImplementation(async (id, _contingency, _content, _lines, mw) => (
+                    { ...shedding(mw ?? 0), action_id: id, lines_overloaded: ['L1'] }));
+            });
+
+            it('counts at once in the estimate, with no other gesture: the action is simulated with it first', async () => {
+                const onSimulateSingleAction = vi.fn();
+                render(<Feed onSimulateSingleAction={onSimulateSingleAction} />);
+                select('act2', LS);
+                await pass(SELECTION_REST_MS);
+                expect(within(card()).getByText('66.0%')).toBeInTheDocument();
+                expect(screen.getByTestId(`chip-${LS}`)).toHaveTextContent('β 1.00');
+
+                type('20');
+                // Nothing of the MW before stands meanwhile: estimate, coefficients, simulation.
+                expect(screen.getByTestId('combination-estimating')).toBeInTheDocument();
+                expect(screen.getByTestId(`chip-${LS}`)).not.toHaveTextContent('β');
+                expect(screen.getByTestId('simulate-combined-button')).toBeDisabled();
+                await pass(TYPING_REST_MS);
+                expect(vi.mocked(api.simulateManualAction).mock.calls.map(([id, , , , mw]) => [id, mw])).toEqual([[LS, 20]]);
+                // Its card follows, but is not brought on view.
+                expect(onSimulateSingleAction).toHaveBeenCalledTimes(1);
+                expect(onSimulateSingleAction).toHaveBeenCalledWith(LS, expect.objectContaining({ action_topology: topology({ loads_p: { L1: 30 } }) }), ['L1'], true);
+                expect(screen.getByTestId(`explore-mw-${LS}`)).toHaveValue(20);
+
+                vi.mocked(api.computeSuperposition).mockResolvedValue(estimateOf(['act2', LS], 0.58));
+                await pass(SELECTION_REST_MS);
+                expect(within(card()).getByText('58.0%')).toBeInTheDocument();
+                expect(vi.mocked(api.computeSuperposition).mock.calls.map(([ids, , content]) => [ids, content?.[LS]])).toEqual([
+                    [['act2', LS], topology({ loads_p: { L1: 38 } })],
+                    [['act2', LS], topology({ loads_p: { L1: 30 } })],
+                ]);
+                expect(screen.getByTestId('simulate-combined-button')).toBeEnabled();
+            });
+
+            it('waits for the row\'s button when the action is not combined, and brings its card on view', async () => {
+                const onSimulateSingleAction = vi.fn();
+                render(<Feed onSimulateSingleAction={onSimulateSingleAction} />);
+                select('act1', 'act2');
+                type('20');
+                await pass(2 * TYPING_REST_MS);
+                expect(api.simulateManualAction).not.toHaveBeenCalled();
+                fireEvent.click(within(screen.getByTestId(`explore-name-${LS}`).closest('tr')!).getByText('Re-run'));
+                await pass(0);
+                expect(vi.mocked(api.simulateManualAction).mock.calls.map(([id, , , , mw]) => [id, mw])).toEqual([[LS, 20]]);
+                expect(onSimulateSingleAction.mock.calls[0][3]).toBe(false);
+                expect(screen.getByTestId(`explore-mw-${LS}`)).toHaveValue(20);
+            });
+
+            it('goes back to the MW of the action when it cannot be simulated so, and tells why', async () => {
+                vi.mocked(api.simulateManualAction).mockRejectedValue(new Error('No load flow'));
+                render(<Feed />);
+                select('act2', LS);
+                await pass(SELECTION_REST_MS);
+                type('20');
+                await pass(TYPING_REST_MS);
+                expect(screen.getByRole('alert')).toHaveTextContent('Simulation failed: No load flow');
+                expect(screen.getByTestId(`explore-mw-${LS}`)).toHaveValue(12);
+                expect(within(card()).getByText('66.0%')).toBeInTheDocument();
+                await pass(2 * TYPING_REST_MS);
+                expect(api.simulateManualAction).toHaveBeenCalledTimes(1);
+            });
+
+            it('is forgotten with the window', async () => {
+                const { rerender } = render(<CombinedActionsModal {...defaultProps} analysisResult={at(12)} />);
+                select('act2', LS);
+                type('20');
+                rerender(<CombinedActionsModal {...defaultProps} analysisResult={at(12)} isOpen={false} />);
+                await pass(2 * TYPING_REST_MS);
+                expect(api.simulateManualAction).not.toHaveBeenCalled();
+                rerender(<CombinedActionsModal {...defaultProps} analysisResult={at(12)} />);
+                fireEvent.click(getExploreTab());
+                expect(screen.getByTestId(`explore-mw-${LS}`)).toHaveValue(12);
+            });
+        });
+    });
+
+    it('tells of each action the simulation of this window, else the one its card has, else that there is none', async () => {
+        vi.mocked(api.simulateManualAction).mockResolvedValue(simulationOf('act1', { max_rho: 0.42 }));
+        render(<CombinedActionsModal
+            {...defaultProps}
+            analysisResult={{ ...mockAnalysisResult, action_scores: { disco: { scores: { act1: 10, act2: 20, untested: 15 } } } }}
+            // The operator's own version of a suggested action wins over it.
+            simulatedActions={{ act2: { ...mockAnalysisResult.actions.act2, max_rho: 0.77 } }}
+        />);
+        fireEvent.click(getExploreTab());
+        const row = (id: string) => screen.getByTestId(`explore-name-${id}`).closest('tr')!;
+        expect(row('act1')).toHaveTextContent('80.0%');
+        expect(row('act2')).toHaveTextContent('77.0%');
+        expect(row('untested')).toHaveTextContent('Untested');
+        fireEvent.click(within(row('act1')).getByText('Re-run'));
+        await waitFor(() => expect(row('act1')).toHaveTextContent('42.0%'));
+        expect(row('act2')).toHaveTextContent('77.0%');
+    });
+
+    it('sorts the computed combinations by estimated max loading, those not estimated last', () => {
+        const analysisResult: AnalysisResult = {
             ...mockAnalysisResult,
             combined_actions: {
-                'act1+act2': {
-                    ...mockAnalysisResult.combined_actions!['act1+act2'],
-                    estimated_max_rho: undefined,
-                    max_rho: 0.99
-                }
-            }
+                'act1+act3': { action_ids: ['act1', 'act3'], error: "'act3' changes nothing on its own: nothing to combine." },
+                'act2+act3': estimateOf(['act2', 'act3'], 0.9),
+                ...mockAnalysisResult.combined_actions,
+            },
         };
-        render(<CombinedActionsModal {...defaultProps} analysisResult={resultWithMissingEst} />);
-        expect(screen.getByText('99.0%')).toBeInTheDocument();
+        render(<CombinedActionsModal {...defaultProps} analysisResult={analysisResult} />);
+        const names = screen.getAllByTestId(/^pair-.*-action1$/).map(el => el.getAttribute('data-testid'));
+        expect(names).toEqual(['pair-act1+act2-action1', 'pair-act2+act3-action1', 'pair-act1+act3-action1']);
+        expect(screen.getByText('“act3” changes nothing on its own: nothing to combine.')).toBeInTheDocument();
+    });
+
+    it('keeps a combination under the action-type ring when any of its actions is of the type', () => {
+        const analysisResult: AnalysisResult = {
+            ...mockAnalysisResult,
+            combined_actions: { 'act1+act2+ls1': estimateOf(['act1', 'act2', 'ls1']) },
+            action_scores: { ...mockAnalysisResult.action_scores, load_shedding: { scores: { ls1: 5 } } },
+        };
+        render(<CombinedActionsModal {...defaultProps} analysisResult={analysisResult} />);
+        for (const [type, shown] of [['ls', 1], ['disco', 1], ['pst', 0]] as const) {
+            fireEvent.click(screen.getByTestId(`sidebar-filter-type-${type}`));
+            expect(screen.queryAllByText('66.0%')).toHaveLength(shown);
+        }
     });
 
     // ── MW Start column ────────────────────────────────────────────────────
@@ -309,122 +602,63 @@ describe('CombinedActionsModal', () => {
         expect(await screen.findByText('N/A')).toBeInTheDocument();
     });
 
-    // Bug: the Explore Pairs estimation/comparison card must stay
-    // visible after a successful Simulate Combined call so the user
-    // can read the simulation result in place. Previously the useEffect
-    // that rebuilt the preview from `analysisResult.combined_actions`
-    // wiped the card the moment `onSimulateCombined` mutated the parent
-    // analysisResult (because the newly-simulated pair lands in
-    // `actions`, not in `combined_actions`).
-    describe('Estimation card persistence on Simulate Combined', () => {
-        const simResponse = {
-            action_id: 'act1+act2',
-            description_unitaire: 'Simulated combined',
-            rho_before: [0.8],
-            rho_after: [0.73],
-            max_rho: 0.73,
-            max_rho_line: 'L3_SIM',
-            is_rho_reduction: true,
-            is_islanded: false,
-            non_convergence: null,
-            lines_overloaded: [],
-            is_estimated: false,
-        } as unknown as SimulateResult;
-
-        // After Simulate Combined completes, the comparison card (the
-        // one carrying the "Explore Pairs Comparison" header) must
-        // stay rendered and must show the simulation feedback.
-        it('keeps the comparison card open and shows the feedback after Simulate', async () => {
-            vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simResponse);
-
+    // The combination's card must stay readable after a successful
+    // Simulate Combined call, whose result lands in the analysis'
+    // `actions` and changes the props of the window.
+    describe('the card of the selected actions, once simulated', () => {
+        it('stays open and shows the feedback, the simulated combination being now among the actions', async () => {
+            vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1+act2'));
             const { rerender } = render(<CombinedActionsModal {...defaultProps} />);
-            fireEvent.click(getExploreTab());
-            fireEvent.click(screen.getByText('act1'));
-            fireEvent.click(screen.getByText('act2'));
+            select('act1', 'act2');
+            fireEvent.click(screen.getByText('Simulate Combined'));
+            expect(await screen.findByTestId('simulation-feedback')).toHaveTextContent('73.0%');
 
-            // Pre-computed pair 'act1+act2' exists in mockAnalysisResult,
-            // so the preview card is visible immediately.
-            expect(await screen.findByTestId('comparison-card')).toBeInTheDocument();
-
-            const simButton = await screen.findByText('Simulate Combined');
-            fireEvent.click(simButton);
-
-            // Simulation feedback appears inside the SAME comparison card.
-            await waitFor(() => {
-                const feedback = screen.getByTestId('simulation-feedback');
-                expect(within(feedback).getByText('73.0%')).toBeInTheDocument();
-            });
-            expect(screen.getByTestId('comparison-card')).toBeInTheDocument();
-
-            // Regression: re-render with a NEW analysisResult that now
-            // contains the simulated pair in `actions` (the real flow
-            // via onSimulateCombined). The card must NOT disappear.
-            const updatedResult: AnalysisResult = {
+            const { max_rho, max_rho_line, rho_before, rho_after, is_rho_reduction, description_unitaire } = simulationOf('act1+act2');
+            rerender(<CombinedActionsModal {...defaultProps} analysisResult={{
                 ...mockAnalysisResult,
                 actions: {
                     ...mockAnalysisResult.actions,
-                    'act1+act2': {
-                        description_unitaire: 'Simulated combined',
-                        rho_before: [0.8],
-                        rho_after: [0.73],
-                        max_rho: 0.73,
-                        max_rho_line: 'L3_SIM',
-                        is_rho_reduction: true,
-                    },
+                    'act1+act2': { max_rho, max_rho_line, rho_before, rho_after, is_rho_reduction, description_unitaire },
                 },
-            };
-            rerender(<CombinedActionsModal {...defaultProps} analysisResult={updatedResult} />);
-
-            expect(screen.getByTestId('comparison-card')).toBeInTheDocument();
-            const feedback = screen.getByTestId('simulation-feedback');
-            expect(within(feedback).getByText('73.0%')).toBeInTheDocument();
+            }} />);
+            expect(screen.getByTestId('simulation-feedback')).toHaveTextContent('73.0%');
+            expect(within(card()).getByText('75.0%')).toBeInTheDocument();
         });
 
-        // The card should still reset when the user changes their pair
-        // selection (deselect then pick different actions).
-        it('resets the comparison card when the pair selection changes', async () => {
-            vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simResponse);
-
+        it('follows the selection, and tells the result again once back to it', async () => {
+            vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1+act2'));
             render(<CombinedActionsModal {...defaultProps} />);
-            fireEvent.click(getExploreTab());
-            fireEvent.click(screen.getByText('act1'));
-            fireEvent.click(screen.getByText('act2'));
+            select('act1', 'act2');
+            fireEvent.click(screen.getByText('Simulate Combined'));
+            expect(await screen.findByTestId('simulation-feedback')).toBeInTheDocument();
 
-            const card = await screen.findByTestId('comparison-card');
-            expect(card).toBeInTheDocument();
-
-            // Click Simulate Combined — card must stay.
-            fireEvent.click(await screen.findByText('Simulate Combined'));
-            await waitFor(() => {
-                expect(screen.getByTestId('simulation-feedback')).toBeInTheDocument();
-            });
-
-            // Deselect act2 → only 1 selected → card must disappear.
-            // After selection, 'act2' text appears in both the selection
-            // chip and the row; click the chip's × button so we hit a
-            // single, unambiguous element.
-            const chip = screen.getByTestId('chip-act2');
-            const closeBtn = within(chip).getByText('\u00D7');
-            fireEvent.click(closeBtn);
-            await waitFor(() => {
-                expect(screen.queryByTestId('comparison-card')).not.toBeInTheDocument();
-            });
+            // Down to one action: nothing to combine, the card keeps its place.
+            fireEvent.click(within(screen.getByTestId('chip-act2')).getByText('\u00D7'));
+            expect(screen.queryByTestId('simulation-feedback')).not.toBeInTheDocument();
+            expect(within(card()).getByTestId('combination-hint')).toBeInTheDocument();
+            select('act3');
+            expect(card()).toHaveTextContent('Estimated Effect (2 actions)');
+            expect(screen.queryByTestId('simulation-feedback')).not.toBeInTheDocument();
+            select('act3', 'act2');
+            expect(screen.getByTestId('simulation-feedback')).toHaveTextContent('73.0%');
         });
 
-        // The card should also reset when the user leaves the Explore
-        // Pairs tab (e.g. jumps back to Computed Pairs).
-        it('resets the comparison card when leaving the Explore Pairs tab', async () => {
+        it('goes away with the Explore tab', () => {
             render(<CombinedActionsModal {...defaultProps} />);
-            fireEvent.click(getExploreTab());
-            fireEvent.click(screen.getByText('act1'));
-            fireEvent.click(screen.getByText('act2'));
-
-            expect(await screen.findByTestId('comparison-card')).toBeInTheDocument();
-
+            select('act1', 'act2');
+            expect(card()).toBeInTheDocument();
             fireEvent.click(screen.getByTestId('tab-computed'));
-            await waitFor(() => {
-                expect(screen.queryByTestId('comparison-card')).not.toBeInTheDocument();
-            });
+            expect(screen.queryByTestId('comparison-card')).not.toBeInTheDocument();
+        });
+
+        it('does not take the simulation of a single action for that of the selected ones', async () => {
+            vi.mocked(api.simulateManualAction).mockResolvedValueOnce(simulationOf('act1'));
+            render(<CombinedActionsModal {...defaultProps} />);
+            select('act1', 'act2');
+            const scroll = within(screen.getByTestId('explore-pairs-scroll'));
+            fireEvent.click(within(scroll.getByTestId('explore-name-act1').closest('tr')!).getByText('Re-run'));
+            await waitFor(() => expect(scroll.getByTestId('explore-name-act1').closest('tr')).toHaveTextContent('73.0%'));
+            expect(screen.queryByTestId('simulation-feedback')).not.toBeInTheDocument();
         });
     });
 
@@ -472,10 +706,10 @@ describe('CombinedActionsModal', () => {
         });
     });
 
-    // The Explore Pairs tab now exposes editable MW inputs for injection
+    // The Explore tab exposes editable MW inputs for injection
     // actions. When the user edits the target MW and clicks Simulate, the
     // value must reach api.simulateManualAction as the 5th argument.
-    describe('targetMw threading through Explore Pairs', () => {
+    describe('targetMw threading through the Explore tab', () => {
         it('passes the edited injection target MW to api.simulateManualAction', async () => {
             const resultWithLS: AnalysisResult = {
                 ...mockAnalysisResult,
@@ -522,7 +756,7 @@ describe('CombinedActionsModal', () => {
             });
         });
 
-        it('passes null (not undefined) when no targetMw is specified for a combined pair', async () => {
+        it('passes null (not undefined) when no targetMw is specified for a combination', async () => {
             const simRes = {
                 action_id: 'act1+act2',
                 description_unitaire: 'Combined',
@@ -556,7 +790,7 @@ describe('CombinedActionsModal', () => {
 
     // Bugs 6 & 7: simulations triggered from the modal must
     //   (1) land in the correct bucket (single → Suggested via
-    //       onSimulateSingleAction; combined pair → Selected via
+    //       onSimulateSingleAction; combination → Selected via
     //       onSimulateCombined), and
     //   (2) leave the modal open so the user can keep exploring /
     //       simulating additional rows without losing their place.
@@ -573,7 +807,7 @@ describe('CombinedActionsModal', () => {
             lines_overloaded: ['LINE_A'],
         } as unknown as SimulateResult;
 
-        it('routes a single-action Explore-Pairs simulation through onSimulateSingleAction, not onSimulateCombined', async () => {
+        it('routes the simulation of one action of the Explore tab through onSimulateSingleAction, not onSimulateCombined', async () => {
             const onSimulateSingleAction = vi.fn();
             const onSimulateCombined = vi.fn();
             const onClose = vi.fn();
@@ -605,7 +839,7 @@ describe('CombinedActionsModal', () => {
             expect(onClose).not.toHaveBeenCalled();
         });
 
-        it('routes a computed pair simulation through onSimulateCombined and keeps the modal open', async () => {
+        it('routes the simulation of a computed combination through onSimulateCombined and keeps the modal open', async () => {
             const onSimulateSingleAction = vi.fn();
             const onSimulateCombined = vi.fn();
             const onClose = vi.fn();
@@ -623,15 +857,15 @@ describe('CombinedActionsModal', () => {
                 />,
             );
 
-            // The Computed Pairs tab is the default. Click the first
-            // "Simulate" button available for a pre-computed pair row.
+            // The Computed Combinations tab is the default. Click the first
+            // "Simulate" button available for an estimated row.
             const simulateButtons = await screen.findAllByText('Simulate');
             fireEvent.click(simulateButtons[0]);
 
             await waitFor(() => {
                 expect(onSimulateCombined).toHaveBeenCalledTimes(1);
             });
-            // Combined pair id containing '+' must NOT trigger the
+            // A combination's id, containing '+', must NOT trigger the
             // single-action path.
             expect(onSimulateSingleAction).not.toHaveBeenCalled();
             // Crucially: the modal must remain open (Bug 7).
@@ -655,7 +889,7 @@ describe('CombinedActionsModal', () => {
                 [disco]: { description_unitaire: "Ouverture de la ligne 'relation_5674501-400'", max_rho: 0.8, rho_before: [0.8], rho_after: [0.7], max_rho_line: 'relation_5674501-400', is_rho_reduction: true, action_topology: topo },
             },
             combined_actions: {
-                [`${disco}+${coupling}`]: { ...mockAnalysisResult.combined_actions!['act1+act2'], action1_id: disco, action2_id: coupling, estimated_max_rho_line: 'relation_5674501-400' },
+                [`${disco}+${coupling}`]: { ...mockAnalysisResult.combined_actions!['act1+act2'], action_ids: [disco, coupling], max_rho_line: 'relation_5674501-400' },
             },
             action_scores: {
                 line_disconnection: { scores: { [disco]: 10 } },
@@ -663,7 +897,7 @@ describe('CombinedActionsModal', () => {
             },
         };
 
-        it('names the actions of the Computed Pairs and Explore Pairs tabs', () => {
+        it('names the actions of both tabs', () => {
             render(<CombinedActionsModal {...defaultProps} analysisResult={namedResult} displayName={displayName} />);
             const pairId = `${disco}+${coupling}`;
             expect(screen.getByTestId(`pair-${pairId}-action1`)).toHaveTextContent('Branch - MANDAL71WARAN');
@@ -677,7 +911,7 @@ describe('CombinedActionsModal', () => {
             const manual = 'fb2a0db8-20cf-4ef7-940d-22dc59de7d9a';
             const result: AnalysisResult = {
                 ...namedResult,
-                combined_actions: { [`${disco}+${manual}`]: { ...namedResult.combined_actions![`${disco}+${coupling}`], action2_id: manual } },
+                combined_actions: { [`${disco}+${manual}`]: { ...namedResult.combined_actions![`${disco}+${coupling}`], action_ids: [disco, manual] } },
             };
             const simulatedActions = {
                 [manual]: {
@@ -689,7 +923,7 @@ describe('CombinedActionsModal', () => {
             expect(screen.getByTestId(`pair-${disco}+${manual}-action2`)).toHaveTextContent('Load - PIEROLA 400kV');
         });
 
-        it('still simulates a pair picked by name with its ids', async () => {
+        it('still simulates actions picked by name with their ids', async () => {
             vi.mocked(api.simulateManualAction).mockResolvedValueOnce({
                 action_id: `${coupling}+${disco}`, max_rho: 0.7, max_rho_line: 'relation_5674501-400', is_rho_reduction: true,
                 description_unitaire: 'Combined', rho_before: [0.8], rho_after: [0.7], non_convergence: null, lines_overloaded: [],

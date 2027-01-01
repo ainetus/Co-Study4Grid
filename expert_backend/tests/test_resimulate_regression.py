@@ -127,6 +127,27 @@ class TestResimulateRegressions:
         finally:
             patcher.stop()
 
+    @pytest.mark.parametrize("known_from", ["the analysis", "the card of a reloaded session"])
+    def test_an_action_without_a_description_stays_so(self, known_from):
+        """Its card, simulated again at another MW, reads as it did before."""
+        svc = RecommenderService()
+        svc._dict_action = {"dummy": {}}
+        action, content = MagicMock(gens_p={"GEN_WIND": 0.0}, loads_p={}, pst_tap={}, switches={}), None
+        if known_from == "the analysis":
+            svc._last_result = {"prioritized_actions": {"curtail_GEN_WIND": {"action": action}}}
+        else:
+            content = {"gens_p": {"GEN_WIND": 0.0}}
+
+        patcher, _ = _setup_env_mock(name_gen=["GEN_WIND"], gen_p=[6.8])
+        try:
+            with patch.object(svc, "_get_monitoring_parameters", return_value=(set(["LINE_1"]), set(["LINE_1"]))), \
+                 patch.object(svc, "_get_contingency_variant", return_value="LINE_X_VAR"):
+                result = svc.simulate_manual_action("curtail_GEN_WIND", "LINE_X", content, target_mw=3.0)
+        finally:
+            patcher.stop()
+        assert result["action_topology"]["gens_p"] == {"GEN_WIND": 3.8}
+        assert result["description_unitaire"] == "No description available"
+
     def test_response_sanitization(self):
         """Simulation response must not contain raw objects and must have sanitized numbers."""
         svc = RecommenderService()

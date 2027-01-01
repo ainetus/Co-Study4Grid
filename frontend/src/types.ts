@@ -56,6 +56,9 @@ export interface ActionTopology {
     // actions. Highest-priority signal for the Action Overview pin
     // anchor and the ActionCard VL chip.
     voltage_level_id?: string;
+    // What each action of a combination did when they were simulated
+    // together, by its id.
+    actions?: Record<string, ActionTopology>;
 }
 
 export interface LoadSheddingDetail {
@@ -187,24 +190,28 @@ export interface ActionDetail {
     origin?: string;
 }
 
+/** The answer of a manual simulation: the action's card, under the id the backend stores it by. */
+export interface SimulationResult extends ActionDetail {
+    action_id: string;
+    /** The overloads being solved. */
+    lines_overloaded: string[];
+}
+
+/** Actions applied together, estimated by superposition. */
 export interface CombinedAction {
-    action1_id: string;
-    action2_id: string;
-    betas: number[];
-    p_or_combined: number[];
-    max_rho: number;
-    max_rho_line: string;
-    is_rho_reduction: boolean;
-    description: string;
-    rho_after: number[];
-    rho_before: number[];
-    is_islanded?: boolean;
-    disconnected_mw?: number;
-    estimated_max_rho?: number | null;
-    estimated_max_rho_line?: string;
+    /** The actions, in the order of `betas`. */
+    action_ids: string[];
+    betas?: number[];
+    max_rho?: number;
+    max_rho_line?: string;
+    /** The highest loading among the overloads being solved. */
     target_max_rho?: number | null;
     target_max_rho_line?: string;
+    is_rho_reduction?: boolean;
+    /** In place of the figures, why these actions cannot be estimated together. They can still be simulated. */
     error?: string;
+    /** One of the actions was simulated again since, with another MW or tap: the estimate is being asked again. */
+    outdated?: boolean;
 }
 
 export interface AnalysisResult {
@@ -924,18 +931,11 @@ export interface SavedActionEntry {
     status: SavedActionStatus;
 }
 
-export interface SavedCombinedAction {
-    action1_id: string;
-    action2_id: string;
-    betas: number[];
-    max_rho: number;
-    max_rho_line: string;
-    is_rho_reduction: boolean;
-    description: string;
+export interface SavedCombinedAction extends Omit<CombinedAction, 'action_ids' | 'outdated'> {
+    /** Absent from sessions saved when a combination was a pair (`action1_id`, `action2_id`): its key tells them. */
+    action_ids?: string[];
     estimated_max_rho?: number | null;
     estimated_max_rho_line?: string;
-    is_islanded?: boolean;
-    disconnected_mw?: number;
     simulated_max_rho?: number | null;
     simulated_max_rho_line?: string;
     is_simulated: boolean;

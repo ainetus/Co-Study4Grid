@@ -54,8 +54,8 @@ class TestActionId:
         assert overflow_cut_action_id([]) is None
 
 
-def _build_entry(action_id, topo):
-    return {"description_unitaire": f"Restored action: {action_id}", "content": {"topo": topo}}
+def _build_entry(topo):
+    return {"content": {"topo": topo}}
 
 
 def test_the_dictionary_gets_the_disconnections_it_lacks():

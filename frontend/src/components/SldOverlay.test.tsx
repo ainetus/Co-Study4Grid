@@ -6,7 +6,7 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import SldOverlay from './SldOverlay';
 import type { VlOverlay, SldTab, DiagramData, AnalysisResult } from '../types';
@@ -1767,6 +1767,18 @@ describe('SldOverlay', () => {
             })} />);
             expect(screen.getByTestId('sld-edit-panel')).toBeInTheDocument();
             expect(screen.getByTestId('sld-edit-injection-GEN_A').textContent).toMatch(/120\.0 → 90\.0 MW/);
+        });
+
+        it('names the actions of the combination the maneuvers are added to, their ids on hover', () => {
+            const id = 'disco_LINE_1+disco_LINE_2+load_shedding_LOAD_1';
+            render(<SldOverlay {...props({
+                pendingChanges: [{ switchId: 'SWITCH_A', baselineOpen: false, targetOpen: true }],
+                editCombinedWithActionId: id,
+                displayName: (element: string) => ({ LINE_1: 'NORTH', LINE_2: 'SOUTH', LOAD_1: 'Load — EAST' }[element] ?? element),
+            })} />);
+            const base = within(screen.getByTestId('sld-edit-panel')).getByTitle(id);
+            expect(base).toHaveTextContent(/NORTH.*SOUTH.*EAST/);
+            expect(base).not.toHaveTextContent('disco_');
         });
 
         it('gives editable switches the clickable cue', () => {

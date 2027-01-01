@@ -89,7 +89,7 @@ export function buildActionLevers(
 /**
  * A combined `a+b` action must beat its underlying actions by at least
  * this much (per-unit loading — 0.01 == 1 loading-point) to count as
- * effective. Combining two actions has an operational cost; the bonus
+ * effective. Combining actions has an operational cost; the bonus
  * only rewards combinations that genuinely outperform their parts.
  */
 export const COMBINED_MIN_RHO_GAIN = 0.01;

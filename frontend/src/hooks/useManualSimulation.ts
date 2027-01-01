@@ -23,7 +23,9 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { api } from '../api';
 import { interactionLogger } from '../utils/interactionLogger';
 import { apiErrorMessage } from '../utils/apiError';
+import { combinedParts, topologiesOf } from '../utils/combinations';
 import { antennaAggregateContent } from '../utils/injectionActions';
+import { detailOfSimulation } from '../utils/simulatedDetail';
 import { useSldTopologyEdit, type SldTopologyEditState } from './useSldTopologyEdit';
 import { sldStateActionId } from './useSldOverlay';
 import type { ActionDetail, AnalysisResult } from '../types';
@@ -65,40 +67,11 @@ export interface ManualSimulationState {
     handleSimulateLever: (spec: { voltageLevelId: string; switches: Record<string, boolean> }) => Promise<void>;
 }
 
-type SimMetrics = Awaited<ReturnType<typeof api.simulateManualAction>>;
 interface SimRequest {
     actionId: string;
     actionContent: Record<string, unknown> | null;
     /** Names a switch-only action by its voltage level. */
     voltageLevelId?: string;
-}
-
-/** Build the enriched ActionDetail card payload from a simulation. */
-function detailFromMetrics(m: SimMetrics): ActionDetail {
-    return {
-        description_unitaire: m.description_unitaire,
-        rho_before: m.rho_before,
-        rho_after: m.rho_after,
-        max_rho: m.max_rho,
-        max_rho_line: m.max_rho_line,
-        is_rho_reduction: m.is_rho_reduction,
-        is_islanded: m.is_islanded,
-        n_components: m.n_components,
-        disconnected_mw: m.disconnected_mw,
-        non_convergence: m.non_convergence,
-        lines_overloaded_after: m.lines_overloaded_after,
-        lines_overloaded_after_rho: m.lines_overloaded_after_rho,
-        loading_evolution: m.loading_evolution,
-        half_open_overloads: m.half_open_overloads,
-        switched_branches: m.switched_branches,
-        // Carry the topology so the SLD/NAD highlight marks EVERY affected
-        // feeder (e.g. a redispatch AND a load shedding at the same VL).
-        action_topology: m.action_topology,
-        load_shedding_details: m.load_shedding_details,
-        curtailment_details: m.curtailment_details,
-        redispatch_details: m.redispatch_details,
-        pst_details: m.pst_details,
-    };
 }
 
 export function useManualSimulation(params: ManualSimulationParams): ManualSimulationState {
@@ -116,7 +89,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
                 null, null, req.voltageLevelId);
             const registeredId = metrics.action_id || req.actionId;
             beforeCard?.(registeredId);
-            wrappedManualActionAdded(registeredId, detailFromMetrics(metrics), metrics.lines_overloaded || [], origin);
+            wrappedManualActionAdded(registeredId, detailOfSimulation(metrics), metrics.lines_overloaded || [], origin);
         },
         [selectedContingency, result?.lines_overloaded, wrappedManualActionAdded],
     );
@@ -290,7 +263,11 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
         });
         setSldEditBusy(true);
         try {
-            await simulateToCard({ actionId, actionContent, voltageLevelId: vlName }, 'user', (registeredId) => {
+            // Each action with its own content: the manoeuvre is not the action it is made on.
+            const base = baseActionId ? topologiesOf(combinedParts(baseActionId), result?.actions, result?.action_scores) : null;
+            await simulateToCard({
+                actionId, actionContent: { ...base, [userPart]: actionContent }, voltageLevelId: vlName,
+            }, 'user', (registeredId) => {
                 sldTopologyEdit.reset();
                 sldTopologyEdit.setEditMode(false);
                 // Switch the SLD overlay straight to the ACTION tab for the
@@ -308,7 +285,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
         }
     }, [
         diagrams, sldTopologyEdit, selectedContingency.length, sldEditBaseActionId,
-        simulateToCard, setError,
+        result?.actions, result?.action_scores, simulateToCard, setError,
     ]);
 
     return {
