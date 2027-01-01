@@ -7,6 +7,13 @@ and the project (informally) follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Features — the tables of flows in the colours of the map
+
+- In the *Flows* table of N, of N-1 and of an action, each row is in the pastel of
+  the colour its branch has on the map in *Loading %*, and each loading figure in
+  the full colour. Below 50 %, grey on the map, nothing is coloured.
+- See [`docs/features/state-tables.md`](docs/features/state-tables.md).
+
 ### Fixes — an action judged on its own state, and on lines that have a limit
 
 - **A line without a breaker stayed in service after its opening**, as an

@@ -32,6 +32,10 @@ export const loadingClass = (percent: number, monitoringFactor: number): string 
     return `nad-loading-warn-${Math.min(LOADING_WARN_STEPS, Math.floor(t * LOADING_WARN_STEPS) + 1)}`;
 };
 
+/** The step of that scale alone — `low`, `warn-1` … `warn-5`, `over` — for a view that is not a diagram. */
+export const loadingStep = (percent: number, monitoringFactor: number): string =>
+    loadingClass(percent, monitoringFactor).replace('nad-loading-', '');
+
 /** A branch's loading: its more loaded end (an end without a limit has none). */
 export const maxLoading = (ends: BranchLoading | undefined): number | undefined => {
     const known = ends ? ends.filter((v): v is number => v !== null) : [];

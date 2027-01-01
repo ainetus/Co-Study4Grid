@@ -7,7 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import type { EdgeMeta, MetadataIndex } from '../../types';
 import { applyDeltaVisuals } from './deltaVisuals';
-import { applyLoadingVisuals, formatChange, isPrintedNumber, loadingClass, LOADING_CLASSES, parsePrintedNumber } from './loadingVisuals';
+import {
+    applyLoadingVisuals, formatChange, isPrintedNumber, loadingClass, loadingStep, LOADING_CLASSES, parsePrintedNumber,
+} from './loadingVisuals';
 
 const edge = (id: string): EdgeMeta => ({
     equipmentId: id, svgId: `svg-${id}`, node1: 'n1', node2: 'n2',
@@ -47,6 +49,10 @@ describe('loadingClass', () => {
     it('follows the monitoring factor', () => {
         expect(loadingClass(97, 1.0)).toBe('nad-loading-warn-5');
         expect(loadingClass(97, 0.9)).toBe('nad-loading-over');
+    });
+
+    it('gives its step alone to a view that is not a diagram', () => {
+        expect([49.9, 50, 94.9, 95].map(percent => loadingStep(percent, 0.95))).toEqual(['low', 'warn-1', 'warn-5', 'over']);
     });
 });
 

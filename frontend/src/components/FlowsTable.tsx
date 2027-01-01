@@ -10,6 +10,7 @@ import { colors } from '../styles/tokens';
 import { branchTable, kindSummary, type BranchTableRow } from '../utils/branchTable';
 import { maxAmplitude } from '../utils/dataTable';
 import type { StateTableData } from '../utils/stateTables';
+import { loadingStep } from '../utils/svg/loadingVisuals';
 import DataTable, { type StateTableProps } from './DataTable';
 import { DeltaCell, EndCell, FigureCell, KindCell, NameCell, type RowChip } from './DataTableCells';
 
@@ -36,18 +37,18 @@ const statusChip = (r: BranchTableRow, inContingency: boolean, cause: string): R
 const reverses = (from: number | null, to: number | null): boolean =>
     from != null && to != null && Math.abs(from) >= MIN_FLOW_MW && Math.abs(to) >= MIN_FLOW_MW && Math.sign(from) !== Math.sign(to);
 
-/** Against the monitoring threshold: red above it, amber within 5 points under. */
-const loadingTone = (loading: number, monitoringFactor: number): { bg: string; fg: string } | null => {
-    const rho = loading / 100;
-    if (rho > monitoringFactor) return { bg: colors.dangerSoft, fg: colors.dangerText };
-    return rho > monitoringFactor - 0.05 ? { bg: colors.warningSoft, fg: colors.warningText } : null;
+/** A loading's colour on the map, as a class — none where the map is grey. */
+const loadingTone = (percent: number | null, monitoringFactor: number): string | null => {
+    const step = percent == null ? 'low' : loadingStep(percent, monitoringFactor);
+    return step === 'low' ? null : `is-loading-${step}`;
 };
 
 /**
  * The *Flows* view: every branch of the network — lines, transformers, phase
  * shifters, 3-winding transformers, tie / boundary lines, HVDC — with its
  * flow and its loading in the state on view, and their changes when it has
- * one to compare with.
+ * one to compare with. It reads in the colours of the map's *Loading %* view:
+ * a loading in the full one, the row in its pastel.
  */
 const FlowsTable: React.FC<FlowsTableProps> = ({ data, monitoringFactor, onLocate, onOpenSld, sldTip, ...shared }) => {
     const table = useMemo(() => branchTable(data), [data]);
@@ -81,12 +82,9 @@ const FlowsTable: React.FC<FlowsTableProps> = ({ data, monitoringFactor, onLocat
         if (v == null) {
             return <FigureCell key={key} value={null} testId={testId} title={r.kind === 'hvdc' ? 'An HVDC line has no current limit' : 'No permanent limit'} />;
         }
-        const tone = loadingTone(v, monitoringFactor);
         return (
             <FigureCell key={key} testId={testId} value={(
-                <span style={{ background: tone?.bg, color: tone?.fg, borderRadius: '3px', padding: '1px 4px', fontWeight: tone ? 700 : 400 }}>
-                    {v.toFixed(1)}%
-                </span>
+                <span className={`data-table__loading ${loadingTone(v, monitoringFactor) ?? ''}`}>{v.toFixed(1)}%</span>
             )} />
         );
     };
@@ -118,6 +116,7 @@ const FlowsTable: React.FC<FlowsTableProps> = ({ data, monitoringFactor, onLocat
             table={table}
             summary={kindSummary}
             cell={cell}
+            rowClass={r => loadingTone(r.loading_after, monitoringFactor)}
             onLocate={onLocate}
             emptyText="The network has no branch."
             exportTip="Download the rows shown as CSV (flows signed from end 1 to end 2)"

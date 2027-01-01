@@ -1276,9 +1276,51 @@ input[data-testid="sidebar-filter-threshold-input"]::-webkit-outer-spin-button {
 .data-table__count.is-filtered strong {
     color: var(--color-brand-strong);
 }
-/* A row shows its element on the tab's diagram; the last one stays marked. */
+/* A row shows its element on the tab's diagram; the last one stays marked,
+   by the blue outline the element has there. Drawn by its cells: the outline
+   of a row runs under those that hold a data bar. */
 .data-table__row {
     cursor: pointer;
+}
+.data-table__row.selected > td {
+    box-shadow: inset 0 2px var(--color-brand), inset 0 -2px var(--color-brand);
+}
+.data-table__row.selected > td:first-child {
+    box-shadow: inset 2px 0 var(--color-brand), inset 0 2px var(--color-brand), inset 0 -2px var(--color-brand);
+}
+.data-table__row.selected > td:last-child {
+    box-shadow: inset -2px 0 var(--color-brand), inset 0 2px var(--color-brand), inset 0 -2px var(--color-brand);
+}
+/* A branch in the colours of the map's Loading % view (utils/svg/loadingVisuals.ts):
+   its loadings in the full colour, as the map's labels, its row in the pastel —
+   neither below 50 %, grey on the map. The pastel deepens under the pointer and
+   stays on the marked row, which still read by their loading. */
+.is-loading-warn-1 { --loading-colour: var(--signal-loading-warn-1); }
+.is-loading-warn-2 { --loading-colour: var(--signal-loading-warn-2); }
+.is-loading-warn-3 { --loading-colour: var(--signal-loading-warn-3); }
+.is-loading-warn-4 { --loading-colour: var(--signal-loading-warn-4); }
+.is-loading-warn-5 { --loading-colour: var(--signal-loading-warn-5); }
+.is-loading-over { --loading-colour: var(--signal-loading-over); }
+.action-table .data-table__row[class*='is-loading-'] {
+    background: color-mix(in srgb, var(--loading-colour) var(--loading-pastel), transparent);
+}
+.action-table .data-table__row[class*='is-loading-']:hover {
+    background: color-mix(in srgb, var(--loading-colour) var(--loading-pastel-hover), transparent);
+}
+.data-table__row[class*='is-loading-'] .data-table__bar {
+    opacity: 0.5;
+}
+.data-table__loading {
+    padding: 1px 4px;
+    border-radius: 3px;
+}
+.data-table__loading[class*='is-loading-'] {
+    font-weight: 600;
+    color: var(--color-text-on-bright);
+    background: var(--loading-colour);
+}
+.data-table__loading.is-loading-over {
+    font-weight: 700;
 }
 /* The Type column's tag — lines plain, the other kinds outlined. */
 .data-table__kind {

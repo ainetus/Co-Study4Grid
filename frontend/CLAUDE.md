@@ -356,7 +356,10 @@ frontend/
     │   │                           # goes to, named as their tabs
     │   ├── FlowsTable.tsx,         # Its three views, each a `TableSpec`
     │   ├── InjectionsTable.tsx,    # (utils/branchTable, injectionTable,
-    │   ├── ConsignationsTable.tsx  # consignationTable) + its cells
+    │   ├── ConsignationsTable.tsx  # consignationTable) + its cells. Flows reads
+    │   │                           # in the colours of the map's Loading % view:
+    │   │                           # the figures in full, the row in pastel
+    │   │                           # (`rowClass` → `.is-loading-<step>`, App.css)
     │   ├── DataTable.tsx           # The table they share: a toolbar (row count,
     │   │                           # sum, options, Reset filters, Export CSV) over
     │   │                           # sortable columns, each with its filter under
@@ -437,7 +440,8 @@ frontend/
         │   ├── fitRect.ts             # - svgBoost: dynamic font/radius scale for big grids
         │   ├── deltaVisuals.ts        # - fitRect: bounding-box auto-zoom
         │   ├── loadingVisuals.ts      #   (+ loadingVisuals: Loading % view —
-        │   │                          #   colour scale, % / Δ% labels, and
+        │   │                          #   colour scale (loadingStep: the Flows
+        │   │                          #   table's too), % / Δ% labels, and
         │   │                          #   resetFlowVisuals for SVG clones)
         │   ├── branchLabels.ts        #   (+ branchLabels: BranchLabelLayer's
         │   │                          #   geometry read, per-view texts, label

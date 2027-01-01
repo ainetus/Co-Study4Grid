@@ -115,7 +115,7 @@ boundary lines; a real RTE snapshot its 51 phase shifters and 6 HVDC lines.
 | kV | the nominal voltage of its ends, `400/225` for a transformer, `400/225/63` for a 3-winding one |
 | End 1 / End 2 — Substation, Region, Ctry | each end's voltage level (display name, id on hover), its RTE region and its country (name on hover) — the Context tab's zoning. *Region* only when the zoning has regions (a French grid with `regionCvg`, or the regions `context_map/regions` infers for a France-only PyPSA grid), *Ctry* only when the grid spans two countries or more. A 3-winding transformer's end 2 reads both other legs (`B · C`); a boundary line's, `Boundary <X-node>` |
 | Active flow (MW) — before, after, Δ | the active power at end 1, its direction by an arrow (→ from end 1 to end 2, ← back), `⇄` when it reverses. Δ is the diagrams' Impacts change (terminal-aware: positive, the flow grows in its main direction — a reversal changes by the sum of both) |
-| Loading — before, after, Δ pt | the larger end's loading, % of its permanent limit, tinted as the card's (above the monitoring factor red, within 5 points of it orange); `—` without a limit; Δ in percentage points |
+| Loading — before, after, Δ pt | the larger end's loading, % of its permanent limit, [in the map's colours](#rows-in-the-colours-of-the-map); `—` without a limit; Δ in percentage points |
 
 *Before* and *after* carry the states' names: `N` and `N-1` (`N-2` for a
 contingency on two elements), or `N-1` and `After`. In N, with nothing to
@@ -124,6 +124,27 @@ compare with, the table has one *Flow (MW)* and one *Loading* column.
 It opens on the most loaded branches; for an action, on the largest loading
 changes, whatever their sign. The rows shown are summed up by kind (`1,861
 lines · 129 transformers`).
+
+### Rows in the colours of the map
+
+A branch reads in the colour the diagrams' *Loading %* view gives it
+([the scale](loading-view-and-flow-labels.md#colours): pale yellow from 50 %,
+darker towards the monitoring factor, vivid orange from there):
+
+- **Its row is in the pastel of that colour**, after the loading in the state on
+  view — after the contingency on N-1, after the action on its table. The
+  constraints stand out while scrolling whatever the sort, and a row is found
+  again on the map by its colour.
+- **Each loading figure carries the full colour**, the one before as well as the
+  one after, as the map's labels do: the two side by side say where the branch
+  came from.
+- Below 50 % neither is coloured (the map draws those branches grey); nor is a
+  branch without a limit.
+
+The pastel deepens under the pointer. The row last clicked is outlined in the
+app's blue, as its element is on the diagrams, and keeps its pastel. The dark
+theme mixes less of the colour in (`--loading-pastel`, `styles/tokens.css`).
+The injections and the consigned lines have no loading: their rows stay plain.
 
 ## Injections — every production and consumption
 
@@ -288,7 +309,11 @@ diagram has computed yet adds its load flow (0.1–0.6 s).
 A view's columns are declared once, in its `TableSpec` (header, width, sort
 value, filter, CSV); `DataTable` draws any of them. To add a column: a field in
 the backend's row builder, one in the row's type, one entry in the spec, its
-cell in the view.
+cell in the view. A view colours its rows through `DataTable`'s `rowClass`; the
+*Flows* view gives them the step of the map's scale (`loadingStep` in
+`utils/svg/loadingVisuals.ts` → `.is-loading-<step>` in `App.css`, on the same
+`--signal-loading-*` tokens as the diagrams), so a change of the scale moves
+both.
 
 The window records `state_table_opened`, `state_table_state_changed`,
 `state_table_view_changed`, `state_table_detached` / `_attached`,

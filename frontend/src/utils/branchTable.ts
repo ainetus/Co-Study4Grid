@@ -58,7 +58,7 @@ export interface BranchTableRow extends EndPlaces {
 const TIPS = {
     flow: 'Active power at end 1, in MW — the arrow gives its direction: → from end 1 to end 2, ← from end 2 to end 1',
     flowDelta: 'Change of the flow in its main direction (as the diagrams\' Impacts view): positive, the flow grows; negative, it shrinks. A flow that reverses changes by the sum of both. Sorted by amplitude',
-    loading: 'Loading of the more loaded end, in % of its permanent current limit — none without a limit',
+    loading: 'Loading of the more loaded end, in % of its permanent current limit — none without a limit. In the colours of the map\'s Loading % view, the row in the pastel of the state on view',
     loadingDelta: 'Change of the loading, in percentage points. Sorted by amplitude',
 };
 
