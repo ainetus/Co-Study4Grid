@@ -74,8 +74,11 @@ the two (`DetachableTabHost`), never re-read.
 `state_table_detached` / `state_table_attached` (`auto: true` when it
 opened beside the app by itself) and `table_window_moved` (`window`,
 `detached`, `auto`) for Manual Selection and Combine; `view_state` carries
-`tables_beside_app` and `other_screen`
-([`interaction-logging.md`](interaction-logging.md)).
+`tables_beside_app`, `other_screen` and the app's `screen`, from which a
+replay finds where they opened. Where the operator puts one is logged too:
+`floating_window_placed` in the page (its `data-testid`, its place and size,
+`hooks/useFramePlaceLog.ts`), `window_placed` / `window_closed` for one of the
+browser's ([`interaction-logging.md`](interaction-logging.md)).
 
 ## Code
 

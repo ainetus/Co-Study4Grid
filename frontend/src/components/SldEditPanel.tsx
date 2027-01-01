@@ -74,7 +74,7 @@ const SldEditPanel: React.FC<SldEditPanelProps> = ({
     const handleFocus = (switchId: string) => {
         const nextFocus = focusedSwitchId === switchId ? null : switchId;
         onFocus?.(nextFocus);
-        if (nextFocus) interactionLogger.record('sld_maneuver_focused', { equipment_id: nextFocus });
+        interactionLogger.record('sld_maneuver_focused', { equipment_id: nextFocus });
     };
 
     const handleRemoveSelected = () => {

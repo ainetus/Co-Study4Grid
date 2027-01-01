@@ -268,6 +268,7 @@ describe('GameHintsPanel', () => {
       details: {
         study_id: 's1', total_retentions: 7,
         levers: ['action:disco_LINE_A', 'redispatch:G1', 'switch:VL1_COUPL=true', 'ls:LOAD_9'],
+        shown: stats().levers,
       },
     });
     const activations = log.filter((e) => e.type === 'game_hint_lever_activated').map((e) => e.details);

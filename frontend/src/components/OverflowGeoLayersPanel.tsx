@@ -139,6 +139,7 @@ export default function OverflowGeoLayersPanel({
                                                 checked={graph.ticked.has(layer.key)}
                                                 onChange={e => graph.onToggle(layer, e.target.checked)}
                                                 data-layer={layer.key}
+                                                data-testid={`overflow-geo-layer-${layer.key}`}
                                             />
                                             <span style={swatchStyle(layer)} />
                                             <span style={{ flex: 1 }}>{layer.label}</span>
@@ -153,7 +154,7 @@ export default function OverflowGeoLayersPanel({
                                     <input
                                         type="range" min={0} max={max} step={max > 200 ? 5 : 1} value={graph.threshold}
                                         onChange={e => graph.onThreshold(Number(e.target.value))}
-                                        aria-label="Dim reports under (MW)" style={{ flex: 1 }}
+                                        aria-label="Dim reports under (MW)" data-testid="overflow-geo-min-report" style={{ flex: 1 }}
                                     />
                                     <span style={{ minWidth: '48px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{graph.threshold} MW</span>
                                 </div>

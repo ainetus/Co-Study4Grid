@@ -260,8 +260,9 @@ the painter (`utils/svg/sldMetadata.ts`).
 
 The painting runs in a layout effect, every render, self-gated: nothing is
 redone while its inputs are the same objects and the DOM still shows it — a
-reconciliation that wipes it (pan / zoom re-renders) is caught by a DOM
-probe and repainted, before the browser paints. The target-topology preview
+new diagram is caught by a DOM probe and painted before the browser paints.
+Painted again, it removes the halos, which copy the cells, for the highlight
+pass to make them anew ([`sld-halos.md`](sld-halos.md)). The target-topology preview
 (maneuvers staged in the SLD, [`sld-topology-edit.md`](sld-topology-edit.md))
 is painted too, with the SLD's own flows: no load flow runs before Simulate,
 so it reads the state before the maneuvers, in the active view — the guide to

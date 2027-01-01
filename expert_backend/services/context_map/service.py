@@ -13,7 +13,8 @@ network (snapshot of the file's state, see ``snapshot``); the first
 study's layout, and caches it until the next capture. That GET may come
 while ``/api/config`` is still loading the action space: the frontend
 polls as soon as it sends the config, and recognises the new study's
-map by its ``capture_id``. Building never
+map by its ``load_id`` — until the reset, the map served is the previous
+study's. Building never
 touches the shared ``Network``, so it needs no network lock and never
 waits behind a NAD generation — which is what lets the Context tab show
 up well before the N-state diagram.
@@ -65,10 +66,11 @@ class ContextMapService:
         self._snapshot: NetworkSnapshot | None = None
         self._layout_path: Path | None = None
         self._map: ContextMap | None = None
-        #: Bumped by every successful capture and stamped on the payload, so
-        #: a client polling during ``/api/config`` can tell the new study's
-        #: map from the previous one (served until the reset).
+        #: Bumped by every successful capture and stamped on what is built
+        #: from it: the map, its outline and its sites go together.
         self._capture_id = 0
+        #: The ``load_id`` of the ``/api/config`` the snapshot was taken for.
+        self._load_id: str | None = None
 
     def reset(self) -> None:
         with self._lock:
@@ -76,11 +78,13 @@ class ContextMapService:
 
     def capture(self, network: Any, layout_path: str | None = None,
                 network_path: str | None = None,
-                vl_names: VoltageLevelNames | None = None) -> None:
+                vl_names: VoltageLevelNames | None = None,
+                load_id: str | None = None) -> None:
         """Snapshot a freshly loaded network. Never raises: a failure only
         leaves the Context tab empty, it must not fail the study load.
         ``vl_names``: the network's voltage-level names, when the caller has
-        them (the network service's — built once per study)."""
+        them (the network service's — built once per study). ``load_id``: the
+        client's name for this load, stamped on the map."""
         self.reset()
         try:
             start = time.perf_counter()
@@ -96,6 +100,7 @@ class ContextMapService:
             self._snapshot = snapshot
             self._layout_path = resolve_layout_path(layout_path, network_path)
             self._capture_id += 1
+            self._load_id = load_id
 
     def study(self) -> tuple[ContextMap, NetworkSnapshot] | None:
         """The built map (lazily, once per capture) and the snapshot it comes
@@ -107,7 +112,7 @@ class ContextMapService:
                 start = time.perf_counter()
                 layout = load_layout_points(self._layout_path)
                 self._map = build_context_map(self._snapshot, layout)
-                self._map.payload["capture_id"] = self._capture_id
+                self._map.payload.update(capture_id=self._capture_id, load_id=self._load_id)
                 payload = self._map.payload
                 if payload["available"]:
                     logger.info("Context map: built in %.3fs (%s mesh, georef=%s)",

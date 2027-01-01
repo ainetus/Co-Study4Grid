@@ -227,6 +227,7 @@ export const attachVlInteractions = (
         if (!tooltip) {
             const t = doc.createElement('div');
             t.className = SVG_TOOLTIP_CLASS;
+            t.dataset.hoverCard = '';
             t.style.position = 'absolute';
             t.style.pointerEvents = 'none';
             t.style.zIndex = '120';

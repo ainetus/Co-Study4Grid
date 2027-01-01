@@ -405,6 +405,20 @@ describe('Phase 2: State Management Optimization', () => {
       expect(vizPanel.activeTab).toBe('context');
     });
 
+    it('the lines of the study before are no longer offered while another one loads', async () => {
+      await renderAndLoadStudy();
+      const last = () => vizPanelRenderLog[vizPanelRenderLog.length - 1];
+      expect(last()).toMatchObject({ hasBranches: true, uniqueVoltages: [63, 225] });
+
+      let loaded = () => {};
+      const { branches, name_map } = await mockApi.getBranches();
+      mockApi.getBranches.mockReturnValueOnce(new Promise(resolve => { loaded = () => resolve({ branches, name_map }); }));
+      await userEvent.click(screen.getByText('🔄 Load Study'));
+      await waitFor(() => expect(last()).toMatchObject({ hasBranches: false, uniqueVoltages: [] }));
+      await act(async () => loaded());
+      expect(last()).toMatchObject({ hasBranches: true, uniqueVoltages: [63, 225] });
+    });
+
     it('a new study opens on the default view, and its log says so first', async () => {
       await renderAndLoadStudy();
       const last = () => vizPanelRenderLog[vizPanelRenderLog.length - 1];
@@ -424,12 +438,15 @@ describe('Phase 2: State Management Optimization', () => {
       expect(last().flowMetric).toBe('p');
       expect((last().branchLabels as { showValues: boolean }).showValues).toBe(true);
       expect((last().actionOverview as { overviewFilters: unknown }).overviewFilters).toEqual(DEFAULT_ACTION_OVERVIEW_FILTERS);
-      // The log restarted with the study: the view first, then the config.
-      const types = interactionLogger.getLog().map(e => e.type);
-      expect(types.slice(0, 2)).toEqual(['view_state', 'config_loaded']);
-      expect(interactionLogger.getLog()[0].details).toMatchObject({
+      // The log restarted with the study: what is asked for, the view it opens in, then that it loaded.
+      const log = interactionLogger.getLog();
+      const [asked, view, loaded] = log;
+      expect(log.slice(0, 3).map(e => e.type)).toEqual(['study_load_requested', 'view_state', 'config_loaded']);
+      expect(view.details).toMatchObject({
         flow_metric: 'p', view_mode: 'network', show_values: true, show_vl_names: true,
+        kept: { tied_tabs: [] }, windows: [],
       });
+      expect(loaded.details).toEqual(asked.details);
     });
 
     it('clears contingency state when switching branches after analysis', async () => {

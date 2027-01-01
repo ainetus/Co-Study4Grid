@@ -11,6 +11,7 @@ import { apiErrorMessage } from '../utils/apiError';
 import { siteMinMw } from '../utils/contextMapGeometry';
 import { interactionLogger } from '../utils/interactionLogger';
 import { computeN1OverloadHighlights } from '../utils/overloadHighlights';
+import { failureOf, recordAnswerShown } from '../utils/serverAnswers';
 import type { LocatedRow } from '../utils/stateTables';
 import { onStudyLoad } from '../utils/studyLoadSignal';
 import type { Notice } from '../components/NoticesPanel';
@@ -143,6 +144,7 @@ export function useContextMap({
     const showMap = useCallback((next: ContextMapPayload) => {
         const current = payloadRef.current;
         if (current?.capture_id !== undefined && current.capture_id === next.capture_id) return;
+        recordAnswerShown('context-map');
         payloadRef.current = next;
         setPayload(next);
         setGeometry({});
@@ -154,16 +156,16 @@ export function useContextMap({
     }, []);
 
     // Early read: from the moment /api/config is sent, poll until the
-    // backend serves the NEW study's map — a capture_id other than the one
-    // on screen (the previous map is served until the backend resets).
-    useEffect(() => onStudyLoad(phase => {
+    // backend serves the NEW study's map, which carries this load's id. The
+    // one of the study it had is served until it resets — a study this page
+    // may know nothing of: it was loaded before the page was, or refused.
+    useEffect(() => onStudyLoad((phase, loadId) => {
         if (phase !== 'start') {
             pollRef.current++;
             if (phase === 'failed' && !payloadRef.current) setLoading(false);
             return;
         }
         const token = ++pollRef.current;
-        const stale = payloadRef.current?.capture_id;
         payloadRef.current = null;
         setPayload(null);
         setGeometry({});
@@ -179,7 +181,7 @@ export function useContextMap({
             api.getContextMap()
                 .then(next => {
                     if (token !== pollRef.current) return;
-                    if (next && next.capture_id !== stale) {
+                    if (next?.load_id === loadId) {
                         pollRef.current++;
                         showMap(next);
                         setLoading(false);
@@ -204,7 +206,9 @@ export function useContextMap({
                 if (generationRef.current === studyGeneration && next) showMap(next);
             })
             .catch(err => {
-                if (generationRef.current === studyGeneration && !payloadRef.current) setError(apiErrorMessage(err));
+                if (generationRef.current !== studyGeneration || payloadRef.current) return;
+                recordAnswerShown('context-map', failureOf(err));
+                setError(apiErrorMessage(err));
             })
             .finally(() => {
                 if (generationRef.current === studyGeneration) setLoading(false);

@@ -16,11 +16,17 @@ import { gameBridge } from './game/gameBridge'
 import GameShell from './game/GameShell.tsx'
 import { API_BASE_URL, MULTI_SESSION } from './api'
 import { startSessionKeepAlive } from './utils/playerSession'
+import { watchDrawing } from './utils/drawTimes'
+import { watchWindow } from './utils/screenLog'
 
 if (import.meta.env.DEV || import.meta.env.VITE_EXPOSE_LOGGER) {
   (window as unknown as { __interactionLogger: typeof interactionLogger }).__interactionLogger
     = interactionLogger;
 }
+
+// The gestures on screen, and when what came of them was drawn, for the interaction log.
+watchWindow(window);
+watchDrawing(window);
 
 // On a multi-player deployment, keep this tab's seat while it is open.
 if (MULTI_SESSION) startSessionKeepAlive(API_BASE_URL);

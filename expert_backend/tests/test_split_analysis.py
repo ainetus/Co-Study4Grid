@@ -67,6 +67,7 @@ def test_run_analysis_step2_success(client, mock_rs):
         monitor_deselected=True,
         additional_lines_to_cut=[],
         stream_actions=False,
+        seed=None,
     )
 
 def test_run_analysis_step1_error(client, mock_rs):

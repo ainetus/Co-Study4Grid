@@ -98,6 +98,8 @@ export function useGameSession(): GameSessionState {
   const configRef = useRef(config);
   const indexRef = useRef(currentIndex);
   const studyStartRef = useRef<number>(0);
+  // When the study's time is up.
+  const deadlineRef = useRef<number>(0);
   const resultsRef = useRef(results);
   const advancingRef = useRef(false);
   const phaseRef = useRef(phase);
@@ -230,7 +232,9 @@ export function useGameSession(): GameSessionState {
     try {
       await gameBridge.loadStudy(study);
       // A reloaded study keeps its start, so its duration stays the player's.
-      if (resumeSeconds === undefined) studyStartRef.current = Date.now();
+      const readyAt = Date.now();
+      if (resumeSeconds === undefined) studyStartRef.current = readyAt;
+      deadlineRef.current = readyAt + (resumeSeconds ?? cfg.timerSeconds) * 1000;
       resumeSecondsRef.current = undefined;
       interactionLogger.recordCompletion('game_study_ready', corrId, {
         study_id: study.id, timer_seconds: cfg.timerSeconds,
@@ -277,6 +281,8 @@ export function useGameSession(): GameSessionState {
           new_levers: feedback.novelty.newLevers,
           effective: feedback.novelty.effective,
           bonus_points: feedback.novelty.bonusPoints,
+          // What the results screen shows of the shared base, as it was then.
+          frequencies: response.frequencies,
         }, startTs);
         attachFeedback(feedback);
         // Landed once the game had ended: the final version takes it in.
@@ -372,20 +378,24 @@ export function useGameSession(): GameSessionState {
     });
   }, [finishSession, loadStudyAt, logSolution, saveRecord]);
 
-  // Per-second countdown while playing. Reaching zero auto-commits.
+  // Per-second countdown while playing. Reaching zero auto-commits. Read off
+  // the clock, not counted: a page busy drawing, or in the background, skips
+  // seconds — and the log, which says when the study was ready, then says the
+  // time left at any moment.
   useEffect(() => {
     if (phase !== 'playing') return;
-    const id = window.setInterval(() => {
-      setSecondsLeft((s) => {
-        if (s <= 1) {
-          window.clearInterval(id);
-          commitAndAdvance(true);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
+    let timer = 0;
+    const waitForNextSecond = () => {
+      timer = window.setTimeout(tick, (deadlineRef.current - Date.now()) % 1000 || 1000);
+    };
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+      setSecondsLeft(left);
+      if (left > 0) waitForNextSecond();
+      else commitAndAdvance(true);
+    };
+    waitForNextSecond();
+    return () => window.clearTimeout(timer);
   }, [phase, currentIndex, commitAndAdvance]);
 
   const startSession = useCallback((cfg: GameSessionConfig) => {
@@ -397,7 +407,8 @@ export function useGameSession(): GameSessionState {
     const studies = cfg.studies.map((s) => ({
       study_id: s.id, label: s.label, contingency: s.contingencyElementId,
       contingency_label: s.contingencyLabel ?? null,
-      network_path: s.networkPath,
+      network_path: s.networkPath, action_file_path: s.actionFilePath,
+      layout_path: s.layoutPath ?? null, lines_monitoring_path: s.linesMonitoringPath ?? null,
     }));
     interactionLogger.record('game_session_started', {
       session_name: cfg.sessionName,
@@ -405,6 +416,7 @@ export function useGameSession(): GameSessionState {
       timer_seconds: cfg.timerSeconds,
       max_actions: cfg.maxActions,
       assistance: !!cfg.assistance,
+      require_first_guess: !!cfg.requireFirstGuess,
       record_session: !!cfg.recordSession,
       studies,
     });

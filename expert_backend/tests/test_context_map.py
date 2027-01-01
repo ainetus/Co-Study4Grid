@@ -896,6 +896,15 @@ class TestService:
         service.capture(french_network)
         assert service.get_map().payload["capture_id"] == 2
 
+    def test_the_map_says_which_load_it_is_of(self, french_network):
+        """A page polls it while ``/api/config`` runs: until the reset, the
+        map served is still the previous study's."""
+        service = ContextMapService()
+        service.capture(french_network)
+        assert service.get_map().payload["load_id"] is None
+        service.capture(french_network, load_id="this load")
+        assert service.get_map().payload["load_id"] == "this load"
+
     def test_the_voltage_level_names_handed_over_are_not_rebuilt(self):
         """``/api/config`` hands the network service's names to the capture:
         a study load names its voltage levels once."""

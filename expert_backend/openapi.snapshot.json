@@ -99,6 +99,17 @@
             "title": "Monitor Deselected",
             "type": "boolean"
           },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
           "selected_overloads": {
             "items": {
               "type": "string"
@@ -236,6 +247,17 @@
               }
             ],
             "title": "Lines Monitoring Path"
+          },
+          "load_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Id"
           },
           "min_close_coupling": {
             "default": 3.0,

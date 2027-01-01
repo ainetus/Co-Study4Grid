@@ -544,7 +544,7 @@ A `makeCtx()` / `makeSession()` fixture pair makes each test self-contained:
 - `n_initial_suggestions` is restored through the optional `ctx.setNInitialSuggestions`; a session without it leaves the operator's setting untouched
 - **`committedNetworkPathRef.current` is set** to the restored `network_path` — regression guard for the "Change Network?" dialog misfire
 - `api.updateConfig` is called once with the full configuration payload
-- A `session_reloaded` interaction event is recorded with the session name
+- A `session_reloaded` interaction event is recorded with the session name and the folder it was read from
 - Empty `outputFolderPath` short-circuits the call: no API requests, no setters, ref untouched
 - Backend errors surface via `ctx.setError`; the ref is left empty on failure
 - **Enrichment field round-trip:** a `captureRestoredResult()` helper replays the functional `setResult` updater against a `null` previous state and asserts `load_shedding_details`, `curtailment_details`, `redispatch_details`, `pst_details` and `lines_overloaded_after` all land on the restored `ActionDetail`

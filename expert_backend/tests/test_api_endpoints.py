@@ -713,7 +713,7 @@ class TestRunAnalysisStep2:
         _, mock_rs = mock_services
 
         def fake_analysis_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
-                stream_actions=False):
+                stream_actions=False, seed=None):
             yield {"type": "pdf", "pdf_path": "/tmp/graph.pdf"}
             yield {
                 "type": "result",
@@ -757,6 +757,7 @@ class TestRunAnalysisStep2:
             monitor_deselected=True,
             additional_lines_to_cut=[],
             stream_actions=False,
+            seed=None,
         )
 
     def test_additional_lines_to_cut_forwarded(self, client, mock_services):
@@ -768,7 +769,7 @@ class TestRunAnalysisStep2:
         _, mock_rs = mock_services
 
         def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
-                stream_actions=False):
+                stream_actions=False, seed=None):
             yield {"type": "result", "actions": {}, "action_scores": {}, "lines_overloaded": []}
 
         mock_rs.run_analysis_step2.side_effect = fake_step2
@@ -790,6 +791,7 @@ class TestRunAnalysisStep2:
             monitor_deselected=False,
             additional_lines_to_cut=["EXTRA_A", "EXTRA_B"],
             stream_actions=False,
+            seed=None,
         )
 
     def test_error_in_streaming(self, client, mock_services):
@@ -1151,7 +1153,7 @@ class TestRunAnalysisLinesWeCareAbout:
         _, mock_rs = mock_services
 
         def fake_step2(selected_overloads, all_overloads=None, monitor_deselected=False, additional_lines_to_cut=None,
-                stream_actions=False):
+                stream_actions=False, seed=None):
             yield {
                 "type": "result",
                 "actions": {},
@@ -1759,10 +1761,11 @@ class TestConfigLoad:
         mock_ns.get_disconnectable_elements.return_value = []
         mock_ns.get_monitored_elements.return_value = []
         with patch("expert_backend.main.context_map_service") as context_map:
-            response = client.post("/api/config", json={"network_path": "/n", "action_file_path": "/a"})
+            response = client.post(
+                "/api/config", json={"network_path": "/n", "action_file_path": "/a", "load_id": "this load"})
         assert response.status_code == 200
         context_map.capture.assert_called_once_with(
-            mock_ns.network, None, "/n", vl_names=mock_ns.voltage_level_namer.return_value)
+            mock_ns.network, None, "/n", vl_names=mock_ns.voltage_level_namer.return_value, load_id="this load")
 
     def test_the_study_is_frozen_once_everything_is_loaded(self, client, mock_services):
         from expert_backend import main

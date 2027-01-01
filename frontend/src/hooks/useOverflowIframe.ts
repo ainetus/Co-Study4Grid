@@ -5,18 +5,17 @@
 // SPDX-License-Identifier: MPL-2.0
 
 import React from 'react';
-import type {
-    ActionOverviewFilters,
-    IframeToParentMessage,
-    ParentToIframeMessage,
-} from '../types';
+import type { IframeToParentMessage, ParentToIframeMessage } from '../overflowMessages';
+import type { ActionOverviewFilters } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { decidePopoverPlacement } from '../utils/popoverPlacement';
+import { relayViewerGesture } from '../utils/screenLog';
+import { recordAnswerShown } from '../utils/serverAnswers';
 import type { OverflowPin } from '../utils/svg/overflowPinPayload';
 
 /**
  * Runtime guard for the iframe → parent envelope. Verifies the shape
- * against the discriminated union in `types.ts` so the consuming
+ * against the discriminated union of `overflowMessages.ts` so the consuming
  * branches can rely on typed access.
  */
 function isIframeMessage(value: unknown): value is IframeToParentMessage {
@@ -176,7 +175,7 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
             setOverflowPopoverPin(null);
             setOverflowPopoverViewport(null);
             if (onSimulateUnsimulatedAction) onSimulateUnsimulatedAction(actionId);
-            interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId });
+            interactionLogger.record('overview_unsimulated_pin_simulated', { action_id: actionId, tab: 'overflow' });
         },
     }), [onOverflowPinPreview, onOverflowPinDoubleClick, onSimulateUnsimulatedAction]);
 
@@ -187,6 +186,8 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
             switch (msg.type) {
                 case 'cs4g:overlay-ready':
                     setOverlayReady(true);
+                    // Laid out by the server at each load: an arrival like the others.
+                    recordAnswerShown('results/pdf', { ok: true, ...(msg.title ? { title: msg.title } : {}) });
                     break;
                 case 'cs4g:pin-clicked': {
                     // The pin's bounding rect is in iframe-screen pixels;
@@ -253,6 +254,8 @@ export function useOverflowIframe(args: UseOverflowIframeArgs): OverflowIframeSt
                     if (onVlOpen) onVlOpen(msg.name);
                     interactionLogger.record('overflow_node_double_clicked', { name: msg.name });
                     break;
+                default:
+                    relayViewerGesture(msg);
             }
         };
         window.addEventListener('message', onMessage);

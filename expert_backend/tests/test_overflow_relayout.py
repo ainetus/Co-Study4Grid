@@ -163,6 +163,13 @@ def test_an_overload_is_one_stroke_with_an_html_label() -> None:
     assert not {"pos", "lp", "tail", "head"} & attrs.keys()
 
 
+def test_two_processes_lay_the_same_graph_out_alike() -> None:
+    """The recommender writes its sets in the order of each process's hashes."""
+    model = _model()
+    backwards = {"nodes": model["nodes"][::-1], "edges": model["edges"][::-1]}
+    assert build_dot_graph(backwards, {}, {}).to_string() == build_dot_graph(model, {}, {}).to_string()
+
+
 def test_the_dot_graph_quotes_ids_and_keeps_html_labels() -> None:
     dot = build_dot_graph(_model(), {"VL_a": PIQUAGE}, {}).to_string()
     assert "digraph" in dot

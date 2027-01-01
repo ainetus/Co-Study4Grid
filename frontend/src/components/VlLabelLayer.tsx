@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { MetadataIndex } from '../types';
+import { soonInOwnWindow } from '../utils/ownWindow';
 import { applyAffine, type Affine } from '../utils/svg/branchLabels';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
 import { setVlLabelHit, vlLabelAt } from '../utils/svg/vlLabelHits';
@@ -145,14 +146,10 @@ export default function VlLabelLayer({
     }, [containerRef, show]);
 
     // Lay out again once the view settles: a new view or diagram, a new viewBox, the end of a gesture, a resize.
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [soon] = useState(() => soonInOwnWindow(() => containerRef.current));
     const schedule = useCallback(() => {
-        if (timer.current !== null) return;
-        timer.current = setTimeout(() => {
-            timer.current = null;
-            relayout();
-        }, 0);
-    }, [relayout]);
+        if (!soon.due) soon.ask(relayout);
+    }, [soon, relayout]);
     useEffect(() => { schedule(); }, [metaIndex, displayName, nominalVoltages, voltageFilter, emphasis, active, schedule]);
 
     useEffect(() => {
@@ -192,12 +189,9 @@ export default function VlLabelLayer({
             viewBox.disconnect();
             mounted.disconnect();
             resize?.disconnect();
-            if (timer.current !== null) {
-                clearTimeout(timer.current);
-                timer.current = null;
-            }
+            soon.cancel();
         };
-    }, [containerRef, active, schedule]);
+    }, [containerRef, active, soon, schedule]);
 
     // A name says it can be clicked: the one under the pointer is underlined, in the brand colour. One
     // class on one <text>: the pointer cursor is not an option here — it is inherited, so changing it

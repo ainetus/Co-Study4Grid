@@ -11,6 +11,7 @@ import {
     applyAffine, BranchIndex, buildLabelItems, invertAffine, layoutLabels, readBranchGeometry, LABEL_HEIGHT_PX,
     type Affine, type BranchGeometry, type LabelItem, type PlacedLabel, type Point,
 } from '../utils/svg/branchLabels';
+import { soonInOwnWindow } from '../utils/ownWindow';
 import { GESTURE_PROXY_ATTR } from '../utils/svg/canvasProxy';
 import { maxLoading } from '../utils/svg/loadingVisuals';
 import { vlLabelAt } from '../utils/svg/vlLabelHits';
@@ -175,14 +176,10 @@ export default function BranchLabelLayer({
     }, [containerRef, showHover]);
 
     // Lay out again once the view settles: a new view or diagram, a new viewBox, the end of a gesture, a resize.
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [soon] = useState(() => soonInOwnWindow(() => containerRef.current));
     const schedule = useCallback(() => {
-        if (timer.current !== null) return;
-        timer.current = setTimeout(() => {
-            timer.current = null;
-            relayout();
-        }, 0);
-    }, [relayout]);
+        if (!soon.due) soon.ask(relayout);
+    }, [soon, relayout]);
     useEffect(() => { schedule(); }, [diagram, metaIndex, mode, metric, monitoringFactor, values, voltageFilter, schedule]);
 
     useEffect(() => {
@@ -220,12 +217,9 @@ export default function BranchLabelLayer({
             viewBox.disconnect();
             mounted.disconnect();
             resize?.disconnect();
-            if (timer.current !== null) {
-                clearTimeout(timer.current);
-                timer.current = null;
-            }
+            soon.cancel();
         };
-    }, [containerRef, schedule, showHover]);
+    }, [containerRef, soon, schedule, showHover]);
 
     // Beside the pointer, on the side where the tooltip fits in the panel.
     const placeTooltip = useCallback(() => {
@@ -331,7 +325,7 @@ function BranchTooltip({ ref, geoms, diagram, metaIndex, displayName }: {
     };
     const cell = { padding: `1px ${space[2]}`, whiteSpace: 'nowrap' as const };
     return (
-        <div ref={ref} data-testid="branch-tooltip" style={{
+        <div ref={ref} data-testid="branch-tooltip" data-hover-card style={{
             position: 'absolute', left: 0, top: 0, maxWidth: '360px',
             background: colors.surface, color: colors.textPrimary, border: `1px solid ${colors.border}`,
             borderRadius: radius.md, boxShadow: '0 4px 14px rgba(0,0,0,0.18)', padding: space[2],

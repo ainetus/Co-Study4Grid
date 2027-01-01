@@ -15,6 +15,7 @@ import { NO_PINS, useActionPinLayer } from '../hooks/useActionPinLayer';
 import { colors, radius, space, text } from '../styles/tokens';
 import { interactionLogger } from '../utils/interactionLogger';
 import { filterInspectables } from '../utils/inspectables';
+import { recordOn } from '../utils/screenLog';
 import { prepareDimmedNad } from '../utils/svg/dimmedNad';
 import { invalidateIdMapCache } from '../utils/svg/idMap';
 import { applyActionOverviewHighlights } from '../utils/svg/actionPinRender';
@@ -83,7 +84,6 @@ const ZOOM_STEP_OUT = 1.25;
 const scaleViewBox = (vb: ViewBox, factor: number): ViewBox => ({
     x: vb.x + (vb.w * (1 - factor)) / 2, y: vb.y + (vb.h * (1 - factor)) / 2, w: vb.w * factor, h: vb.h * factor,
 });
-const roundUnit = (v: number) => Math.round(v * 100) / 100;
 const unionRect = (a: ViewBox | null, b: ViewBox | null): ViewBox | null => {
     if (!a || !b) return a ?? b;
     const x = Math.min(a.x, b.x);
@@ -95,9 +95,9 @@ const unionRect = (a: ViewBox | null, b: ViewBox | null): ViewBox | null => {
 // the dimming would vanish during a gesture. A view that settles is logged.
 const GEO_PZ_OPTIONS = {
     gestureProxy: false,
-    onGestureSettled: (vb: ViewBox) => interactionLogger.record('overview_view_settled', {
-        x: roundUnit(vb.x), y: roundUnit(vb.y), w: roundUnit(vb.w), h: roundUnit(vb.h),
-    }),
+    onGestureSettled: (vb: ViewBox, container: HTMLElement) => recordOn(container, () => interactionLogger.record('overview_view_settled', {
+        x: vb.x, y: vb.y, w: vb.w, h: vb.h,
+    })),
 };
 
 /**
@@ -176,7 +176,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
     useEffect(() => { onPzChange?.(pz); }, [pz, onPzChange]);
 
     const popover = useActionPinLayer({
-        containerRef, svg: preparedSvg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
+        tab: 'overflow', containerRef, svg: preparedSvg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
         onPinPreview, onActionSelect, onPinDoubleClick, overflowPins, onSimulateUnsimulatedAction,
         rescaleAlso: rescaleOverflowGeoLayer, rescaleKey: geo.graph,
     });
@@ -208,6 +208,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
         return attachVlInteractions(container, n1MetaIndex, {
             displayName,
             onSelect: vlId => {
+                interactionLogger.record('overview_inspect_changed', { query: vlId, action: 'vl_click' });
                 const fit = computeEquipmentFitRect(latest.current.n1MetaIndex, vlId);
                 if (fit) latest.current.pz.setViewBox(fit);
             },
@@ -245,6 +246,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
         lastFocusedRef.current = exactInspectMatch;
     }, [exactInspectMatch, svgReady, visible, n1MetaIndex, pz, initialViewBox]);
     const focusEquipment = useCallback((equipmentId: string) => {
+        interactionLogger.record('overview_inspect_changed', { query: equipmentId, action: 'focus' });
         const fit = computeEquipmentFitRect(n1MetaIndex, equipmentId);
         if (fit) pz.setViewBox(fit);
         lastFocusedRef.current = equipmentId;

@@ -131,7 +131,8 @@ class RandomOverflowRecommender(RecommenderModel):
             logger.warning("RandomOverflowRecommender: empty pool, returning {}")
             return RecommenderOutput(prioritized_actions={})
 
-        chosen_ids = random.sample(list(pool.keys()), min(n, len(pool)))
+        # Sorted: the same seed draws the same actions in every process.
+        chosen_ids = random.Random(params.get("seed")).sample(sorted(pool), min(n, len(pool)))
         return RecommenderOutput(
             prioritized_actions={aid: pool[aid] for aid in chosen_ids},
             action_scores={},

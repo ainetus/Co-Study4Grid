@@ -64,7 +64,7 @@ export default function ContingencyActionPins({
         [enabled, pins, combinedPins, unsimulatedPins],
     );
     const popover = useActionPinLayer({
-        containerRef, svg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
+        tab: 'contingency', containerRef, svg, visible, shown, selectedActionIds, rejectedActionIds, feedReveal,
         onPinPreview, onActionSelect, onPinDoubleClick, overflowPins, onSimulateUnsimulatedAction,
     });
     if (!visible || !enabled) return null;

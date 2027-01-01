@@ -13,7 +13,7 @@ import { getDiagramOccluder } from '../utils/diagramOcclusion';
 
 const fakePopup = () => {
     const doc = document.implementation.createHTMLDocument('popup');
-    return { document: doc, closed: false, close: vi.fn(), focus: vi.fn(), addEventListener: vi.fn(), moveTo: vi.fn(), resizeTo: vi.fn() };
+    return { document: doc, screen: window.screen, closed: false, close: vi.fn(), focus: vi.fn(), addEventListener: vi.fn(), moveTo: vi.fn(), resizeTo: vi.fn() };
 };
 
 const setExtended = (value: boolean | undefined) =>

@@ -64,6 +64,7 @@ class RecommenderState:
     _saved_computed_pairs: Any
     _simulation_env: Any
     _simulation_helpers: Any
+    _step2_seed: Any
     # --- concurrency ownership (D3, set in RecommenderService.__init__) ---
     _network_lock: Any
     _study_gate: Any

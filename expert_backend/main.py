@@ -46,6 +46,7 @@ from expert_backend.services.overflow_relayout import relayout_for_network
 from expert_backend.services.paths import OVERFLOW_DIR
 from expert_backend.services.recommender_service import recommender_service
 from expert_backend.services.study_gc import freeze_study, pause_collections, resume_collections
+from expert_backend.services.versions import installed_versions
 
 # Importing `expert_backend.recommenders` registers ExpertRecommender,
 # RandomRecommender and RandomOverflowRecommender at import time (pure
@@ -293,6 +294,9 @@ class ConfigRequest(BaseModel):
     # expert behaviour so existing clients keep working.
     model: str = "expert"
     compute_overflow_graph: bool = True
+    # The page's name for this load, which the study's situation map carries:
+    # the page reads that map while this request still runs.
+    load_id: str | None = None
 
 class AnalysisRequest(BaseModel):
     disconnected_elements: list[str]
@@ -304,6 +308,9 @@ class AnalysisStep2Request(BaseModel):
     additional_lines_to_cut: list[str] = []
     # An ``action`` event per prioritized action, once assessed, before ``result``
     stream_actions: bool = False
+    # What a random model draws from; drawn when absent. The ``result`` event
+    # carries it: sent back, it gives the same suggestions.
+    seed: int | None = None
 
 class FocusedDiagramRequest(BaseModel):
     element_id: str
@@ -405,7 +412,8 @@ def update_config(config: ConfigRequest) -> dict:
             # /api/branches and /api/voltage-levels read next.
             context_map_service.capture(network_service.network, config.layout_path,
                                         config.network_path,
-                                        vl_names=network_service.voltage_level_namer())
+                                        vl_names=network_service.voltage_level_namer(),
+                                        load_id=config.load_id)
             last_network_path = config.network_path
             recommender_service.update_config(config)
 
@@ -464,6 +472,7 @@ def update_config(config: ConfigRequest) -> dict:
             # service silently fell back to the default.
             "active_model": recommender_service.get_active_model_name(),
             "compute_overflow_graph": recommender_service.get_compute_overflow_graph(),
+            "versions": installed_versions(),
         }
     except Exception:
         logger.exception("Config load failed")
@@ -805,6 +814,7 @@ async def run_analysis_step2(request: AnalysisStep2Request) -> StreamingResponse
                 monitor_deselected=request.monitor_deselected,
                 additional_lines_to_cut=request.additional_lines_to_cut,
                 stream_actions=request.stream_actions,
+                seed=request.seed,
             ):
                 if event.get("pdf_path"):
                     filename = os.path.basename(event["pdf_path"])

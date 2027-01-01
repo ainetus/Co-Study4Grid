@@ -19,6 +19,8 @@ import {
 import { getDiagramOccluder, visibleBand } from '../utils/diagramOcclusion';
 import ContextMapLayers, { type ContextHover } from './ContextMapLayers';
 import { interactionLogger } from '../utils/interactionLogger';
+import { onReplay } from '../utils/replay';
+import { recordOn } from '../utils/screenLog';
 import { useClickOrDoubleClick } from '../hooks/useClickOrDoubleClick';
 import ZoomControls from './ZoomControls';
 
@@ -51,7 +53,6 @@ const WHEEL_SENSITIVITY = 0.0015;
 /** A wheel burst is logged once, this long after its last notch. */
 const WHEEL_LOG_SETTLE_MS = 400;
 
-const roundUnit = (v: number) => Math.round(v * 100) / 100;
 const TOOLTIP_WIDTH = 240;
 const SUMMARY_WIDTH = 250;
 /** Zoom-to-incident frame: at least this share of the full view, padded. */
@@ -359,6 +360,7 @@ const SituationInfo: React.FC<{ situation: Situation; cardRef: React.RefObject<H
             {open && (
                 <div
                     data-testid="context-map-situation-popover"
+                    data-hover-card
                     role="dialog"
                     aria-label="Situation data origin"
                     style={{
@@ -762,11 +764,13 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
     }, []);
     const logView = useCallback((gesture: string) => {
         const v = viewBoxRef.current;
-        interactionLogger.record('context_view_changed', {
-            gesture,
-            x: v ? roundUnit(v.x) : null, y: v ? roundUnit(v.y) : null,
-            w: v ? roundUnit(v.w) : null, h: v ? roundUnit(v.h) : null,
-        });
+        const record = () => {
+            interactionLogger.record('context_view_changed', {
+                gesture, x: v?.x ?? null, y: v?.y ?? null, w: v?.w ?? null, h: v?.h ?? null,
+            });
+        };
+        if (gesture === 'wheel' && svgRef.current) recordOn(svgRef.current, record);
+        else record();
     }, []);
     // After the state update has landed, so the logged view is the new one.
     const logViewSoon = useCallback((gesture: string) => {
@@ -819,6 +823,16 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
         svg.addEventListener('wheel', onWheel, { passive: false });
         return () => svg.removeEventListener('wheel', onWheel);
     }, [base, data, logView]);
+
+    useEffect(() => {
+        const svg = svgRef.current;
+        return svg ? onReplay<ViewBox & { gesture: string }>(svg, 'cs4g:set-view', ({ gesture, ...view }) => {
+            movedRef.current = true;
+            setViewBox(view);
+            // The wheel or the drag under way logs it as it ends.
+            if (!drag.current && wheelLogTimer.current === null) logViewSoon(gesture);
+        }) : undefined;
+    }, [data, logViewSoon]);
 
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
         if (!viewBox || e.button !== 0) return;
@@ -898,7 +912,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 aria-label={`Situation map — ${meshLabel(data)}`}
                 viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
                 preserveAspectRatio="xMidYMid meet"
-                style={{ width: '100%', height: '100%', display: 'block', cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none' }}
+                style={{ width: '100%', height: '100%', display: 'block', cursor: dragging ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={endDrag}
@@ -911,7 +925,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                     highlights={highlights} located={located?.element} onHover={onHover} />
             </svg>
             {/* Top-left: the situation first, then the studied elements. */}
-            <div style={{
+            <div data-testid="context-map-cards" style={{
                 position: 'absolute', left: space[2], top: space[2], zIndex: 20,
                 display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: space[2],
                 maxHeight: `calc(100% - 2 * ${space[2]})`, overflowY: 'auto',
@@ -934,7 +948,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
             </div>
             {/* Bottom-right, facing it as the diagrams' legend does: clear of the kV filter strip
                 (`--kv-filter-w`). Its own scroll when the tab is short. */}
-            <div style={{
+            <div data-testid="context-map-legend-column" style={{
                 position: 'absolute', right: `calc(${space[3]} + var(--kv-filter-w, 0px))`, bottom: space[3], zIndex: 20,
                 maxHeight: `calc(100% - 2 * ${space[3]})`, overflowY: 'auto',
             }}>
@@ -949,7 +963,7 @@ const ContextMapView: React.FC<ContextMapViewProps> = ({ state }) => {
                 }} />
             </div>
             {hover && (
-                <div data-testid="context-map-tooltip" style={{
+                <div data-testid="context-map-tooltip" data-hover-card style={{
                     ...card, left: hover.x, top: hover.y, pointerEvents: 'none', zIndex: 30,
                     width: TOOLTIP_WIDTH, boxSizing: 'border-box',
                 }}>

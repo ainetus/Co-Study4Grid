@@ -35,6 +35,16 @@ _EDGE_FLAGS = (
 )
 
 
+def in_steady_order(model: Mapping[str, Any]) -> tuple[list[dict], list[dict]]:
+    """The model's nodes and edges, in an order that is theirs. The
+    recommender writes them as its sets come, another one in each process:
+    the hierarchical layout would change with it, and what covers what."""
+    nodes = sorted(model.get("nodes", []), key=lambda node: str(node.get("name")))
+    edges = sorted(model.get("edges", []), key=lambda edge: tuple(
+        str(end) for end in (edge.get("source"), edge.get("target"), edge.get("attrs", {}).get("name"))))
+    return nodes, edges
+
+
 def overflow_graph_payload(html: str, names: Mapping[str, str] | None = None) -> dict | None:
     """``{nodes, edges, layers}`` of the overflow graph in ``html``, or
     ``None`` when it embeds no model."""
@@ -42,10 +52,11 @@ def overflow_graph_payload(html: str, names: Mapping[str, str] | None = None) ->
     if not match:
         return None
     model = json.loads(match.group(1))
+    model_nodes, model_edges = in_steady_order(model)
     names = names or {}
 
     nodes = []
-    for node in model.get("nodes", []):
+    for node in model_nodes:
         node_id = node.get("name")
         if not node_id or node_id == GRID_SOURCE:
             continue
@@ -60,7 +71,7 @@ def overflow_graph_payload(html: str, names: Mapping[str, str] | None = None) ->
     node_ids = {n["id"] for n in nodes}
 
     edges = []
-    for edge in model.get("edges", []):
+    for edge in model_edges:
         attrs = edge.get("attrs", {})
         if edge.get("source") not in node_ids or edge.get("target") not in node_ids:
             continue

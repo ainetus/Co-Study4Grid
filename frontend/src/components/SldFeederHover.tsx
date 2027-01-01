@@ -105,7 +105,7 @@ function FeederTooltip({ ref, reading }: { ref: RefObject<HTMLDivElement | null>
         reading.deltaLoading !== undefined && `Δ loading ${signed(reading.deltaLoading)} pts`,
     ].filter(Boolean);
     return (
-        <div ref={ref} data-testid="sld-feeder-tooltip" data-feeder={reading.equipmentId} style={{
+        <div ref={ref} data-testid="sld-feeder-tooltip" data-hover-card data-feeder={reading.equipmentId} style={{
             position: 'absolute', left: 0, top: 0, maxWidth: '360px', zIndex: 5, pointerEvents: 'none',
             background: colors.surface, color: colors.textPrimary, border: `1px solid ${colors.border}`,
             borderRadius: radius.md, boxShadow: '0 4px 14px rgba(0,0,0,0.18)', padding: space[2],

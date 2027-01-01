@@ -83,7 +83,7 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
   chip.id = 'cs4g-selection-chip';
   chip.hidden = true;
   chip.innerHTML = '<span data-selection-name></span>'
-    + '<button type="button" data-clear-selection title="Show the whole graph (Esc)">\\u2715 Show all</button>';
+    + '<button type="button" id="cs4g-show-all" data-clear-selection title="Show the whole graph (Esc)">\\u2715 Show all</button>';
   stage.appendChild(chip);
   const chipName = chip.querySelector('[data-selection-name]');
 
@@ -96,7 +96,7 @@ _SCRIPT = """<script id="__SCRIPT_ID__">
     controls.id = 'cs4g-selection-controls';
     controls.className = 'layer-controls';
     controls.hidden = true;
-    controls.innerHTML = '<button type="button" data-clear-selection title="Show the whole graph (Esc)">Clear selection</button>';
+    controls.innerHTML = '<button type="button" id="cs4g-clear-selection" data-clear-selection title="Show the whole graph (Esc)">Clear selection</button>';
     header.parentNode.insertBefore(controls, header.nextSibling);
   }
   const hint = sidebar && sidebar.querySelector('.hint');

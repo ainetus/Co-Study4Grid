@@ -9,7 +9,11 @@ import { useMemo, useState } from 'react';
 import type { Notice } from '../components/NoticesPanel';
 import type { AnalysisResult, RecommenderDisplayConfig } from '../types';
 import { contextUnavailableNotice } from './useContextMap';
+import { useKeptState } from './useKeptState';
 import type { SettingsState } from './useSettings';
+
+/** The notices put away, by id. */
+const NONE_DISMISSED: readonly string[] = [];
 
 /**
  * The notices of the sidebar's "Notices" pill (`NoticesPanel`): the action
@@ -37,21 +41,18 @@ export function useSidebarNotices({
     showMonitoringWarning, setShowMonitoringWarning, monitoredLinesCount, totalLinesCount,
     monitoringFactor, preExistingOverloadThreshold, handleOpenSettings,
   } = settings;
-  const [showActionDictNotice, setShowActionDictNotice] = useState(true);
-  const [showRecommenderNotice, setShowRecommenderNotice] = useState(true);
-  const [showContextNotice, setShowContextNotice] = useState(true);
+  const [dismissed, setDismissed] = useKeptState('dismissed_notices', NONE_DISMISSED);
 
   // Re-arm the notices whenever a fresh study is loaded.
   const [study, setStudy] = useState({ networkPath, actionPath });
   if (study.networkPath !== networkPath || study.actionPath !== actionPath) {
     setStudy({ networkPath, actionPath });
-    setShowActionDictNotice(true);
-    setShowRecommenderNotice(true);
-    setShowContextNotice(true);
+    setDismissed(NONE_DISMISSED);
   }
 
   return useMemo(() => {
     const list: Notice[] = [];
+    const dismiss = (id: string) => () => setDismissed(prev => [...prev, id]);
 
     // Action-dictionary info — shown until the operator dismisses
     // it manually. The previous "auto-clear once an action has been
@@ -59,7 +60,7 @@ export function useSidebarNotices({
     // sidebar pill that no longer overloads the main window
     // visually, so the operator should decide when each notice has
     // been read — not the lifecycle of the analysis.
-    if (showActionDictNotice && actionDictFileName && actionDictStats) {
+    if (!dismissed.includes('action-dict') && actionDictFileName && actionDictStats) {
       list.push({
         id: 'action-dict',
         severity: 'info',
@@ -77,7 +78,7 @@ export function useSidebarNotices({
           </>
         ),
         action: { label: 'Change in settings', onClick: () => handleOpenSettings('paths') },
-        onDismiss: () => setShowActionDictNotice(false),
+        onDismiss: dismiss('action-dict'),
       });
     }
 
@@ -108,7 +109,7 @@ export function useSidebarNotices({
     // the sidebar pill is opt-in and doesn't compete for attention
     // with the main window, so the operator owns the dismiss
     // gesture.
-    if (showRecommenderNotice) {
+    if (!dismissed.includes('recommender-thresholds')) {
       list.push({
         id: 'recommender-thresholds',
         severity: 'info',
@@ -121,7 +122,7 @@ export function useSidebarNotices({
           </>
         ),
         action: { label: 'Change in settings', onClick: () => handleOpenSettings('recommender') },
-        onDismiss: () => setShowRecommenderNotice(false),
+        onDismiss: dismiss('recommender-thresholds'),
       });
     }
 
@@ -179,16 +180,16 @@ export function useSidebarNotices({
       });
     }
 
-    if (showContextNotice && contextUnavailableReason) {
-      list.push(contextUnavailableNotice(contextUnavailableReason, () => setShowContextNotice(false)));
+    if (!dismissed.includes('context-tab-unavailable') && contextUnavailableReason) {
+      list.push(contextUnavailableNotice(contextUnavailableReason, dismiss('context-tab-unavailable')));
     }
     return list;
   }, [
-    showContextNotice, contextUnavailableReason,
-    showActionDictNotice, actionDictFileName, actionDictStats, result,
+    dismissed, setDismissed, contextUnavailableReason,
+    actionDictFileName, actionDictStats, result,
     showMonitoringWarning, setShowMonitoringWarning, monitoredLinesCount, totalLinesCount,
     monitoringFactor, preExistingOverloadThreshold,
-    showRecommenderNotice, pendingAnalysisResult, recommenderConfig,
+    pendingAnalysisResult, recommenderConfig,
     handleOpenSettings,
     additionalLinesToCut, committedAdditionalLinesToCut, displayName,
   ]);

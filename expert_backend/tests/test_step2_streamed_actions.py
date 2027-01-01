@@ -77,7 +77,7 @@ def _run(svc, entries: dict, stream: bool = True, library=True) -> list[dict]:
 
 
 def _untimed(event: dict) -> dict:
-    return {k: v for k, v in event.items() if not k.endswith("_time")}
+    return {k: v for k, v in event.items() if not k.endswith("_time") and k != "seed"}
 
 
 def _of(events: list[dict], kind: str) -> list[dict]:
@@ -259,3 +259,31 @@ def test_an_environment_that_would_answer_otherwise_does_not(study, change):
 
 def test_no_study_no_environment():
     assert RecommenderService()._study_env() is None
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_what_a_random_model_draws_from_is_told_and_can_be_given(svc, stream):
+    """The interaction log keeps the seed: with it, a session plays again alike."""
+    entries = {"disco_A": _entry(0.9)}
+    given = []
+
+    def discover(context, recommender=None, params=None, **_):
+        given.append(params["seed"])
+        return _discovery(entries)
+
+    def steps(*args, **kwargs):
+        yield from ()
+        return discover(*args, **kwargs)
+
+    def seed_of(**request):
+        svc._last_result = None
+        with patch(f"{MODULE}.iter_analysis_step2_discovery", steps), \
+             patch(f"{MODULE}.run_analysis_step2_discovery", discover):
+            result, = _of(list(svc.run_analysis_step2(**ARGS, stream_actions=stream, **request)), "result")
+        assert result["seed"] == given[-1]
+        return result["seed"]
+
+    assert seed_of(seed=7) == 7
+    assert seed_of(seed=0) == 0
+    drawn = {seed_of() for _ in range(3)}
+    assert len(drawn) == 3 and all(0 <= seed < 2**32 for seed in drawn)

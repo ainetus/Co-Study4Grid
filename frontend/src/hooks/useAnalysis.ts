@@ -10,6 +10,7 @@ import type { ActionDetail, AnalysisResult, TabId } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
 import { parseNdjsonStream } from '../utils/ndjsonStream';
 import { notifications, notifyError, notifyInfo } from '../utils/notifications';
+import { recordStreamPart } from '../utils/serverAnswers';
 import {
   mergeDisplayedSuggestions, settleDisplayedSuggestions, stampSuggestions,
   type AssessmentProgress, type PendingSuggestion,
@@ -279,8 +280,10 @@ export function useAnalysis(): AnalysisState {
       // Echoed into analysis_step2_completed.
       let step2PdfUrl: string | null = null;
       let step2Result: (Partial<AnalysisResult> & { action_ids: string[] }) | null = null;
+      let wallClockTime: number | undefined;
       for await (const raw of parseNdjsonStream(response2, { signal: controller.signal })) {
-        const event = raw as Partial<AnalysisResult> & { type?: string };
+        const event = raw as Partial<AnalysisResult> & { type?: string; action_id?: string };
+        if (event.type) recordStreamPart('run-analysis-step2', event.type, event.action_id);
         if (event.type === 'pdf') {
           step2PdfUrl = event.pdf_url ?? null;
           setResult((p: AnalysisResult | null) => ({
@@ -342,7 +345,7 @@ export function useAnalysis(): AnalysisState {
             event.active_model || 'expert');
           run.markSuggested(Object.keys(actionsWithFlags));
           step2Result = { ...event, action_ids: Object.keys(actionsWithFlags) };
-          const wallClockTime = (performance.now() - wallClockStart) / 1000;
+          wallClockTime = (performance.now() - wallClockStart) / 1000;
           const complete: AnalysisResult = {
             ...(event as AnalysisResult),
             actions: actionsWithFlags,
@@ -366,7 +369,16 @@ export function useAnalysis(): AnalysisState {
         if (runRef.current === run) setInfoMessage(cancelledMessage(run));
         return;
       }
-      // Replay contract (docs/features/interaction-logging.md).
+      // Replay contract (docs/features/interaction-logging.md). The times
+      // are the ones the feed and the overflow graph read.
+      const times = {
+        overflow_graph_time: step2Result?.overflow_graph_time,
+        action_prediction_time: step2Result?.action_prediction_time,
+        assessment_time: step2Result?.assessment_time,
+        step1_time: step2Result?.step1_time,
+        enrichment_time: step2Result?.enrichment_time,
+        wall_clock_time: wallClockTime,
+      };
       interactionLogger.recordCompletion('analysis_step2_completed', step2CorrId, {
         n_actions: step2Result?.action_ids.length ?? 0,
         action_ids: step2Result?.action_ids ?? [],
@@ -375,6 +387,8 @@ export function useAnalysis(): AnalysisState {
         pdf_url: step2Result?.pdf_url ?? step2PdfUrl,
         active_model: step2Result?.active_model ?? null,
         compute_overflow_graph: step2Result?.compute_overflow_graph ?? null,
+        seed: step2Result?.seed ?? null,
+        times,
       }, step2StartTs);
     } catch (err: unknown) {
       // An abort (step-1 request / step-2 fetch) surfaces as a rejection;
@@ -395,20 +409,14 @@ export function useAnalysis(): AnalysisState {
 
   const handleToggleAdditionalLineToCut = useCallback((line: string) => {
     if (!line) return;
-    let willAdd = false;
+    // The state after the toggle, read before it: an updater runs later (twice under StrictMode).
+    interactionLogger.record('additional_line_to_cut_toggled', { line, selected: !additionalLinesToCut.has(line) });
     setAdditionalLinesToCut((prev: Set<string>) => {
       const next = new Set(prev);
-      if (next.has(line)) {
-        next.delete(line);
-        willAdd = false;
-      } else {
-        next.add(line);
-        willAdd = true;
-      }
+      if (!next.delete(line)) next.add(line);
       return next;
     });
-    interactionLogger.record('additional_line_to_cut_toggled', { line, selected: willAdd });
-  }, []);
+  }, [additionalLinesToCut]);
 
   const handleDisplayPrioritizedActions = useCallback((selectedActionIds: Set<string>, setActiveTab?: (tab: TabId) => void) => {
     // During the run, the cards received so far and the actions still to

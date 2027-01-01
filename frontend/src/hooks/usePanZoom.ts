@@ -7,6 +7,8 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type RefObject } from 'react';
 import type { ViewBox } from '../types';
+import { frameOfOwnWindow } from '../utils/ownWindow';
+import { onReplay } from '../utils/replay';
 import { getSmoothPanZoomMode, type PanZoomMode } from '../utils/smoothPanZoom';
 import {
     collectHighlightCss,
@@ -158,7 +160,7 @@ export interface PanZoomOptions {
      * views (zoom buttons, auto-zoom, Inspect) nor for a gesture that ends
      * where it started.
      */
-    onGestureSettled?: (vb: ViewBox) => void;
+    onGestureSettled?: (vb: ViewBox, container: HTMLElement) => void;
 }
 
 export const usePanZoom = (
@@ -174,7 +176,6 @@ export const usePanZoom = (
     const isDragging = useRef(false);
     const startPoint = useRef({ x: 0, y: 0, pendingX: 0, pendingY: 0 });
     const wheelTimerId = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const rafId = useRef<number | null>(null);
     // Cached SVG element ref — avoids querySelector on every event
     const svgElRef = useRef<SVGSVGElement | null>(null);
     const activeRef = useRef(active);
@@ -184,7 +185,6 @@ export const usePanZoom = (
     const ctmCacheRef = useRef<DOMMatrix | null>(null);
 
     // Wheel zoom rAF batching: accumulate scale factor + last cursor position
-    const wheelRafId = useRef<number | null>(null);
     const pendingWheelScale = useRef(1);
     const pendingWheelCursor = useRef({ x: 0, y: 0 });
 
@@ -379,7 +379,7 @@ export const usePanZoom = (
         const start = gestureStartVbRef.current;
         gestureStartVbRef.current = null;
         if (!vb || (start && start.x === vb.x && start.y === vb.y && start.w === vb.w && start.h === vb.h)) return;
-        onGestureSettledRef.current?.({ ...vb });
+        if (svgRef.current) onGestureSettledRef.current?.({ ...vb }, svgRef.current);
     };
 
     // Cache SVG element when container content changes.
@@ -490,6 +490,10 @@ export const usePanZoom = (
             if (ctm) ctmCacheRef.current = ctm;
             return ctm;
         };
+
+        // One change of view per frame drawn, of the window the diagram is in.
+        const dragFrame = frameOfOwnWindow(() => el);
+        const wheelFrame = frameOfOwnWindow(() => el);
 
         // --- Opt-in smooth-pan/zoom (GPU compositing) helpers ---
         // Snapshot the baked viewBox + element size so each gesture frame
@@ -654,6 +658,20 @@ export const usePanZoom = (
             applyViewBox(vb);
         };
 
+        // One frame of the gesture under way, in its mode.
+        const applyFrame = (vb: ViewBox) => {
+            if (modeRef.current === 'canvas') {
+                applyCanvasFrame(vb);
+            } else if (modeRef.current === 'bitmap') {
+                applyBitmapFrame(vb);
+            } else if (modeRef.current === 'gpu') {
+                applyInteractionFrame(vb);
+            } else {
+                viewBoxRef.current = vb;
+                applyViewBox(vb);
+            }
+        };
+
         // Bake the live viewBox back onto the SVG (single repaint at the
         // settled position; applyViewBox clears the transform) and sync
         // React state. Safe to call in the default path — it just commits.
@@ -737,13 +755,11 @@ export const usePanZoom = (
             startGesture();
 
             // Schedule rAF if not already queued
-            if (!wheelRafId.current) {
+            if (!wheelFrame.due) {
                 // Snapshot the CTM before the rAF (while it's still valid)
                 const ctm = getCTM();
 
-                wheelRafId.current = requestAnimationFrame(() => {
-                    wheelRafId.current = null;
-
+                wheelFrame.ask(() => {
                     const vb = viewBoxRef.current;
                     const svg = svgElRef.current;
                     if (!vb || !svg) return;
@@ -772,16 +788,7 @@ export const usePanZoom = (
                         h: vb.h * accumulatedScale,
                     };
 
-                    if (modeRef.current === 'canvas') {
-                        applyCanvasFrame(newVb);
-                    } else if (modeRef.current === 'bitmap') {
-                        applyBitmapFrame(newVb);
-                    } else if (modeRef.current === 'gpu') {
-                        applyInteractionFrame(newVb);
-                    } else {
-                        viewBoxRef.current = newVb;
-                        applyViewBox(newVb);
-                    }
+                    applyFrame(newVb);
                 });
             }
 
@@ -820,12 +827,7 @@ export const usePanZoom = (
             startPoint.current.pendingX = e.clientX;
             startPoint.current.pendingY = e.clientY;
 
-            if (rafId.current) return; // frame already queued
-
-            rafId.current = requestAnimationFrame(() => {
-                rafId.current = null;
-                applyDragDelta();
-            });
+            if (!dragFrame.due) dragFrame.ask(applyDragDelta);
         };
 
         // Apply the cursor travel since the last applied frame.
@@ -856,16 +858,7 @@ export const usePanZoom = (
                 x: vb.x - dx * scale,
                 y: vb.y - dy * scale,
             };
-            if (modeRef.current === 'canvas') {
-                applyCanvasFrame(newVb);
-            } else if (modeRef.current === 'bitmap') {
-                applyBitmapFrame(newVb);
-            } else if (modeRef.current === 'gpu') {
-                applyInteractionFrame(newVb);
-            } else {
-                viewBoxRef.current = newVb;
-                applyViewBox(newVb);
-            }
+            applyFrame(newVb);
         };
 
         // Track the window where mousemove/mouseup are currently bound for
@@ -877,9 +870,8 @@ export const usePanZoom = (
             isDragging.current = false;
             deferredStart = false;
             dragPointerId = null;
-            if (rafId.current) {
-                cancelAnimationFrame(rafId.current);
-                rafId.current = null;
+            if (dragFrame.due) {
+                dragFrame.cancel();
                 // The last coalesced mousemove often arrives in the same task
                 // as the mouseup when frames are slow: apply its travel rather
                 // than dropping the end of the drag.
@@ -934,8 +926,26 @@ export const usePanZoom = (
         el.addEventListener('wheel', handleWheel, { passive: false });
         el.addEventListener('pointerdown', handlePointerDown);
         el.addEventListener('mousedown', handleMouseDown);
+        const stopReplay = onReplay<ViewBox>(el, 'cs4g:set-view', view => {
+            const goesOn = isDragging.current || wheelTimerId.current !== null;
+            gestureStartVbRef.current ??= viewBoxRef.current;
+            // What the gesture still had to apply is in `view`.
+            wheelFrame.cancel();
+            pendingWheelScale.current = 1;
+            dragFrame.cancel();
+            startPoint.current.x = startPoint.current.pendingX;
+            startPoint.current.y = startPoint.current.pendingY;
+            if (interactingRef.current) {
+                applyFrame(view);
+            } else {
+                viewBoxRef.current = view;
+                applyViewBox(view);
+            }
+            if (!goesOn) settleGesture();
+        });
 
         return () => {
+            stopReplay();
             el.removeEventListener('wheel', handleWheel);
             el.removeEventListener('pointerdown', handlePointerDown);
             el.removeEventListener('mousedown', handleMouseDown);
@@ -946,8 +956,8 @@ export const usePanZoom = (
                 activeDragWindow = null;
             }
             if (wheelTimerId.current) clearTimeout(wheelTimerId.current);
-            if (rafId.current) cancelAnimationFrame(rafId.current);
-            if (wheelRafId.current) cancelAnimationFrame(wheelRafId.current);
+            dragFrame.cancel();
+            wheelFrame.cancel();
             // Drop any in-flight smooth-mode transform so a re-bind / tab
             // teardown never leaves a stale transform on the SVG.
             interactingRef.current = false;

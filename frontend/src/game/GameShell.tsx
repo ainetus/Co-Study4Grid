@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import App from '../App';
 import { colors, space, text, radius } from '../styles/tokens';
 import GameConfigScreen from './GameConfigScreen';
@@ -15,7 +15,9 @@ import GameNoveltyToast from './GameNoveltyToast';
 import GameSeatNotice from './GameSeatNotice';
 import GameResults from './GameResults';
 import GameTerminateDialog from './GameTerminateDialog';
+import type { GameSessionConfig } from './types';
 import { useGameSession } from './useGameSession';
+import { onReplay } from '../utils/replay';
 
 /** Best (lowest) resulting loading among the player's chosen actions. */
 function bestRho(rhos: (number | null)[]): number | null {
@@ -30,6 +32,8 @@ function bestRho(rhos: (number | null)[]): number | null {
  */
 export default function GameShell() {
   const game = useGameSession();
+  const { startSession } = game;
+  useEffect(() => onReplay<GameSessionConfig>(window, 'cs4g:start-game', startSession), [startSession]);
   // The study the Terminate confirmation was opened on. It follows that study
   // only: the timer moving the session on, a quit or the end of the session
   // all close it (reset while rendering — no stale dialog on a later session

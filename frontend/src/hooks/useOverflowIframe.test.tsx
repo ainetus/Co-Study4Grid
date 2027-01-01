@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useOverflowIframe } from './useOverflowIframe';
+import { interactionLogger } from '../utils/interactionLogger';
 import type { OverflowPin } from '../utils/svg/overflowPinPayload';
 
 /** Window-like stub backed by a real EventTarget so we can dispatch
@@ -56,6 +57,20 @@ describe('useOverflowIframe', () => {
             expect.objectContaining({ type: 'cs4g:pins', visible: true, pins: [] }),
             '*',
         );
+    });
+
+    it('logs when the viewer was there, and the title it showed: a file name dated to the minute', () => {
+        interactionLogger.clear();
+        renderHook(() => useOverflowIframe(noopArgs));
+        act(() => {
+            window.dispatchEvent(new MessageEvent('message', {
+                data: { type: 'cs4g:overlay-ready', title: 'overflow_2026-12-31_17-25.html' },
+            }));
+        });
+        expect(interactionLogger.getLog().map(({ type, details }) => ({ type, details }))).toEqual([{
+            type: 'server_answered',
+            details: { request: 'results/pdf', n: 1, ok: true, title: 'overflow_2026-12-31_17-25.html' },
+        }]);
     });
 
     it('listens on detachedWindow too so the handshake from a popup-mounted iframe is received (regression)', () => {

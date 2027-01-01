@@ -130,7 +130,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
             }
             const actionId = `user_topo_${voltageLevelId}_${Date.now()}`;
             interactionLogger.record('sld_topology_simulated', {
-                voltage_level_id: voltageLevelId, switches, source: 'game_lever',
+                action_id: actionId, voltage_level_id: voltageLevelId, switches, source: 'game_lever',
             });
             try {
                 await simulateToCard({ actionId, actionContent: { switches }, voltageLevelId }, 'user');
@@ -256,6 +256,7 @@ export function useManualSimulation(params: ManualSimulationParams): ManualSimul
         if (Object.keys(gensP).length > 0) actionContent.gens_p = gensP;
         if (Object.keys(loadsP).length > 0) actionContent.loads_p = loadsP;
         interactionLogger.record('sld_topology_simulated', {
+            action_id: actionId,
             voltage_level_id: vlName,
             switches,
             injections,

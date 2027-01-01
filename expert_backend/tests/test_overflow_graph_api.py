@@ -95,6 +95,11 @@ def test_layers_keep_their_members() -> None:
     assert layers["color:coral"]["section"] == "Flow redispatch values"
 
 
+def test_the_order_is_the_graphs_own_whatever_the_process_wrote() -> None:
+    backwards = {**MODEL, "nodes": MODEL["nodes"][::-1], "edges": MODEL["edges"][::-1]}
+    assert overflow_graph_payload(_html(backwards)) == overflow_graph_payload(_html())
+
+
 def test_no_model_no_graph() -> None:
     assert overflow_graph_payload("<html><body></body></html>") is None
 

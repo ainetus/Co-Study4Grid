@@ -282,11 +282,11 @@ overflow-pin filters at once.
 | `sld_edit_mode_toggled` | `enabled` | |
 | `sld_switch_toggled` | `equipment_id` | |
 | `sld_maneuver_removed` | `equipment_ids` | |
-| `sld_maneuver_focused` | `equipment_id` | |
+| `sld_maneuver_focused` | `equipment_id` (`null`: the focused row clicked again) | |
 | `sld_edit_reset` | — | |
 | `sld_injection_staged` | `equipment_id`, `kind`, `target_mw` | |
 | `sld_injection_removed` | `equipment_id` | |
-| `sld_topology_simulated` | `voltage_level_id`, `switches` | `combined_with`, `injections` |
+| `sld_topology_simulated` | `voltage_level_id`, `switches` | `combined_with`, `injections`, `action_id`, `source` |
 
 All eight `sld_*` edit events are declared in the `InteractionType`
 union (`frontend/src/types.ts`) and mirrored in the conformance contract

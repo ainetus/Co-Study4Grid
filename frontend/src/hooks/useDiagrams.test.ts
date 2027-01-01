@@ -8,8 +8,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useContingencyPinsArrival, useDiagrams, computeKnownItemsSet } from './useDiagrams';
-import type { ActionDetail, ActionTopology, MetadataIndex, NodeMeta, EdgeMeta, SldTab, TabId } from '../types';
+import type { ActionDetail, ActionTopology, DiagramData, MetadataIndex, NodeMeta, EdgeMeta, SldTab, TabId } from '../types';
 import { interactionLogger } from '../utils/interactionLogger';
+import { appMachine } from '../utils/screens';
 
 const makeIndex = (nodes: string[], edges: string[]): MetadataIndex => ({
     nodesByEquipmentId: new Map<string, NodeMeta>(
@@ -272,6 +273,20 @@ describe('useDiagrams — interaction logging', () => {
 
         const log = interactionLogger.getLog();
         expect(log.some(e => e.type === 'action_selected' && e.details.action_id === 'act_2')).toBe(true);
+    });
+
+    it('logs action_deselected when the selected action is closed', async () => {
+        const { result } = renderHook(() => useDiagrams([], [], []));
+        act(() => { result.current.setSelectedActionId('act_1'); });
+        interactionLogger.clear();
+
+        await act(async () => {
+            await result.current.handleActionSelect(null, null, '', 0, vi.fn(), vi.fn());
+        });
+
+        expect(interactionLogger.getLog().map(e => [e.type, e.details]))
+            .toEqual([['action_deselected', { previous_action_id: 'act_1' }]]);
+        expect(result.current.selectedActionId).toBeNull();
     });
 
     it('does not log action_selected when actionId is null', async () => {
@@ -1542,5 +1557,24 @@ describe('useDiagrams — resetViewDefaults (a new study)', () => {
         });
         expect(typeof log[0].details.theme).toBe('string');
         expect(typeof log[0].details.pan_zoom_mode).toBe('string');
+        // What it is seen in: the windows, the machine.
+        expect(log[0].details).toMatchObject({
+            tables_beside_app: true, other_screen: false, kept: {}, windows: [],
+            machine: appMachine(),
+        });
+    });
+
+    it('puts out the glow of a tab the study before had not visited', () => {
+        const { result } = renderHook(() => useDiagrams([], [], [], undefined, false, false));
+        act(() => {
+            result.current.setActiveTab('context');
+            result.current.setN1Pending(true);
+            result.current.setN1Diagram({ svg: '<svg/>', metadata: null } as unknown as DiagramData);
+        });
+        expect(result.current.n1Attention).toBe(true);
+
+        act(() => result.current.resetViewDefaults({ sidebarCollapsed: false, detachedTabs: [] }));
+
+        expect(result.current.n1Attention).toBe(false);
     });
 });

@@ -155,6 +155,8 @@ export default function GameHintsPanel({ study }: GameHintsPanelProps) {
             study_id: study.id,
             levers: stats.levers.map((l) => l.signature),
             total_retentions: stats.total_retentions,
+            // As shown: the shared base goes on filling up.
+            shown: stats.levers,
           });
         }
         setLevers(stats.levers);

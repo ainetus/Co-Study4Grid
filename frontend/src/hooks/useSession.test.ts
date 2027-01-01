@@ -454,7 +454,7 @@ describe('useSession — handleRestoreSession', () => {
         const log = interactionLogger.getLog();
         const reloaded = log.find(e => e.type === 'session_reloaded');
         expect(reloaded).toBeDefined();
-        expect(reloaded!.details).toEqual({ session_name: 'session_reload_42' });
+        expect(reloaded!.details).toEqual({ session_name: 'session_reload_42', output_folder: '/tmp/output' });
     });
 
     it('brings the session\'s interaction log back, its history going on from the reload', async () => {

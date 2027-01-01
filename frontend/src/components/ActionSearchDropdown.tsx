@@ -165,6 +165,7 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
             <div style={{ padding: '8px' }}>
                 <input
                     ref={searchInputRef}
+                    data-testid="manual-selection-search"
                     type="text"
                     placeholder="Search action by name, ID or description..."
                     value={searchQuery}
@@ -192,7 +193,7 @@ const ActionSearchDropdown: React.FC<ActionSearchDropdownProps> = ({
                     {error}
                 </div>
             )}
-            <div style={listStyle}>
+            <div data-testid="manual-selection-list" style={listStyle}>
                 {loadingActions ? (
                     <div style={{ padding: '10px', textAlign: 'center', color: colors.textTertiary, fontSize: '13px' }}>
                         Loading actions...

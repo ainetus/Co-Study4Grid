@@ -57,7 +57,8 @@ class TestInjectOverlay:
         out = inject_overlay(_BASE_HTML)
         assert "cs4g:pins" in out
         assert "cs4g:pin-clicked" in out
-        assert "cs4g:overlay-ready" in out
+        # With the title on screen: a file name dated to the minute, that the interaction log keeps.
+        assert "{ type: 'cs4g:overlay-ready', title: document.title }" in out
 
 
 class TestDarkTheme:

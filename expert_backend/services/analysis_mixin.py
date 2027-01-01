@@ -25,6 +25,7 @@ pst_tap_info callable).
 from collections.abc import Callable, Generator, Iterator
 import logging
 import os
+import random
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -510,6 +511,7 @@ class AnalysisMixin(_Base):
         monitor_deselected: bool = False,
         additional_lines_to_cut: list[str] | None = None,
         stream_actions: bool = False,
+        seed: int | None = None,
     ) -> Iterator[Any]:
         """Step 2 — overflow graph + model-aware action discovery,
         streaming ``pdf`` then ``result`` NDJSON events.
@@ -519,6 +521,9 @@ class AnalysisMixin(_Base):
         event per prioritized action, as soon as it is assessed: its card as the
         ``result`` event will carry it, and how many are done. The ``result``
         event is the same either way.
+
+        ``seed`` is what a random model draws from — drawn when absent, and
+        returned in the ``result`` event: with it, a session plays again alike.
 
         The recommender is built from the registry
         (``expert_backend.recommenders``) using the active model set by
@@ -565,6 +570,7 @@ class AnalysisMixin(_Base):
         except KeyError as exc:
             yield {"type": "error", "message": str(exc)}
             return
+        self._step2_seed = random.randrange(2**32) if seed is None else seed
 
         # OR (not AND): a model that declares `requires_overflow_graph=True`
         # always runs the graph step, even if the client somehow sent
@@ -710,6 +716,7 @@ class AnalysisMixin(_Base):
                 "structural_antennas": results.get("structural_antennas") or [],
                 "lines_we_care_about": list(lines_we_care_about) if lines_we_care_about is not None else None,
                 "active_model": recommender.name,
+                "seed": self._step2_seed,
                 "compute_overflow_graph": needs_graph,
                 "message": "Analysis completed",
                 "dc_fallback": False,
@@ -777,9 +784,8 @@ class AnalysisMixin(_Base):
                 self._dict_action.pop(action_id, None)
         return action_id, as_suggestion(simulated)
 
-    @staticmethod
-    def _discovery_params() -> dict:
-        return {"n_prioritized_actions": config.N_PRIORITIZED_ACTIONS}
+    def _discovery_params(self) -> dict:
+        return {"n_prioritized_actions": config.N_PRIORITIZED_ACTIONS, "seed": getattr(self, "_step2_seed", None)}
 
     def _stream_step2_discovery(
         self, context: dict, recommender, enriched: dict,

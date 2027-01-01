@@ -1116,7 +1116,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
 
             {/* Fixed-position tooltip rendered outside any overflow context */}
             {tooltip && createPortal(
-                <div style={{
+                <div data-hover-card style={{
                     position: 'fixed',
                     top: tooltip.y,
                     left: tooltip.x,
