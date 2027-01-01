@@ -99,6 +99,17 @@ frontend/
     │   │                           # helper (the card first, then the action's
     │   │                           # diagram from its patch), plus the shared
     │   │                           # SLD-edit state
+    │   ├── useCombinationEstimate.ts # The selected actions of Combine Actions
+    │   │                           # estimated together, asked once the
+    │   │                           # selection rests; answers kept by question
+    │   │                           # (contingency, analysis, each action as
+    │   │                           # simulated now — combinations.simulatedAs)
+    │   ├── useOutdatedCombinations.ts # The analysis' pairs asked again, one
+    │   │                           # after the other, once an action of theirs
+    │   │                           # was simulated at another MW or tap
+    │   ├── useTypedMw.ts           # The MW typed in the rows of Combine
+    │   │                           # Actions: that of a selected action is
+    │   │                           # simulated alone once the typing rests
     │   ├── useLeverInteraction.ts  # Game-Mode beginner-assistance wiring:
     │   │                           # registers the gameBridge lever handler —
     │   │                           # single-click locate+inspect (VL resolve +
@@ -309,8 +320,6 @@ frontend/
     │   │                               # Manual Selection modal, Combine
     │   │                               # Actions modal and the Overflow
     │   │                               # Analysis iframe all read from.
-    │   ├── ActionTypeFilterChips.tsx   # Legacy chip row — kept for the
-    │   │                               # Explore Pairs surface (PR #109)
     │   ├── NoticesPanel.tsx,           # Sidebar-header pill that opens an
     │   │                               # inline panel listing every active
     │   │                               # notice (action-dict, monitoring
@@ -356,7 +365,10 @@ frontend/
     │   │                           # goes to, named as their tabs
     │   ├── FlowsTable.tsx,         # Its three views, each a `TableSpec`
     │   ├── InjectionsTable.tsx,    # (utils/branchTable, injectionTable,
-    │   ├── ConsignationsTable.tsx  # consignationTable) + its cells
+    │   ├── ConsignationsTable.tsx  # consignationTable) + its cells. Flows reads
+    │   │                           # in the colours of the map's Loading % view:
+    │   │                           # the figures in full, the row in pastel
+    │   │                           # (`rowClass` → `.is-loading-<step>`, App.css)
     │   ├── DataTable.tsx           # The table they share: a toolbar (row count,
     │   │                           # sum, options, Reset filters, Export CSV) over
     │   │                           # sortable columns, each with its filter under
@@ -369,13 +381,21 @@ frontend/
     │   │                           # constraints an action resolves, the others
     │   │                           # before → after on hover (card + Compare;
     │   │                           # utils/loadingEvolution.priorConstraints)
-    │   ├── CombinedActionsModal.tsx, ComputedPairsTable.tsx,
-    │   ├── ExplorePairsTab.tsx        # Explore Pairs tab: editable MW
-    │   │                           # setpoint for injection rows (LS,
-    │   │                           # curtailment, redispatch) — local
-    │   │                           # editMw state, per-row input with
-    │   │                           # type-aware bounds, threaded to
-    │   │                           # onSimulateSingle as targetMw
+    │   ├── CombinedActionsModal.tsx # Combine Actions: the selection, the
+    │   │                           # simulations, the shared filter, over two
+    │   │                           # tabs (docs/features/combined-actions.md)
+    │   ├── ComputedPairsTable.tsx  # Computed Combinations: the analysis' pairs,
+    │   │                           # then the combinations simulated since
+    │   ├── ExplorePairsTab.tsx     # Explore Combinations: the scored actions, a
+    │   │                           # click selects one, any number of them; an MW
+    │   │                           # field on the injection rows (LS, curtailment,
+    │   │                           # redispatch), its text held by useTypedMw
+    │   ├── CombinationCard.tsx     # What the selected actions do together: the
+    │   │                           # estimate, on its own, or why there is none,
+    │   │                           # and Simulate Combined → its result
+    │   ├── SetpointEditor.tsx      # The MW / tap field of an action card with
+    │   │                           # Re-simulate; the value alone on the card of a
+    │   │                           # combination of which several actions set one
     │   ├── DetachableTabHost.tsx, ErrorBoundary.tsx,
     │   ├── MemoizedSvgContainer.tsx, SldOverlay.tsx,
     │   ├── SldEditPanel.tsx        # Interactive maneuver list under
@@ -383,7 +403,8 @@ frontend/
     │   │                           # injection retunes, focus on row
     │   │                           # click, ✕ per row, checkbox +
     │   │                           # Remove selected (N), Reset,
-    │   │                           # Simulate action. Mirrors
+    │   │                           # Simulate action; names the action it is
+    │   │                           # made on. Mirrors
     │   │                           # manoeuvre_ihm's seq_delete /
     │   │                           # seq_delete_many. See
     │   │                           # docs/features/sld-topology-edit.md.
@@ -437,7 +458,8 @@ frontend/
         │   ├── fitRect.ts             # - svgBoost: dynamic font/radius scale for big grids
         │   ├── deltaVisuals.ts        # - fitRect: bounding-box auto-zoom
         │   ├── loadingVisuals.ts      #   (+ loadingVisuals: Loading % view —
-        │   │                          #   colour scale, % / Δ% labels, and
+        │   │                          #   colour scale (loadingStep: the Flows
+        │   │                          #   table's too), % / Δ% labels, and
         │   │                          #   resetFlowVisuals for SVG clones)
         │   ├── branchLabels.ts        #   (+ branchLabels: BranchLabelLayer's
         │   │                          #   geometry read, per-view texts, label
@@ -497,7 +519,22 @@ frontend/
         │                              # antenna aggregates, recommender 0.3.4+): MW
         │                              # totals the editors show / send (the backend
         │                              # spreads them pro rata) + an aggregate's
-        │                              # content from the score params
+        │                              # content from the score params; what the MW
+        │                              # field of a scored action holds (scoredMwKind /
+        │                              # currentMw / typedMw)
+        ├── combinations.ts            # Actions applied together, each as its card has
+        │                              # it: ids (combinedId / combinedParts), what to
+        │                              # send with a request (topologiesOf), the one
+        │                              # action a combination's MW / tap is set on
+        │                              # (setpointOwner), what still holds once an
+        │                              # action changed (stillHolds, simulatedAs,
+        │                              # outdatedBy). Every simulation or estimate of
+        │                              # several actions goes through topologiesOf
+        ├── simulatedDetail.ts         # detailOfSimulation: a simulation → ActionDetail,
+        │                              # for every path that adds or updates a card
+        ├── suggestionMerge.ts         # Suggestions joining the displayed ones, one by
+        │                              # one or together; the pairs that hold another
+        │                              # version of an operator's action asked again
         ├── overloadHighlights.ts      # N-1 overload classification
         ├── popoverPlacement.ts        # Pin-popover positioning
         ├── voltageFilter.ts           # The kV filter's rule in one place: vlInRangeTest /
@@ -641,7 +678,7 @@ silently (the `redispatch_details` save-drop bug).
    stored as `diagrams.actionDiagram`.
 6. **Session save**: `buildSessionResult()` in
    `utils/sessionUtils.ts` serializes EVERYTHING (paths, settings,
-   contingency, action statuses, combined pairs, interaction log).
+   contingency, action statuses, combinations, interaction log).
    `api.saveSession()` writes to disk. See `docs/features/save-results.md`.
 
 ## State reset & confirmation dialogs

@@ -6,7 +6,7 @@ Three tables open as **table windows** (`components/FloatingWindow.tsx`):
 |---|---|---|
 | The **state tables** (`StateTableWindow`) — every branch and every injection of the Context, N, N-1 or after-action state ([`state-tables.md`](state-tables.md)) | the ▤ pictogram of a tab, or of an action card | `costudy4grid_state_table` |
 | **Manual Selection**, once the analysis has scored actions (`ActionSearchDropdown`, `wide`) — the score tables per action type | *+ Manual Selection* | `costudy4grid_manual_selection` / `manual_selection` |
-| **Combine Actions** (`CombinedActionsModal`) — Computed / Explore Pairs | *++ Combine* | `costudy4grid_combine` / `combine` |
+| **Combine Actions** (`CombinedActionsModal`) — Computed / Explore Combinations | *++ Combine* | `costudy4grid_combine` / `combine` |
 
 The plain catalogue search of *+ Manual Selection* (before an analysis: type
 an id, Enter) stays a dropdown under the button, closed by a click outside.
@@ -40,8 +40,8 @@ follows a state table from one state to the next (`Co-Study4Grid — Contingency
 (N-1) — table`).
 
 Whatever the window's size, the table inside takes its whole height —
-Combine's Computed Pairs table and Explore Pairs list included (the list
-beside the selection chips and the Estimate / Simulate buttons); a short
+Combine's Computed Combinations table and Explore Combinations list included
+(the list between the selection chips and the card of the combination); a short
 window keeps a few rows in sight and scrolls the rest.
 
 **Else floating over the network visualisation.** With the app filling its

@@ -96,11 +96,12 @@ Grouped by domain. Each item lists the primary React source file(s)
 - **Zoom-tier LOD** — per-tier CSS classes hide text-heavy elements at overview zoom — `App.css`
 
 #### Combined Actions Modal
-- **Pair selection** (checkbox, max 2) — `components/CombinedActionsModal.tsx`
-- **Superposition computation** (estimate max rho without simulation) — `/api/compute-superposition`
-- **`ComputedPairsTable`** component for pre-computed pairs — `components/ComputedPairsTable.tsx`
+- **Selection** (a click on a row, any number of actions) — `components/CombinedActionsModal.tsx`
+- **Superposition estimate** (max rho without simulation), made as the actions are selected — `hooks/useCombinationEstimate.ts`, `/api/compute-superposition`
+- **`ComputedPairsTable`** component for the pairs of an analysis, then the combinations simulated since — `components/ComputedPairsTable.tsx`
 - **`ExplorePairsTab`** component for all scored actions — `components/ExplorePairsTab.tsx`
-- **Simulate combined** — full simulation of the pair — `/api/simulate-manual-action`
+- **`CombinationCard`** component for the selected actions together, estimated and simulated — `components/CombinationCard.tsx`
+- **Simulate combined** — full simulation of the combination — `/api/simulate-manual-action`
 
 #### Action Overview Diagram
 - **N-1 NAD with pin overlay** — one pin per prioritized action — `components/ActionOverviewDiagram.tsx`

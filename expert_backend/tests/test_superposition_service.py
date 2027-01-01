@@ -5,514 +5,208 @@
 # SPDX-License-Identifier: MPL-2.0
 # This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study.
 
-import pytest
+"""The estimate of several actions together, as the service makes it: which
+states it starts from, which actions it simulates first, and the pairs that come
+with an analysis. The calculation itself: ``test_superposition.py``; the lines it
+is judged by: ``test_superposition_monitoring_consistency.py``.
+"""
+import dataclasses
+from types import SimpleNamespace
+from unittest.mock import MagicMock, call, patch
+
 import numpy as np
-from unittest.mock import MagicMock, patch
+import pytest
+
 from expert_backend.services.recommender_service import RecommenderService
+from expert_backend.tests.dc_grid import DcAction, DcGrid, DcObservation, open_line, shed, turn_tap
 from expert_op4grid_recommender import config
 
-
-@pytest.fixture
-def recommender():
-    svc = RecommenderService()
-    svc._dict_action = {}
-    svc._last_result = {"prioritized_actions": {}}
-    return svc
+CONTINGENCY = ["LINE5"]
 
 
-def _make_obs(rho_vals, p_or_vals=None):
-    """Create a mock observation with proper numpy arrays."""
-    obs = MagicMock()
-    obs.rho = np.array(rho_vals)
-    if p_or_vals is not None:
-        obs.p_or = np.array(p_or_vals)
-    else:
-        del obs.p_or  # Remove the auto-created MagicMock attribute
-    return obs
+class Study:
+    """A service that has analysed ``CONTINGENCY``: its N and N-1 states, and
+    the actions simulated on it."""
+
+    def __init__(self, *simulated: DcAction) -> None:
+        self.n = DcGrid(
+            6, [(i, (i + 1) % 6, 500.0 + 70 * i) for i in range(6)] + [(0, 3, 400.0), (1, 4, 650.0), (2, 5, 300.0)],
+            [(2, 90.0), (3, 140.0), (4, 60.0), (5, 30.0)], [(0, 200.0), (1, 120.0)])
+        self.n_1 = self.n.with_(open_line(5))
+        self.obs_n, self.obs_n_1 = DcObservation(self.n), DcObservation(self.n_1)
+        self.lines = self.obs_n.name_line.tolist()
+
+        self.service = RecommenderService()
+        self.service._ensure_contingency_state_ready = MagicMock()
+        self.service._get_monitoring_parameters = MagicMock(return_value=(self.lines, set(self.lines)))
+        self.service._get_simulation_env = MagicMock()
+        self.service.simulate_manual_action = MagicMock(side_effect=self._simulate)
+        self.service._analysis_context = {
+            "obs": self.obs_n, "obs_simu_defaut": self.obs_n_1,
+            "lines_overloaded_names": ["LINE6"], "current_lines_defaut": CONTINGENCY,
+        }
+        self.service._last_result = {"prioritized_actions": {a.name: self.entry(a) for a in simulated}}
+        self.known = {a.name: a for a in simulated}
+
+    def entry(self, action: DcAction, contingency: list[str] | None = None) -> dict:
+        return {**action.simulated(self.n_1), "contingency": contingency or CONTINGENCY}
+
+    def _simulate(self, action_id: str, contingency: list[str], action_content: dict | None = None) -> None:
+        self.service._last_result["prioritized_actions"][action_id] = self.entry(self.known[action_id], contingency)
+
+    def truth(self, *actions: DcAction) -> np.ndarray:
+        """The loadings of a simulation of the actions together."""
+        return DcObservation(self.n_1.with_(*actions)).rho
 
 
-def _setup_superposition_env(recommender, actions_dict, dict_action, name_line=None):
-    """Common setup for superposition tests: mock env, variants, observations."""
-    if name_line is None:
-        name_line = ["LINE1"]
-
-    recommender._last_result["prioritized_actions"] = actions_dict
-    recommender._dict_action = dict_action
-    recommender._get_simulation_env = MagicMock()
-    recommender._get_n_variant = MagicMock(return_value="N")
-    recommender._get_contingency_variant = MagicMock(return_value="N-1")
-
-    env = recommender._get_simulation_env.return_value
-    env.name_line = name_line
-
-    n_lines = len(name_line)
-    obs_n1 = _make_obs([1.1] * n_lines, [100.0] * n_lines)
-    obs_n = _make_obs([0.8] * n_lines, [80.0] * n_lines)
-    env.get_obs.side_effect = [obs_n1, obs_n]
-    env.network_manager.network.get_working_variant_id.return_value = "ORIG"
-
-    # Ensure config attributes used in compute_superposition are real numbers
+@pytest.fixture(autouse=True)
+def monitoring_settings():
     config.MONITORING_FACTOR_THERMAL_LIMITS = 0.95
     config.PRE_EXISTING_OVERLOAD_WORSENING_THRESHOLD = 0.02
 
-    return env
-
-
-def test_compute_superposition_on_demand(recommender):
-    """Verify on-demand superposition returns betas and max_rho."""
-    aid1, aid2 = "act1", "act2"
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.9], [85.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    _setup_superposition_env(recommender, actions, {})
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {
-            "betas": [0.5, 0.5],
-            "p_or_combined": [100.0]
-        }
-
-        result = recommender.compute_superposition(aid1, aid2, "contingency")
-
-        assert "betas" in result
-        assert result["max_rho"] is not None
-        assert result["is_estimated"] is True
-
-
-def test_compute_superposition_triggers_simulation(recommender):
-    """When one action is missing from results, simulate_manual_action is called."""
-    aid1, aid2 = "act1", "act2"
-    obs1 = _make_obs([0.9], [90.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-    }
-    da = {aid2: {"content": "content2", "description_unitaire": "Desc 2"}}
-
-    def mock_simulate(aid, cont):
-        recommender._last_result["prioritized_actions"][aid] = {
-            "action": MagicMock(),
-            "observation": _make_obs([0.9], [85.0]),
-        }
-
-    recommender.simulate_manual_action = MagicMock(side_effect=mock_simulate)
-    _setup_superposition_env(recommender, actions, da)
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {"betas": [0.5, 0.5]}
-        result = recommender.compute_superposition(aid1, aid2, "contingency")
-
-        recommender.simulate_manual_action.assert_called_with(aid2, ["contingency"])
-        assert "betas" in result
-
-
-def test_compute_superposition_passes_pst_flag_for_pst_action(recommender):
-    """When one action is a PST tap action, act1_is_pst must be True so the
-    library uses flow-based no-op detection instead of line-status comparison."""
-    pst_id = "pst_tap_.ARKA_TD_661_inc2"
-    other_id = "reco_LINE_A"
-
-    obs_pst = _make_obs([0.9], [95.0])
-    obs_other = _make_obs([0.85], [90.0])
-    actions = {
-        pst_id: {"action": MagicMock(), "observation": obs_pst},
-        other_id: {"action": MagicMock(), "observation": obs_other},
-    }
-    da = {
-        pst_id: {"content": {"pst_tap": {".ARKA TD 661": 32}}, "description_unitaire": "Variation de slot"},
-        other_id: {"content": {"set_bus": {"lines_or_bus": {"LINE_A": 2}}}, "description_unitaire": "Reconnect LINE_A"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {"betas": [0.6, 0.4]}
-        recommender.compute_superposition(pst_id, other_id, "contingency")
-
-        call_kwargs = mock_combine.call_args
-        assert call_kwargs.kwargs.get("act1_is_pst") is True, "act1_is_pst should be True for PST action"
-        assert call_kwargs.kwargs.get("act2_is_pst") is False, "act2_is_pst should be False for non-PST action"
-
-
-def test_compute_superposition_pst_flag_true_when_pst_is_second(recommender):
-    """When PST action is the second argument, act2_is_pst should be True."""
-    other_id = "reco_LINE_A"
-    pst_id = "pst_tap_.ARKA_TD_661_inc2"
-
-    obs_other = _make_obs([0.85], [90.0])
-    obs_pst = _make_obs([0.9], [95.0])
-    actions = {
-        other_id: {"action": MagicMock(), "observation": obs_other},
-        pst_id: {"action": MagicMock(), "observation": obs_pst},
-    }
-    da = {
-        other_id: {"content": {"set_bus": {"lines_or_bus": {"LINE_A": 2}}}, "description_unitaire": "Reconnect"},
-        pst_id: {"content": {"pst_tap": {".ARKA TD 661": 32}}, "description_unitaire": "Variation de slot"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {"betas": [0.5, 0.5]}
-        recommender.compute_superposition(other_id, pst_id, "contingency")
-
-        call_kwargs = mock_combine.call_args
-        assert call_kwargs.kwargs.get("act1_is_pst") is False, "act1_is_pst should be False for non-PST action"
-        assert call_kwargs.kwargs.get("act2_is_pst") is True, "act2_is_pst should be True for PST action"
-
-
-def test_compute_superposition_pst_flag_false_for_non_pst(recommender):
-    """Non-PST actions should have act_is_pst=False."""
-    aid1, aid2 = "reco_LINE_A", "reco_LINE_B"
-
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.85], [85.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    da = {
-        aid1: {"content": {"set_bus": {"lines_or_bus": {"LINE_A": 2}}}, "description_unitaire": "Reconnect"},
-        aid2: {"content": {"set_bus": {"lines_or_bus": {"LINE_B": 2}}}, "description_unitaire": "Reconnect"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {"betas": [0.5, 0.5]}
-        recommender.compute_superposition(aid1, aid2, "contingency")
-
-        call_kwargs = mock_combine.call_args
-        assert call_kwargs.kwargs.get("act1_is_pst") is False
-        assert call_kwargs.kwargs.get("act2_is_pst") is False
-
-
-def test_pst_fallback_line_idxs_used_when_identify_returns_empty(recommender):
-    """When _identify_action_elements returns empty for a PST action, the
-    fallback should find the line index from the pst_tap content."""
-    pst_id = "pst_tap_.ARKA_TD_661_inc2"
-    other_id = "reco_LINE_B"
-
-    obs_pst = _make_obs([0.9], [95.0])
-    obs_other = _make_obs([0.85], [90.0])
-    actions = {
-        pst_id: {"action": MagicMock(), "observation": obs_pst},
-        other_id: {"action": MagicMock(), "observation": obs_other},
-    }
-    da = {
-        pst_id: {"content": {"pst_tap": {".ARKA TD 661": 32}}, "description_unitaire": "Variation de slot"},
-        other_id: {"content": {"set_bus": {"lines_or_bus": {"LINE_B": 2}}}, "description_unitaire": "Reconnect"},
-    }
-    _setup_superposition_env(recommender, actions, da, name_line=[".ARKA TD 661", "LINE_B"])
-
-    # _identify_action_elements returns empty for PST, non-empty for other
-    def side_effect(act_obj, aid, dict_action, classifier, env):
-        if aid == pst_id:
-            return ([], [])  # PST actions often return empty
-        return ([1], [])  # LINE_B at index 1
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', side_effect=side_effect), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-
-        mock_combine.return_value = {"betas": [0.6, 0.4]}
-        recommender.compute_superposition(pst_id, other_id, "contingency")
-
-        call_kwargs = mock_combine.call_args
-        # Fallback should have found index 0 (.ARKA TD 661) for the PST action
-        assert call_kwargs.kwargs.get("act1_line_idxs") == [0]
-        assert call_kwargs.kwargs.get("act1_is_pst") is True
-
-
-def test_dict_action_merge_preserves_original_keys(recommender):
-    """After re-simulation, _dict_action entry must retain original keys
-    from the library while updating observation/action/content."""
-
-    original_entry = {
-        "content": {"pst_tap": {".ARKA TD 661": 29}},
-        "description": "PST action",
-        "description_unitaire": "Variation de slot .ARKA TD 661 to 29",
-        "observation": MagicMock(),
-        "action": MagicMock(),
-        "action_topology": {"pst_tap": {".ARKA TD 661": 29}},
-        # Library-specific keys that must survive re-simulation
-        "library_extra_field": "some_value",
-        "action_type_info": {"type": "pst_tap"},
-    }
-
-    svc = RecommenderService()
-    svc._dict_action = {"pst_action_1": dict(original_entry)}
-
-    # Simulate the merge that happens after re-simulation
-    new_data = {
-        "content": {"pst_tap": {".ARKA TD 661": 32}},
-        "observation": MagicMock(),
-        "action": MagicMock(),
-        "action_topology": {"pst_tap": {".ARKA TD 661": 32}},
-    }
-
-    existing = svc._dict_action["pst_action_1"]
-    existing["observation"] = new_data["observation"]
-    existing["action"] = new_data["action"]
-    existing["action_topology"] = new_data["action_topology"]
-    if new_data.get("content"):
-        existing["content"] = new_data["content"]
-
-    result = svc._dict_action["pst_action_1"]
-
-    # Original library keys must still be present
-    assert result["library_extra_field"] == "some_value"
-    assert result["action_type_info"] == {"type": "pst_tap"}
-    # Updated keys should reflect the new values
-    assert result["content"]["pst_tap"][".ARKA TD 661"] == 32
-    assert result["observation"] is new_data["observation"]
-    assert result["action"] is new_data["action"]
-
-
-def test_compute_superposition_reuses_context_obs_simu_defaut(recommender):
-    """Regression: on-demand `compute_superposition` must use the N-1
-    observation captured by step1 (stored on `_analysis_context`) as
-    `obs_start` rather than fetching a fresh `env.get_obs()`.
-
-    Background: step2's `run_analysis_step2_discovery` pre-computes betas
-    using `context["obs_simu_defaut"]`. Grid2Op's
-    `obs.simulate(action, keep_variant=True)` (used by
-    `simulate_manual_action`) can mutate the shared N-1 variant, so a
-    fresh fetch here would see a drifted baseline and produce betas
-    that diverge from the "Computed Pairs" view for the same pair.
-    Reusing the context obs keeps the two paths numerically consistent.
-    """
-    aid1, aid2 = "act1", "act2"
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.9], [85.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    _setup_superposition_env(recommender, actions, {})
-
-    # Simulate what step1 leaves behind: a context carrying the original
-    # N-1 observation. A later fresh `env.get_obs()` would return a
-    # drifted observation (different rho values) — the reuse must pick
-    # the context obs, not the drifted fresh fetch.
-    ctx_obs = _make_obs([1.5], [150.0])
-    recommender._analysis_context = {"obs_simu_defaut": ctx_obs}
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-        mock_combine.return_value = {"betas": [0.5, 0.5], "p_or_combined": [100.0]}
-
-        recommender.compute_superposition(aid1, aid2, "contingency")
-
-        obs_start_passed = mock_combine.call_args.kwargs["obs_start"]
-        assert obs_start_passed is ctx_obs, (
-            "compute_superposition should pass the context's obs_simu_defaut as "
-            "obs_start so betas match the step2 pre-computed values"
-        )
-
-
-def test_compute_superposition_falls_back_to_fresh_fetch_without_context(recommender):
-    """When no analysis context exists (first-time pair estimation with
-    no prior step1), `compute_superposition` must still work by fetching
-    `obs_start` from `env.get_obs()`. This test pins the fallback so the
-    new context-preferred path does not silently break the no-context
-    case.
-    """
-    aid1, aid2 = "act1", "act2"
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.9], [85.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    env = _setup_superposition_env(recommender, actions, {})
-    recommender._analysis_context = None
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-        mock_combine.return_value = {"betas": [0.5, 0.5], "p_or_combined": [100.0]}
-
-        recommender.compute_superposition(aid1, aid2, "contingency")
-
-        assert env.get_obs.call_count == 2, "expected fresh fetch for both N-1 and N in fallback path"
-
-
-def _install_fake_monitoring(recommender, lines, with_limits=None):
-    """Short-circuit `_get_monitoring_parameters` so the test does not
-    rely on the auto-mocked pypowsybl limits chain (which otherwise
-    returns an empty `branches_with_limits` and filters every line out
-    of the care_mask)."""
-    bwl = list(lines if with_limits is None else with_limits)
-    recommender._get_monitoring_parameters = MagicMock(return_value=(list(lines), bwl))
-
-
-def test_compute_superposition_emits_target_max_rho_on_overload_lines(recommender):
-    """`compute_superposition` must return ``target_max_rho`` /
-    ``target_max_rho_line`` scoped to ``lines_overloaded_ids`` — the
-    user-selected overloads the pair is meant to resolve — so the UI
-    can surface the pair's effect on the contingency alongside the
-    global ``max_rho`` (which may land on an off-target line due to
-    linearisation error).
-
-    Regression for "Estimated Max Loading: 81.9% on LOUHAL31PYMON" vs
-    "Actual Max Loading: 52.0% on BOCTOL71N.SE5" — neither line was an
-    originally-overloaded one; target_* fields let the frontend show
-    the effect on the actual overloads.
-    """
-    aid1, aid2 = "act1", "act2"
-    name_line = ["OVERLOAD_TARGET", "FARLINE"]
-    obs_n1 = _make_obs([0.4, 0.5], [40.0, 50.0])
-    obs_n1.name_line = np.array(name_line)
-    obs1 = _make_obs([0.3, 0.6], [30.0, 60.0])
-    obs1.name_line = np.array(name_line)
-    obs2 = _make_obs([0.3, 0.55], [30.0, 55.0])
-    obs2.name_line = np.array(name_line)
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    _setup_superposition_env(recommender, actions, {}, name_line=name_line)
-    _install_fake_monitoring(recommender, name_line)
-    recommender._analysis_context = {
-        "obs_simu_defaut": obs_n1,
-        "lines_overloaded_ids": [0],
-    }
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_sp:
-        # rho_combined at betas=[1.5, 0.5]:
-        #   OVERLOAD_TARGET: |(1-2)*0.4 + 1.5*0.3 + 0.5*0.3|  = 0.20
-        #   FARLINE        : |(1-2)*0.5 + 1.5*0.6 + 0.5*0.55| = 0.675
-        mock_sp.return_value = {"betas": [1.5, 0.5], "p_or_combined": [100.0]}
-        result = recommender.compute_superposition(aid1, aid2, "contingency")
-
-    assert result["target_max_rho_line"] == "OVERLOAD_TARGET"
-    # target_max_rho is scaled by monitoring_factor (0.95):
-    # 0.20 * 0.95 = 0.19
-    assert abs(result["target_max_rho"] - 0.20 * 0.95) < 1e-3
-
-
-def test_compute_superposition_target_max_rho_keys_always_present(recommender):
-    """The target_max_rho / target_max_rho_line fields must always be in
-    the payload so the frontend does not have to branch on their
-    existence — the frontend can detect "no target info" via
-    ``target_max_rho_line == "N/A"``."""
-    aid1, aid2 = "act1", "act2"
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.85], [85.0])
-    actions = {
-        aid1: {"action": MagicMock(), "observation": obs1},
-        aid2: {"action": MagicMock(), "observation": obs2},
-    }
-    _setup_superposition_env(recommender, actions, {})
-    _install_fake_monitoring(recommender, ["LINE1"])
-    recommender._analysis_context = None
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([0], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_sp:
-        mock_sp.return_value = {"betas": [0.5, 0.5], "p_or_combined": [100.0]}
-        result = recommender.compute_superposition(aid1, aid2, "contingency")
-
-    assert "target_max_rho" in result
-    assert "target_max_rho_line" in result
-
-
-def test_superposition_lines_overloaded_reads_context_ids_or_names(recommender):
-    """`_superposition_lines_overloaded` must prefer the step1-populated
-    keys (``lines_overloaded_ids`` and ``lines_overloaded_names``) so the
-    on-demand monitoring set matches what step2's discovery used —
-    previously only the session-reload key ``lines_overloaded`` was
-    consulted, causing fresh-analysis on-demand re-estimation to
-    recompute from ``obs_start`` and drift from the pre-computed view.
-    """
-    name_line = ["L0", "L1", "L2", "L3"]
-    obs_start = _make_obs([0.5, 0.8, 0.99, 1.1])
-
-    # Case 1: step1-populated `lines_overloaded_ids` wins.
-    recommender._analysis_context = {"lines_overloaded_ids": [1, 3]}
-    ids = recommender._superposition_lines_overloaded(
-        obs_start, name_line, {n: i for i, n in enumerate(name_line)},
-        pre_existing_rho={}, lines_we_care_about=set(name_line),
-        branches_with_limits=set(name_line),
-        monitoring_factor=0.95, worsening_threshold=0.02,
-    )
-    assert ids == [1, 3]
-
-    # Case 2: only names present — still resolved via name_to_idx_map.
-    recommender._analysis_context = {"lines_overloaded_names": ["L2", "L3"]}
-    ids = recommender._superposition_lines_overloaded(
-        obs_start, name_line, {n: i for i, n in enumerate(name_line)},
-        pre_existing_rho={}, lines_we_care_about=set(name_line),
-        branches_with_limits=set(name_line),
-        monitoring_factor=0.95, worsening_threshold=0.02,
-    )
-    assert ids == [2, 3]
-
-    # Case 3: session-reload key still honoured for backwards compat.
-    recommender._analysis_context = {"lines_overloaded": ["L0"]}
-    ids = recommender._superposition_lines_overloaded(
-        obs_start, name_line, {n: i for i, n in enumerate(name_line)},
-        pre_existing_rho={}, lines_we_care_about=set(name_line),
-        branches_with_limits=set(name_line),
-        monitoring_factor=0.95, worsening_threshold=0.02,
-    )
-    assert ids == [0]
-
-
-def test_augment_combined_actions_with_target_max_rho_adds_target_fields():
-    """`AnalysisMixin._augment_combined_actions_with_target_max_rho`
-    must add ``target_max_rho`` / ``target_max_rho_line`` to each
-    library-populated pair without touching the existing ``max_rho`` /
-    ``max_rho_line`` — preserves the global-scan new-overload warning
-    while surfacing the pair's effect on the user-selected overloads.
-    """
-    svc = RecommenderService()
-
-    name_line = ["OVERLOAD_TARGET", "FARLINE"]
-    obs_start = _make_obs([0.4, 0.5])
-    obs_start.name_line = np.array(name_line)
-    obs_act1 = _make_obs([0.3, 0.6])
-    obs_act1.name_line = np.array(name_line)
-    obs_act2 = _make_obs([0.3, 0.55])
-    obs_act2.name_line = np.array(name_line)
-
-    pair_id = "act1+act2"
-    results = {
-        "prioritized_actions": {
-            "act1": {"observation": obs_act1},
-            "act2": {"observation": obs_act2},
-        },
-        "combined_actions": {
-            pair_id: {
-                "betas": [1.5, 0.5],
-                "max_rho": 0.64,
-                "max_rho_line": "FARLINE",
-            },
-        },
-    }
-    context = {"obs_simu_defaut": obs_start, "lines_overloaded_ids": [0]}
-
-    config.MONITORING_FACTOR_THERMAL_LIMITS = 0.95
-    svc._augment_combined_actions_with_target_max_rho(results, context)
-
-    pair = results["combined_actions"][pair_id]
-    # Existing fields are preserved.
-    assert pair["max_rho_line"] == "FARLINE"
-    # New target fields are scoped to lines_overloaded_ids = [0] (OVERLOAD_TARGET).
-    assert pair["target_max_rho_line"] == "OVERLOAD_TARGET"
-    # target_max_rho is the OVERLOAD_TARGET rho (0.20) scaled by 0.95.
-    assert abs(pair["target_max_rho"] - 0.20 * 0.95) < 1e-3
-
-
-def test_run_analysis_step2_emits_result_event_after_target_augmentation():
+
+# ---------------------------------------------------------------------------
+# On demand: the actions selected, whatever their number
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("actions", [
+    (open_line(0), shed(1, .5)),
+    (open_line(0), shed(1, .5), turn_tap(7, 0.08)),
+    (open_line(0), open_line(4), shed(1, .5), turn_tap(7, 0.08)),
+])
+def test_the_actions_selected_are_estimated_together(actions):
+    study = Study(*actions)
+    told = study.service.compute_superposition([a.name for a in actions], CONTINGENCY)
+    truth = study.truth(*actions)
+    assert told["action_ids"] == sorted(a.name for a in actions)
+    assert len(told["betas"]) == len(actions)
+    assert told["max_rho"] == pytest.approx(truth.max() * 0.95)
+    assert told["max_rho_line"] == study.lines[truth.argmax()]
+    assert (told["target_max_rho_line"], told["target_max_rho"]) == ("LINE6", pytest.approx(truth[6] * 0.95))
+    study.service.simulate_manual_action.assert_not_called()
+
+
+def test_the_betas_come_in_the_order_of_the_actions_returned():
+    study = Study(open_line(0), shed(1, .5))
+    told = study.service.compute_superposition(["shed_1", "open_0"], CONTINGENCY)
+    by_action = dict(zip(told["action_ids"], told["betas"]))
+    assert by_action["shed_1"] == 1.0 and by_action["open_0"] != 1.0
+
+
+def test_a_combined_id_counts_for_the_actions_it_joins():
+    actions = (open_line(0), shed(1, .5), turn_tap(7, 0.08))
+    study = Study(*actions)
+    told = study.service.compute_superposition(["shed_1+open_0", "tap_7", "shed_1"], CONTINGENCY)
+    assert told["action_ids"] == ["open_0", "shed_1", "tap_7"]
+    assert told["max_rho"] == pytest.approx(study.truth(*actions).max() * 0.95)
+
+
+@pytest.mark.parametrize("selected", [[], ["open_0"], ["open_0", "open_0"], ["open_0", ""]])
+def test_one_action_is_no_combination(selected):
+    with pytest.raises(ValueError, match="at least two different actions"):
+        Study(open_line(0)).service.compute_superposition(selected, CONTINGENCY)
+
+
+def test_an_action_never_simulated_is_simulated_first():
+    study = Study(open_line(0))
+    study.known["shed_1"] = shed(1, .5)
+    told = study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY)
+    study.service.simulate_manual_action.assert_called_once_with("shed_1", CONTINGENCY, action_content=None)
+    assert told["max_rho"] == pytest.approx(study.truth(open_line(0), shed(1, .5)).max() * 0.95)
+
+
+def test_an_action_simulated_on_another_contingency_is_simulated_again():
+    study = Study(open_line(0), shed(1, .5))
+    study.service._last_result["prioritized_actions"]["shed_1"]["contingency"] = ["LINE2"]
+    study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY)
+    study.service.simulate_manual_action.assert_called_once_with("shed_1", CONTINGENCY, action_content=None)
+
+
+@pytest.mark.parametrize("on_its_card, simulated_again", [({"LOAD1": 1.0}, False), ({"LOAD1": 40.0}, True)])
+def test_an_action_is_estimated_at_the_mw_of_its_card(on_its_card, simulated_again):
+    """Regression: after a session reload, or once an analysis has suggested the
+    action again, the simulation known here may be at another MW."""
+    study = Study(open_line(0), shed(1, .5))
+    study.known["shed_1"] = dataclasses.replace(shed(1, .9), at=40.0)
+    card = {"loads_p": on_its_card}
+    told = study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY, {"shed_1": card})
+    calls = study.service.simulate_manual_action.call_args_list
+    assert calls == ([call("shed_1", CONTINGENCY, action_content=card)] if simulated_again else [])
+    truth = study.truth(open_line(0), shed(1, .9 if simulated_again else .5))
+    assert told["max_rho"] == pytest.approx(truth.max() * 0.95)
+
+
+def test_an_mw_that_does_not_converge_alone_is_not_estimated_at_the_former_one():
+    study = Study(open_line(0), shed(1, .5))
+    study.service.simulate_manual_action = MagicMock()
+    told = study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY, {"shed_1": {"loads_p": {"LOAD1": 40.0}}})
+    assert told["error"].startswith("'shed_1' does not converge on its own")
+
+
+def test_an_action_that_does_not_converge_alone_says_why():
+    """Its simulation leaves no result behind."""
+    study = Study(open_line(0))
+    study.service.simulate_manual_action = MagicMock()
+    told = study.service.compute_superposition(["open_0", "x"], CONTINGENCY)
+    assert told == {"action_ids": ["open_0", "x"],
+                    "error": "'x' does not converge on its own: nothing to estimate from."}
+
+
+def test_the_states_are_those_the_simulations_started_from():
+    """Regression: the N-1 state read again from the environment may not be the
+    one the actions were simulated from; the coefficients then drift from those
+    of the pairs of the analysis."""
+    study = Study(open_line(0), shed(1, .5))
+    study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY)
+    study.service._get_simulation_env.assert_not_called()
+    study.service._ensure_contingency_state_ready.assert_called_once_with(CONTINGENCY)
+
+
+def test_without_an_analysis_the_states_are_read_on_their_variants():
+    study = Study(open_line(0), shed(1, .5))
+    study.service._analysis_context = None
+    study.service._get_n_variant = MagicMock(return_value="N")
+    study.service._get_contingency_variant = MagicMock(return_value="N-1")
+    env = study.service._get_simulation_env.return_value
+    network = env.network_manager.network
+    network.get_working_variant_id.return_value = "before"
+    states = {"N": study.obs_n, "N-1": study.obs_n_1}
+    env.get_obs.side_effect = lambda: states[network.set_working_variant.call_args.args[0]]
+
+    told = study.service.compute_superposition(["open_0", "shed_1"], CONTINGENCY)
+
+    assert told["max_rho"] == pytest.approx(study.truth(open_line(0), shed(1, .5)).max() * 0.95)
+    assert network.set_working_variant.call_args.args == ("before",)
+
+
+# ---------------------------------------------------------------------------
+# With an analysis: every pair of its actions
+# ---------------------------------------------------------------------------
+
+def test_the_pairs_of_an_analysis_are_those_estimated_on_demand():
+    study = Study(turn_tap(7, 0.08), open_line(0), shed(1, .5))
+    cards = study.service._last_result["prioritized_actions"]
+    pairs = study.service._estimated_pairs(cards, study.service._analysis_context)
+    assert set(pairs) == {"open_0+shed_1", "open_0+tap_7", "shed_1+tap_7"}
+    for pair_id, pair in pairs.items():
+        assert pair == study.service.compute_superposition([pair_id], CONTINGENCY)
+
+
+def test_the_pairs_leave_out_what_does_not_converge_and_what_is_combined_already():
+    study = Study(open_line(0), shed(1, .5))
+    cards = study.service._last_result["prioritized_actions"]
+    cards["bad"] = {**study.entry(open_line(2)), "non_convergence": "diverged"}
+    cards["disco_a+disco_b"] = study.entry(open_line(3))
+    assert set(study.service._estimated_pairs(cards, study.service._analysis_context)) == {"open_0+shed_1"}
+
+
+def test_an_analysis_keeps_its_results_when_its_pairs_fail():
+    study = Study(open_line(0), shed(1, .5))
+    cards = study.service._last_result["prioritized_actions"]
+    assert study.service._estimated_pairs(cards, {}) == {}
+
+
+def test_run_analysis_step2_emits_result_event():
     """Regression: the real `run_analysis_step2` body must still build
     `enriched_actions` and yield a ``{type: 'result'}`` event.  Previous
     failure: when the target-max-rho augmentation was added we
@@ -521,18 +215,14 @@ def test_run_analysis_step2_emits_result_event_after_target_augmentation():
     at runtime — a frontend-visible 500 with no test coverage because
     the existing split-analysis test mocks the whole method at the
     module seam."""
-    from expert_backend.services.recommender_service import RecommenderService
-    from unittest.mock import patch
-
     svc = RecommenderService()
     svc._analysis_context = {
-        "obs_simu_defaut": _make_obs([0.8]),
+        "obs_simu_defaut": SimpleNamespace(rho=np.array([0.8]), name_line=np.array(["L0"])),
         "lines_overloaded_ids": [0],
         "lines_overloaded_names": ["L0"],
         "lines_overloaded_ids_kept": [0],
         "lines_we_care_about": ["L0"],
     }
-    svc._analysis_context["obs_simu_defaut"].name_line = np.array(["L0"])
 
     results = {
         "prioritized_actions": {},
@@ -637,140 +327,19 @@ def test_simulate_manual_action_pins_n1_variant_before_simulate_even_on_cache_hi
     )
 
 
-def test_augment_combined_actions_with_target_max_rho_is_noop_without_context():
-    """No-op when the analysis context is missing obs_simu_defaut or
-    lines_overloaded_ids — nothing to scope the target against."""
+def test_a_simulation_keeps_what_the_dictionary_says_of_its_action():
+    """Only the state, the action object, its topology and its content are those
+    of the last simulation."""
     svc = RecommenderService()
+    svc._dict_action = {"pst_1": {
+        "content": {"pst_tap": {"T": 29}}, "description": "PST action", "library_extra_field": "some_value",
+        "observation": "old", "action": "old", "action_topology": {"pst_tap": {"T": 29}},
+    }}
+    last = {"content": {"pst_tap": {"T": 32}}, "observation": "new", "action": "new",
+            "action_topology": {"pst_tap": {"T": 32}}}
 
-    results = {
-        "prioritized_actions": {},
-        "combined_actions": {
-            "act1+act2": {
-                "betas": [1.0, 1.0],
-                "max_rho": 0.80,
-                "max_rho_line": "LINE_A",
-            },
-        },
-    }
-    svc._augment_combined_actions_with_target_max_rho(results, context={})
+    svc._register_action_result("pst_1", last, {"exception": None}, obs_simu_action=object())
 
-    pair = results["combined_actions"]["act1+act2"]
-    assert "target_max_rho" not in pair
-    assert "target_max_rho_line" not in pair
-
-
-def test_compute_superposition_allows_injection_action(recommender):
-    """An injection action (load shedding / curtailment / redispatch) has no
-    topology element — it must NOT trigger the 'cannot identify elements'
-    bail-out, and must be forwarded to the library with act_is_injection=True
-    so the Generalized Superposition Theorem (GST) path handles the pair."""
-    topo_id = "disco_LINE1"
-    inj_id = "load_shedding_LOAD_7"
-    obs_topo = _make_obs([0.9], [0.0])      # LINE1 disconnected
-    obs_inj = _make_obs([0.85], [85.0])     # injection state
-    actions = {
-        topo_id: {"action": MagicMock(), "observation": obs_topo},
-        inj_id: {"action": MagicMock(), "observation": obs_inj},
-    }
-    da = {
-        topo_id: {"content": {"set_bus": {"lines_or_bus": {"LINE1": -1}}},
-                  "description_unitaire": "Open LINE1"},
-        inj_id: {"content": {"set_load_p": {"LOAD_7": 0.0}},
-                 "description_unitaire": "Load shedding LOAD_7"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    def side_effect(act_obj, aid, dict_action, classifier, env):
-        # topology action resolves to a line; injection action has no element
-        return ([0], []) if aid == topo_id else ([], [])
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', side_effect=side_effect), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-        # injection is reported with beta = 1.0 (GST convention)
-        mock_combine.return_value = {"betas": [0.7, 1.0], "p_or_combined": [100.0]}
-        result = recommender.compute_superposition(topo_id, inj_id, "contingency")
-
-        assert "error" not in result, f"injection pair must not bail out: {result.get('error')}"
-        ck = mock_combine.call_args.kwargs
-        assert ck.get("act1_is_injection") is False
-        assert ck.get("act2_is_injection") is True
-        assert result["is_estimated"] is True
-        assert "betas" in result
-
-
-def test_compute_superposition_injection_first(recommender):
-    """Injection action on the FIRST side — act1_is_injection must be True."""
-    inj_id = "curtail_GEN_2"
-    topo_id = "disco_LINE1"
-    obs_inj = _make_obs([0.85], [85.0])
-    obs_topo = _make_obs([0.9], [0.0])
-    actions = {
-        inj_id: {"action": MagicMock(), "observation": obs_inj},
-        topo_id: {"action": MagicMock(), "observation": obs_topo},
-    }
-    da = {
-        inj_id: {"content": {"set_gen_p": {"GEN_2": 0.0}}, "description_unitaire": "Curtail GEN_2"},
-        topo_id: {"content": {"set_bus": {"lines_or_bus": {"LINE1": -1}}}, "description_unitaire": "Open LINE1"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    def side_effect(act_obj, aid, dict_action, classifier, env):
-        return ([], []) if aid == inj_id else ([0], [])
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', side_effect=side_effect), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-        mock_combine.return_value = {"betas": [1.0, 0.7], "p_or_combined": [100.0]}
-        result = recommender.compute_superposition(inj_id, topo_id, "contingency")
-
-        assert "error" not in result
-        ck = mock_combine.call_args.kwargs
-        assert ck.get("act1_is_injection") is True
-        assert ck.get("act2_is_injection") is False
-
-
-def test_compute_superposition_injection_plus_injection(recommender):
-    """Two injection actions (no topology element on either side) are still
-    estimated via the GST (pure injection superposition)."""
-    inj1 = "curtail_GEN_2"
-    inj2 = "load_shedding_LOAD_7"
-    obs1 = _make_obs([0.9], [90.0])
-    obs2 = _make_obs([0.85], [85.0])
-    actions = {
-        inj1: {"action": MagicMock(), "observation": obs1},
-        inj2: {"action": MagicMock(), "observation": obs2},
-    }
-    da = {
-        inj1: {"content": {"set_gen_p": {"GEN_2": 0.0}}, "description_unitaire": "Curtail"},
-        inj2: {"content": {"set_load_p": {"LOAD_7": 0.0}}, "description_unitaire": "Shed"},
-    }
-    _setup_superposition_env(recommender, actions, da)
-
-    with patch('expert_backend.services.simulation_mixin._identify_action_elements', return_value=([], [])), \
-         patch('expert_backend.services.simulation_mixin.compute_combined_pair_superposition') as mock_combine:
-        mock_combine.return_value = {"betas": [1.0, 1.0], "p_or_combined": [100.0]}
-        result = recommender.compute_superposition(inj1, inj2, "contingency")
-
-        assert "error" not in result
-        ck = mock_combine.call_args.kwargs
-        assert ck.get("act1_is_injection") is True
-        assert ck.get("act2_is_injection") is True
-
-
-def test_is_injection_action_helper():
-    """The backend injection detector matches the library convention by id
-    prefix (independent of the classifier, so it works under the test mock
-    layer too)."""
-    from expert_backend.services.simulation_helpers import is_injection_action
-    classifier = MagicMock()
-    classifier.identify_action_type.return_value = "unknown"
-    assert is_injection_action("load_shedding_LOAD_5", {}, classifier) is True
-    assert is_injection_action("curtail_GEN_2", {}, classifier) is True
-    assert is_injection_action("redispatch_GEN_7", {}, classifier) is True
-    assert is_injection_action("disco_LINE_3", {}, classifier) is False
-    # classifier-resolved injection type also counts
-    classifier.identify_action_type.return_value = "load_power_reduction"
-    assert is_injection_action("x", {"x": {}}, classifier) is True
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])
+    assert svc._dict_action["pst_1"] == {
+        **last, "description": "PST action", "library_extra_field": "some_value"}
+    assert svc._last_result["prioritized_actions"]["pst_1"] is last

@@ -74,6 +74,30 @@ export function clampRedispatchDelta(total: RedispatchTotal, value: number): num
     return v;
 }
 
+/**
+ * What the MW of a scored action is: an amount to shed or curtail, or the
+ * signed change of a redispatch. Null for an action that sets none, and for a
+ * combination, whose MW are those of its actions.
+ */
+export function scoredMwKind(actionId: string, scoreType: string): 'reduction' | 'delta' | null {
+    if (actionId.includes('+')) return null;
+    const type = scoreType.toLowerCase();
+    if (type.includes('redispatch')) return 'delta';
+    return type.includes('load_shedding') || type.includes('curtail') ? 'reduction' : null;
+}
+
+/** The MW an action simulated so far is at, summed over its elements. */
+export function currentMw(kind: 'reduction' | 'delta' | null, detail: ActionDetail | undefined): number | null {
+    if (kind === 'delta') return redispatchTotal(detail?.redispatch_details)?.deltaMw ?? null;
+    return kind === 'reduction' ? totalReductionMw(detail) : null;
+}
+
+/** The MW a field holds; undefined while it holds none, a reduction below 0 included. */
+export function typedMw(kind: 'reduction' | 'delta' | null, text: string | undefined): number | undefined {
+    const mw = parseFloat(text ?? '');
+    return kind === null || Number.isNaN(mw) || (kind === 'reduction' && mw < 0) ? undefined : mw;
+}
+
 // A type alias (not an interface) so it is assignable to the
 // `action_content` payload type, which carries an index signature.
 export type AntennaAggregateContent = { gens_p: Record<string, number> };

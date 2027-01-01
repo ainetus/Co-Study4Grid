@@ -59,6 +59,8 @@ interface DataTableProps<Row> extends Omit<StateTableProps, 'onLocate' | 'onOpen
     summary: (rows: readonly Row[]) => string;
     /** A row's `<td>` in a column. */
     cell: (row: Row, column: string) => React.ReactNode;
+    /** What tints a row, if anything does. */
+    rowClass?: (row: Row) => string | null;
     onLocate: (row: Row) => void;
     /** Read instead of the table when the state has no row at all. */
     emptyText: string;
@@ -94,7 +96,7 @@ const groupsOf = <Row,>(columns: readonly DataColumn<Row>[]): DataColumn<Row>[][
  * `TableSpec`, the cells from the caller; only the rows in sight are drawn.
  */
 function DataTable<Row extends { id: string }>({
-    name, nouns, rows, table, summary, cell, emptyText, exportTip,
+    name, nouns, rows, table, summary, cell, rowClass, emptyText, exportTip,
     filters, onFiltersChange, sort: pickedSort, onSortChange, onExport, marked, onLocate, locateTip, dimmed, detached,
 }: DataTableProps<Row>) {
     const sort = shownSort(table, pickedSort);
@@ -344,7 +346,7 @@ function DataTable<Row extends { id: string }>({
                                 data-testid={`${name}-row-${row.id}`}
                                 data-table-row
                                 aria-rowindex={first + i + 4}
-                                className={`data-table__row${row.id === marked?.id ? ' selected' : ''}`}
+                                className={['data-table__row', rowClass?.(row), row.id === marked?.id && 'selected'].filter(Boolean).join(' ')}
                                 onClick={() => onLocate(row)}
                                 title={locateTip}
                                 style={{ height: ROW_H }}

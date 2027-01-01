@@ -6,8 +6,8 @@
 // This file is part of Co-Study4Grid a Power Grid Study tool Assistant Interface to help solve contigencies for a grid state under study. 
 
 import { describe, it, expect } from 'vitest';
-import { mergeDisplayedSuggestions, settleDisplayedSuggestions, stampSuggestions } from './suggestionMerge';
-import type { ActionDetail, AnalysisResult } from '../types';
+import { analysisBeside, mergeDisplayedSuggestions, settleDisplayedSuggestions, stampSuggestions } from './suggestionMerge';
+import type { ActionDetail, AnalysisResult, CombinedAction } from '../types';
 
 const card = (maxRho: number, over: Partial<ActionDetail> = {}): ActionDetail => ({
     description_unitaire: 'Ouverture', rho_before: [1.2], rho_after: [maxRho],
@@ -65,5 +65,53 @@ describe('suggestions displayed during the analysis', () => {
         }));
         expect(settled.actions.a.max_rho).toBe(0.42);
         expect(settled.actions.added.origin).toBe('user');
+    });
+});
+
+describe('the pairs of an analysis that suggests an action the operator already has', () => {
+    const shedding = (mw: number, over: Partial<ActionDetail> = {}) => card(0.9, {
+        action_topology: { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {}, loads_p: { LOAD_A: mw } }, ...over,
+    });
+    const pair = (a: string, b: string): CombinedAction => ({ action_ids: [a, b], betas: [1, 1], max_rho: 0.7, max_rho_line: 'L1' });
+    const suggested = resultOf(
+        stampSuggestions({ ls: shedding(30), a: card(0.9), b: card(0.8) }, undefined, 'expert'),
+        { combined_actions: { 'a+ls': pair('a', 'ls'), 'a+b': pair('a', 'b') } },
+    );
+    const outdated = (result: AnalysisResult) => Object.entries(result.combined_actions ?? {})
+        .filter(([, estimate]) => estimate.outdated).map(([id]) => id);
+
+    it('are asked again when they hold it at another MW: the operator\'s stays', () => {
+        const mine = { ls: shedding(12, { is_manual: true, origin: 'user' }) };
+        const shown = mergeDisplayedSuggestions(resultOf(mine), suggested, NONE);
+        expect(shown.actions.ls.action_topology?.loads_p).toEqual({ LOAD_A: 12 });
+        expect(outdated(shown)).toEqual(['a+ls']);
+        expect(suggested.combined_actions?.['a+ls']).not.toHaveProperty('outdated');
+    });
+
+    it('stand when it is at the same MW, or when the suggestion replaces it', () => {
+        expect(outdated(mergeDisplayedSuggestions(resultOf({ ls: shedding(30, { is_manual: true }) }), suggested, NONE))).toEqual([]);
+        expect(outdated(mergeDisplayedSuggestions(resultOf({ ls: shedding(12, { is_manual: false }) }), suggested, NONE))).toEqual([]);
+        expect(outdated(mergeDisplayedSuggestions(null, suggested, NONE))).toEqual([]);
+    });
+
+    it('are asked again too for one simulated again while the others were still coming', () => {
+        const shown = suggested.actions;
+        const live = mergeDisplayedSuggestions(null, resultOf(shown), NONE);
+        const settled = settleDisplayedSuggestions(
+            { ...live, actions: { ...live.actions, ls: shedding(12, { is_manual: false }) } }, suggested, shown, {}, NONE);
+        expect(outdated(settled)).toEqual(['a+ls']);
+    });
+
+    it('keep the estimates on display while an analysis brings none yet', () => {
+        const before = resultOf({}, { combined_actions: { 'a+b': pair('a', 'b') } });
+        expect(mergeDisplayedSuggestions(before, resultOf({ a: card(0.9) }), NONE).combined_actions).toBe(before.combined_actions);
+    });
+
+    it('are left out of the analysis Combine Actions reads before it is displayed: nobody asks them again there', () => {
+        const beside = analysisBeside({ ls: shedding(12, { is_manual: true }) }, suggested);
+        expect(Object.keys(beside.combined_actions ?? {})).toEqual(['a+b']);
+        expect(beside.actions).toBe(suggested.actions);
+        expect(analysisBeside({ ls: shedding(30) }, suggested).combined_actions).toEqual(suggested.combined_actions);
+        expect(analysisBeside({}, resultOf({})).combined_actions).toEqual({});
     });
 });

@@ -612,119 +612,67 @@ describe('buildSessionResult — is_suggested edge case', () => {
 
 describe('buildSessionResult — combined_actions', () => {
     const makeCombinedAction = (overrides: Partial<CombinedAction> = {}): CombinedAction => ({
-        action1_id: 'act1',
-        action2_id: 'act2',
+        action_ids: ['act1', 'act2'],
         betas: [0.5, 0.3],
-        p_or_combined: [100, 200],
         max_rho: 0.85,
         max_rho_line: 'LINE_C',
+        target_max_rho: 0.82,
+        target_max_rho_line: 'LINE_T',
         is_rho_reduction: true,
-        description: 'Combined act1 + act2',
-        rho_after: [0.8, 0.85],
-        rho_before: [1.1, 1.05],
-        estimated_max_rho: 0.82,
-        estimated_max_rho_line: 'LINE_C',
         ...overrides,
     });
+    const savedFrom = (actions: AnalysisResult['actions'], combined_actions: AnalysisResult['combined_actions']) =>
+        buildSessionResult({ ...baseInput, result: makeResult({ actions, combined_actions }) }).analysis!.combined_actions;
 
-    it('serialises combined_actions from analysis result', () => {
-        const result = makeResult({
-            actions: { act1: makeAction('A'), act2: makeAction('B') },
-            combined_actions: { 'act1+act2': makeCombinedAction() },
+    it('saves the estimate of each combination, whatever the number of its actions', () => {
+        const saved = savedFrom({}, {
+            'act1+act2': makeCombinedAction(),
+            'act1+act2+act3': makeCombinedAction({ action_ids: ['act1', 'act2', 'act3'], betas: [1, 0.9, 1.1] }),
         });
-        const out = buildSessionResult({ ...baseInput, result });
-        expect(out.analysis!.combined_actions).toBeDefined();
-        expect(out.analysis!.combined_actions['act1+act2']).toBeDefined();
-        const saved = out.analysis!.combined_actions['act1+act2'];
-        expect(saved.action1_id).toBe('act1');
-        expect(saved.action2_id).toBe('act2');
-        expect(saved.betas).toEqual([0.5, 0.3]);
-        expect(saved.estimated_max_rho).toBe(0.82);
-        expect(saved.is_simulated).toBe(false);
+        expect(saved['act1+act2']).toEqual({
+            action_ids: ['act1', 'act2'],
+            betas: [0.5, 0.3],
+            max_rho: 0.85,
+            max_rho_line: 'LINE_C',
+            estimated_max_rho: 0.85,
+            estimated_max_rho_line: 'LINE_C',
+            target_max_rho: 0.82,
+            target_max_rho_line: 'LINE_T',
+            is_rho_reduction: true,
+            error: undefined,
+            simulated_max_rho: null,
+            simulated_max_rho_line: undefined,
+            is_simulated: false,
+        });
+        expect(saved['act1+act2+act3']).toMatchObject({ action_ids: ['act1', 'act2', 'act3'], betas: [1, 0.9, 1.1] });
     });
 
-    it('marks combined_action as simulated when result.actions contains it', () => {
-        const result = makeResult({
-            actions: {
-                act1: makeAction('A'),
-                act2: makeAction('B'),
-                'act1+act2': makeAction('Combined', { is_estimated: false, rho_after: [0.78, 0.80], max_rho: 0.80, max_rho_line: 'LINE_D' }),
-            },
-            combined_actions: { 'act1+act2': makeCombinedAction() },
+    it('saves beside the estimate the simulation of a combination, once done', () => {
+        const actions = {
+            act1: makeAction('A'),
+            act2: makeAction('B'),
+            'act1+act2': makeAction('Combined', { is_estimated: false, rho_after: [0.78, 0.80], max_rho: 0.80, max_rho_line: 'LINE_D' }),
+        };
+        expect(savedFrom(actions, { 'act1+act2': makeCombinedAction() })['act1+act2']).toMatchObject({
+            is_simulated: true, simulated_max_rho: 0.80, simulated_max_rho_line: 'LINE_D', betas: [0.5, 0.3], estimated_max_rho: 0.85,
         });
-        const out = buildSessionResult({ ...baseInput, result });
-        const saved = out.analysis!.combined_actions['act1+act2'];
-        expect(saved.is_simulated).toBe(true);
-        expect(saved.simulated_max_rho).toBe(0.80);
-        expect(saved.simulated_max_rho_line).toBe('LINE_D');
     });
 
-    it('detects simulated pair via canonical key when combined_actions key is non-canonical', () => {
-        // Library returns combined_actions with key 'reco_X+node_merging_Y' (non-canonical)
-        // Simulation stores result under canonical key 'node_merging_Y+reco_X' in result.actions
-        const result = makeResult({
-            actions: {
-                reco_X: makeAction('A'),
-                node_merging_Y: makeAction('B'),
-                // Simulation result stored under canonical (sorted) key
-                'node_merging_Y+reco_X': makeAction('Combined sim', {
-                    is_estimated: false, rho_after: [0.75], max_rho: 0.75, max_rho_line: 'LINE_SIM',
-                }),
-            },
-            combined_actions: {
-                // Library key is non-canonical (r > n alphabetically)
-                'reco_X+node_merging_Y': makeCombinedAction({
-                    action1_id: 'reco_X', action2_id: 'node_merging_Y',
-                    betas: [0.70, 0.81],
-                }),
-            },
+    it('does not take for a simulation a combination that is only estimated', () => {
+        const actions = { 'act1+act2': makeAction('Est only', { is_estimated: true, rho_after: null }) };
+        expect(savedFrom(actions, { 'act1+act2': makeCombinedAction() })['act1+act2']).toMatchObject({
+            is_simulated: false, simulated_max_rho: null,
         });
-        const out = buildSessionResult({ ...baseInput, result });
-        const saved = out.analysis!.combined_actions['reco_X+node_merging_Y'];
-        expect(saved.is_simulated).toBe(true);
-        expect(saved.simulated_max_rho).toBe(0.75);
-        expect(saved.simulated_max_rho_line).toBe('LINE_SIM');
-        // Betas should always be preserved from the estimation
-        expect(saved.betas).toEqual([0.70, 0.81]);
     });
 
-    it('preserves betas even when simulation data comes from canonical key lookup', () => {
-        const result = makeResult({
-            actions: {
-                act_B: makeAction('B'),
-                act_A: makeAction('A'),
-                'act_A+act_B': makeAction('Combined', {
-                    is_estimated: false, rho_after: [0.80], max_rho: 0.80, max_rho_line: 'LINE_D',
-                }),
-            },
-            combined_actions: {
-                'act_B+act_A': makeCombinedAction({
-                    action1_id: 'act_B', action2_id: 'act_A',
-                    betas: [0.88, 0.91],
-                }),
-            },
-        });
-        const out = buildSessionResult({ ...baseInput, result });
-        const saved = out.analysis!.combined_actions['act_B+act_A'];
-        expect(saved.betas).toEqual([0.88, 0.91]);
-        expect(saved.is_simulated).toBe(true);
+    it('saves why a combination is not estimated', () => {
+        const refused = { action_ids: ['act1', 'act2'], error: "'act2' changes nothing on its own: nothing to combine." };
+        expect(savedFrom({}, { 'act1+act2': refused })['act1+act2']).toMatchObject({ ...refused, is_simulated: false });
     });
 
-    it('does not mark as simulated when canonical key has estimation-only data', () => {
-        const result = makeResult({
-            actions: {
-                act_A: makeAction('A'),
-                act_B: makeAction('B'),
-                'act_A+act_B': makeAction('Est only', { is_estimated: true, rho_after: null }),
-            },
-            combined_actions: {
-                'act_B+act_A': makeCombinedAction({ action1_id: 'act_B', action2_id: 'act_A' }),
-            },
-        });
-        const out = buildSessionResult({ ...baseInput, result });
-        const saved = out.analysis!.combined_actions['act_B+act_A'];
-        expect(saved.is_simulated).toBe(false);
-        expect(saved.simulated_max_rho).toBeNull();
+    it('leaves out an estimate being asked again, whose figures are of another MW or tap', () => {
+        const saved = savedFrom({}, { 'act1+act2': makeCombinedAction({ outdated: true }), 'act1+act3': makeCombinedAction({ action_ids: ['act1', 'act3'] }) });
+        expect(Object.keys(saved)).toEqual(['act1+act3']);
     });
 
     it('combined_actions is empty object when result has no combined_actions', () => {

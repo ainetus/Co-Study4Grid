@@ -2646,12 +2646,11 @@ describe('buildCombinedActionPins', () => {
         };
         const combined = buildCombinedActionPins(actions, unitaryPins, 0.95);
         expect(combined).toHaveLength(1);
-        expect(combined[0].pairId).toBe('disco_LINE_A+reco_LINE_B');
-        expect(combined[0].action1Id).toBe('disco_LINE_A');
-        expect(combined[0].action2Id).toBe('reco_LINE_B');
+        expect(combined[0].id).toBe('disco_LINE_A+reco_LINE_B');
+        expect(combined[0].actionIds).toEqual(['disco_LINE_A', 'reco_LINE_B']);
     });
 
-    it('places the combined pin at the Bezier midpoint, not on either constituent', () => {
+    it('places the combined pin between its constituents, on neither of them', () => {
         const unitaryPins = makeUnitaryPins();
         const pin1 = unitaryPins.find(p => p.id === 'disco_LINE_A')!;
         const pin2 = unitaryPins.find(p => p.id === 'reco_LINE_B')!;
@@ -2700,20 +2699,6 @@ describe('buildCombinedActionPins', () => {
         };
         const combined = buildCombinedActionPins(actions, unitaryPins, 0.95);
         expect(combined).toHaveLength(0);
-    });
-
-    it('stores constituent pin positions in p1 and p2', () => {
-        const unitaryPins = makeUnitaryPins();
-        const pin1 = unitaryPins.find(p => p.id === 'disco_LINE_A')!;
-        const pin2 = unitaryPins.find(p => p.id === 'reco_LINE_B')!;
-        const actions: Record<string, ActionDetail> = {
-            'disco_LINE_A': makeAction({ max_rho: 0.5 }),
-            'reco_LINE_B': makeAction({ max_rho: 0.6 }),
-            'disco_LINE_A+reco_LINE_B': makeAction({ max_rho: 0.4 }),
-        };
-        const combined = buildCombinedActionPins(actions, unitaryPins, 0.95);
-        expect(combined[0].p1).toEqual({ x: pin1.x, y: pin1.y });
-        expect(combined[0].p2).toEqual({ x: pin2.x, y: pin2.y });
     });
 });
 
@@ -2826,26 +2811,39 @@ describe('applyActionOverviewPins — combined action rendering', () => {
         { id: 'a2', x: 100, y: 100, severity: 'red' as const, label: '110%', title: '' },
     ];
 
-    it('renders a curved dashed path between constituent pins', () => {
+    it('renders its link to the constituent pins as a dashed path', () => {
         const container = makeSvgContainer();
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: 'combined', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
         const curves = container.querySelectorAll('.nad-combined-action-curve');
         expect(curves.length).toBe(1);
-        const d = curves[0].getAttribute('d')!;
-        expect(d).toMatch(/^M 10 10 Q/); // starts at p1
-        expect(d).toMatch(/100 100$/); // ends at p2
+        expect(curves[0].getAttribute('d')).toBe('M 10 10 Q 28 82 100 100');
+        expect(curves[0].getAttribute('stroke-dasharray')).toBeTruthy();
+    });
+
+    it('links the pin of three actions to each of them, under the pins', () => {
+        const container = makeSvgContainer();
+        const threePins = [...unitaryPins, { id: 'a3', x: 10, y: 100, severity: 'green' as const, label: '70%', title: '' }];
+        const actions = { 'a1+a2+a3': makeAction({ max_rho: 0.45 }) };
+        const combinedPins = buildCombinedActionPins(actions, threePins, 0.95);
+        applyActionOverviewPins(container, threePins, () => {}, undefined, { combinedPins });
+        const links = Array.from(container.querySelectorAll('.nad-combined-action-curve'));
+        expect(links.map(link => link.getAttribute('d')!.split(' L ')[0])).toEqual(['M 10 10', 'M 100 100', 'M 10 100']);
+        const pin = container.querySelector('.nad-combined-action-pin')!;
+        expect(pin.getAttribute('data-action-id')).toBe('a1+a2+a3');
+        expect(pin.getAttribute('transform')).toBe('translate(40 70)');
+        for (const link of links) {
+            expect(link.compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        }
     });
 
     it('uses edge stroke-width for curve thickness', () => {
         const container = makeSvgContainer();
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
@@ -2856,8 +2854,7 @@ describe('applyActionOverviewPins — combined action rendering', () => {
     it('renders a combined pin with "+" badge at the midpoint', () => {
         const container = makeSvgContainer();
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
@@ -2873,8 +2870,7 @@ describe('applyActionOverviewPins — combined action rendering', () => {
     it('uses severity fill for curve stroke (not blue)', () => {
         const container = makeSvgContainer();
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
@@ -2885,8 +2881,7 @@ describe('applyActionOverviewPins — combined action rendering', () => {
     it('uses severity fill for the combined pin teardrop', () => {
         const container = makeSvgContainer();
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'red' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
@@ -2898,8 +2893,7 @@ describe('applyActionOverviewPins — combined action rendering', () => {
         const container = document.createElement('div');
         container.innerHTML = '<svg viewBox="0 0 200 200"><g class="nad-vl-nodes"><circle r="30"/></g></svg>';
         const combinedPins = [{
-            pairId: 'a1+a2', action1Id: 'a1', action2Id: 'a2',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a1+a2', actionIds: ['a1', 'a2'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, unitaryPins, () => {}, undefined, { combinedPins });
@@ -2917,8 +2911,7 @@ describe('rescaleActionOverviewPins — does not rescale curves', () => {
             '  <g class="nad-edge-paths"><path style="stroke-width: 5"/></g>' +
             '</svg>';
         const combinedPins = [{
-            pairId: 'a+b', action1Id: 'a', action2Id: 'b',
-            p1: { x: 10, y: 10 }, p2: { x: 100, y: 100 },
+            id: 'a+b', actionIds: ['a', 'b'], links: ['M 10 10 Q 28 82 100 100'],
             x: 55, y: 55, label: '45%', title: '', severity: 'green' as const,
         }];
         applyActionOverviewPins(container, [

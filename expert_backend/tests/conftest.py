@@ -55,6 +55,7 @@ _MOCK_MODULES = [
     "expert_op4grid_recommender.pypowsybl_backend.loop_flows",
     "expert_op4grid_recommender.pypowsybl_backend.simulation_env",
     "expert_op4grid_recommender.utils.superposition",
+    "expert_op4grid_recommender.utils.injections",
 ]
 
 for mod_name in _MOCK_MODULES:

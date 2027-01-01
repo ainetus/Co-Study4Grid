@@ -200,7 +200,7 @@ export default function OverflowGeoLayersPanel({
                         )}
                         {onCombinedOnly && pinFilter(
                             'filter-combined-only', 'Combined only',
-                            'Show only pins related to combined actions (computed pairs). Constituents stay on the map dimmed for context.',
+                            'Show only the pins of the combined actions. The actions they combine stay on the map, dimmed, for context.',
                             combinedOnly, onCombinedOnly,
                         )}
                     </div>

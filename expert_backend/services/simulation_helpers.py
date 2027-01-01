@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Iterable, TypeVar
 
 import numpy as np
 
@@ -43,6 +43,9 @@ TOPO_KEYS: frozenset[str] = frozenset({
     "pst_tap",
 })
 
+# The MW and the taps an action sets: their key in its topology -> in its content.
+SETPOINT_KEYS: dict[str, str] = {"loads_p": "set_load_p", "gens_p": "set_gen_p", "pst_tap": "pst_tap"}
+
 # Minimum disconnected load (MW) required to flag an islanding event.
 # Below this, an extra connected component is treated as an AC load-flow
 # numerical artefact (typically fast-mode local non-convergence on
@@ -55,6 +58,20 @@ def canonicalize_action_id(action_id: str) -> str:
     if not action_id or "+" not in action_id:
         return action_id
     return "+".join(sorted(p.strip() for p in action_id.split("+")))
+
+
+def elementary_action_ids(action_ids: Iterable[str]) -> list[str]:
+    """The actions ``action_ids`` are made of, each once, sorted: a combined id
+    ("a+b") stands for the actions it joins. Joined with "+", they are the
+    canonical id of all of them together."""
+    return sorted({part.strip() for action_id in action_ids for part in action_id.split("+")} - {""})
+
+
+def manoeuvre_voltage_level(action_id: str) -> str | None:
+    """The voltage level a manoeuvre was made on in the SLD, from the id minted
+    for it (``user_topo_<vl>_<timestamp>``); ``None`` for any other action."""
+    made = re.fullmatch(r"user_topo_(.+)_\d+", action_id)
+    return made[1] if made else None
 
 
 def is_switch_only_content(content: Any) -> bool:
@@ -300,80 +317,32 @@ def classify_action_content(action_content: Any, action_ids: list[str]) -> dict[
     """Normalise a caller-provided ``action_content`` into ``{aid: topology}``.
 
     ``action_content`` may be:
-      - A single topology dict (any of the keys in ``TOPO_KEYS``) — broadcast
-        to every ``aid`` in ``action_ids``.
+      - The topology of a single action (any of the keys in ``TOPO_KEYS``).
+        That of a combination says nothing of what each of its actions does.
       - A dict mapping ``aid -> topology`` — returned as-is.
     """
     if not action_content:
         return {}
     if any(k in action_content for k in TOPO_KEYS):
-        return {aid: action_content for aid in action_ids}
+        return {action_ids[0]: action_content} if len(action_ids) == 1 else {}
     return action_content
 
 
-def is_pst_action(action_id: str, dict_action: dict | None, classifier: Any) -> bool:
-    """Detect PST actions — mirrors the logic used by the library's
-    ``compute_all_pairs_superposition``.
-    """
-    desc = (dict_action or {}).get(action_id, {})
-    action_type = classifier.identify_action_type(desc, by_description=True)
-    return (
-        action_type in {"pst", "pst_tap"}
-        or "pst_tap" in action_id
-        or "pst_" in action_id
+def apply_setpoints(content: dict | None, topology: dict) -> None:
+    """Give the elements ``content`` sets the MW and the taps ``topology`` has for them."""
+    for in_topology, in_content in SETPOINT_KEYS.items():
+        known, given = (content or {}).get(in_content), topology.get(in_topology)
+        if content and known and given:
+            content[in_content] = {name: given.get(name, value) for name, value in known.items()}
+
+
+def has_setpoints(action: Any, topology: dict | None) -> bool:
+    """Whether ``action`` gives the elements it sets the MW and the taps ``topology`` has for them."""
+    return all(
+        abs(known[name] - value) < 1e-3
+        for key in SETPOINT_KEYS if (known := getattr(action, key, None) or {})
+        for name, value in ((topology or {}).get(key) or {}).items() if name in known
     )
-
-
-# Injection-action detection — kept in sync with the recommender library's
-# ``superposition.is_injection_action`` (id prefix + classifier action type).
-# Replicated here (rather than imported) so it stays correct when the library
-# module is stubbed by the test mock layer, exactly like ``is_pst_action``.
-_INJECTION_ID_PREFIXES: tuple[str, ...] = ("load_shedding_", "curtail_", "redispatch_")
-_INJECTION_ACTION_TYPES: frozenset[str] = frozenset({
-    "load_power_reduction", "gen_power_reduction", "gen_redispatch",
-    "open_load", "open_gen",
-})
-
-
-def is_injection_action(action_id: str, dict_action: dict | None, classifier: Any) -> bool:
-    """Detect injection actions (load shedding / curtailment / redispatch).
-
-    These change only nodal injections (``set_load_p`` / ``set_gen_p``), not the
-    topology, and are combined with topology actions through the Generalized
-    Superposition Theorem (GST). Detection is by action-id prefix and, when the
-    classifier resolves a type, by the injection action types — mirroring the
-    library's ``superposition.is_injection_action``.
-    """
-    if action_id and action_id.startswith(_INJECTION_ID_PREFIXES):
-        return True
-    desc = (dict_action or {}).get(action_id, {})
-    action_type = classifier.identify_action_type(desc, by_description=True)
-    return action_type in _INJECTION_ACTION_TYPES
-
-
-def pst_fallback_line_idxs(
-    action_id: str,
-    dict_action: dict | None,
-    all_actions: dict | None,
-    name_line: list[str],
-) -> list[int]:
-    """Locate the PST transformer line index from an action's ``pst_tap`` content.
-
-    Used when ``_identify_action_elements`` returns empty for a PST action
-    (PST tap changes are not topology switches — they don't appear in
-    ``lines_ex_bus`` / ``lines_or_bus``).
-    """
-    entry = (dict_action or {}).get(action_id) or (all_actions or {}).get(action_id, {})
-    pst_tap = entry.get("content", {}).get("pst_tap", {})
-    if not pst_tap:
-        pst_tap = entry.get("action_topology", {}).get("pst_tap", {})
-    if not pst_tap:
-        return []
-    idxs: list[int] = []
-    for pst_name in pst_tap:
-        if pst_name in name_line:
-            idxs.append(name_line.index(pst_name))
-    return idxs
 
 
 def _to_1d(arr: Any) -> np.ndarray:
@@ -479,20 +448,35 @@ def build_care_mask(
     Falls back to an all-False mask if numpy comparisons fail (legacy tests
     pass MagicMocks for observations).
     """
-    mask = np.isin(action_names, list(lines_we_care_about))
-    mask &= np.isin(action_names, list(branches_with_limits))
-    wt = float(worsening_threshold)
-    OBS_RHO_OVERLOAD_THRESHOLD = 1.0  # see docstring — obs.rho is mf-scaled
     try:
-        pre_existing = base_rho >= OBS_RHO_OVERLOAD_THRESHOLD
-        not_impacted = (action_rho >= base_rho * (1 - wt)) & (action_rho <= base_rho * (1 + wt))
-        mask &= ~(pre_existing & not_impacted)
+        return without_unmoved_overloads(
+            monitored_lines(action_names, lines_we_care_about, branches_with_limits),
+            action_rho, base_rho, lines_overloaded_ids, worsening_threshold)
     except Exception as e:
         logger.warning("build_care_mask: vectorised comparison failed (mock context?): %s", e)
         mask = np.zeros(len(action_names), dtype=bool)
-    for idx in lines_overloaded_ids:
-        if idx < len(mask):
-            mask[idx] = True
+        mask[[i for i in lines_overloaded_ids if i < len(mask)]] = True
+        return mask
+
+
+def monitored_lines(names: np.ndarray, lines_we_care_about: Any, branches_with_limits: Any) -> np.ndarray:
+    """Which of ``names`` are watched: rule 1 of :func:`build_care_mask`."""
+    return np.isin(names, list(lines_we_care_about)) & np.isin(names, list(branches_with_limits))
+
+
+def without_unmoved_overloads(
+    monitored: np.ndarray,
+    action_rho: np.ndarray,
+    base_rho: np.ndarray,
+    lines_overloaded_ids: list[int],
+    worsening_threshold: float,
+) -> np.ndarray:
+    """The ``monitored`` lines, less the N overloads the action leaves as they
+    were, plus those being solved: rules 2 and 3 of :func:`build_care_mask`."""
+    wt = float(worsening_threshold)
+    not_impacted = (action_rho >= base_rho * (1 - wt)) & (action_rho <= base_rho * (1 + wt))
+    mask = monitored & ~((base_rho >= 1.0) & not_impacted)  # 1.0: rho is mf-scaled
+    mask[[i for i in lines_overloaded_ids if i < len(mask)]] = True
     return mask
 
 
@@ -908,44 +892,20 @@ def build_combined_description(
     """Build a ``"[COMBINED] desc1 + desc2"`` string for multi-action IDs.
 
     For single IDs, returns the single description (falling back through the
-    same resolution chain the caller would use).
+    same resolution chain the caller would use). An action known without a
+    description has none here either; one that is not known reads by its id.
     """
     def _get_desc(aid: str) -> str:
-        entry = (dict_action or {}).get(aid)
-        if entry:
-            return (
-                entry.get("description_unitaire")
-                or entry.get("description")
-                or aid
-            )
-        recent = (recent_actions or {}).get(aid, {})
-        return (
-            recent.get("description_unitaire")
-            or recent.get("description")
-            or aid
-        )
+        known = (dict_action or {}).get(aid) or (recent_actions or {}).get(aid)
+        if not known:
+            return aid
+        return str(known.get("description_unitaire") or known.get("description") or "")
 
-    if len(action_ids) == 1:
-        return str(_get_desc(action_ids[0]))
-    return "[COMBINED] " + " + ".join(str(_get_desc(aid)) for aid in action_ids)
-
-
-def compute_combined_rho(
-    obs_start: Any,
-    obs_act1: Any,
-    obs_act2: Any,
-    betas: list[float],
-) -> np.ndarray:
-    """Compute the superposed rho vector: (1 - Σβ)·ρ_start + β₁·ρ₁ + β₂·ρ₂.
-
-    Absolute value — betas can be negative and the library convention is
-    magnitude-only downstream.
-    """
-    return np.abs(
-        (1.0 - sum(betas)) * obs_start.rho
-        + betas[0] * obs_act1.rho
-        + betas[1] * obs_act2.rho
-    )
+    descriptions = [_get_desc(aid) for aid in action_ids]
+    if len(descriptions) == 1:
+        return descriptions[0]
+    described = " + ".join(filter(None, descriptions))
+    return f"[COMBINED] {described}" if described else ""
 
 
 def compute_target_max_rho(

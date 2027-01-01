@@ -838,6 +838,27 @@ describe('ActionCard', () => {
         expect(screen.getByText('Simulating...')).toBeInTheDocument();
     });
 
+    // The card of a combination of which several actions set an MW, or a tap.
+    it('only tells the MW and the tap it does not set', () => {
+        const details: ActionDetail = {
+            ...baseDetails,
+            load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL1', shedded_mw: 5.0 }],
+            curtailment_details: [{ gen_name: 'GEN_Y', voltage_level_id: 'VL2', curtailed_mw: 3.0 }],
+            redispatch_details: [{ gen_name: 'THERM_1', voltage_level_id: 'VL3', delta_mw: 10.0, target_mw: 40.0, direction: 'up', max_raise_mw: 25 }],
+            pst_details: [{ pst_name: 'PST_Z', tap_position: 5, low_tap: -10, high_tap: 10 }],
+        };
+        const { rerender } = render(<ActionCard {...defaultProps} details={details} isViewing setsMw={false} setsTap={false} />);
+        const disclosure = screen.getByTestId('action-card-act_1-disclosure');
+        for (const value of ['5.0', '3.0', '10.0', '5', '[-10..10]']) expect(within(disclosure).getByText(value)).toBeInTheDocument();
+        expect(within(disclosure).getAllByText("set on each action's own card")).toHaveLength(4);
+        expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+        expect(screen.queryByText('Re-simulate')).not.toBeInTheDocument();
+        // One of them can be its own to set, the other not.
+        rerender(<ActionCard {...defaultProps} details={details} isViewing setsMw={false} />);
+        expect(screen.getByTestId('edit-tap-act_1')).toHaveValue(5);
+        expect(screen.queryByTestId('edit-mw-act_1')).not.toBeInTheDocument();
+    });
+
     it('calls onCardEditMwChange when MW input value changes', () => {
         const onCardEditMwChange = vi.fn();
         const details: ActionDetail = {

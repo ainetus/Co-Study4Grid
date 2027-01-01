@@ -421,7 +421,7 @@ class TestMwStartCurtailmentPowerReduction:
 class TestBuildActionEntryPowerReduction:
     def test_maps_loads_p_to_set_load_p(self):
         topo = {"loads_p": {"LOAD_1": 0.0, "LOAD_2": 5.0}}
-        entry = RecommenderService._build_action_entry_from_topology("test_ls", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "set_load_p" in entry["content"]
         assert entry["content"]["set_load_p"]["LOAD_1"] == 0.0
@@ -429,14 +429,14 @@ class TestBuildActionEntryPowerReduction:
 
     def test_maps_gens_p_to_set_gen_p(self):
         topo = {"gens_p": {"WIND_1": 0.0}}
-        entry = RecommenderService._build_action_entry_from_topology("test_curtail", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "set_gen_p" in entry["content"]
         assert entry["content"]["set_gen_p"]["WIND_1"] == 0.0
 
     def test_legacy_topo_still_produces_set_bus(self):
         topo = {"loads_bus": {"LOAD_1": -1}}
-        entry = RecommenderService._build_action_entry_from_topology("test_legacy", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "set_bus" in entry["content"]
         assert entry["content"]["set_bus"]["loads_id"]["LOAD_1"] == -1
@@ -447,7 +447,7 @@ class TestBuildActionEntryPowerReduction:
             "loads_p": {"LOAD_2": 0.0},
             "gens_p": {"GEN_1": 0.0},
         }
-        entry = RecommenderService._build_action_entry_from_topology("test_mixed", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert entry["content"]["set_bus"]["loads_id"]["LOAD_1"] == -1
         assert entry["content"]["set_load_p"]["LOAD_2"] == 0.0
@@ -462,9 +462,7 @@ class TestBuildActionEntryPowerReduction:
             "gens_p": {"GEN_A": 24.0},
             "loads_p": {"LOAD_A": 3.0},
         }
-        entry = RecommenderService._build_action_entry_from_topology(
-            "user_topo_VL_X_1", topo
-        )
+        entry = RecommenderService._build_action_entry_from_topology(topo)
         content = entry["content"]
         assert content["switches"] == {"SW_A": True}
         assert content["set_gen_p"] == {"GEN_A": 24.0}
@@ -472,7 +470,7 @@ class TestBuildActionEntryPowerReduction:
 
     def test_empty_loads_p_not_included(self):
         topo = {"loads_p": {}}
-        entry = RecommenderService._build_action_entry_from_topology("test_empty", topo)
+        entry = RecommenderService._build_action_entry_from_topology(topo)
 
         assert "set_load_p" not in entry.get("content", {})
 

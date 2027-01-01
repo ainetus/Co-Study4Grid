@@ -46,11 +46,11 @@ export interface OverviewPins {
  * Combined-action constituents stay visible (dimmed) when they would be
  * filtered out on their own:
  *  1. every unitary pin is built unfiltered, so combined pins have ends;
- *  2. the combined pins that pass the filter protect their two ids;
+ *  2. the combined pins that pass the filter protect their actions;
  *  3. the unitary pins are filtered again — passing ones as they are,
  *     protected failing ones `dimmedByFilter`, the rest dropped.
- * A combined pin passes the action-type chip when EITHER constituent
- * matches: hiding a pair because one side doesn't would surprise.
+ * A combined pin passes the action-type chip when ANY of its actions
+ * matches: hiding it because another doesn't would surprise.
  */
 export function useOverviewPins({
     actions, n1MetaIndex, monitoringFactor, filters, unsimulatedActionIds, unsimulatedActionInfo, displayName,
@@ -70,24 +70,18 @@ export function useOverviewPins({
         (det: ActionDetail) => actionPassesOverviewFilter(det, monitoringFactor, categories, threshold),
         [monitoringFactor, categories, threshold],
     );
-    const combinedPassesType = useCallback((action1Id: string, action2Id: string): boolean => {
-        if (actionType === 'all' || !actions) return true;
-        const d1 = actions[action1Id];
-        const d2 = actions[action2Id];
-        return (d1 ? matchesActionTypeFilter(actionType, action1Id, d1.description_unitaire, null) : false)
-            || (d2 ? matchesActionTypeFilter(actionType, action2Id, d2.description_unitaire, null) : false);
-    }, [actions, actionType]);
+    const combinedPasses = useCallback(({ id, actionIds }: CombinedPinInfo): boolean => {
+        if (!actions || !passesSeverity(actions[id])) return false;
+        return actionType === 'all' || actionIds.some(part => (
+            matchesActionTypeFilter(actionType, part, actions[part].description_unitaire, null)));
+    }, [actions, actionType, passesSeverity]);
 
     const pins = useMemo(() => {
         if (!n1MetaIndex || !actions) return [];
         const allUnitary = buildActionOverviewPins(actions, n1MetaIndex, monitoringFactor, undefined, undefined, titles?.simulated);
         const protectedIds = new Set<string>();
         for (const cp of buildCombinedActionPins(actions, allUnitary, monitoringFactor)) {
-            const det = actions[cp.pairId];
-            if (det && passesSeverity(det) && combinedPassesType(cp.action1Id, cp.action2Id)) {
-                protectedIds.add(cp.action1Id);
-                protectedIds.add(cp.action2Id);
-            }
+            if (combinedPasses(cp)) cp.actionIds.forEach(id => protectedIds.add(id));
         }
         const out: ActionPinInfo[] = [];
         for (const p of allUnitary) {
@@ -95,8 +89,8 @@ export function useOverviewPins({
             const passes = det
                 ? passesSeverity(det) && matchesActionTypeFilter(actionType, p.id, det.description_unitaire, null)
                 : true;
-            // Combined only: the constituents of a passing pair, dimmed —
-            // context for the pair glyph, not first-class actions.
+            // Combined only: the constituents of a passing combination,
+            // dimmed — context for its glyph, not first-class actions.
             if (showCombinedOnly) {
                 if (protectedIds.has(p.id)) out.push({ ...p, dimmedByFilter: true });
             } else if (passes) {
@@ -106,19 +100,15 @@ export function useOverviewPins({
             }
         }
         return out;
-    }, [n1MetaIndex, actions, monitoringFactor, actionType, showCombinedOnly, passesSeverity, combinedPassesType, titles]);
+    }, [n1MetaIndex, actions, monitoringFactor, actionType, showCombinedOnly, passesSeverity, combinedPasses, titles]);
 
     const combinedPins = useMemo(() => {
         if (!actions || pins.length === 0) return [];
-        return buildCombinedActionPins(actions, pins, monitoringFactor, titles?.simulated).filter(cp => {
-            const det = actions[cp.pairId];
-            if (!det) return true;
-            return passesSeverity(det) && combinedPassesType(cp.action1Id, cp.action2Id);
-        });
-    }, [actions, pins, monitoringFactor, passesSeverity, combinedPassesType, titles]);
+        return buildCombinedActionPins(actions, pins, monitoringFactor, titles?.simulated).filter(combinedPasses);
+    }, [actions, pins, monitoringFactor, combinedPasses, titles]);
 
     const unsimulatedPins = useMemo(() => {
-        // Never part of a computed pair: none in Combined only.
+        // Never part of a simulated combination: none in Combined only.
         if (!showUnsimulated || showCombinedOnly) return [];
         if (!n1MetaIndex || !unsimulatedActionIds || unsimulatedActionIds.length === 0) return [];
         const simulatedIds = new Set(Object.keys(actions ?? {}));

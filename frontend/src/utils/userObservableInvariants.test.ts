@@ -121,7 +121,7 @@ describe('Layer 4 invariant — combined pairs filter estimated-only entries', (
             }),
         }, unitary, 0.95);
         expect(combined).toHaveLength(1);
-        expect(combined[0].pairId).toBe('disco_LINE_AB+reco_LINE_BC');
+        expect(combined[0].id).toBe('disco_LINE_AB+reco_LINE_BC');
     });
 
     it('contract: React segregates estimated pairs into result.combined_actions (not result.actions)', () => {

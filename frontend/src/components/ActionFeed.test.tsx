@@ -15,9 +15,9 @@ vi.mock('../api', () => ({
     api: {
         getAvailableActions: vi.fn(async () => []),
         simulateManualAction: vi.fn(),
+        computeSuperposition: vi.fn(),
         simulateAndVariantDiagramStream: vi.fn(),
         getNetworkDiagram: vi.fn(),
-        computeSuperposition: vi.fn(),
     }
 }));
 
@@ -848,7 +848,7 @@ describe('ActionFeed', () => {
         expect(api.simulateManualAction).toHaveBeenCalledWith(
             'curtail_EVAC_A_1',
             'LINE_1',
-            { gens_p: { WIND_A: 81, WIND_B: 27 } },
+            { curtail_EVAC_A_1: { gens_p: { WIND_A: 81, WIND_B: 27 } } },
             ['LINE_1'],
             undefined,
             undefined,
@@ -1725,9 +1725,10 @@ describe('ActionFeed', () => {
             expect(api.simulateManualAction).toHaveBeenCalledWith(
                 actionId,
                 'LINE_1',
-                expect.anything(),
+                { [actionId]: { ...emptyTopo, loads_p: { LOAD_X: 0.0 } } },
                 ['LINE_1'],
                 25,
+                null,
             );
         });
     });
@@ -1795,6 +1796,7 @@ describe('ActionFeed', () => {
                     lines_overloaded_after: [],
                 }),
                 ['LINE_1'],
+                false,
             );
             // Critical: the "add manual action" callback (which would
             // promote the card into Selected Actions) must NOT have been
@@ -1851,6 +1853,146 @@ describe('ActionFeed', () => {
             });
             expect(props.onManualActionAdded).not.toHaveBeenCalled();
         });
+    });
+
+    // A combination applies its actions as they are: an MW, or a tap, set on
+    // its card is that of ONE of them, which is simulated with it first.
+    describe('the MW or the tap set on the card of a combination', () => {
+        const LS = 'load_shedding_A', LINE = 'disco_L2', PST = 'pst_tap_T1_inc1';
+        const shedding = (mw: number): Partial<ActionDetail> => ({
+            load_shedding_details: [{ load_name: 'A', voltage_level_id: 'VL', shedded_mw: mw }],
+            action_topology: { ...emptyTopo, loads_p: { A: 50 - mw } },
+        });
+        const tap = (position: number): Partial<ActionDetail> => ({
+            pst_details: [{ pst_name: 'T1', tap_position: position, low_tap: 0, high_tap: 32 }],
+            action_topology: { ...emptyTopo, pst_tap: { T1: position } },
+        });
+        const card = (over: Partial<ActionDetail>): ActionDetail => ({
+            description_unitaire: 'card', rho_before: [1.1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'LINE_1',
+            is_rho_reduction: true, non_convergence: null, action_topology: emptyTopo, ...over,
+        });
+        const simulated = vi.mocked(api.simulateManualAction);
+        const show = (combined: string, actions: Record<string, ActionDetail>) => {
+            const onActionResimulated = vi.fn();
+            render(<ActionFeed {...defaultProps} selectedActionId={combined} actions={actions} onActionResimulated={onActionResimulated} />);
+            return onActionResimulated;
+        };
+
+        beforeEach(() => {
+            simulated.mockReset();
+            interactionLogger.clear();
+        });
+
+        it('is simulated on the action alone, in the background, then on the combination made of it', async () => {
+            const combined = `${LINE}+${LS}`;
+            simulated.mockImplementation(async (id, _contingency, _content, _lines, mw) => (
+                { ...card(shedding(id === LS ? mw ?? 0 : 10)), action_id: id, lines_overloaded: ['LINE_1'] }));
+            const onActionResimulated = show(combined, { [LINE]: card({}), [LS]: card(shedding(30)), [combined]: card(shedding(30)) });
+
+            fireEvent.change(screen.getByTestId(`edit-mw-${combined}`), { target: { value: '10' } });
+            fireEvent.click(screen.getByTestId(`resimulate-${combined}`));
+            await waitFor(() => expect(onActionResimulated).toHaveBeenCalledTimes(2));
+
+            expect(simulated.mock.calls).toEqual([
+                [LS, 'LINE_1', { [LINE]: emptyTopo, [LS]: { ...emptyTopo, loads_p: { A: 20 } } }, ['LINE_1'], 10, null],
+                // As it is now: no target on a combination, which the backend refuses.
+                [combined, 'LINE_1', { [LINE]: emptyTopo, [LS]: { ...emptyTopo, loads_p: { A: 40 } } }, ['LINE_1'], null, null],
+            ]);
+            expect(onActionResimulated.mock.calls.map(([id, , , inBackground]) => [id, inBackground])).toEqual([[LS, true], [combined, false]]);
+            // The gesture as it was made, once, for a replay to make it again.
+            expect(interactionLogger.getLog().filter(e => e.type === 'action_mw_resimulated').map(e => e.details)).toEqual([
+                { action_id: combined, target_mw: 10 },
+            ]);
+        });
+
+        it('goes the same way for a tap', async () => {
+            const combined = `${LINE}+${PST}`;
+            simulated.mockImplementation(async (id, _contingency, _content, _lines, _mw, position) => (
+                { ...card(tap(id === PST ? position ?? 0 : 7)), action_id: id, lines_overloaded: ['LINE_1'] }));
+            const onActionResimulated = show(combined, { [LINE]: card({}), [PST]: card(tap(5)), [combined]: card(tap(5)) });
+
+            fireEvent.change(screen.getByTestId(`edit-tap-${combined}`), { target: { value: '7' } });
+            fireEvent.click(screen.getByTestId(`resimulate-tap-${combined}`));
+            await waitFor(() => expect(onActionResimulated).toHaveBeenCalledTimes(2));
+            expect(simulated.mock.calls.map(([id, , , , mw, position]) => [id, mw, position])).toEqual([[PST, null, 7], [combined, null, null]]);
+        });
+
+        it('goes the same way for a manoeuvre made in the SLD on another action, which has no card and gets none', async () => {
+            const MANOEUVRE = 'user_topo_VL_1', combined = `${LINE}+${MANOEUVRE}`;
+            simulated.mockImplementation(async (id, _contingency, _content, _lines, mw) => (
+                { ...card(shedding(id === MANOEUVRE ? mw ?? 0 : 10)), action_id: id, lines_overloaded: ['LINE_1'] }));
+            const made = { ...emptyTopo, loads_p: { A: 20 } };
+            const onActionResimulated = show(combined, {
+                [LINE]: card({}),
+                [combined]: card({ ...shedding(30), action_topology: { ...made, actions: { [LINE]: emptyTopo, [MANOEUVRE]: made } } }),
+            });
+
+            fireEvent.change(screen.getByTestId(`edit-mw-${combined}`), { target: { value: '10' } });
+            fireEvent.click(screen.getByTestId(`resimulate-${combined}`));
+            await waitFor(() => expect(onActionResimulated).toHaveBeenCalled());
+            expect(simulated.mock.calls.map(([id, , content, , mw]) => [id, content, mw])).toEqual([
+                [MANOEUVRE, { [LINE]: emptyTopo, [MANOEUVRE]: made }, 10],
+                [combined, { [LINE]: emptyTopo, [MANOEUVRE]: { ...emptyTopo, loads_p: { A: 40 } } }, null],
+            ]);
+            expect(onActionResimulated.mock.calls.map(([id, , , inBackground]) => [id, inBackground])).toEqual([[combined, false]]);
+        });
+
+        it('leaves the combination as it was when the action alone cannot be simulated so', async () => {
+            const combined = `${LINE}+${LS}`;
+            simulated.mockRejectedValue(new Error('no load flow'));
+            const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const onActionResimulated = show(combined, { [LINE]: card({}), [LS]: card(shedding(30)), [combined]: card(shedding(30)) });
+            fireEvent.change(screen.getByTestId(`edit-mw-${combined}`), { target: { value: '10' } });
+            fireEvent.click(screen.getByTestId(`resimulate-${combined}`));
+            await waitFor(() => expect(screen.getByTestId(`resimulate-${combined}`)).toBeEnabled());
+            expect(simulated).toHaveBeenCalledTimes(1);
+            expect(onActionResimulated).not.toHaveBeenCalled();
+            failure.mockRestore();
+        });
+
+        it('is only told when several of its actions set one: each has its own card', () => {
+            const OTHER = 'load_shedding_B', combined = `${LS}+${OTHER}`;
+            const own = shedding(30), other = { load_shedding_details: [{ load_name: 'B', voltage_level_id: 'VL', shedded_mw: 12 }] };
+            const both = { load_shedding_details: [...own.load_shedding_details!, ...other.load_shedding_details] };
+            show(combined, { [LS]: card(own), [OTHER]: card(other), [combined]: card(both) });
+            expect(screen.queryByTestId(`edit-mw-${combined}`)).not.toBeInTheDocument();
+            expect(screen.queryByTestId(`resimulate-${combined}`)).not.toBeInTheDocument();
+            const disclosure = screen.getByTestId(`action-card-${combined}-disclosure`);
+            expect(disclosure).toHaveTextContent('42.0');
+            expect(disclosure).toHaveTextContent("set on each action's own card");
+        });
+    });
+
+    it('combines the operator\'s version of an action while the analysis that suggests another awaits display', async () => {
+        const at = (mw: number, over: Partial<ActionDetail> = {}): ActionDetail => ({
+            description_unitaire: 'Load shedding', rho_before: [1.1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'LINE_1', is_rho_reduction: true,
+            action_topology: { ...emptyTopo, loads_p: { A: 50 - mw } }, ...over,
+        });
+        const pair = (a: string, b: string, max_rho: number): CombinedAction => ({ action_ids: [a, b], betas: [1, 1], max_rho, max_rho_line: 'LINE_1' });
+        const pending: AnalysisResult = {
+            pdf_path: null, pdf_url: null, message: '', dc_fallback: false, lines_overloaded: ['LINE_1'],
+            actions: { disco_L2: at(0), disco_L3: at(0), load_shedding_A: at(30) },
+            action_scores: { line_disconnection: { scores: { disco_L2: 2, disco_L3: 1 } }, load_shedding: { scores: { load_shedding_A: 1 } } },
+            combined_actions: { 'disco_L2+disco_L3': pair('disco_L2', 'disco_L3', 0.71), 'disco_L2+load_shedding_A': pair('disco_L2', 'load_shedding_A', 0.52) },
+        };
+        vi.mocked(api.computeSuperposition).mockResolvedValue(pair('disco_L2', 'load_shedding_A', 0.68));
+        render(<ActionFeed
+            {...defaultProps}
+            disconnectedElement={['LINE_1']}
+            pendingAnalysisResult={pending}
+            actions={{ load_shedding_A: at(12, { is_manual: true }) }}
+        />);
+        fireEvent.click(screen.getByText('++ Combine'));
+        expect(screen.getByTestId('pair-disco_L2+disco_L3-action1')).toBeInTheDocument();
+        expect(screen.queryByTestId('pair-disco_L2+load_shedding_A-action1')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('tab-explore'));
+        for (const id of ['disco_L2', 'load_shedding_A']) fireEvent.click(screen.getByTestId(`explore-name-${id}`));
+        expect(await within(screen.getByTestId('comparison-card')).findByText('68.0%')).toBeInTheDocument();
+        expect(vi.mocked(api.computeSuperposition).mock.lastCall).toEqual([
+            ['disco_L2', 'load_shedding_A'], ['LINE_1'],
+            { disco_L2: { ...emptyTopo, loads_p: { A: 50 } }, load_shedding_A: { ...emptyTopo, loads_p: { A: 38 } } },
+        ]);
     });
 
     // =========================================================================
@@ -2517,340 +2659,6 @@ describe('ActionFeed', () => {
                     ['LINE_1'],
                     null,
                     30,
-                );
-            });
-        });
-    });
-
-    // =========================================================================
-    // Combined estimation refresh on re-simulation
-    // =========================================================================
-    describe('Combined estimation refresh on re-simulation', () => {
-        beforeEach(() => {
-            vi.mocked(api.simulateManualAction).mockReset();
-            vi.mocked(api.computeSuperposition).mockReset();
-        });
-
-        const actionId = 'load_shedding_LOAD_X';
-        const otherActionId = 'line_reco_1';
-        const pairId = `${actionId}+${otherActionId}`;
-
-        const baseCombined: CombinedAction = {
-            action1_id: actionId,
-            action2_id: otherActionId,
-            betas: [0.5],
-            p_or_combined: [100],
-            max_rho: 0.85,
-            max_rho_line: 'LINE_1',
-            is_rho_reduction: true,
-            description: 'Combined action',
-            rho_after: [0.85],
-            rho_before: [1.05],
-            estimated_max_rho: 0.85,
-            estimated_max_rho_line: 'LINE_1',
-        };
-
-        it('calls computeSuperposition for related combined pairs after MW re-simulation', async () => {
-            const mockSimResult = {
-                action_id: actionId,
-                description_unitaire: 'Load shedding on LOAD_X',
-                rho_before: [0.95],
-                rho_after: [0.60],
-                max_rho: 0.60,
-                max_rho_line: 'LINE_1',
-                is_rho_reduction: true,
-                non_convergence: null,
-                lines_overloaded: ['LINE_1'],
-                load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 25.0 }],
-            };
-            (api.simulateManualAction as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSimResult);
-
-            const mockSuperposition: CombinedAction = {
-                ...baseCombined,
-                estimated_max_rho: 0.75,
-                estimated_max_rho_line: 'LINE_2',
-            };
-            (api.computeSuperposition as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSuperposition);
-
-            const onUpdateCombinedEstimation = vi.fn();
-            const props = {
-                ...defaultProps,
-                selectedActionId: actionId,
-                actions: {
-                    [actionId]: {
-                        description_unitaire: 'Load shedding on LOAD_X',
-                        rho_before: [0.95],
-                        rho_after: [0.70],
-                        max_rho: 0.70,
-                        max_rho_line: 'LINE_1',
-                        is_rho_reduction: true,
-                        non_convergence: null,
-                        load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 42.5 }],
-                        action_topology: { ...emptyTopo, loads_p: { LOAD_X: 0.0 } },
-                    } as ActionDetail,
-                },
-                combinedActions: { [pairId]: baseCombined },
-                onUpdateCombinedEstimation,
-            };
-            render(<ActionFeed {...props} />);
-
-            // Change MW and re-simulate
-            const mwInput = screen.getByTestId(`edit-mw-${actionId}`);
-            fireEvent.change(mwInput, { target: { value: '25' } });
-            fireEvent.click(screen.getByTestId(`resimulate-${actionId}`));
-
-            await waitFor(() => {
-                expect(api.computeSuperposition).toHaveBeenCalledWith(
-                    actionId, otherActionId, 'LINE_1'
-                );
-            });
-
-            await waitFor(() => {
-                expect(onUpdateCombinedEstimation).toHaveBeenCalledWith(
-                    pairId,
-                    { estimated_max_rho: 0.75, estimated_max_rho_line: 'LINE_2' }
-                );
-            });
-        });
-
-        it('calls computeSuperposition for related combined pairs after PST tap re-simulation', async () => {
-            const pstActionId = 'pst_tap_ARKA_TD_661_inc2';
-            const pstPairId = `${pstActionId}+${otherActionId}`;
-
-            const mockSimResult = {
-                action_id: pstActionId,
-                description_unitaire: 'Variation PST ARKA TD 661',
-                rho_before: [1.1],
-                rho_after: [0.90],
-                max_rho: 0.90,
-                max_rho_line: 'LINE_A',
-                is_rho_reduction: true,
-                non_convergence: null,
-                lines_overloaded: ['LINE_1'],
-                pst_details: [{ pst_name: 'ARKA TD 661', tap_position: 30, low_tap: 8, high_tap: 31 }],
-            };
-            (api.simulateManualAction as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSimResult);
-
-            const mockSuperposition: CombinedAction = {
-                ...baseCombined,
-                action1_id: pstActionId,
-                estimated_max_rho: 0.80,
-                estimated_max_rho_line: 'LINE_B',
-            };
-            (api.computeSuperposition as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSuperposition);
-
-            const onUpdateCombinedEstimation = vi.fn();
-            const pstCombined: CombinedAction = {
-                ...baseCombined,
-                action1_id: pstActionId,
-            };
-            const props = {
-                ...defaultProps,
-                selectedActionId: pstActionId,
-                actions: {
-                    [pstActionId]: {
-                        description_unitaire: 'Variation PST ARKA TD 661',
-                        rho_before: [1.1],
-                        rho_after: [0.95],
-                        max_rho: 0.95,
-                        max_rho_line: 'LINE_A',
-                        is_rho_reduction: true,
-                        action_topology: { ...emptyTopo, pst_tap: { 'ARKA TD 661': 29 } },
-                        pst_details: [{ pst_name: 'ARKA TD 661', tap_position: 29, low_tap: 8, high_tap: 31 }],
-                    } as ActionDetail,
-                },
-                combinedActions: { [pstPairId]: pstCombined },
-                onUpdateCombinedEstimation,
-            };
-            render(<ActionFeed {...props} />);
-
-            // Change tap and re-simulate
-            const tapInput = screen.getByTestId(`edit-tap-${pstActionId}`);
-            fireEvent.change(tapInput, { target: { value: '30' } });
-            fireEvent.click(screen.getByTestId(`resimulate-tap-${pstActionId}`));
-
-            await waitFor(() => {
-                expect(api.computeSuperposition).toHaveBeenCalledWith(
-                    pstActionId, otherActionId, 'LINE_1'
-                );
-            });
-
-            await waitFor(() => {
-                expect(onUpdateCombinedEstimation).toHaveBeenCalledWith(
-                    pstPairId,
-                    { estimated_max_rho: 0.80, estimated_max_rho_line: 'LINE_B' }
-                );
-            });
-        });
-
-        it('does not call computeSuperposition when no combined actions exist', async () => {
-            const mockSimResult = {
-                action_id: actionId,
-                description_unitaire: 'Load shedding on LOAD_X',
-                rho_before: [0.95],
-                rho_after: [0.60],
-                max_rho: 0.60,
-                max_rho_line: 'LINE_1',
-                is_rho_reduction: true,
-                non_convergence: null,
-                lines_overloaded: ['LINE_1'],
-                load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 25.0 }],
-            };
-            (api.simulateManualAction as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSimResult);
-
-            const onUpdateCombinedEstimation = vi.fn();
-            const props = {
-                ...defaultProps,
-                selectedActionId: actionId,
-                actions: {
-                    [actionId]: {
-                        description_unitaire: 'Load shedding on LOAD_X',
-                        rho_before: [0.95],
-                        rho_after: [0.70],
-                        max_rho: 0.70,
-                        max_rho_line: 'LINE_1',
-                        is_rho_reduction: true,
-                        non_convergence: null,
-                        load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 42.5 }],
-                        action_topology: { ...emptyTopo, loads_p: { LOAD_X: 0.0 } },
-                    } as ActionDetail,
-                },
-                combinedActions: null,
-                onUpdateCombinedEstimation,
-            };
-            render(<ActionFeed {...props} />);
-
-            // Change MW and re-simulate
-            const mwInput = screen.getByTestId(`edit-mw-${actionId}`);
-            fireEvent.change(mwInput, { target: { value: '25' } });
-            fireEvent.click(screen.getByTestId(`resimulate-${actionId}`));
-
-            await waitFor(() => {
-                expect(api.simulateManualAction).toHaveBeenCalled();
-            });
-
-            // computeSuperposition should NOT be called
-            expect(api.computeSuperposition).not.toHaveBeenCalled();
-            expect(onUpdateCombinedEstimation).not.toHaveBeenCalled();
-        });
-
-        it('does not call onUpdateCombinedEstimation when computeSuperposition returns error', async () => {
-            const mockSimResult = {
-                action_id: actionId,
-                description_unitaire: 'Load shedding on LOAD_X',
-                rho_before: [0.95],
-                rho_after: [0.60],
-                max_rho: 0.60,
-                max_rho_line: 'LINE_1',
-                is_rho_reduction: true,
-                non_convergence: null,
-                lines_overloaded: ['LINE_1'],
-                load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 25.0 }],
-            };
-            (api.simulateManualAction as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSimResult);
-
-            const errorResult: CombinedAction = {
-                ...baseCombined,
-                error: 'Estimation failed',
-            };
-            (api.computeSuperposition as ReturnType<typeof vi.fn>).mockResolvedValueOnce(errorResult);
-
-            const onUpdateCombinedEstimation = vi.fn();
-            const props = {
-                ...defaultProps,
-                selectedActionId: actionId,
-                actions: {
-                    [actionId]: {
-                        description_unitaire: 'Load shedding on LOAD_X',
-                        rho_before: [0.95],
-                        rho_after: [0.70],
-                        max_rho: 0.70,
-                        max_rho_line: 'LINE_1',
-                        is_rho_reduction: true,
-                        non_convergence: null,
-                        load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 42.5 }],
-                        action_topology: { ...emptyTopo, loads_p: { LOAD_X: 0.0 } },
-                    } as ActionDetail,
-                },
-                combinedActions: { [pairId]: baseCombined },
-                onUpdateCombinedEstimation,
-            };
-            render(<ActionFeed {...props} />);
-
-            const mwInput = screen.getByTestId(`edit-mw-${actionId}`);
-            fireEvent.change(mwInput, { target: { value: '25' } });
-            fireEvent.click(screen.getByTestId(`resimulate-${actionId}`));
-
-            await waitFor(() => {
-                expect(api.computeSuperposition).toHaveBeenCalled();
-            });
-
-            // onUpdateCombinedEstimation should NOT be called because of error
-            expect(onUpdateCombinedEstimation).not.toHaveBeenCalled();
-        });
-
-        it('refreshes multiple combined pairs when action appears in several combinations', async () => {
-            const thirdActionId = 'line_disco_2';
-            const pairId2 = `${actionId}+${thirdActionId}`;
-
-            const mockSimResult = {
-                action_id: actionId,
-                description_unitaire: 'Load shedding on LOAD_X',
-                rho_before: [0.95],
-                rho_after: [0.60],
-                max_rho: 0.60,
-                max_rho_line: 'LINE_1',
-                is_rho_reduction: true,
-                non_convergence: null,
-                lines_overloaded: ['LINE_1'],
-                load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 25.0 }],
-            };
-            (api.simulateManualAction as ReturnType<typeof vi.fn>).mockResolvedValueOnce(mockSimResult);
-
-            const mockSuper1: CombinedAction = { ...baseCombined, estimated_max_rho: 0.75, estimated_max_rho_line: 'LINE_2' };
-            const mockSuper2: CombinedAction = { ...baseCombined, action2_id: thirdActionId, estimated_max_rho: 0.80, estimated_max_rho_line: 'LINE_3' };
-            (api.computeSuperposition as ReturnType<typeof vi.fn>)
-                .mockResolvedValueOnce(mockSuper1)
-                .mockResolvedValueOnce(mockSuper2);
-
-            const onUpdateCombinedEstimation = vi.fn();
-            const combined2: CombinedAction = { ...baseCombined, action2_id: thirdActionId };
-            const props = {
-                ...defaultProps,
-                selectedActionId: actionId,
-                actions: {
-                    [actionId]: {
-                        description_unitaire: 'Load shedding on LOAD_X',
-                        rho_before: [0.95],
-                        rho_after: [0.70],
-                        max_rho: 0.70,
-                        max_rho_line: 'LINE_1',
-                        is_rho_reduction: true,
-                        non_convergence: null,
-                        load_shedding_details: [{ load_name: 'LOAD_X', voltage_level_id: 'VL_A', shedded_mw: 42.5 }],
-                        action_topology: { ...emptyTopo, loads_p: { LOAD_X: 0.0 } },
-                    } as ActionDetail,
-                },
-                combinedActions: { [pairId]: baseCombined, [pairId2]: combined2 },
-                onUpdateCombinedEstimation,
-            };
-            render(<ActionFeed {...props} />);
-
-            const mwInput = screen.getByTestId(`edit-mw-${actionId}`);
-            fireEvent.change(mwInput, { target: { value: '25' } });
-            fireEvent.click(screen.getByTestId(`resimulate-${actionId}`));
-
-            await waitFor(() => {
-                expect(api.computeSuperposition).toHaveBeenCalledTimes(2);
-            });
-
-            await waitFor(() => {
-                expect(onUpdateCombinedEstimation).toHaveBeenCalledTimes(2);
-                expect(onUpdateCombinedEstimation).toHaveBeenCalledWith(
-                    pairId, { estimated_max_rho: 0.75, estimated_max_rho_line: 'LINE_2' }
-                );
-                expect(onUpdateCombinedEstimation).toHaveBeenCalledWith(
-                    pairId2, { estimated_max_rho: 0.80, estimated_max_rho_line: 'LINE_3' }
                 );
             });
         });

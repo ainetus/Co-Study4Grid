@@ -478,19 +478,45 @@ describe('the flows of a state', () => {
         expect(cell('branch-table-summary')).toBe('2 lines · 1 transformer');
     });
 
-    it('show each figure: flows by direction, a reversal, signed changes, loadings by severity, the kind', async () => {
+    it('show each figure: flows by direction, a reversal, signed changes, the kind', async () => {
         await renderReady();
         expect(cell('branch-row-DROP-p_before')).toBe('←200.0');
         expect(cell('branch-row-DROP-p_after')).toBe('⇄→60.0');
         expect(cell('branch-row-DROP-p_delta')).toBe('−260.0');
         expect(cell('branch-row-BIG-loading_delta')).toBe('+24.0');
-        const overloaded = within(screen.getByTestId('branch-row-BIG-loading_after')).getByText('104.0%');
-        expect(overloaded.style.fontWeight).toBe('700');
         expect(cell('branch-row-OPENED-kind')).toBe('TR');
         expect(cell('branch-row-BIG-kind')).toBe('Line');
         expect(cell('branch-row-OPENED')).toContain('400/225');
         expect(cell('branch-row-OPENED')).toContain('opened');
         expect(cell('branch-row-CONT')).toContain('contingency');
+    });
+
+    it('read by loading, in the colours of the map: the row in that of the state on view', async () => {
+        withFlows([
+            row('OVER', { loading_before: 80, loading_after: 95 }),
+            row('CLOSE', { loading_before: 95, loading_after: 94.9 }),
+            row('HALF', { loading_before: 49.9, loading_after: 50 }),
+            row('EASED', { loading_before: 97, loading_after: 49.9 }),
+            row('NO_LIMIT', { loading_before: null, loading_after: null, loading_delta: null }),
+        ]);
+        await renderReady();
+        const tones = (testId: string) => [...screen.getByTestId(testId).classList].filter(c => c.startsWith('is-loading-'));
+        const loadingTones = (id: string, state: 'before' | 'after') =>
+            [...screen.getByTestId(`branch-row-${id}-loading_${state}`).querySelectorAll('.data-table__loading')]
+                .flatMap(el => [...el.classList].filter(c => c.startsWith('is-loading-')));
+        expect(tones('branch-row-OVER')).toEqual(['is-loading-over']);
+        expect(tones('branch-row-CLOSE')).toEqual(['is-loading-warn-5']);
+        expect(tones('branch-row-HALF')).toEqual(['is-loading-warn-1']);
+        // Grey on the map — under 50 %, or without a limit: a plain row.
+        expect(tones('branch-row-EASED')).toEqual([]);
+        expect(tones('branch-row-NO_LIMIT')).toEqual([]);
+        // Each loading in its own state's colour.
+        expect(loadingTones('EASED', 'before')).toEqual(['is-loading-over']);
+        expect(loadingTones('EASED', 'after')).toEqual([]);
+        expect(loadingTones('OVER', 'before')).toEqual(['is-loading-warn-4']);
+        // The mark comes over the colour, not in its place.
+        fireEvent.click(screen.getByTestId('branch-row-OVER'));
+        expect(screen.getByTestId('branch-row-OVER')).toHaveClass('is-loading-over');
     });
 
     it('show every kind of branch: a boundary line ends at the boundary, a 3-winding transformer\'s third leg rides on end 2', async () => {

@@ -431,6 +431,51 @@ describe('UX consistency — the readable voltage-level names', () => {
 });
 
 // ------------------------------------------------------------------
+// The Flows table in the map's loading colours (components/FlowsTable.tsx)
+// ------------------------------------------------------------------
+
+describe('UX consistency — the Flows table reads in the map\'s loading colours', () => {
+    const readCss = () => readFileSync(resolve(__dirname, 'App.css'), 'utf-8');
+
+    it('takes each step from the map\'s own tokens', () => {
+        const css = readCss();
+        for (const cls of LOADING_CLASSES.filter(c => c !== 'nad-loading-low')) {
+            const step = cls.replace('nad-loading-', '');
+            expect(css).toContain(`.is-loading-${step} { --loading-colour: var(--signal-loading-${step}); }`);
+        }
+    });
+
+    it('tints the row with a share of it — over the hover\'s and the mark\'s own background', () => {
+        const css = readCss();
+        // `.action-table tr:hover` / `tr.selected` (index.css) are less specific.
+        for (const [state, share] of [['', '--loading-pastel'], [':hover', '--loading-pastel-hover']]) {
+            const rule = css.split(`.action-table .data-table__row[class*='is-loading-']${state} {`)[1]?.split('}')[0];
+            expect(rule, state).toContain(`background: color-mix(in srgb, var(--loading-colour) var(${share}), transparent);`);
+        }
+        // The marked row keeps its colour: a blue outline tells it.
+        expect(css).toMatch(/\.data-table__row\.selected > td {\s*box-shadow:[^}]*var\(--color-brand\)/);
+    });
+
+    it('has a share of its own on the dark theme', () => {
+        const tokens = readFileSync(resolve(__dirname, 'styles/tokens.css'), 'utf-8');
+        const [light, dark] = tokens.split('[data-theme="dark"] {');
+        for (const theme of [light, dark]) {
+            expect(theme).toMatch(/--loading-pastel: \d+%;/);
+            expect(theme).toMatch(/--loading-pastel-hover: \d+%;/);
+        }
+    });
+});
+
+describe('UX consistency — the headers of the action tables', () => {
+    it('keep their words whole, though a cell may break its long ids anywhere', () => {
+        const css = readFileSync(resolve(__dirname, 'index.css'), 'utf-8');
+        const rule = css.split('\n.action-table th {')[1]?.split('}')[0];
+        expect(rule).toContain('overflow-wrap: normal;');
+        expect(rule).toContain('word-break: normal;');
+    });
+});
+
+// ------------------------------------------------------------------
 // The SLD's Loading % view (CSS contract of utils/svg/sldFlowVisuals.ts)
 // ------------------------------------------------------------------
 

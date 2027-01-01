@@ -333,8 +333,8 @@ class TestDarkTheme:
 
     def test_filter_panel_combined_only_checkbox(self) -> None:
         """The Combined-only checkbox lets operators restrict the
-        overflow graph to combined-action pins (computed pairs) plus
-        their two constituents (dimmed for context). Mirrors the
+        overflow graph to combined-action pins plus the pins of their
+        actions (dimmed for context). Mirrors the
         React Action Overview's ``showCombinedOnly`` filter so both
         surfaces stay in lock-step. Round-trips the boolean to / from
         the parent through the cs4g:filters envelope."""
@@ -464,19 +464,18 @@ class TestDarkTheme:
         # that don't expose getTotalLength (jsdom older builds).
         assert "(sp.x + tp.x) / 2" in out
 
-    def test_combined_pin_curve_connector_is_injected(self) -> None:
-        """Pins flagged ``isCombined: true`` cause the overlay to
-        draw a dashed quadratic-Bézier connector between the two
-        constituent unitary pins and place the combined pin at the
-        curve midpoint, mirroring the Action Overview NAD's
-        ``renderCombinedPin`` behaviour."""
+    def test_combined_pin_links_are_injected(self) -> None:
+        """A pin carrying ``combinedActionIds`` is placed by the
+        overlay amid the pins of the actions it combines, a dashed
+        link to each — the Geo view's ``renderCombinedPin``
+        behaviour, from the same ``combinedPinLinks``."""
         out = inject_overlay(_BASE_HTML)
         # Combined-pin branching is recognised in the render loop.
-        assert "pin.isCombined && pin.action1Id && pin.action2Id" in out
-        # Quadratic-Bézier midpoint helper mirroring curveMidpoint
-        # in actionPinData.ts.
-        assert "function combinedCurveMidpoint(p1, p2, offsetFraction)" in out
-        # Dashed connector path with the SVG-quadratic ``Q ctrl`` form.
+        assert "Array.isArray(pin.combinedActionIds)" in out
+        # The shared geometry of pinGlyph.js, spliced in and used.
+        assert "function combinedPinLinks(ends)" in out
+        assert "combinedPinLinks(ends);" in out
+        # Dashed links.
         assert "cs4g-overflow-combined-curve" in out
         assert "stroke-dasharray" in out
         # "+" badge mirroring the Action Overview's combined-pin badge.

@@ -1,398 +1,289 @@
 # Combined Actions
 
-## Overview
+Several remedial actions applied together on one contingency, any number of
+them. Their effect is known in two ways:
 
-Combined actions allow operators to evaluate the effect of applying **two remedial actions simultaneously** to resolve a contingency. The feature provides two complementary approaches:
+- the **estimate**, from the superposition theorem: what each action does on its
+  own is enough to tell what they do together. A few tens of milliseconds, and
+  no gesture to ask for it.
+- the **simulation**, a load flow with all the actions applied: one click, and
+  the combination joins the *Selected Actions* as a card.
 
-- **Superposition estimation** -- a fast linear approximation using beta coefficients, avoiding a full simulation
-- **Full simulation** -- an exact grid simulation of both actions applied together
-
-Both approaches are exposed through a two-tab table window ("Computed Pairs" and "Explore Pairs") accessible via the **Combine** button in the ActionFeed panel — beside the app (the free part of its screen, else the other screen), else floating over the network visualisation, never modal ([`table-windows.md`](table-windows.md)).
-
----
-
-## Architecture
-
-### Data flow
-
-```
-┌──────────────────────────────────────────────────────────┐
-│  Analysis phase (run_analysis)                           │
-│                                                          │
-│  expert_op4grid_recommender computes promising pairs     │
-│  ──► combined_actions dict with is_estimated=True        │
-│  ──► Filtered OUT of main actions feed (no '+' in keys)  │
-└────────────────────┬─────────────────────────────────────┘
-                     │
-                     ▼
-┌──────────────────────────────────────────────────────────┐
-│  CombinedActionsModal                                    │
-│                                                          │
-│  Computed Pairs tab       │  Explore Pairs tab           │
-│  Shows pre-computed       │  User selects any 2 actions  │
-│  pairs from analysis      │  ──► POST /compute-          │
-│                           │      superposition           │
-│  [Simulate] per row       │  ──► Shows estimation +      │
-│                           │      [Simulate Combined]     │
-└────────────┬──────────────┴──────────────┬───────────────┘
-             │                             │
-             ▼                             ▼
-┌──────────────────────────────────────────────────────────┐
-│  POST /api/simulate-manual-action                        │
-│  action_id = "act1+act2"                                 │
-│                                                          │
-│  Backend splits on '+', combines grid2op action like     │
-│  objects, runs full AC (or DC fallback) simulation       │
-│  ──► Returns is_estimated=False with full rho data       │
-└──────────────────────────────────────────────────────────┘
-```
-
-### Key files
-
-| File | Role |
-|------|------|
-| `frontend/src/components/CombinedActionsModal.tsx` | Modal UI: two tabs, estimation preview, simulation feedback |
-| `frontend/src/components/ComputedPairsTable.tsx` | Computed-pairs table (PR #103 split) |
-| `frontend/src/components/ExplorePairsTab.tsx` | Explore-pairs panel (PR #103 split) |
-| `frontend/src/components/ActionFeed.tsx` | Opens modal, passes `onManualActionAdded` as callback |
-| `frontend/src/components/ActionCard.tsx` | Renders clickable sub-action badges for every member of a combined pair (PR #114, `7e68ef3`) |
-| `frontend/src/api.ts` | `simulateManualAction()`, `computeSuperposition()` |
-| `frontend/src/types.ts` | `CombinedAction`, `ActionDetail` interfaces |
-| `expert_backend/main.py` | `/api/simulate-manual-action`, `/api/compute-superposition` endpoints |
-| `expert_backend/services/simulation_mixin.py` | `simulate_manual_action()`, `compute_superposition()` orchestrators (helpers in `simulation_helpers.py`, PR #104) |
+Both are in the *Combine Actions* window (**++ Combine**, above the action
+feed), which opens beside the app or floats over the diagrams
+([`table-windows.md`](table-windows.md)).
 
 ---
 
-## Combined Action ID Format
+## In the interface
 
-A combined action is identified by joining two action IDs with `+`:
+### Computed Combinations
 
-```
-"3617076a-a7f5-4f8a-..._VIELMP6_coupling+3617076a-a7f5-4f8a-..._CPVANP6_coupling"
-```
+The pairs of the actions an analysis suggests, estimated with its results, the
+lowest max loading first, then the other combinations simulated since. A row
+names its actions as their cards do (id on hover, copy button), one per line with
+its coefficient beside it, and gives the estimated max loading and its line, the
+loading left on the overload being solved when another line is the most loaded,
+and the simulation once it is made. *Simulate* runs it.
 
-The backend splits on `+` to recover individual IDs:
+- One of the actions is simulated again at another MW or tap: the pair's
+  estimate is dimmed and asked again, by itself (`useOutdatedCombinations`).
+- A combination the operator made is not estimated again by itself. Once one of
+  its actions has changed, its row reads *N/A* and *Not simulated*.
 
-```python
-action_ids = action_id.split("+")  # recommender_service.py:1420
-```
+### Explore Combinations
 
-Throughout the codebase, `id.includes('+')` (frontend) or `"+" in aid` (backend) is used to detect combined actions.
+The actions the analysis scored, by type. A click on a row selects its action,
+another click takes it out; the header counts the *Selected Actions*. There is
+no limit to their number, and one combination is estimated: the one made of all
+of them.
 
----
+The card under the table has two sides:
 
-## Estimation vs Simulation
+| *Estimated Effect (n actions)* | *Simulation Result* |
+|---|---|
+| Comes by itself as soon as two actions are selected, and follows the selection. | *Simulate Combined*, the only gesture left; then the loading it found. |
 
-### Superposition estimation
+| What the operator does | What happens |
+|---|---|
+| Selects a second action, a third one… | The selected actions are estimated together once the selection rests (`SELECTION_REST_MS`, 250 ms). Each chip shows its action's coefficient β. |
+| Selects an action never simulated | The server simulates it alone first. It is not added to the feed. |
+| Types an MW for a selected action | The action is simulated alone at that MW once the typing rests (`TYPING_REST_MS`, 800 ms) — its card in the feed follows —, then the selection is estimated again. |
+| Types an MW for another row | Nothing until *Simulate* / *Re-run*, or until the row is selected. |
+| Goes back to an earlier selection | Its estimate is still there, as long as its actions did not change. |
 
-Uses the linear superposition theorem to **approximate** the combined loading without running a full simulation.
-
-**Backend method:** `recommender_service.compute_superposition()` (line 1604)
-
-**Formula** (line 1712-1716):
-
-```
-rho_combined = abs(
-    (1 - beta1 - beta2) * rho_n1  +  beta1 * rho_act1  +  beta2 * rho_act2
-)
-```
-
-Where:
-- `rho_n1` = line loadings in the N-1 state (contingency only, no action)
-- `rho_act1` = line loadings after applying action 1 alone
-- `rho_act2` = line loadings after applying action 2 alone
-- `beta1, beta2` = superposition coefficients computed by `compute_combined_pair_superposition()` from the recommender library
-
-**API:** `POST /api/compute-superposition` with `{ action1_id, action2_id, disconnected_element }`
-
-**Returns:** `CombinedAction` with `betas`, `max_rho`, `max_rho_line`, `is_rho_reduction`, `rho_after`, `rho_before`
-
-**Flag:** Results always have `is_estimated: true`
-
-#### Generalized Superposition Theorem (GST) — injection actions
-
-The EST formula above combines two **topology** actions. When a pair involves an
-**injection** action — load shedding (`set_load_p`), curtailment / redispatch
-(`set_gen_p`) — `compute_superposition` detects it via
-`simulation_helpers.is_injection_action` and forwards `act1_is_injection` /
-`act2_is_injection` to `compute_combined_pair_superposition`, which routes to the
-library's **GST** (`compute_combined_pair_gst`).
-
-The integration point is deliberately thin: the GST reports an injection action
-with **`beta = 1.0`** and the topology action with its (injection-shifted) beta.
-With that convention the EST `rho_combined` formula above is **unchanged** — it
-already reproduces the exact GST loading — so `compute_combined_rho` and
-`_augment_superposition_result` need no GST-specific branch. The only backend
-changes are: (1) detect injection actions, (2) skip the "cannot identify
-elements" bail-out for them (they carry no topology element), (3) pass the
-injection flags through.
-
-On the frontend the Explore Pairs tab no longer blocks estimation for
-LS / curtailment / redispatch (`hasRestricted` is always `false` now, and the
-"cannot be combined for estimation" caveats were removed).
-
-**Estimation accuracy / AC anchoring.** The GST reads only AC load-flow values
-(both the injection superposition term and the injection-shifted beta), so it is
-anchored at the true AC operating point — but the superposition *law* is
-DC-exact only, so AC nonlinearities are not reproduced. Consequences operators
-see:
-
-- The **on-target overload** (the line the contingency overloads) is predicted
-  reliably — that is what `target_max_rho` reports, and it matches simulation.
-- The **global `max_rho` line can flip** between two near-equally-loaded
-  monitored lines (e.g. estimate `C.FOUL31MERVA` ~74 % vs simulation
-  `PYMONL31SAISS` ~70 %). This is a few-MW AC flow-split error on low-flow
-  parallel-corridor lines, **not a bug** — it is provably 0 MW in DC (a direct
-  `run_dc` check reconstructs the pair exactly) and appears identically on
-  pure-topology pairs. So trust `target_max_rho`; treat the off-target global max
-  as indicative.
-- **Injection + injection** pairs are lower-confidence (two large injections
-  compound the AC error). Example: `load_shedding_P.SAO3TR312 +
-  load_shedding_BEON3 TR311` over-predicts the relief on the target line
-  (`BEON L31CPVAN` estimated ~5.6 % vs simulated ~38.1 %; mean rho gap ~4 pts,
-  worst ~33 pts). Prefer a full simulation for these.
-
-The two known larger-error cases (heavily-loaded-line disconnection onto a
-low-flow corridor → off-target max-line flip; and injection+injection → relief
-over-prediction) are catalogued with measured numbers, root cause and how to
-read them in the `expert_op4grid_recommender` library docs:
-`docs/superposition_module.md` §10 "Known larger-error cases".
-
-The library diagnostic
-`scripts/gst_estimation_vs_simulation_small_grid.py` reproduces all of this
-(EST-vs-GST per-pair accuracy + the DC-exactness proof) at the library level, no
-running backend required.
-
-### Full simulation
-
-Combines individual grid2op action objects and runs a full load flow.
-
-**Backend method:** `recommender_service.simulate_manual_action()` (line 1412)
-
-**Key logic** (lines 1471-1482):
-
-```python
-action = None
-for aid in action_ids:
-    a_obj = env.action_space(self._dict_action[aid]["content"])
-    if action is None:
-        action = a_obj
-    else:
-        action = action + a_obj   # grid2op action combination
-```
-
-**API:** `POST /api/simulate-manual-action` with `{ action_id: "act1+act2", disconnected_element }`
-
-**Returns:** Full simulation results with `rho_before`, `rho_after`, `max_rho`, islanding info, convergence status
-
-**Flag:** Results always have `is_estimated: false`
+Only the actions the analysis scored are listed. A manoeuvre made in the SLD is
+not, though the server knows how to estimate it.
 
 ---
 
-## The `is_estimated` Flag
+## A combination applies its actions as they are
 
-This flag is central to filtering and display logic:
+Each action keeps the MW or the tap its own card shows, and the combination is
+made of that. So an MW or a tap is set on **one action**, never on a
+combination: otherwise the same action would mean two things in two places, and
+an estimate would be made of one and the simulation of the other.
 
-| Value | Meaning | Source |
-|-------|---------|--------|
-| `true` | Result comes from superposition estimation | `compute_superposition()`, or `run_analysis()` combined_actions |
-| `false` | Result comes from full simulation | `simulate_manual_action()` |
+- **The interface sends what its cards show.** Every estimate and every
+  simulation carries `action_content`, the topology of each action
+  (`topologiesOf`): the server may have the action at another MW (a new
+  analysis) or not at all (a reloaded session).
+- **The server applies it.** `simulate_manual_action` gives each action the MW
+  and taps received (`apply_setpoints`) and answers 400 to a `target_mw` /
+  `target_tap` on a combination. `compute_superposition` simulates again, alone,
+  an action it has at another MW (`has_setpoints`).
+- **The card of a combination** has an MW or a tap field when one of its actions
+  sets what it shows (`setpointOwner`). *Re-simulate* there simulates that action
+  alone with the new value, then the combination. When several actions set one,
+  the card says *set on each action's own card*.
+- **Two actions on one element**: the last one is applied, in the order of the
+  ids. A load shed, then set to another MW in the SLD, is at the MW of the SLD
+  and counts once on the card.
+- An action simulated again as it was changes nothing: nothing is asked again.
 
-**Frontend filtering** (`ActionFeed.tsx:285-296`): combined actions only appear in the main action list when `is_estimated === false` and `rho_after` has data. This prevents estimated-only pairs from cluttering the action feed.
+### What each action did
 
-**Computed Pairs tab** (`CombinedActionsModal.tsx:59`): the `isSimulated` flag is derived as:
+The topology of a simulated combination holds `actions`: what each of its
+actions did in that simulation. It serves two purposes.
 
-```typescript
-const isSimulated = simulatedData && !simulatedData.is_estimated
-    && simulatedData.rho_after && simulatedData.rho_after.length > 0;
-```
+- A manoeuvre made in the SLD on top of other actions (`user_topo_…`) has no
+  card of its own; this is what tells it.
+- After a reload the diagram of a combination is drawn with its actions as they
+  were simulated together. A new simulation uses their cards, as they are now.
+
+### The id
+
+The ids of the actions, sorted, joined with `+`: `disco_a+load_shedding_b+reco_c`
+(`combinedId` in the interface, `canonicalize_action_id` on the server). The same
+actions have one id whatever the order they were selected in. `id.includes('+')`
+tells a combination.
 
 ---
 
-## Frontend: CombinedActionsModal
+## How the estimate is made
 
-### Props
+`expert_backend/services/superposition.py`, the calculation behind every
+estimate the interface shows, the pairs of an analysis included.
 
-```typescript
-interface Props {
-    isOpen: boolean;
-    onClose: () => void;
-    analysisResult: AnalysisResult | null;
-    disconnectedElement: string | null;
-    onSimulateCombined: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
-    monitoringFactor?: number;     // defaults to 1.0
+From the state the actions start from (after the contingency) and the state
+after each one alone, the active flows with the N actions together are
+
+```
+p = (1 − Σβ)·p_start + Σ βᵢ·pᵢ
+```
+
+**The coefficients.** An action that only moves power (load shedding,
+curtailment, redispatch, the tap of a phase shifter) has β = 1. An action that
+opens or closes something, a line or the tie between two nodes of a substation,
+is known by the flow `c` this thing carries: the flow it interrupts, or the flow
+the angle difference would drive through it. With all the actions together none
+is left, which gives one equation per thing switched:
+
+```
+Σᵢ (c(start) − c(i))·βᵢ = c(start)        with c = 0 after its own action
+```
+
+This is the superposition theorem for topological changes, and its
+generalisation to injections. It is exact in DC, whatever the number of actions.
+
+**The loadings.** A loading is the size of a current. Added up with the
+coefficients, loadings are wrong as soon as one action turns the flow of the
+line round. So the current itself is combined, at each end of each line, then
+set against the limit of that end; the loading of the line is the higher of the
+two. What the voltage angles drive follows the coefficients, as the active flow
+does. What the voltage magnitudes drive takes the change of each action once.
+
+**What an action did** is read from the states before and after it
+(`read_action`), never from its id: a manoeuvre made in the SLD is estimated like
+a suggestion of the recommender.
+
+**What it is judged by** is what a simulation is judged by (`Monitoring`): the
+monitored lines, less the overloads the network already had in N that the
+combination does not move by more than 2 %
+(`PRE_EXISTING_OVERLOAD_WORSENING_THRESHOLD`). `max_rho` is the highest loading,
+`target_max_rho` the highest one among the overloads being solved.
+
+### When there is no estimate
+
+The card then says why, the actions read by name. They can still be simulated.
+
+| *Not estimated.* … | Why |
+|---|---|
+| … *act on the same element: their effects do not add up.* | The second one replaces the first. |
+| … *does not converge on its own: nothing to estimate from.* | |
+| *These actions depend too much on one another to be estimated* … | A coefficient above 10 (`BETA_MAX`), or no single solution: together they may cut a part of the network off. |
+| … *switches several things at once* … | One coefficient cannot stand for all of them: more than 5 MW (`LEFT_MAX`) would be left on something open. |
+| … *moves lines from one node of a substation to another* … | The flow it interrupts is not that of one tie. |
+| … *puts back a line of the substation that* … *splits* … | The node it would join is not known. |
+| … *switches something and moves power at once* … | Its two effects cannot be told apart. |
+| … *changes nothing on its own* …, … *switches something that carries nothing* … | There is no effect to scale. |
+
+### How far it is from the simulation
+
+In AC the theorem is an approximation. `scripts/superposition_accuracy.py` draws
+combinations of 2 to 4 actions among the suggestions of an analysis and breakers
+opened in the substations nearby, estimates and simulates each one. On the French
+225 / 400 kV grid, 4 contingencies, 587 combinations: 509 estimated, 75 refused as
+above, 3 the simulation could not solve. The error, in points of loading:
+
+| | Combinations | Max loading: median / 90 % / worst | Overload to solve | Any monitored line |
+|---|---|---|---|---|
+| One thing switched per action | 339 | 0.0 / 0.1 / 4.3 | 0.0 / 0.1 / 1.3 | 0.0 / 1.2 / 6.5 |
+| — 2 actions | 141 | 0.0 / 0.1 / 4.3 | 0.0 / 0.0 / 1.1 | 0.0 / 0.2 / 4.6 |
+| — 3 actions | 119 | 0.0 / 0.2 / 4.3 | 0.0 / 0.1 / 1.2 | 0.1 / 1.7 / 6.5 |
+| — 4 actions | 79 | 0.0 / 0.2 / 1.0 | 0.0 / 0.1 / 1.3 | 0.1 / 1.9 / 4.1 |
+| An action switching several things | 170 | 0.0 / 0.3 / 1.8 | 0.0 / 0.1 / 1.1 | 0.2 / 2.2 / 11.5 |
+
+The number of actions matters little; the size of the coefficients does. Between
+0 and 1.5 the worst error on the max loading is 0.6 point, between 3 and 10 it is
+4.3. A β above 3 on a chip says that the actions depend much on one another: this
+is when a simulation is worth its click.
+
+```bash
+python scripts/superposition_accuracy.py data/pypsa_eur_fr225_400 \
+    way_121500507-225 merged_way_100497456-400_1 relation_8384686_g-225 relation_9259308_b-225
+```
+
+It takes about 40 s and works on a copy of the action file. In DC,
+`expert_backend/tests/test_superposition.py` checks the calculation against a
+small network solved exactly (`expert_backend/tests/dc_grid.py`).
+
+### Why not the library's own pairs
+
+`expert_op4grid_recommender` estimates the pairs of its suggestions, two actions
+at a time. It takes a tap change for a line switched, adds loadings up, and
+leaves out the coefficients outside [−2, 3]. Both were measured on that same grid,
+over 1 071 combinations. Adding the loadings up is wrong by 10 points in one case
+out of ten and by 92 at worst. Taking a tap change for a line switched is wrong by
+9 points or more in half of the pairs that hold one. A pair would also have read
+differently in the two tabs. So step 2 leaves the library's pairs aside for
+`services/analysis/combined_pairs.py`.
+
+The legacy single-step route (`POST /api/run-analysis`), which the interface does
+not call, still returns those of the library.
+
+### What it costs
+
+French 225 / 400 kV grid: 105 pairs with the results of an analysis, 0.06 to
+0.08 s; a combination of 2 to 5 actions already simulated, 15 to 32 ms. European
+grid: 45 pairs, 0.09 to 0.23 s; 33 to 61 ms. An action never simulated adds its
+own load flow.
+
+---
+
+## API
+
+`POST /api/compute-superposition`
+
+```jsonc
+{
+  "action_ids": ["disco_a", "load_shedding_b", "reco_c"],   // two or more; a combined id counts for its actions
+  "disconnected_elements": ["…"],                           // the contingency
+  "action_content": { "load_shedding_b": { "loads_p": { "…": 40.0 } } }   // optional: what each action is
 }
 ```
 
-`onSimulateCombined` is wired to `onManualActionAdded` in `ActionFeed.tsx` (line 938). The modal handles the simulation API call internally and passes results back through this callback.
+It returns `action_ids` (sorted, each once), `betas` in the same order,
+`max_rho` / `max_rho_line`, `target_max_rho` / `target_max_rho_line`,
+`is_rho_reduction`, `rho_before` / `rho_after` on the overloads to solve and
+`is_estimated: true`; or `action_ids` and `error`, why the actions cannot be
+estimated together. Fewer than two different actions, or an unknown one: 400.
 
-### Internal state
+`POST /api/simulate-manual-action` with `action_id: "a+b+c"` simulates them
+together, each with its topology in `action_content`. The result holds
+`action_topology.actions`, and one row per element set in `load_shedding_details`,
+`curtailment_details`, `redispatch_details` and `pst_details`.
 
-| State | Type | Purpose |
-|-------|------|---------|
-| `activeTab` | `'computed' \| 'explore'` | Current tab |
-| `selectedIds` | `Set<string>` | Selected actions in explore tab (max 2) |
-| `preview` | `CombinedAction \| null` | Superposition estimation result |
-| `simulating` | `boolean` | Whether a simulation is in progress |
-| `simulationFeedback` | `SimulationFeedback \| null` | Results from full simulation |
-| `loading` | `boolean` | Whether estimation is being fetched |
-| `error` | `string \| null` | Error message |
-
-### Tab: Computed Pairs
-
-Displays pre-computed pairs from `analysisResult.combined_actions`. Each row shows:
-- Action 1 & 2, by what they act on (`Coupling - MANDARINS 400kV`, the
-  action card's title — see [`action-card.md`](action-card.md) § *In the
-  tables*), the id on hover and behind a copy button
-- Betas coefficients
-- Estimated max loading (from superposition)
-- Simulated max rho (if already simulated, from `analysisResult.actions[pairId]`)
-- Simulate / Re-Simulate button
-
-The Simulate button calls `handleSimulate(pairId)` which runs the full simulation via `api.simulateManualAction()`.
-
-### Tab: Explore Pairs
-
-Allows manual selection of any two non-combined actions. When exactly 2 are selected, a superposition preview is auto-fetched via `api.computeSuperposition()`.
-
-The rows and the selection chips read each action by name, as the Computed
-Pairs columns do; selecting, estimating and simulating still go by id. The
-lines of both tabs read by name, the id on hover.
-
-The preview section shows two columns side by side:
-
-| ESTIMATION | SIMULATION FEEDBACK |
-|------------|---------------------|
-| Max loading from superposition | Actual max loading from simulation |
-| Line name | Line name |
-
-The "Simulate Combined" button (in the modal footer, visible only when a preview exists) triggers `handleSimulate()` which:
-1. Calls `api.simulateManualAction()` with the combined ID
-2. Stores feedback in `simulationFeedback` state (displayed in the right column)
-3. Notifies the parent via `onSimulateCombined()` to add the action to the main list
-
-State cleanup:
-- `simulationFeedback` is cleared when `selectedIds` changes (new pair selected)
-- All state resets when the modal closes
+The step-2 `result` event carries the pairs in `combined_actions`, by id, in the
+same shape as an estimate. The combinations themselves are never among its
+`actions`; only the card of the lines the overflow graph cut may have a `+` in its
+id ([`interactive-overflow-analysis.md`](interactive-overflow-analysis.md) § 6.8b).
 
 ---
 
-## Standalone distribution
+## Around it
 
-No separate hand-maintained mirror exists any more. The single-file
-distribution is `frontend/dist-standalone/standalone.html`,
-auto-generated from the same React source via `npm run build:standalone`
-(PR #101); it inherits the `CombinedActionsModal` component, its
-state, and every handler byte-for-byte. The legacy
-`standalone_interface.html` — which used a separate
-`isSimulatingCombined` / `combinedSimulationFeedback` state machine
-and an explicit "Estimate Combination effect" button — has been
-decommissioned and frozen as `standalone_interface_legacy.html`.
+- **Pins.** A simulated combination is a `+` pin, linked to the pin of each of its
+  actions in both overflow layouts
+  ([`action-overview-diagram.md`](action-overview-diagram.md)).
+- **Card.** Its title names what its actions act on
+  ([`action-card.md`](action-card.md)).
+- **Session.** Estimates and simulations are saved and read back
+  ([`save-results.md`](save-results.md)).
+- **Interaction log.** The events keep the name they had when a combination was a
+  pair — `combine_pair_toggled`, `combine_pair_estimated`,
+  `combine_pair_simulated` — with `action_ids`, whatever their number
+  ([`interaction-logging.md`](interaction-logging.md)).
+- **Game Mode.** A combination counts as one action, as a pair did.
 
----
+## Where it lives
 
-## Recent updates (PR #114, release 0.6.5)
+| File | Role |
+|------|------|
+| `expert_backend/services/superposition.py` | The method: what an action did, the coefficients, the loadings, the refusals |
+| `expert_backend/services/analysis/combined_pairs.py` | The pairs of an analysis |
+| `expert_backend/services/simulation_mixin.py` | `compute_superposition`, `simulate_manual_action` |
+| `expert_backend/services/simulation_helpers.py` | Ids, setpoints (`apply_setpoints`, `has_setpoints`), monitored lines |
+| `frontend/src/components/CombinedActionsModal.tsx` | The window: selection, simulations, filters |
+| `frontend/src/components/ComputedPairsTable.tsx`, `ExplorePairsTab.tsx`, `CombinationCard.tsx` | Its two tables, and the card of the selected actions |
+| `frontend/src/hooks/useCombinationEstimate.ts` | The estimate of the selected actions, asked as they are selected |
+| `frontend/src/hooks/useOutdatedCombinations.ts` | The pairs asked again once one of their actions changed |
+| `frontend/src/hooks/useTypedMw.ts` | The MW typed for a selected action, simulated once the typing rests |
+| `frontend/src/utils/combinations.ts` | Ids, topologies to send, who sets the MW, what still holds |
+| `frontend/src/components/ActionFeed.tsx` | An MW or a tap set from the card of a combination |
 
-PR #114 extended the combined-actions workflow in four user-visible
-ways:
+## Changing it
 
-- **Load-shedding and curtailment are now allowed in combined pairs**
-  (commit `a019555`). Previously restricted to topology actions, the
-  Explore Pairs tab now accepts LS / curtailment on either side. As of
-  the Generalized Superposition Theorem work (see "Generalized
-  Superposition Theorem (GST)" below) the **superposition-estimation
-  path also handles these injection actions** — they no longer require
-  a full simulation just to preview the combined loading.
-- **"Simulate Combined" moved out of the action card** (commit
-  `e871006`). The trigger now lives in the modal footer. After a
-  simulate-only pair lands, the resulting card is shown in the main
-  feed with all sub-action badges clickable
-  (`ActionCard.tsx`, commit `7e68ef3`) so the operator can inspect
-  each constituent in isolation.
-- **`target_max_rho` on the user-selected overload set** (commit
-  `a5d34da`). Superposition + simulation both now compute the max rho
-  restricted to the lines the operator explicitly flagged as
-  "resolve" in step-1. It is reported alongside the unrestricted
-  `max_rho` so the operator can tell whether a pair actually solves
-  their scenario or merely shifts the hot spot elsewhere.
-- **Explore-Pairs re-estimation aligned with pre-computed betas**
-  (commit `fd34eeb`). When a pair already has a `combined_actions`
-  entry from the analysis phase, the Explore tab now reuses those
-  betas instead of re-fetching — eliminating a subtle drift where
-  the re-estimate could disagree with the Computed Pairs row.
-
-Backend correctness fixes in the same release that the doc must be
-read against:
-
-- `simulate_manual_action` now reuses the step-1 observation as the
-  simulation baseline (commit `198c0ed`), and `run_analysis_step2`
-  restores `enriched_actions` after the streaming pass
-  (`a0bc1a3`). The N-1 variant is pinned right before `obs.simulate`
-  on the combined-pair code path (`2ef61d5`) so residual state from
-  a previous action cannot leak into the combined observation.
-
----
-
-## Backend Details
-
-### Action combination (grid2op)
-
-Grid2op supports action addition natively. When two actions are combined:
-
-```python
-action = action1 + action2
-```
-
-This merges their topology changes (bus assignments, line reconnections, etc.) into a single action object that is then applied to the environment.
-
-### On-demand simulation for superposition
-
-`compute_superposition()` requires observations for both actions. If an action hasn't been simulated yet, it auto-triggers `simulate_manual_action()` first (lines 1625-1630):
-
-```python
-if action1_id not in all_actions:
-    self.simulate_manual_action(action1_id, disconnected_element)
-    all_actions = self._last_result["prioritized_actions"]
-```
-
-### Pre-existing overload filtering (symmetric impact rule)
-
-The superposition result filters out lines with pre-existing overloads (lines already overloaded in N state) **only when the combined action does not impact them** — i.e. their combined rho stays inside a symmetric ±`worsening_threshold` band around the N-state baseline (default 2%). Lines that the action significantly **worsens OR improves** belong to its sensitive area and remain monitored:
-
-```python
-is_pre_existing = base_rho_n >= monitoring_factor
-not_impacted = (rho_combined >= base_rho_n * (1 - worsening_threshold)) & \
-               (rho_combined <= base_rho_n * (1 + worsening_threshold))
-eligible_mask = care_mask & ~(is_pre_existing & not_impacted)
-```
-
-The symmetric form replaces the previous one-sided `not_worsened` rule, which silently dropped lines whose pre-existing overload was significantly *reduced* by the action — hiding genuine action impact from the operator. The same rule is applied uniformly across `simulation_helpers.build_care_mask`, `simulation_helpers.resolve_lines_overloaded`, `simulation_mixin._augment_superposition_result`, `simulation_mixin._superposition_lines_overloaded`, and `diagram/overloads.get_overloaded_lines` so the N Overloads UI panel, the simulation `max_rho`, and the superposition estimate all agree.
-
-### Analysis-time combined actions
-
-During `run_analysis()` (line 475-482), the recommender library identifies promising pairs automatically. These are:
-- Stored in `combined_actions` dict with `is_estimated: true`
-- Filtered **out** of the main `actions` dict (no `+` keys leak into the action feed)
-- Displayed in the Computed Pairs tab
-
----
-
-## Development Checklist
-
-When modifying combined actions logic:
-
-- [ ] Edit `CombinedActionsModal.tsx` / `ComputedPairsTable.tsx` /
-      `ExplorePairsTab.tsx` only — the auto-generated standalone
-      bundle inherits the change via `npm run build:standalone`.
-- [ ] The `is_estimated` flag must be `false` only when results come from `simulate_manual_action`
-- [ ] Combined action IDs use `+` as separator -- never sort or reorder the parts
-- [ ] `onClick` handlers for functions with default parameters must use arrow wrappers
-- [ ] `onSimulateCombined` signature is `(actionId, detail, linesOverloaded)` -- it maps to `onManualActionAdded`
-- [ ] `simulationFeedback` state must be cleared when the selected pair changes
-- [ ] The modal must stay open during simulation so the user sees feedback
-- [ ] Test both tabs: Computed Pairs uses `handleSimulate(pairId)`, Explore uses `handleSimulate()` (no args)
-- [ ] Load-shedding / curtailment / redispatch pairs work via BOTH the
-      estimation preview (GST) and full simulation. When adding a new
-      injection-type action, make sure `is_injection_action`
-      (`simulation_helpers.py`) recognises its id prefix / classifier
-      type so `compute_superposition` routes the pair to the GST.
+- Every estimate goes through `estimate_combination`. Do not add a second
+  formula beside it: the same actions must read the same everywhere.
+- A new type of action needs nothing in `superposition.py` if its effect is a line
+  or a node switched, or an MW or a tap set: `read_action` sees it in the states.
+  If its topology has a new field for a setpoint, add it to `SETPOINT_KEYS`
+  (`simulation_helpers.py`) and to `SETPOINTS` (`combinations.ts`).
+- Raise `BETA_MAX` or `LEFT_MAX` only after `scripts/superposition_accuracy.py`
+  (`--beta-max`, `--left-max`) has told what the combinations they refuse are
+  worth.
+- Tests: `test_superposition.py` (the method), `test_superposition_service.py`
+  and `test_configurable_mw.py` (the service), `combinations.test.ts`,
+  `useCombinationEstimate.test.ts`, `useOutdatedCombinations.test.ts`,
+  `useTypedMw.test.ts`, `CombinedActionsModal.test.tsx`, `ActionFeed.test.tsx`.

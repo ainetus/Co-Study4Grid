@@ -284,7 +284,7 @@ const OverflowGeoView: React.FC<OverflowGeoViewProps> = ({
     const feedPinCount = useMemo(() => {
         const listed = feedReveal?.displayedIds;
         if (!listed) return 0;
-        return pins.filter(p => listed.has(p.id)).length + combinedPins.filter(cp => listed.has(cp.pairId)).length;
+        return pins.filter(p => listed.has(p.id)).length + combinedPins.filter(cp => listed.has(cp.id)).length;
     }, [feedReveal, pins, combinedPins]);
 
     const hasAnyAction = !!actions && Object.keys(actions).length > 0;

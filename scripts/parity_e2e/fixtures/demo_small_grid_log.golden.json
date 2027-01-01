@@ -14,6 +14,7 @@
       "Two duplicate dotted-layer flips (raw seq 30-31) collapsed to the final visible:true state.",
       "Cleanup gestures at the end of the session (overview_unsimulated_toggled OFF, combined_only on/off) dropped as post-storyline tidying.",
       "Raw count: 79 → curated: 48. Seq renumbered 0..47.",
+      "combine_pair_simulated: its actions listed under action_ids, as the app logs them since a combination holds any number of them.",
       "correlation_id and timestamp are preserved verbatim for traceability; the spec ignores them when diffing."
     ]
   },
@@ -352,8 +353,7 @@
       "type": "combine_pair_simulated",
       "details": {
         "combined_id": "disco_BEON L31P.SAO+reco_GEN.PY762",
-        "action1_id": "disco_BEON L31P.SAO",
-        "action2_id": "reco_GEN.PY762",
+        "action_ids": ["disco_BEON L31P.SAO", "reco_GEN.PY762"],
         "simulated_max_rho": 0.6559643699431756
       },
       "correlation_id": "b8f859e7-bd03-4db5-aa7b-682df2f7abbb"
@@ -364,8 +364,7 @@
       "type": "combine_pair_simulated",
       "details": {
         "combined_id": "disco_BEON L31P.SAO+node_merging_PYMONP3",
-        "action1_id": "disco_BEON L31P.SAO",
-        "action2_id": "node_merging_PYMONP3",
+        "action_ids": ["disco_BEON L31P.SAO", "node_merging_PYMONP3"],
         "simulated_max_rho": 0.700430620596515
       },
       "correlation_id": "63bec10e-a389-4b29-a1db-e08908befe6a"

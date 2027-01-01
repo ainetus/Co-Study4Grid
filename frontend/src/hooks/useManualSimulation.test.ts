@@ -207,12 +207,50 @@ describe('useManualSimulation', () => {
 
             await act(async () => { await result.current.handleSimulateSldEdit(); });
 
-            expect(mockSimulate).toHaveBeenCalledWith(
-                expect.stringMatching(/^ACT_1\+user_topo_VL_\d+$/), ['LINE_X'], { switches: { SW: true } }, null, null, null, 'VL');
+            const [id, contingency, content, ...rest] = mockSimulate.mock.calls[0];
+            expect(id).toMatch(/^ACT_1\+user_topo_VL_\d+$/);
+            expect(contingency).toEqual(['LINE_X']);
+            expect(content).toEqual({ [id.split('+')[1]]: { switches: { SW: true } } });
+            expect(rest).toEqual([null, null, null, 'VL']);
             expect(calls).toEqual(['sld ACT_1+user_topo_VL_1', 'card ACT_1+user_topo_VL_1']);
             expect(reopenSld).toHaveBeenCalledWith('ACT_1+user_topo_VL_1', 'VL', 'action', 'action');
             expect(result.current.sldTopologyEdit.pendingStates).toEqual({});
             expect(result.current.sldEditBusy).toBe(false);
+        });
+    });
+
+    describe('the content of a manoeuvre', () => {
+        const simulated = async (base: string | null, actions: Record<string, object> = {}) => {
+            mockSimulate.mockResolvedValue({ action_id: 'user_topo_VL_1', max_rho: 0.8, lines_overloaded: [] });
+            const params = makeParams({
+                result: { actions } as unknown as AnalysisResult,
+                diagrams: makeDiagrams({
+                    vlOverlay: overlay({ tab: base ? 'action' : 'contingency', actionId: base, switch_states: { SW: false } }),
+                }),
+            });
+            const { result } = renderHook(() => useManualSimulation(params));
+            act(() => { result.current.sldTopologyEdit.setEditMode(true); });
+            act(() => { result.current.sldTopologyEdit.toggleSwitch('SW'); });
+            await act(async () => { await result.current.handleSimulateSldEdit(); });
+            const [id, , content] = mockSimulate.mock.calls[0];
+            return { id: id as string, content: content as Record<string, unknown> };
+        };
+        const manoeuvre = { switches: { SW: true } };
+
+        it('goes under the id of the manoeuvre, made on the contingency alone', async () => {
+            const { id, content } = await simulated(null);
+            expect(content).toEqual({ [id]: manoeuvre });
+        });
+
+        it('goes beside that of each action it is made on, as their cards have them', async () => {
+            const shedding = { loads_p: { LOAD_A: 12 } };
+            const { id, content } = await simulated('disco_L+load_shedding_A', {
+                'disco_L+load_shedding_A': { action_topology: { lines_ex_bus: { L: -1 }, ...shedding } },
+                load_shedding_A: { action_topology: shedding },
+            });
+            const [disco, shed, own] = id.split('+');
+            expect([disco, shed]).toEqual(['disco_L', 'load_shedding_A']);
+            expect(content).toEqual({ load_shedding_A: shedding, [own]: manoeuvre });
         });
     });
 

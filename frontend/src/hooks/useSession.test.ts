@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useSession, type RestoreContext } from './useSession';
 import { interactionLogger } from '../utils/interactionLogger';
-import type { SessionResult, AnalysisResult, InteractionLogEntry } from '../types';
+import type { ActionTopology, SessionResult, AnalysisResult, InteractionLogEntry, SavedCombinedAction } from '../types';
 
 // Mock the api module
 const mockSaveSession = vi.fn();
@@ -1094,13 +1094,11 @@ describe('useSession — handleRestoreSession', () => {
                 action_scores: {},
                 combined_actions: {
                     'act_a+act_b': {
-                        action1_id: 'act_a',
-                        action2_id: 'act_b',
+                        action_ids: ['act_a', 'act_b'],
                         betas: [0.5, 0.5],
                         max_rho: 0.9,
                         max_rho_line: 'LINE_X',
                         is_rho_reduction: true,
-                        description: 'Combined a+b',
                         estimated_max_rho: 0.9,
                         estimated_max_rho_line: 'LINE_X',
                         is_simulated: false,
@@ -1141,6 +1139,72 @@ describe('useSession — handleRestoreSession', () => {
         expect(Object.keys(restored!.actions)).toEqual(['act_a']);
         // But the combined_actions dictionary still carries it.
         expect(restored!.combined_actions).toHaveProperty('act_a+act_b');
+    });
+
+    it('restores the estimates of the combinations: any number of actions, a refusal, and the pairs of an older session', async () => {
+        const base = { is_rho_reduction: true, is_simulated: false };
+        mockLoadSession.mockResolvedValue(makeSession({
+            analysis: {
+                message: 'ok', dc_fallback: false, action_scores: {}, actions: {},
+                combined_actions: {
+                    'a+b+c': {
+                        ...base, action_ids: ['a', 'b', 'c'], betas: [1, 0.9, 1.1], max_rho: 0.8, max_rho_line: 'LINE_X',
+                        estimated_max_rho: 0.8, estimated_max_rho_line: 'LINE_X', target_max_rho: 0.7, target_max_rho_line: 'LINE_T',
+                    },
+                    'a+c': { is_simulated: false, action_ids: ['a', 'c'], error: "'c' changes nothing on its own: nothing to combine." },
+                    // Saved when a combination was a pair: its actions were in
+                    // fields of their own, its key in the order they came in and
+                    // its `max_rho` that of the simulation once there was one.
+                    'b+a': {
+                        ...base, betas: [0.7, 0.8], max_rho: 0.95, max_rho_line: 'LINE_S', estimated_max_rho: 0.6, estimated_max_rho_line: 'LINE_E',
+                        action1_id: 'b', action2_id: 'a',
+                    } as SavedCombinedAction,
+                },
+            },
+        }));
+        const ctx = makeCtx();
+        const { result } = renderHook(() => useSession());
+        await act(async () => {
+            await result.current.handleRestoreSession('combo_session', ctx);
+        });
+
+        const combined = captureRestoredResult(ctx.setResult as ReturnType<typeof vi.fn>)!.combined_actions!;
+        expect(Object.keys(combined)).toEqual(['a+b+c', 'a+c', 'a+b']);
+        expect(combined['a+b+c']).toMatchObject({
+            action_ids: ['a', 'b', 'c'], betas: [1, 0.9, 1.1], max_rho: 0.8, max_rho_line: 'LINE_X', target_max_rho: 0.7, target_max_rho_line: 'LINE_T',
+        });
+        expect(combined['a+c']).toMatchObject({ action_ids: ['a', 'c'], error: "'c' changes nothing on its own: nothing to combine." });
+        expect(combined['a+b']).toMatchObject({ betas: [0.7, 0.8], max_rho: 0.6, max_rho_line: 'LINE_E' });
+    });
+
+    it('restores what each action of a combination does, told by the combination or, in an older session, by the cards', async () => {
+        const topology = { lines_ex_bus: {}, lines_or_bus: {}, gens_bus: {}, loads_bus: {} };
+        const shed = { ...topology, loads_p: { L_A: 12 } };
+        const saved = (action_topology: ActionTopology) => ({
+            description_unitaire: 'd', rho_before: [1], rho_after: [0.9], max_rho: 0.9, max_rho_line: 'L1', is_rho_reduction: true, action_topology,
+            status: { is_selected: true, is_suggested: false, is_rejected: false, is_manually_simulated: true },
+        });
+        const told = { ...shed, actions: { shed, user_topo_VL_1: { switches: { SW: true } } as unknown as ActionTopology } };
+        mockLoadSession.mockResolvedValue(makeSession({
+            analysis: {
+                message: 'ok', dc_fallback: false, action_scores: {}, combined_actions: {},
+                actions: {
+                    'shed+user_topo_VL_1': saved(told),
+                    'shed+user_topo_VL_2': saved({ ...shed, gens_p: { G: 50 } }),
+                    shed: saved(shed),
+                },
+            },
+        }));
+        const ctx = makeCtx();
+        const { result } = renderHook(() => useSession());
+        await act(async () => {
+            await result.current.handleRestoreSession('combo_session', ctx);
+        });
+
+        const { actions } = captureRestoredResult(ctx.setResult as ReturnType<typeof vi.fn>)!;
+        expect(actions['shed+user_topo_VL_1'].action_topology).toEqual(told);
+        expect(actions['shed+user_topo_VL_2'].action_topology!.actions).toMatchObject({ shed, user_topo_VL_2: { gens_p: { G: 50 } } });
+        expect(actions.shed.action_topology).toEqual(shed);
     });
 
     // -----------------------------------------------------------------

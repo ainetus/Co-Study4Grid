@@ -6,7 +6,8 @@ const dlgClip = async (p) => { const d = await p.box(DLG); return { x: d.x - 12,
 export default async function (p, { sleep }) {
   const m = await loadManifest();
   await p.navigate(APP);
-  await p.evalJs(`localStorage.clear(); sessionStorage.clear(); true`);
+  // the guide is in the light theme, whatever the theme of the machine
+  await p.evalJs(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem('cs4g-theme', 'light'); true`);
   await p.navigate(APP);
   await p.waitFor(`document.querySelector('${tid('header-network-path-input')}')?.value?.length > 0`, 30000);
   await sleep(1500);

@@ -72,8 +72,12 @@ combined manual action.
 
 When the edit was done **on a post-action SLD**, the resulting card
 has a combined id `<base_action_id>+user_topo_<vl>_<ts>` so it appears
-as a combined action (same visual treatment as `ComputedPairs`
-cards).
+as a combined action: the manoeuvre is one more action applied with the
+others ([`combined-actions.md`](combined-actions.md)). It has no card of
+its own — the combination's keeps what it does
+(`action_topology.actions`), which redraws the diagram after a session
+reload and simulates it again when another action changes. An MW it sets
+can be changed from that card.
 
 ## Target-topology preview
 
@@ -146,6 +150,9 @@ names a user-built action covering switches AND injections, in the names
 the operator sees (`describe_manual_action` reads them from the network:
 `"Manoeuvre manuelle sur MANDARINS 400kV: disjoncteur MANDAL71WARAN ouvert,
 MANDARINS 400kV Solar P=90.0 MW"`; the raw ids when no network is loaded).
+It is written again when the action is simulated at another MW, from its card
+or from that of a combination (the voltage level is then read off the minted
+id).
 The maneuver list shows the same switch names (`switch_labels` on the SLD
 payloads) — see [`sld-diagram-feeder-labels.md`](sld-diagram-feeder-labels.md) § 4.
 
@@ -231,7 +238,7 @@ key.
 |---|---|
 | `hooks/useSldTopologyEdit.ts` | Owns the pending switch overrides AND injection setpoint overrides, focus state, and the toggle / removeSwitch / removeSwitches / **setInjection / removeInjection** / reset / setFocusedSwitch API. Exposes `changedSwitches` + `changedInjections` + `pendingChanges` + `injectionChanges` + `hasPendingChanges`. Auto-drops stale overrides on either baseline's identity change. |
 | `components/SldInjectionPopover.tsx` | **NEW.** Floating active-power editor opened by clicking a load / generator: name + kind, current P, Pmin / Pmax + energy source (gen), a setpoint input (0.1 MW step, **seeded and applied rounded to one decimal**, Enter to apply, Esc to close), out-of-range clamp note, Apply / Reset-to-baseline / Close. The bubble is a DOM child of the overlay body, so `SldOverlay`'s capture-phase click delegate explicitly bails on `closest('[data-testid="sld-injection-popover"]')` — otherwise a click inside the bubble would near-miss-snap to a switch underneath it (a React `stopPropagation` can't stop a capture-phase native listener). |
-| `components/SldEditPanel.tsx` | Side panel under the SLD body — **rendered only once at least one change is staged** (collapsed otherwise). Maneuver list (switch toggles + injection retunes), focus on row click, `×` per row, checkbox + **Remove selected (N)** for switch blocks, combined-with badge, Reset / Simulate buttons. `onClose` (the exit ✕) is optional and omitted in production. |
+| `components/SldEditPanel.tsx` | Side panel under the SLD body — **rendered only once at least one change is staged** (collapsed otherwise). Maneuver list (switch toggles + injection retunes), focus on row click, `×` per row, checkbox + **Remove selected (N)** for switch blocks, combined-with badge (the action edited on top of, by its card's title, its id on hover), Reset / Simulate buttons. `onClose` (the exit ✕) is optional and omitted in production. |
 | `components/SldOverlay.tsx` | No in-overlay edit toggle (edit mode is implicit while open). Click delegation via SLD metadata `equipmentId → SVG id` map (dot/underscore variants handled): a switch hit toggles it, a load / generator hit opens `SldInjectionPopover` anchored at the click (body-relative, clamped to stay visible). Pointer-cursor cue on every editable cell; each modifiable load / generator also has its NAME rendered as a dark-blue button — a rounded `<rect>` (`sld-injection-name-btn`, `var(--color-brand)`) injected **inside the SVG as a same-parent sibling** of the matching name `<text>` (matched by content = equipment id, **skipping `.sld-highlight-clone` copies** so an action / contingency target keeps its button) with the label recoloured white on top, tagged `data-injection-equip` so the click delegate opens its editor. Because the rect lives inside the SVG, the overlay's pan/zoom CSS transform (on the SVG wrapper) moves it together with the text, so the button stays glued to its object. The pass **runs every render and self-gates** (signature + presence) so the buttons survive clone churn and tab switches. Branches / busbars are never recoloured. Plus the staged toggle / injection dashed outlines + focused-element filter — applied **also on the preview**. **Auto-size:** a keyed layout effect measures the rendered SVG once per diagram and sizes the window to fit it (clamped to the viewport) + fits the SVG into the body; a manual resize persists until the next diagram. **Click targeting:** breaker / disconnector glyphs are small, so the handler keeps the pixel-perfect hit fast-path **and** snaps to the closest editable switch within a 26 px radius on a near-miss (load / gen glyphs are large enough for an exact hit); the trailing `click` of a pan-drag is ignored (a `panMovedRef` slop guard). |
 | `App.tsx::sldTopologyEdit edit-mode effect` | Forces `editMode = editable` — on for an open editable tab (operable switches or editable injections, never N), off on close. No user-facing toggle. |
 | `hooks/useManualSimulation.ts::handleSimulateSldEdit` | Builds `action_content` from `changedSwitches` + `changedInjections` (the latter split into `gens_p` / `loads_p` by kind), posts `/api/simulate-manual-action` with `voltage_level_id`, asks for the action's SLD under the **backend-canonical** id (`metrics.action_id`, `diagrams.reopenSld(id, vl, 'action')`), then pushes the card via `wrappedManualActionAdded(_, _, _, 'user')`, which selects the action and shows its tab. |
@@ -348,7 +355,7 @@ Cross-file (same content path):
   blank, Reset only when staged, remove / close.
 - `components/SldEditPanel.test.tsx` — empty state, per-row direction
   display, focus on row click, `×` removal, block removal, busy
-  state, combined-with badge, **injection rows** (baseline→target MW,
+  state, combined-with badge (by name), **injection rows** (baseline→target MW,
   remove, focus), **switch + injection rows together** in one combined
   action, exit-✕ omitted without `onClose`.
 - `components/SldOverlay.test.tsx` — injection edit: click a generator

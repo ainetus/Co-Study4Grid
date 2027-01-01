@@ -295,7 +295,7 @@ STEPS = {
     9: ("Comprendre la contrainte", "« 🔍 Analyze & Suggest » · onglet « Overflow Analysis & Actions »"),
     10: ("Comparer les suggestions à vos parades", "« 📊 Show prioritized actions » · « Suggested Actions » · épingles"),
     11: ("Lire les scores, régler les volumes", "Bouton « + Manual Selection », après l’analyse"),
-    12: ("Combiner deux parades", "Bouton « ++ Combine »"),
+    12: ("Combiner plusieurs parades", "Bouton « ++ Combine »"),
     13: ("Retenir ou rejeter", "Cartes d’action · « Selected Actions » et « Rejected Actions »"),
     14: ("Sauvegarder et reprendre", "En-tête · « 💾 Save Results » et « Reload Session »"),
 }
@@ -429,7 +429,7 @@ pages.append(f'''
     <p class="lede">{fr("Analyser une contingence N-1 et construire la parade : votre expertise d’abord, puis l’assistance de l’IA, vue par vue.")}</p>
     <ul class="phase-list">{phase_items}</ul>
     <p class="howto">{fr("Commencez par la <b>vue d’ensemble</b> (page 2) : chaque numéro posé sur l’écran renvoie à la page qui détaille cette vue. Les onglets numérotés au bord des pages permettent de la retrouver d’un coup de pouce.")}</p>
-    <p class="meta">{fr("Captures réalisées le 16 décembre 2026 sur la version de développement (après la 0.9.0), réseau France 225/400 kV et situation réelle reconstituée du 1er juillet 2025 à 11 h (données ouvertes PyPSA-Eur, OpenStreetMap, Energy-Charts, ENTSO-E).")}</p>
+    <p class="meta">{fr("Captures réalisées le 16 décembre 2026 (étape 12 : le 31) sur la version de développement (après la 0.9.0), réseau France 225/400 kV et situation réelle reconstituée du 1er juillet 2025 à 11 h (données ouvertes PyPSA-Eur, OpenStreetMap, Energy-Charts, ENTSO-E).")}</p>
   </div>
   <figure class="cover-art" style="top:{(70.71 - CH) / 2 - 2.2:.2f}cqw;width:{CW:.2f}cqw">
     <div class="cover-shot" style="height:{CH:.2f}cqw"><img src="{cover_src}" alt=""></div>
@@ -1009,33 +1009,39 @@ S[11] = step_page(11, "comprendre pourquoi l’IA propose ces actions, et régle
     wide=True, band_top=band)
 
 # ---- Step 12 — Combine ------------------------------------------------------
-f1, h1 = fig("s12_computed", (28, 63, 1544, 330), 0, 1.6, 62.0, [
-    dict(l="A", k="computed", at="r", dx=12),
-    dict(l="B", k="betas", at="c", dy=-18),
-    dict(l="B", k="est", at="c", dy=-18),
-    dict(l="C", k="simBtn", at="l", dx=-12),
-    dict(l="D", k="explore", at="r", dx=12),
+f1, h1 = fig("s12_computed", (396, 108, 1211, 322), 0, 1.6, 62.0, [
+    dict(l="A", k="computed", at="l", dx=-6),
+    dict(l="B", k="betas", at="l", dx=-22),
+    dict(l="B", k="est", at="r", dx=24),
+    dict(l="C", k="simBtn", at="l", dx=-16),
+    dict(l="D", k="explore", at="r", dx=6),
 ])
-f2, h2 = fig("s12_explore_pick", (28, 226, 1544, 432), 0, 1.6 + h1 + 2.8, 62.0, [
-    dict(l="E", k="chips", at="r", dx=-200, dy=-6),
+y2 = 1.6 + h1 + 2.8
+f2, h2 = fig("s12_explore_pick", (396, 238, 1211, 345), 0, y2, 62.0, [
+    dict(l="E", k="chips", at="r", dx=-300),
     dict(l="F", k="row1", at="l", dx=-4),
-    dict(l="G", k="simulate", at="c", dx=120),
-], tag="Explore Pairs : votre MANDAL71PEUP5 + une suggestion de l’IA")
-f3, h3 = fig("s12_result", (54, 646, 1492, 198), 0, 1.6 + h1 + h2 + 5.6, 62.0, [
-    dict(l="H", k="cmp", at="c", dx=-300, dy=8),
-    dict(l="I", k="cmp", at="c", dx=420, dy=8),
+], tag="Explore Combinations : votre MANDAL71PEUP5 + une suggestion de l’IA")
+y3 = y2 + h2 + 2.8
+f3, h3 = fig("s12_estimate", (422, 726, 780, 145), 0, y3, 40.0, [
+    dict(l="H", k="cmp", at="l", dx=270, dy=-4),
+    dict(l="G", k="simulate", at="b", dx=-44, dy=22),
+    dict(cur="click", k="simulate", at="c", dx=30, dy=4),
 ], tag="Estimation puis simulation")
-S[12] = step_page(12, "estimer d’un coup l’effet de deux actions ensemble, puis le vérifier par une simulation.",
-    f1 + f2 + f3,
+a3 = arrow(41.2, y3 + h3 / 2 - 1.0, 5.0, "simulée")
+f4, h4 = fig("s12_result", (1012, 726, 290, 145), 47.2, y3, 14.8, [
+    dict(l="I", k="cmp", at="c", dx=250, dy=-40),
+])
+S[12] = step_page(12, "estimer d’un coup l’effet de plusieurs actions ensemble, puis le vérifier par une simulation.",
+    f1 + f2 + f3 + a3 + f4,
     callouts([
-        ("A", "Computed Pairs", "paires préparées par l’analyse parmi ses suggestions."),
-        ("B", "Betas · Max Loading (Est.)", "estimation par superposition, instantanée, sans nouveau calcul de répartition."),
-        ("C", "Simulate", "vérifie une paire par un calcul complet."),
-        ("D", "Explore Pairs", "composez votre paire, vos parades comprises."),
-        ("E", "Selected Actions (2/2)", "les deux actions choisies, ✕ pour en retirer une."),
-        ("F", "Cases à cocher", "une ligne = une action, classée par famille avec son score."),
-        ("G", "Simulate Combined", "lance le calcul complet de la paire."),
-        ("H", "ESTIMATED EFFECT", "s’affiche dès que deux actions sont cochées : 83,6 %."),
+        ("A", "Computed Combinations", "les suggestions deux à deux, estimées avec l’analyse, la moins chargée en tête."),
+        ("B", "Betas · Max Loading (Est.)", "poids de chaque action et taux de charge max, estimés par superposition, sans nouveau calcul de répartition."),
+        ("C", "Simulate", "vérifie la combinaison par un calcul complet."),
+        ("D", "Explore Combinations", "composez la vôtre, d’autant d’actions que vous voulez."),
+        ("E", "Selected Actions (2)", "les actions choisies, avec leur beta ; ✕ pour en retirer une."),
+        ("F", "Cases à cocher", "une ligne = une action, classée par famille avec son score. Changez ses MW : l’estimation suit."),
+        ("G", "Simulate Combined", "lance le calcul complet de la combinaison."),
+        ("H", "ESTIMATED EFFECT", "s’affiche seul dès que deux actions sont cochées et suit vos choix : 83,6 %."),
         ("I", "SIMULATION RESULT", "83,6 % aussi ; une carte « A + B » rejoint « Selected Actions »."),
     ], "d")
     + box("info", "Bon à savoir", "L’estimation est approchée ; seule la simulation fait foi et crée une carte. Échap ne ferme pas cette fenêtre : ✕ ou « Close »."))
@@ -1089,7 +1095,7 @@ f3, h3 = fig("s13_selected_list", (0, 225, 392, 560), 34.5, 16.0, 16.0, [], tag=
 tree = (f'<div class="tree" style="left:34.5cqw;top:2.6cqw;width:27.5cqw">'
         f'<p class="tree-h">{fr("Dans le dossier de sortie (⚙ › Paths › Output Folder)")}</p>'
         f'<ul><li class="dir">{SESSION_DIR}/'
-        f'<ul><li><code>session.json</code><span>{fr("état complet : contingence, actions et statuts (retenue, rejetée, manuelle), paires")}</span></li>'
+        f'<ul><li><code>session.json</code><span>{fr("état complet : contingence, actions et statuts (retenue, rejetée, manuelle), combinaisons")}</span></li>'
         f'<li><code>interaction_log.json</code><span>{fr("journal horodaté de vos gestes")}</span></li>'
         f'<li><code>Overflow_Graph_….html</code><span>{fr("le graphe de report")}</span></li></ul></li></ul></div>')
 S[14] = step_page(14, "garder la trace de l’étude et de vos choix, et pouvoir la reprendre plus tard, telle quelle.",
@@ -1097,7 +1103,7 @@ S[14] = step_page(14, "garder la trace de l’étude et de vos choix, et pouvoir
     callouts([
         ("A", "💾 Save Results", "écrit un dossier de session dans le dossier de sortie ; un message confirme son emplacement."),
         ("B", "Reload Session", "liste les sessions de ce dossier."),
-        ("C", "Restaurer", "un clic sur une session la rouvre telle quelle, sans recalcul : cartes, statuts, paires."),
+        ("C", "Restaurer", "un clic sur une session la rouvre telle quelle, sans recalcul : cartes, statuts, combinaisons."),
     ], "e")
     + box("info", "Bon à savoir", "Sans dossier de sortie, la session est téléchargée par le navigateur au format JSON. Chaque geste est journalisé pour pouvoir rejouer la session.")
     + box("try", "À essayer", "Sauvegardez, rechargez l’étude, puis « Reload Session » : vous retrouvez vos parades, les suggestions et vos choix."))
@@ -1314,7 +1320,7 @@ GL = [
     ("PST", "Transformateur déphaseur ; sa prise oriente le flux."),
     ("Effacement · écrêtement", "Baisse volontaire d’une consommation (ou d’un export) ; baisse de production renouvelable."),
     ("Redispatching", "Hausse ou baisse de la production d’un groupe (Δ MW)."),
-    ("Superposition (betas)", "Estimation rapide de deux actions combinées à partir de leurs effets séparés."),
+    ("Superposition (betas)", "Estimation rapide de plusieurs actions combinées à partir de leurs effets séparés."),
     ("Consignation", "Ouvrage mis hors service pour travaux, visible sur la carte Context."),
     ("NAD · SLD", "Schéma du réseau (Network Area Diagram) ; schéma unifilaire d’un poste (Single Line Diagram)."),
     ("Session", "Dossier sauvegardé d’une étude : contingence, actions et choix, journal des gestes."),

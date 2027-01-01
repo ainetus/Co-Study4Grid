@@ -13,7 +13,7 @@ import '@testing-library/jest-dom/vitest';
 import App from './App';
 import { interactionLogger } from './utils/interactionLogger';
 import { DEFAULT_ACTION_OVERVIEW_FILTERS } from './utils/actionTypes';
-import type { RecommenderDisplayConfig } from './types';
+import type { ActionDetail, RecommenderDisplayConfig } from './types';
 
 // ===== Mocks =====
 
@@ -440,6 +440,48 @@ describe('Phase 2: State Management Optimization', () => {
       const lastActionFeed = actionFeedRenderLog[actionFeedRenderLog.length - 1];
       expect(lastActionFeed.analysisLoading).toBe(false);
     });
+  });
+
+  describe('An action simulated again', () => {
+    interface FeedProps {
+      selectedActionId: string | null;
+      actions: Record<string, ActionDetail>;
+      onManualActionAdded: (id: string, detail: ActionDetail, overloaded: string[]) => void;
+      onActionResimulated: (id: string, detail: ActionDetail, overloaded: string[], inBackground?: boolean) => void;
+    }
+    const feed = () => actionFeedRenderLog[actionFeedRenderLog.length - 1] as unknown as FeedProps;
+    const at = (max_rho: number): ActionDetail => ({
+      description_unitaire: 'Load shedding', rho_before: [1.1], rho_after: [max_rho], max_rho, max_rho_line: 'LINE_OL1', is_rho_reduction: true,
+    });
+    const diagramsAsked = () => mockApi.getActionVariantDiagram.mock.calls.map(([id]) => id);
+
+    it('comes on view, but for one simulated for a combination: only its card follows', async () => {
+      await renderAndLoadStudy();
+      await selectBranch('BRANCH_A');
+      await act(async () => feed().onManualActionAdded('act_1', at(0.9), []));
+      await act(async () => feed().onManualActionAdded('act_2', at(0.8), []));
+      expect(feed().selectedActionId).toBe('act_2');
+      mockApi.getActionVariantDiagram.mockClear();
+
+      await act(async () => feed().onActionResimulated('act_1', at(0.7), [], true));
+      expect(feed().actions.act_1.max_rho).toBe(0.7);
+      expect(feed().selectedActionId).toBe('act_2');
+      expect(diagramsAsked()).toEqual([]);
+
+      // The action on view already: its diagram is of its state before.
+      await act(async () => feed().onActionResimulated('act_2', at(0.6), [], true));
+      expect(diagramsAsked()).toEqual(['act_2']);
+
+      await act(async () => feed().onActionResimulated('act_1', at(0.65), []));
+      expect(feed().selectedActionId).toBe('act_1');
+      expect(diagramsAsked()).toEqual(['act_2', 'act_1']);
+    });
+  });
+
+  // Its tab bar names the selected action by its id, those of a combination end to end.
+  it('leaves the sidebar its width whatever the length of the selected action\'s id', () => {
+    render(<App />);
+    expect(screen.getByTestId('visualization-panel').parentElement).toHaveStyle({ flex: '1', minWidth: '0' });
   });
 
   describe('React.memo integration', () => {

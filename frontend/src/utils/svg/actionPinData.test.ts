@@ -6,13 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    buildCombinedActionPins,
     computeActionSeverity,
-    curveMidpoint,
     formatPinLabel,
     formatPinTitle,
     severityFill,
     severityFillDimmed,
     severityFillHighlighted,
+    type ActionPinInfo,
 } from './actionPinData';
 import type { ActionDetail } from '../../types';
 
@@ -109,22 +110,45 @@ describe('formatPinTitle', () => {
     });
 });
 
-describe('curveMidpoint', () => {
-    it('puts the midpoint on the perpendicular bisector between p1 and p2', () => {
-        const p1 = { x: 0, y: 0 };
-        const p2 = { x: 100, y: 0 };
-        const { midX, midY } = curveMidpoint(p1, p2, 0.3);
-        expect(midX).toBe(50);
-        // offsetFraction * dist * perp direction = 0.3 * 100 in Y direction.
-        // At t=0.5: midY = 2*0.5*0.5 * ctrlY + 0.25*p1.y + 0.25*p2.y = 0.5 * ctrlY.
-        // ctrlY = (-dy/dist)*dist*0.3 + midpointY = 0 + (100)*0.3 = 30 → midY = 0.5 * 30 = 15.
-        expect(midY).toBeCloseTo(15, 5);
+describe('buildCombinedActionPins', () => {
+    const pin = (id: string, x: number, y: number): ActionPinInfo => ({
+        id, x, y, severity: 'green', label: '60%', title: id,
+    });
+    const pins = [pin('a', 0, 0), pin('b', 100, 0), pin('c', 50, 90)];
+    const actions = (id: string) => ({ [id]: baseDetail({ max_rho: 0.7 }) });
+
+    it('puts the pin of two actions on an arc between theirs, off the straight line', () => {
+        const [combined] = buildCombinedActionPins(actions('a+b'), pins, 0.95);
+        expect(combined).toMatchObject({ id: 'a+b', actionIds: ['a', 'b'], x: 50, y: 15, label: '70%' });
+        expect(combined.links).toEqual(['M 0 0 Q 50 30 100 0']);
     });
 
-    it('returns valid midpoint for coincident p1 and p2 (degenerate)', () => {
-        const p = { x: 42, y: 7 };
-        const result = curveMidpoint(p, p);
-        expect(Number.isFinite(result.midX)).toBe(true);
-        expect(Number.isFinite(result.midY)).toBe(true);
+    it('puts the pin of three actions or more amid theirs, with a link to each', () => {
+        const [combined] = buildCombinedActionPins(actions('a+b+c'), pins, 0.95);
+        expect(combined.actionIds).toEqual(['a', 'b', 'c']);
+        expect(combined.x).toBeCloseTo(50, 9);
+        expect(combined.y).toBeCloseTo(30, 9);
+        expect(combined.links).toHaveLength(3);
+        combined.links.forEach((link, i) => {
+            expect(link).toBe(`M ${pins[i].x} ${pins[i].y} L ${combined.x} ${combined.y}`);
+        });
+    });
+
+    it('draws none when one of the actions has no pin of its own', () => {
+        expect(buildCombinedActionPins(actions('a+b+ghost'), pins, 0.95)).toEqual([]);
+        expect(buildCombinedActionPins(actions('a+ghost'), pins, 0.95)).toEqual([]);
+        expect(buildCombinedActionPins(actions('a'), pins, 0.95)).toEqual([]);
+        expect(buildCombinedActionPins(null, pins, 0.95)).toEqual([]);
+    });
+
+    it('stays drawable when the actions are at the same place', () => {
+        const here = [pin('a', 42, 7), pin('b', 42, 7)];
+        const [combined] = buildCombinedActionPins(actions('a+b'), here, 0.95);
+        expect(combined).toMatchObject({ x: 42, y: 7 });
+    });
+
+    it('names the actions in its hover text, as its card when the view hands titles', () => {
+        expect(buildCombinedActionPins(actions('a+b+c'), pins, 0.95)[0].title).toContain('a + b + c');
+        expect(buildCombinedActionPins(actions('a+b+c'), pins, 0.95, id => `card of ${id}`)[0].title).toBe('card of a+b+c');
     });
 });

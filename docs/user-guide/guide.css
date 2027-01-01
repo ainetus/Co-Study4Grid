@@ -285,7 +285,7 @@ kbd {
   border-radius: .3cqw; padding: .12cqw .4cqw; color: var(--ink);
 }
 .gloss { position: absolute; left: 3.4cqw; right: 5.6cqw; top: 12.8cqw; bottom: 10.6cqw; margin: 0; columns: 3; column-gap: 2.2cqw; }
-.gi { break-inside: avoid; margin-bottom: 1.1cqw; }
+.gi { break-inside: avoid; margin-bottom: .8cqw; }
 .gloss dt { font: 700 1.45cqw/1.15 var(--f-display); color: var(--chrome); letter-spacing: .02em; }
 .gloss dd { margin: .15cqw 0 0; font-size: 1.12cqw; color: var(--ink-2); }
 .endnote { position: absolute; left: 3.4cqw; right: 5.6cqw; bottom: 4.8cqw; }

@@ -28,8 +28,8 @@ export type ActionScoresByType = Readonly<Record<string, { scores?: unknown } | 
 /**
  * actionId → recommender score-type bucket (`line_reconnection`,
  * `pst_tap_change`, …). The action-type filter feeds this `type`
- * into `classifyActionType` — the SAME signal the Combine-modal
- * Explore-Pairs filter uses (`ExplorePairsTab` passes `item.type`).
+ * into `classifyActionType` — the SAME signal the Combine window's
+ * Explore filter uses (it passes `item.type`).
  * Without it, `classifyActionType` can't tell reco from disco for
  * ids like ``reco_GEN.PY762`` (its disco/reco heuristics look at
  * the score type + description, never the id), so the whole

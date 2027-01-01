@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
 import type { ActionDetail, AnalysisResult } from '../types';
+import { outdatedBy } from '../utils/combinations';
 import { interactionLogger } from '../utils/interactionLogger';
 
 export interface ActionsState {
@@ -141,6 +142,7 @@ export function useActions(): ActionsState {
           ...base.actions,
           [actionId]: { ...detail, is_manual: true, origin: existing?.origin ?? origin },
         },
+        combined_actions: outdatedBy(actionId, detail, existing, base.combined_actions),
       };
     });
 
@@ -192,6 +194,7 @@ export function useActions(): ActionsState {
             origin: existing?.origin ?? detail.origin ?? 'user',
           },
         },
+        combined_actions: outdatedBy(actionId, detail, existing, prev.combined_actions),
       };
     });
     onSelectAction(actionId);

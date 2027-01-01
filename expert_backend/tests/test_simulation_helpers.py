@@ -11,6 +11,9 @@ These focus on each helper in isolation — no service instantiation,
 no network loading. They guarantee the decomposition preserves the
 behaviour the orchestrator methods relied on.
 """
+import copy
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -18,6 +21,7 @@ from unittest.mock import MagicMock
 
 from expert_backend.services.simulation_helpers import (
     TOPO_KEYS,
+    apply_setpoints,
     build_half_open_reactive,
     build_care_mask,
     build_combined_description,
@@ -25,14 +29,13 @@ from expert_backend.services.simulation_helpers import (
     classify_action_content,
     clamp_tap,
     compute_action_metrics,
-    compute_combined_rho,
     compute_reduction_setpoint,
     compute_redispatch_setpoint,
+    elementary_action_ids,
     extract_action_topology,
-    is_pst_action,
+    has_setpoints,
     normalise_non_convergence,
     parse_pst_tap_id,
-    pst_fallback_line_idxs,
     resolve_lines_overloaded,
     serialize_action_result,
 )
@@ -54,6 +57,10 @@ class TestCanonicalizeActionId:
 
     def test_multi_id_components_are_stripped(self):
         assert canonicalize_action_id("  act2  + act1 ") == "act1+act2"
+
+
+def test_elementary_action_ids_are_those_the_combined_ones_join():
+    assert elementary_action_ids(["zeta", "beta+alpha", " alpha ", ""]) == ["alpha", "beta", "zeta"]
 
 
 # ----------------------------------------------------------------------
@@ -174,10 +181,12 @@ class TestClampTap:
 # ----------------------------------------------------------------------
 
 class TestClassifyActionContent:
-    def test_single_topology_broadcasts_to_all_aids(self):
+    def test_a_topology_is_that_of_one_action(self):
+        """Regression: that of a combination, given to each of its actions, made
+        every one of them the whole combination."""
         topo = {"switches": {"SW1": 1}}
-        result = classify_action_content(topo, ["a", "b"])
-        assert result == {"a": topo, "b": topo}
+        assert classify_action_content(topo, ["a"]) == {"a": topo}
+        assert classify_action_content(topo, ["a", "b"]) == {}
 
     def test_per_action_dict_is_returned_as_is(self):
         per_action = {"a": {"switches": {"SW1": 1}}, "b": {"loads_p": {"L1": 0}}}
@@ -196,53 +205,35 @@ class TestClassifyActionContent:
 
 
 # ----------------------------------------------------------------------
-# is_pst_action + pst_fallback_line_idxs
+# apply_setpoints / has_setpoints
 # ----------------------------------------------------------------------
 
-class TestIsPstAction:
-    def _classifier(self, action_type=None):
-        c = MagicMock()
-        c.identify_action_type.return_value = action_type
-        return c
+class TestSetpoints:
+    @pytest.mark.parametrize("in_content, in_topology", [
+        ("set_load_p", "loads_p"), ("set_gen_p", "gens_p"), ("pst_tap", "pst_tap")])
+    def test_the_elements_the_action_sets_take_their_values(self, in_content, in_topology):
+        content = {in_content: {"A": 0, "B": 7}, "switches": {"SW1": True}}
+        apply_setpoints(content, {in_topology: {"A": 5, "C": 9}, "switches": {"SW2": True}})
+        assert content == {in_content: {"A": 5, "B": 7}, "switches": {"SW1": True}}
 
-    def test_classifier_returns_pst(self):
-        assert is_pst_action("foo", {"foo": {}}, self._classifier("pst")) is True
+    def test_an_action_already_simulated_keeps_what_it_was(self):
+        """Its action object holds the dictionaries of the content."""
+        set_so_far = {"L1": 0.0}
+        apply_setpoints({"set_load_p": set_so_far}, {"loads_p": {"L1": 40.0}})
+        assert set_so_far == {"L1": 0.0}
 
-    def test_classifier_returns_pst_tap(self):
-        assert is_pst_action("foo", {"foo": {}}, self._classifier("pst_tap")) is True
+    @pytest.mark.parametrize("content", [None, {}, {"set_bus": {"lines_or_id": {"L": -1}}}])
+    def test_an_action_without_setpoint_is_left_as_it_is(self, content):
+        before = copy.deepcopy(content)
+        apply_setpoints(content, {"loads_p": {"L1": 40.0}})
+        assert content == before
 
-    def test_id_contains_pst_tap_even_if_classifier_misses(self):
-        assert is_pst_action("pst_tap_A_inc2", {}, self._classifier("unknown")) is True
-
-    def test_id_contains_pst_prefix(self):
-        assert is_pst_action("pst_A_inc2", {}, self._classifier("unknown")) is True
-
-    def test_non_pst_action(self):
-        assert is_pst_action("reco_LINE_A", {"reco_LINE_A": {}}, self._classifier("reco")) is False
-
-    def test_none_dict_action_is_safe(self):
-        assert is_pst_action("pst_A", None, self._classifier("pst")) is True
-
-
-class TestPstFallbackLineIdxs:
-    def test_finds_pst_in_content_pst_tap(self):
-        dict_action = {"a": {"content": {"pst_tap": {"PST_1": 5}}}}
-        assert pst_fallback_line_idxs("a", dict_action, {}, ["PST_1", "LINE_X"]) == [0]
-
-    def test_finds_pst_in_action_topology(self):
-        dict_action = {"a": {"action_topology": {"pst_tap": {"PST_2": 5}}}}
-        assert pst_fallback_line_idxs("a", dict_action, {}, ["PST_1", "PST_2"]) == [1]
-
-    def test_falls_back_to_all_actions_if_dict_missing(self):
-        all_actions = {"a": {"content": {"pst_tap": {"PST_1": 5}}}}
-        assert pst_fallback_line_idxs("a", None, all_actions, ["PST_1"]) == [0]
-
-    def test_unknown_pst_returns_empty(self):
-        dict_action = {"a": {"content": {"pst_tap": {"UNKNOWN": 5}}}}
-        assert pst_fallback_line_idxs("a", dict_action, {}, ["LINE_X"]) == []
-
-    def test_no_pst_tap_returns_empty(self):
-        assert pst_fallback_line_idxs("a", {"a": {"content": {}}}, {}, ["L1"]) == []
+    def test_an_action_has_the_values_of_its_topology(self):
+        action = SimpleNamespace(loads_p={"L1": 40.0}, gens_p={}, pst_tap=None)
+        assert has_setpoints(action, {"loads_p": {"L1": 40.0000001}, "gens_p": {"G1": 3.0}})
+        assert has_setpoints(action, {"loads_p": {"L2": 0.0}})
+        assert has_setpoints(action, None)
+        assert not has_setpoints(action, {"loads_p": {"L1": 0.0}})
 
 
 # ----------------------------------------------------------------------
@@ -875,40 +866,11 @@ class TestBuildCombinedDescription:
             == "[COMBINED] From recent + In dict"
         )
 
-
-# ----------------------------------------------------------------------
-# compute_combined_rho
-# ----------------------------------------------------------------------
-
-class TestComputeCombinedRho:
-    def _obs(self, rho):
-        obs = MagicMock()
-        obs.rho = np.array(rho, dtype=float)
-        return obs
-
-    def test_equal_weights(self):
-        # betas = [0.5, 0.5], remainder = 0 → avg of the two action obs
-        obs_start = self._obs([0.0, 0.0])
-        obs1 = self._obs([1.0, 2.0])
-        obs2 = self._obs([3.0, 4.0])
-        rho = compute_combined_rho(obs_start, obs1, obs2, [0.5, 0.5])
-        np.testing.assert_allclose(rho, [2.0, 3.0])
-
-    def test_zero_weights_recovers_start(self):
-        obs_start = self._obs([1.0, 2.0])
-        obs1 = self._obs([10.0, 20.0])
-        obs2 = self._obs([30.0, 40.0])
-        rho = compute_combined_rho(obs_start, obs1, obs2, [0.0, 0.0])
-        np.testing.assert_allclose(rho, [1.0, 2.0])
-
-    def test_takes_absolute_value(self):
-        # Negative combined rho (e.g. phasor inversion) is returned as magnitude.
-        obs_start = self._obs([1.0])
-        obs1 = self._obs([-3.0])
-        obs2 = self._obs([0.0])
-        rho = compute_combined_rho(obs_start, obs1, obs2, [1.0, 0.0])
-        # (1 - 1)·1 + 1·(-3) + 0·0 = -3 → |−3| = 3
-        np.testing.assert_allclose(rho, [3.0])
+    def test_an_action_known_without_a_description_has_none(self):
+        dict_action = {"a": {"description_unitaire": "Act A"}, "shed": {"content": {}}, "curtail": {"content": {}}}
+        assert build_combined_description(["shed"], dict_action, {}) == ""
+        assert build_combined_description(["a", "shed"], dict_action, {}) == "[COMBINED] Act A"
+        assert build_combined_description(["curtail", "shed"], dict_action, {}) == ""
 
 
 if __name__ == "__main__":

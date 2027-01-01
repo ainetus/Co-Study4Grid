@@ -61,6 +61,9 @@ colours each branch by its more loaded end:
 | 50 % → monitoring factor | 5 steps, pale yellow (`#fff176`) → orange (`#ff9326`) |
 | ≥ monitoring factor (the overload scan's threshold) | vivid orange (`#ff6000`) |
 
+The [state tables](state-tables.md#rows-in-the-colours-of-the-map) give the
+branches the same colours: the loading figures in full, the rows in pastel.
+
 **Impacts** reuse the flow-delta colours: orange up, blue down. Grey means
 below 5 % of the largest change, the backend's `apply_threshold`.
 
@@ -314,7 +317,7 @@ paths. A field the patch gains cannot reach one path and miss the other.
 
 | File | Role |
 |---|---|
-| `utils/svg/loadingVisuals.ts` | Branch colours of the Loading view (and of its Impacts, through `nad-delta-*`), the colour scale (`loadingClass`), the formatters, `resetFlowVisuals` (strips a decorated diagram's colours / rewritten labels from a clone) |
+| `utils/svg/loadingVisuals.ts` | Branch colours of the Loading view (and of its Impacts, through `nad-delta-*`), the colour scale (`loadingClass`; `loadingStep` for the state tables), the formatters, `resetFlowVisuals` (strips a decorated diagram's colours / rewritten labels from a clone) |
 | `utils/svg/branchLabels.ts` | Pure: `readBranchGeometry` (paths, middles, arrows, printed MW, voltage colours), `buildLabelItems` (what each view says), `layoutLabels` (where, without overlap), `BranchIndex` (hover lookup), affine helpers |
 | `components/BranchLabelLayer.tsx` | The overlay of one NAD tab: the layout on settle, hiding during gestures, the hover tooltip |
 | `components/FlowViewToggles.tsx` | The stacked top-right toggles (no Flows / Impacts on the N tab) and the `Values` switch under them |

@@ -24,6 +24,13 @@ from expert_backend.services.sanitize import sanitize_for_json
 logger = logging.getLogger(__name__)
 
 
+def simulated_on(entry: dict, contingency: list[str]) -> bool:
+    """Whether an entry of ``_last_result["prioritized_actions"]`` is that of an
+    action simulated on ``contingency``, whatever the order of its elements."""
+    on = entry.get("contingency")
+    return on is not None and sorted(on) == sorted(contingency)
+
+
 def with_earlier_simulations(
     results: dict, last_result: dict | None, contingency: list[str],
 ) -> dict:
@@ -44,9 +51,7 @@ def with_earlier_simulations(
     earlier = (last_result or {}).get("prioritized_actions") or {}
     kept = {
         action_id: entry for action_id, entry in earlier.items()
-        if action_id not in fresh
-        and entry.get("contingency") is not None
-        and sorted(entry["contingency"]) == sorted(contingency)
+        if action_id not in fresh and simulated_on(entry, contingency)
     }
     if kept:
         logger.info("[Step 2] Kept %d action(s) simulated earlier on %s: %s",

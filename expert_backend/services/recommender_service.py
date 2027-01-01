@@ -41,12 +41,6 @@ from expert_op4grid_recommender.main import (
 from expert_op4grid_recommender.pypowsybl_backend.branch_switching import open_branches
 from expert_op4grid_recommender.pypowsybl_backend.loop_flows import complete_loop_flows
 from expert_op4grid_recommender.utils.make_env_utils import create_olf_rte_parameter
-from expert_op4grid_recommender.utils.superposition import (
-    compute_combined_pair_superposition,
-    _identify_action_elements,
-    get_virtual_line_flow,
-)
-from expert_op4grid_recommender.action_evaluation.classifier import ActionClassifier
 from expert_op4grid_recommender.environment import load_interesting_lines
 
 from expert_backend.services.sanitize import sanitize_for_json
@@ -453,6 +447,7 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         }
         if disconnected_elements:
             self._last_disconnected_elements = list(disconnected_elements)
+            self._analysis_context["current_lines_defaut"] = list(disconnected_elements)
         if lines_overloaded is not None:
             self._analysis_context["lines_overloaded"] = list(lines_overloaded)
         if computed_pairs is not None:
@@ -1054,9 +1049,14 @@ class RecommenderService(DiagramMixin, AnalysisMixin, SimulationMixin, StateTabl
         this contingency.
         """
         self._drain_pending_base_nad_prefetch()
+        norm = self._normalize_contingency_elements(disconnected_elements)
+        analysed = (self._analysis_context or {}).get("current_lines_defaut")
+        if norm and analysed is not None and sorted(analysed) != sorted(norm):
+            # Its states, overloads and monitored lines are those of another
+            # contingency: an action simulated on this one would start from them.
+            self._analysis_context = None
         if self._base_network is None and getattr(config, 'ENV_PATH', None) is None:
             return
-        norm = self._normalize_contingency_elements(disconnected_elements)
         if not norm:
             # Nothing to position on — simulation endpoints do pass a
             # contingency; an empty list here means the caller

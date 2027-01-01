@@ -94,22 +94,22 @@ export function buildSessionResult(input: SessionInput): SessionResult {
     const savedCombinedActions: Record<string, SavedCombinedAction> = {};
     if (result?.combined_actions) {
         for (const [id, ca] of Object.entries(result.combined_actions)) {
-            const canonicalId = id.includes('+') ? id.split('+').map(p => p.trim()).sort().join('+') : id;
-            const simData = result.actions[id] || result.actions[canonicalId];
+            // Being asked again: its figures are those of another MW or tap.
+            if (ca.outdated) continue;
+            const simData = result.actions[id];
             const isSimulated = !!simData && !simData.is_estimated && simData.rho_after != null && simData.rho_after.length > 0;
 
             savedCombinedActions[id] = {
-                action1_id: ca.action1_id,
-                action2_id: ca.action2_id,
+                action_ids: ca.action_ids,
                 betas: ca.betas,
                 max_rho: ca.max_rho,
                 max_rho_line: ca.max_rho_line,
                 is_rho_reduction: ca.is_rho_reduction,
-                description: ca.description,
-                estimated_max_rho: ca.estimated_max_rho ?? ca.max_rho,
-                estimated_max_rho_line: ca.estimated_max_rho_line ?? ca.max_rho_line,
-                is_islanded: ca.is_islanded,
-                disconnected_mw: ca.disconnected_mw,
+                estimated_max_rho: ca.max_rho,
+                estimated_max_rho_line: ca.max_rho_line,
+                target_max_rho: ca.target_max_rho,
+                target_max_rho_line: ca.target_max_rho_line,
+                error: ca.error,
                 simulated_max_rho: isSimulated ? simData.max_rho : null,
                 simulated_max_rho_line: isSimulated ? simData.max_rho_line : undefined,
                 is_simulated: isSimulated,

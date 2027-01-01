@@ -4,12 +4,12 @@
 
 Co-Study4Grid supports **saving** and **reloading** full analysis sessions:
 
-- **Save Results** exports the complete state (configuration, contingency, **active recommender model**, actions, combined pairs, overflow graph) to a session folder
+- **Save Results** exports the complete state (configuration, contingency, **active recommender model**, actions, combinations, overflow graph) to a session folder
 - **Reload Session** restores a previously saved session, bringing the UI back to the state when it was saved
 
 ### What is saved
 
-- **`session.json`** — all inputs, outputs, user decisions, combined action pairs, per-action enrichment details (`load_shedding_details` / `curtailment_details` / `redispatch_details` / `pst_details` / `lines_overloaded_after`), the **active recommender model** that produced the suggestions (`analysis.active_model`, mirrored at `configuration.model`), and — when available — the per-element sidebar sticky-header loading ratios (`n_overloads_rho` / `n1_overloads_rho`).
+- **`session.json`** — all inputs, outputs, user decisions, combinations of actions, per-action enrichment details (`load_shedding_details` / `curtailment_details` / `redispatch_details` / `pst_details` / `lines_overloaded_after`), the **active recommender model** that produced the suggestions (`analysis.active_model`, mirrored at `configuration.model`), and — when available — the per-element sidebar sticky-header loading ratios (`n_overloads_rho` / `n1_overloads_rho`).
 - **`interaction_log.json`** — timestamped log of every user interaction, suitable for automated session replay (see [docs/features/interaction-logging.md](interaction-logging.md))
 - **`<overflow>.html`** — a copy of the interactive overflow graph viewer (when an analysis has been run). Legacy sessions saved before the HTML switch contain `<overflow>.pdf` instead; reload handles both transparently.
 
@@ -79,12 +79,12 @@ Settings → gear icon → Paths tab → Output Folder Path
 5. **N-1 diagram fetch** — `restoringSessionRef.current = true` is set before `setSelectedBranch(disconnected_element)` so the N-1 effect in `App.tsx` bypasses its `hasAnalysisState()` short-circuit (the restored actions would otherwise cause the effect to skip the fetch, leaving the N-1 tab blank and the N-1 Overloads panel empty). `clearContingencyState()` is also skipped on restore so the just-restored actions / overloads / result survive. Active-tab switching is suppressed so the user lands on whichever tab the VisualizationPanel default resolves to given the restored state.
 6. **Overflow graph PDF** is restored (backend copies the PDF from the session folder back to `Overflow_Graph/` if missing, so the iframe URL resolves)
 7. **Action cards** are displayed with their saved data — rho values, status tags, **and all enrichment fields** (`load_shedding_details`, `curtailment_details`, `redispatch_details`, `pst_details`, `lines_overloaded_after`) so the PST / load-shedding / curtailment / redispatch editor cards render their inputs populated and the Remedial Action tab draws its post-action overload halos
-8. **Combined pairs** are restored in the Combine Actions modal. Estimation-only combined entries (`"act_a+act_b"` with `is_estimated: true` and no manual simulation) are filtered out of the top-level `actions` map but survive under `combined_actions`.
+8. **Combinations** are restored in the Combine Actions window, estimates and simulations. Estimation-only combined entries (`"act_a+act_b"` with `is_estimated: true` and no manual simulation) are filtered out of the top-level `actions` map but survive under `combined_actions`.
 9. **Action status flags** (`is_selected`, `is_suggested`, `is_rejected`, `is_manually_simulated`) are partitioned back into the four `Set<string>` state variables used by the Selected / Rejected / Manual buckets.
 10. **No action card is active** initially — no re-simulation until the user clicks one
-11. When the user **clicks an action card**, the action is simulated on-demand to generate its diagram
+11. When the user **clicks an action card**, the action is simulated on-demand to generate its diagram. The card of a combination is drawn with its actions **as they were simulated together** (`action_topology.actions`, below), whatever their own cards say since; a new simulation of it takes them as their cards have them ([`combined-actions.md`](combined-actions.md#what-each-action-did))
 
-> **Key design decision:** Actions are not re-simulated on reload. The saved rho values, status tags, enrichment details, combined pairs **and the active recommender model** are displayed immediately. Simulation only happens when the user actively selects an action card to view its diagram.
+> **Key design decision:** Actions are not re-simulated on reload. The saved rho values, status tags, enrichment details, combinations **and the active recommender model** are displayed immediately. Simulation only happens when the user actively selects an action card to view its diagram.
 
 ### What is NOT persisted
 
@@ -201,16 +201,15 @@ Some pieces of in-memory state are deliberately ephemeral and will reset on relo
     },
     "combined_actions": {
       "act1+act2": {
-        "action1_id": "act1",
-        "action2_id": "act2",
+        "action_ids": ["act1", "act2"],
         "betas": [0.5, 0.3],
-        "max_rho": 0.85,
+        "max_rho": 0.82,
         "max_rho_line": "LINE_C",
         "is_rho_reduction": true,
-        "description": "Combined act1 + act2",
         "estimated_max_rho": 0.82,
         "estimated_max_rho_line": "LINE_C",
-        "is_islanded": false,
+        "target_max_rho": 0.79,
+        "target_max_rho_line": "LINE_A",
         "simulated_max_rho": 0.83,
         "simulated_max_rho_line": "LINE_C",
         "is_simulated": true
@@ -278,12 +277,12 @@ URL and file path to the overflow graph artifact generated by `expert_op4grid_re
 | `step1_time` | *(optional)* Wall-clock (seconds) of `run_analysis_step1` — the contingency simulation + overload detection that runs before step 2. May be near-zero when the post-contingency observation was pre-warmed by the N-1 diagram fetch. |
 | `overflow_graph_time` | *(optional)* Wall-clock (seconds) of the overflow-graph build phase in step 2: `_narrow_context_to_selected_overloads` + `run_analysis_step2_graph` + the PDF mtime poll. `null` when the active model does not consume the overflow graph (e.g. `random`); `0.0` on a cached re-run (model swap fast path). |
 | `action_prediction_time` | *(optional)* Wall-clock (seconds) of the recommender's intrinsic `recommend()` call. For Expert-style models this still includes the internal candidate simulation done to score topology actions; what it excludes is the per-prioritized-action re-simulation. |
-| `assessment_time` | *(optional)* Wall-clock (seconds) of `reassess_prioritized_actions` + `compute_combined_pairs`: each prioritized action is re-simulated to compute its final `rho_before`/`rho_after`, then combined-pair scores are computed. Scales linearly with the number of prioritized actions. |
-| `enrichment_time` | *(optional)* Wall-clock (seconds) of the Co-Study4Grid post-processing layer (`_enrich_actions` + `_augment_combined_actions_with_target_max_rho` + `_compute_mw_start_for_scores`). Distinct from `assessment_time` because it's pure UI-facing decoration, not part of the upstream library's discovery pipeline. |
+| `assessment_time` | *(optional)* Wall-clock (seconds) of `reassess_prioritized_actions` + `compute_combined_pairs`: each prioritized action is re-simulated to compute its final `rho_before`/`rho_after`, then the library scores its own pairs. Scales linearly with the number of prioritized actions. |
+| `enrichment_time` | *(optional)* Wall-clock (seconds) of the Co-Study4Grid post-processing layer (`_enrich_actions` + `_estimated_pairs`, the estimates of the suggestions two by two + `_compute_mw_start_for_scores`). Distinct from `assessment_time` because it's pure UI-facing decoration, not part of the upstream library's discovery pipeline. |
 | `wall_clock_time` | *(optional)* Frontend-measured wall-clock (seconds) from the "Analyze & Suggest" click until the result event arrives. Captures every backend stage + network round-trip + NDJSON streaming overhead. The "Other (network / streaming)" residual in the tooltip is `wall_clock_time − sum(stage timings)`. |
 | `action_scores` | Raw scoring metrics returned by the recommender (varies by version) |
 | `actions` | Map of action ID -> enriched action data (see below) |
-| `combined_actions` | Map of combined pair ID -> computed pair data (see below) |
+| `combined_actions` | Map of combination ID -> its estimate (see below) |
 | `lines_we_care_about` | *(optional)* Monitored-line set captured at analysis time. Re-pushed to the backend on reload via `POST /api/restore-analysis-context` so subsequent simulate-action calls use the same set instead of the backend default (see "What happens on reload" step 4). Older session dumps without the field reload unchanged and silently skip the context push. |
 | `computed_pairs` | *(optional)* Superposition-computed pair cache keyed by `"actionA+actionB"`. Re-pushed alongside `lines_we_care_about` so the Combine modal does not re-score every pair from scratch after reload. |
 
@@ -306,7 +305,7 @@ Each action entry mirrors the `ActionDetail` type plus a `status` object:
 
 | Field | Description |
 |---|---|
-| `description_unitaire` | Human-readable description of the topology change |
+| `description_unitaire` | Human-readable description of the topology change; for a combination, those of its actions that have one |
 | `rho_before` | Current-ratio array before the action (one value per monitored line) |
 | `rho_after` | Current-ratio array after the action |
 | `max_rho` | Maximum rho across all monitored lines after the action |
@@ -318,7 +317,7 @@ Each action entry mirrors the `ActionDetail` type plus a `status` object:
 | `n_components` | Number of connected components after action |
 | `disconnected_mw` | MW disconnected by islanding |
 | `non_convergence` | Error message when the AC load flow did not converge; `null` otherwise |
-| `action_topology` | Bus assignments changed by the action (`lines_ex_bus`, `lines_or_bus`, `loads_p`, `gens_p`, etc.) plus the optional `voltage_level_id` hint surfaced from the dict_action entry (pypowsybl switch-based / coupling shape) — used by the Action Overview pin anchor and the ActionCard VL chip. |
+| `action_topology` | Bus assignments changed by the action (`lines_ex_bus`, `lines_or_bus`, `loads_p`, `gens_p`, etc.) plus the optional `voltage_level_id` hint surfaced from the dict_action entry (pypowsybl switch-based / coupling shape) — used by the Action Overview pin anchor and the ActionCard VL chip. That of a **combination** also holds `actions`, the topology of each of its actions as they were simulated together, by id: what redraws its diagram after a reload, and the only trace of a manoeuvre made in the SLD on top of other actions, which has no entry of its own. |
 | `lines_overloaded_after` | Overloaded lines remaining **after** the action is applied — drives the post-action overload halos on the Remedial Action NAD / SLD tab (PR #83). |
 | `load_shedding_details` | Per-load MW values for the load-shedding editor card. Array of `{ load_name, voltage_level_id, shedded_mw }` (PR #73). |
 | `curtailment_details` | Per-generator MW values for the renewable-curtailment editor card. Array of `{ gen_name, voltage_level_id, curtailed_mw }` (PR #73). |
@@ -339,26 +338,39 @@ Each action entry mirrors the `ActionDetail` type plus a `status` object:
 
 > **`origin` vs. `is_manually_simulated`:** the status flag is an *interaction* record — it flips `true` both when the operator manually simulates an action AND (historically) when they star a recommender suggestion. `origin` is the *provenance* — set once at creation, never changed by starring / re-simulating. A starred recommender suggestion has `is_manually_simulated`-adjacent state but keeps `origin: "<model>"`.
 
-### `combined_actions` (Computed Pairs)
+### `combined_actions` (Computed Combinations)
 
-Each combined action entry represents a pair of actions estimated by linear superposition:
+The pairs of the suggestions, estimated with the analysis by superposition
+([`combined-actions.md`](combined-actions.md#how-the-estimate-is-made)). The
+combinations the operator simulated, of any number of actions, are among
+`actions`, as the simulated actions are.
 
 | Field | Description |
 |---|---|
-| `action1_id` | First action in the pair |
-| `action2_id` | Second action in the pair |
+| `action_ids` | The actions, in the order of `betas` |
 | `betas` | Superposition coefficients |
-| `max_rho` | Max loading from estimation |
-| `max_rho_line` | Line with max loading from estimation |
-| `is_rho_reduction` | Whether the pair reduces worst-case loading |
-| `description` | Human-readable description |
-| `estimated_max_rho` | Estimated max rho from superposition |
-| `estimated_max_rho_line` | Line with estimated max rho |
-| `is_islanded` | Whether estimation detected islanding |
-| `disconnected_mw` | MW disconnected by islanding |
+| `max_rho` / `max_rho_line` | Estimated max loading and its line |
+| `estimated_max_rho` / `estimated_max_rho_line` | The same, for the tools that read them under this name |
+| `target_max_rho` / `target_max_rho_line` | The estimate on the overloads being solved: the highest one left |
+| `is_rho_reduction` | Whether the actions together lower every overload |
+| `error` | *(instead of the figures)* Why the actions cannot be estimated together |
 | `simulated_max_rho` | Max rho from full simulation (`null` if not simulated) |
 | `simulated_max_rho_line` | Line with simulated max rho |
-| `is_simulated` | `true` if the user ran a full simulation for this pair |
+| `is_simulated` | `true` if the user ran a full simulation of them |
+
+An estimate being asked again when the session is saved, because one of its
+actions had just been simulated at another MW or tap, is left out.
+
+**Sessions saved when a combination was a pair** name its two actions
+`action1_id` and `action2_id`: they are read from the entry's key. Their
+combinations do not say what each action did:
+
+- all the actions have a card: these tell it, as they did then;
+- one has none, a manoeuvre made in the SLD on top of another action: its MW is
+  read from the topology of the combination. Of a manoeuvre of **switches** the
+  file has no trace: the card of the combination reads as it was saved, but its
+  diagram cannot be drawn again, and the application says which action is
+  missing.
 
 ---
 
@@ -538,6 +550,8 @@ A `makeCtx()` / `makeSession()` fixture pair makes each test self-contained:
 - **Enrichment field round-trip:** a `captureRestoredResult()` helper replays the functional `setResult` updater against a `null` previous state and asserts `load_shedding_details`, `curtailment_details`, `redispatch_details`, `pst_details` and `lines_overloaded_after` all land on the restored `ActionDetail`
 - **Recommender model restore:** `analysis.active_model` + `analysis.compute_overflow_graph` are re-attached onto the live `result` (regression guard for the vanished "Suggestions produced by &lt;model&gt;" reminder)
 - **Action origin restore:** a saved `origin` is restored verbatim; legacy entries that predate the field get an `origin` derived from the status flags + `analysis.active_model` (`is_manually_simulated` → `"user"`, else `is_suggested` → `active_model`)
+- **What each action of a combination did** (`action_topology.actions`) is restored as saved; a session without it gets it from the topology of the combination when one of its actions has no card
+- A combination reads its actions from `action_ids`, or from its key in a session that names them `action1_id` / `action2_id`
 - Action status flags partition correctly into the four `Set<string>` state updates
 - Legacy action entries that omit enrichment fields don't crash — values come through as `undefined`
 - Estimation-only combined entries are filtered out of top-level `actions` but survive under `combined_actions`

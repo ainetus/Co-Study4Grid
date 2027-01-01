@@ -151,6 +151,9 @@ remaining hex-literal count after each migration.
   --signal-loading-warn-4: #ffad33;
   --signal-loading-warn-5: #ff9326;
   --signal-loading-over: #ff6000;
+  /* Their share in a table row's pastel (.data-table__row), and under the pointer. */
+  --loading-pastel: 34%;
+  --loading-pastel-hover: 58%;
   /* Overflow Analysis tab, Geo view (the overflow graph over the N-1
      NAD, utils/svg/overflowGeoRender.ts): the recommender's codes — the
      overloaded line black, its antennas ochre, its production / load
@@ -275,4 +278,8 @@ remaining hex-literal count after each migration.
   --color-info-soft: #0c3445;
   --color-info-border: #075985;
   --color-info-text: #bae6fd;
+
+  /* A dark surface takes less of a loading's colour before it browns. */
+  --loading-pastel: 18%;
+  --loading-pastel-hover: 34%;
 }

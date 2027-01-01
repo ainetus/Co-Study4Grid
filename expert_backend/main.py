@@ -315,9 +315,9 @@ class ActionVariantRequest(BaseModel):
     mode: str = "network"
 
 class ComputeSuperpositionRequest(BaseModel):
-    action1_id: str
-    action2_id: str
+    action_ids: list[str]
     disconnected_elements: list[str]
+    action_content: dict | None = None
 
 class RestoreAnalysisContextRequest(BaseModel):
     lines_we_care_about: list[str] | None = None
@@ -1078,10 +1078,8 @@ async def simulate_and_variant_diagram(request: SimulateAndVariantDiagramRequest
 @app.post("/api/compute-superposition")
 def compute_superposition(request: ComputeSuperpositionRequest) -> dict:
     try:
-        result = recommender_service.compute_superposition(
-            request.action1_id, request.action2_id, request.disconnected_elements
-        )
-        return result
+        return recommender_service.compute_superposition(
+            request.action_ids, request.disconnected_elements, request.action_content)
     except Exception as e:
         logger.exception("API boundary error")
         raise HTTPException(status_code=400, detail=str(e))

@@ -20,6 +20,7 @@ import { sldStateActionId } from '../hooks/useSldOverlay';
 import { colors } from '../styles/tokens';
 import { SLD, SLD_ABOVE_TABLE_Z, bringToFront, sldAboveTable, subscribeOcclusion } from '../utils/diagramOcclusion';
 import SldEditPanel from './SldEditPanel';
+import ActionName from './ActionName';
 import CopyIdButton from './CopyIdButton';
 import SldInjectionPopover from './SldInjectionPopover';
 import SldFeederHover from './SldFeederHover';
@@ -1104,7 +1105,14 @@ const SldOverlay: React.FC<SldOverlayProps> = ({
                     onReset={onResetEdit}
                     onSimulate={onSimulateEdit}
                     busy={editSimulationBusy}
-                    combinedWithActionId={editCombinedWithActionId}
+                    combinedWith={editCombinedWithActionId && (
+                        <ActionName
+                            id={editCombinedWithActionId}
+                            displayName={displayName ?? (id => id)}
+                            details={result?.actions?.[editCombinedWithActionId]}
+                            copy={false}
+                        />
+                    )}
                     focusedSwitchId={focusedSwitchId}
                     onFocus={onSwitchFocus}
                     onRemove={onSwitchRemove}

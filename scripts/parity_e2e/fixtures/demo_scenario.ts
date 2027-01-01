@@ -438,8 +438,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
                 type: 'combine_pair_simulated',
                 details: {
                     combined_id: 'disco_BEON L31P.SAO+reco_GEN.PY762',
-                    action1_id: 'disco_BEON L31P.SAO',
-                    action2_id: 'reco_GEN.PY762',
+                    action_ids: ['disco_BEON L31P.SAO', 'reco_GEN.PY762'],
                     // simulated_max_rho asserted numerically below
                 },
             },
@@ -447,8 +446,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
                 type: 'combine_pair_simulated',
                 details: {
                     combined_id: 'disco_BEON L31P.SAO+node_merging_PYMONP3',
-                    action1_id: 'disco_BEON L31P.SAO',
-                    action2_id: 'node_merging_PYMONP3',
+                    action_ids: ['disco_BEON L31P.SAO', 'node_merging_PYMONP3'],
                 },
             },
             { type: 'combine_modal_closed' },
@@ -462,8 +460,7 @@ export const DEMO_SCENARIO: ScenarioCheckpoint[] = [
             },
             {
                 description: 'Two new combined cards now appear in the feed',
-                // Combined ids carry a "+" separator (see
-                // CombinedActionsModal.tsx:455 + combine_pair_simulated payload).
+                // Combined ids carry a "+" separator (utils/combinations.ts).
                 selector: '[data-testid^="action-card-"][data-action-id*="+"]',
                 count: { min: 2 },
             },

@@ -60,7 +60,7 @@ def svc():
         "lines_overloaded_ids_kept": [0], "lines_we_care_about": None,
     }
     service._narrow_context_to_selected_overloads = MagicMock(side_effect=lambda ctx, *a, **k: ctx)
-    service._augment_combined_actions_with_target_max_rho = MagicMock()
+    service._estimated_pairs = MagicMock(return_value={})
     service._compute_mw_start_for_scores = MagicMock(return_value={})
     service._obs_n1_from_context = MagicMock(return_value=None)
     recommender = MagicMock(requires_overflow_graph=False)

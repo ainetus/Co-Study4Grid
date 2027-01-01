@@ -9,6 +9,9 @@
 simulation on the small test grid, **at the library level** (pure pypowsybl
 backend — no running FastAPI backend required).
 
+The app no longer shows this estimate: ``superposition_accuracy.py`` measures the
+one it makes (``expert_backend/services/superposition.py``).
+
 Unlike ``test_estimation_vs_simulation_small_grid.py`` (which drives the HTTP
 backend), this script loads ``SimulationEnvironment`` directly, applies the
 contingency, simulates each remedial action and the combined pair, runs the
@@ -143,7 +146,7 @@ def main():
             return
         b = np.asarray(res["betas"])
         rho_sim = np.asarray(otgt.rho)
-        # default direct-rho superposition (matches compute_combined_rho)
+        # loadings added up with the coefficients, as the library's pairs do
         rho_est = np.abs((1 - b.sum()) * rho0 + b[0] * np.asarray(o1.rho) + b[1] * np.asarray(o2.rho))
         p_gst = np.asarray(res["p_or_combined"])
         p_tgt = np.asarray(otgt.p_or)

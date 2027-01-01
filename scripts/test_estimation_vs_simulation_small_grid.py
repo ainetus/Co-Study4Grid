@@ -9,7 +9,7 @@
 
 Targets the Co-Study4Grid backend running on the small test grid with
 contingency P.SAOL31RONCI, reproducing the gap observed in the
-"Combine Actions → Computed Pairs" modal between the library's
+"Combine Actions → Computed Combinations" window between the
 superposition estimate (``estimated_max_rho`` / ``target_max_rho``)
 and the backend's post-action simulation (``max_rho`` returned by
 ``/api/simulate-manual-action``).
@@ -115,7 +115,7 @@ def load_config():
 
 def run_step1():
     print(f"[STEP1] contingency = {CONTINGENCY}")
-    result = api_post("/api/run-analysis-step1", {"disconnected_element": CONTINGENCY})
+    result = api_post("/api/run-analysis-step1", {"disconnected_elements": [CONTINGENCY]})
     overloads = result.get("lines_overloaded", []) or []
     print(f"[STEP1] overloads: {overloads}")
     if not overloads:
@@ -150,7 +150,7 @@ def run_step2(overloads):
 def simulate_pair(pair_id):
     return api_post(
         "/api/simulate-manual-action",
-        {"action_id": pair_id, "disconnected_element": CONTINGENCY},
+        {"action_id": pair_id, "disconnected_elements": [CONTINGENCY]},
     )
 
 
@@ -159,9 +159,8 @@ def recompute_superposition(action1_id, action2_id):
         return api_post(
             "/api/compute-superposition",
             {
-                "action1_id": action1_id,
-                "action2_id": action2_id,
-                "disconnected_element": CONTINGENCY,
+                "action_ids": [action1_id, action2_id],
+                "disconnected_elements": [CONTINGENCY],
             },
         )
     except requests.HTTPError as e:

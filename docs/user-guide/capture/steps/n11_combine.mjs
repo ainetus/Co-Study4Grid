@@ -1,5 +1,5 @@
-// Step 12 — ++ Combine: the computed pairs, then the expert's MANDAL71PEUP5
-// explored with an AI suggestion: estimate, then simulate.
+// Step 12 — ++ Combine: the computed combinations, then the expert's
+// MANDAL71PEUP5 explored with an AI suggestion: estimate, then simulate.
 import { loadManifest, snap, tid } from '../lib.mjs';
 const S = tid('sidebar');
 const C = tid('combine-modal-card');
@@ -22,8 +22,8 @@ export default async function (p, { sleep }) {
   await snap(p, m, 's12_computed', { clip: await clipC(p), marks: {
     computed: tid('tab-computed'), explore: tid('tab-explore'),
     firstRow: `js:document.querySelectorAll('${C} tbody tr')[0]`,
-    betas: `js:document.querySelectorAll('${C} tbody tr')[0]?.querySelectorAll('td')[2]`,
-    est: `js:document.querySelectorAll('${C} tbody tr')[0]?.querySelectorAll('td')[3]`,
+    betas: `js:document.querySelector('${C} tbody tr [data-testid$="-beta1"]')`,
+    est: `js:document.querySelector('${C} tbody tr .metric-rho')`,
     simBtn: `js:[...document.querySelectorAll('${C} tbody tr')[0]?.querySelectorAll('button') || []].find(b => /Simulate/.test(b.textContent))`,
     pairRow,
   }});
@@ -40,5 +40,5 @@ export default async function (p, { sleep }) {
   }
   await sleep(1200);
   // the estimate shows on its own once two actions are ticked; n11b_simulate goes on from here
-  return { picked: await p.evalJs(`document.querySelector('${C}').innerText.match(/Selected Actions \\(\\d\\/2\\)/)?.[0] || null`) };
+  return { picked: await p.evalJs(`document.querySelector('${C}').innerText.match(/Selected Actions \\(\\d+\\)/)?.[0] || null`) };
 }

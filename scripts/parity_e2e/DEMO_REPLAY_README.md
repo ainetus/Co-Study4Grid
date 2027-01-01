@@ -139,7 +139,7 @@ regression. Re-tune by re-running the demo and copying the new
 | Étape 9 — Explore | ✓ | ✓ | |
 | Étape 10 — Overview pins | ✓ | ✓ | |
 | Étape 11 — MW re-simulate | ✓ | ✓ | |
-| Étape 12 — Combine | ✓ | ✓ | Pair-pick UI is exercised through the modal body; superposition mock returns the recorded rho values from `COMBINED_PAIR_EXPECTED_RHO`. |
+| Étape 12 — Combine | ✓ | ✓ | The selection is exercised through the window's body; the estimate asked for on its own, the superposition mock returns the recorded rho values from `COMBINED_PAIR_EXPECTED_RHO`. |
 | Étape 13 — Save | ✓ | — | |
 
 `✓` = wired in the runner today, `—` = deferred (rationale in the

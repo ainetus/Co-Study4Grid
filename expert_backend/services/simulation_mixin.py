@@ -12,19 +12,14 @@ and action dictionary management methods.
 """
 
 import logging
-
-import numpy as np
+from functools import reduce
+from operator import add
+from typing import TYPE_CHECKING, Any
 
 from expert_op4grid_recommender import config
-from expert_op4grid_recommender.action_evaluation.classifier import ActionClassifier
-from expert_op4grid_recommender.utils.superposition import (
-    compute_combined_pair_superposition,
-    _identify_action_elements,
-)
-
-from typing import TYPE_CHECKING
 
 from expert_backend.services.analysis.action_enrichment import compute_lines_overloaded_after_rho
+from expert_backend.services.analysis.step2_actions import simulated_on
 from expert_backend.services.antenna_aggregates import (
     antenna_aggregate_descriptions,
     antenna_aggregate_entry,
@@ -33,28 +28,34 @@ from expert_backend.services.antenna_aggregates import (
 from expert_backend.services.sanitize import sanitize_for_json
 from expert_backend.services.service_lock import with_network_lock
 from expert_backend.services.simulation_helpers import (
+    SETPOINT_KEYS,
+    apply_setpoints,
     build_combined_description,
     canonicalize_action_id,
     classify_action_content,
     clamp_tap,
     compute_action_metrics,
-    compute_combined_rho,
     compute_reduction_setpoint,
     compute_redispatch_setpoint,
-    compute_target_max_rho,
     describe_manual_action,
+    elementary_action_ids,
     extract_action_topology,
     half_open_overload_notes,
-    is_injection_action,
-    is_pst_action,
+    has_setpoints,
     is_switch_only_content,
+    manoeuvre_voltage_level,
     normalise_non_convergence,
     parse_pst_tap_id,
-    pst_fallback_line_idxs,
     resolve_lines_overloaded,
     serialize_action_result,
     simulate_from,
     split_target_mw,
+)
+from expert_backend.services.superposition import (
+    Monitoring,
+    SimulatedState,
+    estimate_combination,
+    read_action,
 )
 
 logger = logging.getLogger(__name__)
@@ -94,14 +95,15 @@ class SimulationMixin(_Base):
         return canonicalize_action_id(action_id)
 
     @staticmethod
-    def _build_action_entry_from_topology(action_id, topo):
+    def _build_action_entry_from_topology(topo):
         """Build an action dict entry from saved topology fields.
 
         Converts action_topology (lines_ex_bus, lines_or_bus, gens_bus,
         loads_bus, substations) back into a content dict that
-        env.action_space(content) can parse.
+        env.action_space(content) can parse. The entry has no description: it is
+        the caller's to give, when it knows one.
         """
-        entry = {"description_unitaire": f"Restored action: {action_id}"}
+        entry = {}
         content = {}
 
         # Build set_bus from element-level topology (dict format, matching raw action files)
@@ -169,10 +171,12 @@ class SimulationMixin(_Base):
         for per-step detail.
 
         raw_action_id may combine multiple IDs with `+` (e.g. "act1+act2").
-        action_content is an optional topology dict (or per-action map)
-        for actions not in the dictionary — used by session reload.
+        action_content is an optional topology dict (for a combination, a
+        per-action map): the whole action for one not in the dictionary, its
+        MW and taps for one that is — both after a session reload.
         target_mw / target_tap reduce a load shedding / curtailment /
-        PST action to a specific setpoint instead of full reduction.
+        PST action to a specific setpoint instead of full reduction. The
+        action keeps it: every combination with it is made of the new one.
         simulated is the ``(observation, info)`` of a simulation already
         done, from the N-1 state of the analysis.
         """
@@ -189,6 +193,8 @@ class SimulationMixin(_Base):
         if lines_overloaded is None:
             lines_overloaded = []
         action_ids = action_id.split("+")
+        if len(action_ids) > 1 and (target_mw is not None or target_tap is not None):
+            raise ValueError("A combination applies its actions as they are: the MW or the tap is set on one of them.")
         recent_actions = (
             self._last_result.get("prioritized_actions", {}) if self._last_result else {}
         )
@@ -259,9 +265,9 @@ class SimulationMixin(_Base):
         # to the vectorised obs-based path and re-emitted grid2op's
         # synthetic ``line_<i>`` names, which the frontend's
         # ``displayName`` resolver has no mapping for. Same lookup
-        # order as ``compute_superposition`` (see ``simulation_mixin``
-        # bottom-half). ``ctx`` is the same dict captured earlier in
-        # the function for ``ctx_obs_n1`` / ``ctx_obs_n``.
+        # order as ``_estimate_monitoring``. ``ctx`` is the same dict
+        # captured earlier in the function for ``ctx_obs_n1`` /
+        # ``ctx_obs_n``.
         ctx_overloaded = ctx.get("lines_overloaded_names") or ctx.get("lines_overloaded")
         lines_overloaded_ids, lines_overloaded_names = resolve_lines_overloaded(
             obs_simu_defaut,
@@ -275,10 +281,14 @@ class SimulationMixin(_Base):
         )
 
         self._promote_recent_actions_to_dict(action_ids, recent_actions)
+        for aid, topology in classify_action_content(action_content, action_ids).items():
+            apply_setpoints((self._dict_action.get(aid) or {}).get("content"), topology)
         self._apply_target_mw_updates(action_ids, target_mw, obs_n1)
         self._apply_target_tap_updates(action_ids, target_tap, nm)
+        self._describe_manoeuvres(action_ids)
 
-        action = self._build_combined_action_object(action_ids, env, recent_actions)
+        each_action = [self._build_combined_action_object([aid], env, recent_actions) for aid in action_ids]
+        action = reduce(add, each_action)
 
         # Re-pin the working variant to the backend's N-1 only on the
         # fallback path. `_fetch_n_and_n1_observations` can return a
@@ -325,6 +335,11 @@ class SimulationMixin(_Base):
         )
 
         topo = extract_action_topology(action, action_id, self._dict_action)
+        if len(action_ids) > 1:
+            # What each of them does: a manoeuvre made on the others in the SLD
+            # has no card of its own to tell it.
+            topo["actions"] = {
+                aid: extract_action_topology(own, aid, self._dict_action) for aid, own in zip(action_ids, each_action)}
         description, content = self._resolve_action_description_and_content(
             action_id, description_unitaire, topo
         )
@@ -356,17 +371,7 @@ class SimulationMixin(_Base):
             "contingency": list(norm_contingency),
         }
 
-        action_data["curtailment_details"] = self._compute_curtailment_details(
-            action_data, obs_n1=obs_n1
-        )
-        action_data["load_shedding_details"] = self._compute_load_shedding_details(
-            action_data, obs_n1=obs_n1
-        )
-        if action_id.startswith("redispatch_"):
-            action_data["redispatch_details"] = self._compute_redispatch_details(
-                action_data, obs_n1=obs_n1
-            )
-        action_data["pst_details"] = self._compute_pst_details(action_data)
+        action_data.update(self._setpoint_details(action_id, action_data, obs_n1))
 
         self._register_action_result(action_id, action_data, info_action, obs_simu_action)
 
@@ -390,13 +395,12 @@ class SimulationMixin(_Base):
         ``env.action_space(content)`` is called.
 
         When the action is a user-built SLD edit (a ``user_topo_*`` id) or a
-        switch-only content, the placeholder ``Restored action`` description
-        is replaced with a human-readable one so the resulting card in the
-        frontend feed reads "Manoeuvre manuelle sur <vl>: …" instead of the
-        synthetic id. The description covers both breaker / disconnector
-        toggles AND load / generator active-power retunes staged from the
-        same diagram, named as the operator sees them (see
-        ``describe_manual_action``).
+        switch-only content, it gets a human-readable description so the
+        resulting card in the frontend feed reads "Manoeuvre manuelle sur
+        <vl>: …" instead of the synthetic id. The description covers both
+        breaker / disconnector toggles AND load / generator active-power
+        retunes staged from the same diagram, named as the operator sees them
+        (see ``describe_manual_action``).
         """
         if not action_content:
             return
@@ -408,11 +412,11 @@ class SimulationMixin(_Base):
             topo = per_action.get(aid)
             if not topo:
                 continue
-            entry = self._build_action_entry_from_topology(aid, topo)
+            entry = self._build_action_entry_from_topology(topo)
             entry.update(antenna_aggregate_descriptions(action_scores, aid))
             content = entry.get("content") or {}
             if aid.startswith("user_topo_") or is_switch_only_content(content):
-                desc = describe_manual_action(content, voltage_level_id)
+                desc = describe_manual_action(content, voltage_level_id or manoeuvre_voltage_level(aid))
                 entry["description_unitaire"] = desc
                 entry["description"] = desc
             self._dict_action[aid] = entry
@@ -485,7 +489,7 @@ class SimulationMixin(_Base):
         # < 0); the resulting absolute setpoint is current production + delta.
         setpoint = compute_redispatch_setpoint(gen_name, target_mw, obs_n1, default_delta)
         topo = {"gens_p": {gen_name: setpoint}}
-        entry = self._build_action_entry_from_topology(aid, topo)
+        entry = self._build_action_entry_from_topology(topo)
 
         vl_id = None
         try:
@@ -514,7 +518,7 @@ class SimulationMixin(_Base):
         gen_name = aid[len("curtail_"):]
         setpoint = compute_reduction_setpoint(gen_name, "gen", target_mw, obs_n1)
         topo = {"gens_p": {gen_name: setpoint}}
-        entry = self._build_action_entry_from_topology(aid, topo)
+        entry = self._build_action_entry_from_topology(topo)
 
         vl_id = None
         try:
@@ -541,7 +545,7 @@ class SimulationMixin(_Base):
         load_name = aid[len("load_shedding_"):]
         setpoint = compute_reduction_setpoint(load_name, "load", target_mw, obs_n1)
         topo = {"loads_p": {load_name: setpoint}}
-        entry = self._build_action_entry_from_topology(aid, topo)
+        entry = self._build_action_entry_from_topology(topo)
 
         vl_id = None
         try:
@@ -574,7 +578,7 @@ class SimulationMixin(_Base):
         current_tap = pst_info["tap"]
         new_tap = clamp_tap(current_tap + variation, pst_info)
         topo = {"pst_tap": {pst_id: new_tap}}
-        entry = self._build_action_entry_from_topology(aid, topo)
+        entry = self._build_action_entry_from_topology(topo)
         entry["description"] = f"PST tap change for {pst_id} (tap: {current_tap} -> {new_tap})"
         entry["description_unitaire"] = f"Variation PST {pst_id}"
         self._dict_action[aid] = entry
@@ -587,7 +591,7 @@ class SimulationMixin(_Base):
             "lines_or_bus": {line_name: 1},
             "lines_ex_bus": {line_name: 1},
         }
-        entry = self._build_action_entry_from_topology(aid, topo)
+        entry = self._build_action_entry_from_topology(topo)
         entry["description"] = f"Line reconnection: '{line_name}'"
         entry["description_unitaire"] = f"Reconnexion '{line_name}'"
         self._dict_action[aid] = entry
@@ -617,7 +621,7 @@ class SimulationMixin(_Base):
                 val = getattr(a_obj, field, None)
                 if val:
                     topo[field] = val  # _build_action_entry_from_topology sanitises
-            entry = self._build_action_entry_from_topology(aid, topo)
+            entry = self._build_action_entry_from_topology(topo)
             entry.update(antenna_aggregate_descriptions(action_scores, aid))
             for key in ("description_unitaire", "description"):
                 if recent_actions[aid].get(key):
@@ -687,6 +691,14 @@ class SimulationMixin(_Base):
                         pst_id, target_tap,
                     )
 
+    def _describe_manoeuvres(self, action_ids) -> None:
+        """A manoeuvre made in the SLD reads by the MW it sets: those it was just given."""
+        for aid in action_ids:
+            voltage_level, entry = manoeuvre_voltage_level(aid), self._dict_action.get(aid) or {}
+            content = entry.get("content") or {}
+            if voltage_level and any(key in content for key in SETPOINT_KEYS.values()):
+                entry["description"] = entry["description_unitaire"] = describe_manual_action(content, voltage_level)
+
     def _build_combined_action_object(self, action_ids, env, recent_actions):
         """Concatenate Grid2Op action objects for each ID into one combined action."""
         try:
@@ -700,6 +712,27 @@ class SimulationMixin(_Base):
             return action
         except Exception as e:
             raise ValueError(f"Could not create action from description: {e}")
+
+    def _setpoint_details(self, action_id, action_data, obs_n1) -> dict[str, list[dict] | None]:
+        """The MW and the taps an action sets, as its card tells them.
+
+        Of several actions that set one element, the last is applied: they are
+        read added up. The id of each says whether the generators it sets are
+        redispatched or curtailed.
+        """
+        topo = action_data["action_topology"]
+        redispatched = {
+            gen for aid, own in (topo.get("actions") or {action_id: topo}).items() if aid.startswith("redispatch_")
+            for gen in own.get("gens_p") or {}
+        }
+        curtailment = self._compute_curtailment_details(action_data, obs_n1=obs_n1) or []
+        redispatch = (self._compute_redispatch_details(action_data, obs_n1=obs_n1) or []) if redispatched else []
+        return {
+            "load_shedding_details": self._compute_load_shedding_details(action_data, obs_n1=obs_n1),
+            "curtailment_details": [d for d in curtailment if d["gen_name"] not in redispatched] or None,
+            "redispatch_details": [d for d in redispatch if d["gen_name"] in redispatched] or None,
+            "pst_details": self._compute_pst_details(action_data),
+        }
 
     def _resolve_action_description_and_content(self, action_id, description_unitaire, topo) -> tuple:
         """Pull description + content from `_dict_action`, reconstructing from
@@ -718,7 +751,7 @@ class SimulationMixin(_Base):
 
         if content is None and topo:
             try:
-                restored = self._build_action_entry_from_topology(action_id, topo)
+                restored = self._build_action_entry_from_topology(topo)
                 content = restored.get("content")
             except Exception as e:
                 logger.debug("Suppressed exception: %s", e)
@@ -730,8 +763,8 @@ class SimulationMixin(_Base):
     def _register_action_result(self, action_id, action_data, info_action, obs_simu_action) -> None:
         """Persist the simulated action to `_last_result` and merge into `_dict_action`.
 
-        Uses merge (not replace) on `_dict_action` so the library's
-        `_identify_action_elements` can still find the original structure.
+        Uses merge (not replace) on `_dict_action`: the entry of the
+        dictionary keeps what the simulation does not know of it.
         """
         if not info_action.get("exception") and obs_simu_action is not None:
             if self._last_result is None:
@@ -761,387 +794,63 @@ class SimulationMixin(_Base):
             self._dict_action[action_id] = action_data
 
     @with_network_lock
-    def compute_superposition(self, action1_id: str, action2_id: str, disconnected_elements):
-        """Compute the combined effect of two actions via the superposition theorem.
+    def compute_superposition(
+        self, action_ids: list[str], disconnected_elements: Any, action_content: dict | None = None
+    ) -> dict:
+        """The effect of ``action_ids`` together, whatever their number, estimated
+        from each of them simulated alone (``services/superposition.py``).
 
-        Orchestrator — delegates to private helpers so the flow stays
-        readable. Used when a pair was NOT part of the initial analysis
-        (e.g. two manually-simulated actions). Always re-runs
-        simulations for any missing action before computing betas.
+        A combined id counts for the actions it joins. ``action_content``, the
+        topology of each action the caller has a card of, says what the action
+        is: one not simulated so on this contingency is simulated first.
+        ``betas`` come in the order of the ``action_ids`` returned; a
+        combination that cannot be estimated returns the ``error`` that says why.
         """
-        norm_contingency = self._normalize_contingency_elements(disconnected_elements)
-        # Same contingency variant guard as simulate_manual_action.
-        self._ensure_contingency_state_ready(norm_contingency)
+        parts = elementary_action_ids(action_ids)
+        if len(parts) < 2:
+            raise ValueError("A combination takes at least two different actions.")
+        contingency = self._normalize_contingency_elements(disconnected_elements)
+        self._ensure_contingency_state_ready(contingency)
+        simulated = self._simulated_alone(parts, contingency, action_content or {})
 
-        all_actions = self._ensure_pair_simulated(action1_id, action2_id, norm_contingency)
+        # The states the simulations started from, for the estimate to be theirs
+        context = self._analysis_context or {}
+        obs_n, obs_start = context.get("obs"), self._obs_n1_from_context()
+        if obs_n is None or obs_start is None:
+            env = self._get_simulation_env()
+            network = env.network_manager.network
+            working_variant = network.get_working_variant_id()
+            obs_n, obs_start = self._fetch_n_and_contingency_observations(env, network, contingency)
+            network.set_working_variant(working_variant)
 
-        env = self._get_simulation_env()
-        classifier = ActionClassifier()
+        return sanitize_for_json(estimate_combination(
+            SimulatedState(obs_start),
+            [read_action(obs_start, action_id, simulated[action_id]) for action_id in parts],
+            self._estimate_monitoring(obs_n, obs_start, context),
+        ))
 
-        self._log_dict_action_snapshot(action1_id, action2_id, all_actions)
+    def _simulated_alone(self, action_ids: list[str], contingency: list[str], topologies: dict) -> dict[str, dict]:
+        """The simulation of each action alone on ``contingency``, at the MW and
+        the taps of its topology, done now for those that lack it; empty when it
+        does not converge."""
+        def known(action_id: str) -> dict:
+            entry = ((self._last_result or {}).get("prioritized_actions") or {}).get(action_id) or {}
+            stands = simulated_on(entry, contingency) and has_setpoints(entry.get("action"), topologies.get(action_id))
+            return entry if stands else {}
 
-        line_idxs1, sub_idxs1 = self._identify_elements_with_pst_fallback(
-            action1_id, all_actions, classifier, env
-        )
-        line_idxs2, sub_idxs2 = self._identify_elements_with_pst_fallback(
-            action2_id, all_actions, classifier, env
-        )
-        # Injection actions (load shedding / curtailment / redispatch) carry no
-        # topology element — they are combined via the Generalized Superposition
-        # Theorem. Only topology actions must resolve to a switched element.
-        act1_is_injection = is_injection_action(action1_id, self._dict_action, classifier)
-        act2_is_injection = is_injection_action(action2_id, self._dict_action, classifier)
-        if (not act1_is_injection and not line_idxs1 and not sub_idxs1) or \
-           (not act2_is_injection and not line_idxs2 and not sub_idxs2):
-            return {
-                "error": (
-                    f"Cannot identify elements for one or both actions "
-                    f"(Act1: {len(line_idxs1)} lines, {len(sub_idxs1)} subs; "
-                    f"Act2: {len(line_idxs2)} lines, {len(sub_idxs2)} subs)"
-                )
-            }
+        for action_id in action_ids:
+            if not known(action_id):
+                self.simulate_manual_action(action_id, contingency, action_content=topologies.get(action_id))
+        return {action_id: known(action_id) for action_id in action_ids}
 
-        n = env.network_manager.network
-        original_variant = n.get_working_variant_id()
-
-        # Fetch N-1 and N observations (order matters for test mocks).
-        # Prefer the N-1 observation captured at step1 when available —
-        # grid2op's ``obs.simulate(action, keep_variant=True)`` used by
-        # ``simulate_manual_action`` can mutate the shared N-1 variant,
-        # so a fresh ``env.get_obs()`` here would drift away from the
-        # baseline step2 used to pre-compute ``combined_actions`` betas.
-        # Reusing the context obs keeps the on-demand re-estimation
-        # numerically consistent with the "Computed Pairs" view.
-        ctx_obs_n1 = self._obs_n1_from_context()
-        if ctx_obs_n1 is not None:
-            obs_start = ctx_obs_n1
-        else:
-            n.set_working_variant(self._get_contingency_variant(norm_contingency))
-            obs_start = env.get_obs()
-        self._log_per_line_rho(action1_id, action2_id, line_idxs1, line_idxs2, obs_start, env, all_actions)
-
+    def _estimate_monitoring(self, obs_n: Any, obs_start: Any, context: Any) -> Monitoring:
+        """The lines and the overloads an estimate is judged by: those of a
+        simulation (see :meth:`simulate_manual_action`)."""
+        lines_we_care_about, branches_with_limits = self._get_monitoring_parameters(obs_start)
         monitoring_factor = getattr(config, "MONITORING_FACTOR_THERMAL_LIMITS", 0.95)
         worsening_threshold = getattr(config, "PRE_EXISTING_OVERLOAD_WORSENING_THRESHOLD", 0.02)
-        name_line_list = list(env.name_line)
-        name_to_idx_map = {l: i for i, l in enumerate(name_line_list)}
-        num_lines = len(name_line_list)
-
-        n.set_working_variant(self._get_n_variant())
-        obs_n = env.get_obs()
-        # obs.rho is already pre-scaled by monitoring_factor (grid2op
-        # divides current by ``limit * mf``), so the overload threshold
-        # on obs.rho is 1.0 — not mf. Using mf here would double-apply
-        # the factor and treat lines at ~90 % of the permanent limit as
-        # "already overloaded". See simulation_helpers.build_care_mask.
-        pre_existing_rho = {
-            i: obs_n.rho[i]
-            for i in range(len(obs_n.rho))
-            if obs_n.rho[i] >= 1.0
-        }
-
-        lines_we_care_about, branches_with_limits = self._get_monitoring_parameters(obs_start)
-        lines_overloaded_ids = self._superposition_lines_overloaded(
-            obs_start,
-            name_line_list,
-            name_to_idx_map,
-            pre_existing_rho,
-            lines_we_care_about,
-            branches_with_limits,
-            monitoring_factor,
-            worsening_threshold,
-        )
-
-        act1_is_pst = is_pst_action(action1_id, self._dict_action, classifier)
-        act2_is_pst = is_pst_action(action2_id, self._dict_action, classifier)
-
-        logger.info("[compute_superposition] Calling compute_combined_pair_superposition with:")
-        logger.info(
-            "  act1_line_idxs=%s, act1_sub_idxs=%s, act1_is_pst=%s, act1_is_injection=%s",
-            line_idxs1, sub_idxs1, act1_is_pst, act1_is_injection,
-        )
-        logger.info(
-            "  act2_line_idxs=%s, act2_sub_idxs=%s, act2_is_pst=%s, act2_is_injection=%s",
-            line_idxs2, sub_idxs2, act2_is_pst, act2_is_injection,
-        )
-        combined_id = f"{action1_id}+{action2_id}"
-        result = compute_combined_pair_superposition(
-            obs_start=obs_start,
-            obs_act1=all_actions[action1_id]["observation"],
-            obs_act2=all_actions[action2_id]["observation"],
-            act1_line_idxs=line_idxs1,
-            act1_sub_idxs=sub_idxs1,
-            act2_line_idxs=line_idxs2,
-            act2_sub_idxs=sub_idxs2,
-            obs_combined=all_actions.get(combined_id, {}).get("observation"),
-            act1_is_pst=act1_is_pst,
-            act2_is_pst=act2_is_pst,
-            act1_is_injection=act1_is_injection,
-            act2_is_injection=act2_is_injection,
-        )
-
-        if "error" not in result:
-            self._augment_superposition_result(
-                result,
-                obs_start,
-                obs_n,
-                all_actions,
-                action1_id,
-                action2_id,
-                name_line_list,
-                lines_we_care_about,
-                branches_with_limits,
-                lines_overloaded_ids,
-                monitoring_factor,
-                worsening_threshold,
-                num_lines,
-            )
-
-        n.set_working_variant(original_variant)
-        return sanitize_for_json(result)
-
-    # ------------------------------------------------------------------
-    # Private helpers for compute_superposition
-    # ------------------------------------------------------------------
-
-    def _ensure_pair_simulated(self, action1_id, action2_id, disconnected_elements):
-        """Re-run ``simulate_manual_action`` for any pair member missing from
-        ``_last_result.prioritized_actions``. Returns the up-to-date
-        ``prioritized_actions`` dict.
-        """
-        all_actions = (
-            self._last_result.get("prioritized_actions", {}) if self._last_result else {}
-        )
-        if action1_id not in all_actions:
-            self.simulate_manual_action(action1_id, disconnected_elements)
-            all_actions = self._last_result["prioritized_actions"]
-        if action2_id not in all_actions:
-            self.simulate_manual_action(action2_id, disconnected_elements)
-            all_actions = self._last_result["prioritized_actions"]
-        return all_actions
-
-    def _identify_elements_with_pst_fallback(self, action_id, all_actions, classifier, env) -> tuple:
-        """Run `_identify_action_elements` with a PST-content-based fallback
-        when it returns empty (PST tap changes don't appear as topology
-        switches).
-        """
-        act_obj = all_actions[action_id]["action"]
-        line_idxs, sub_idxs = _identify_action_elements(
-            act_obj, action_id, self._dict_action, classifier, env
-        )
-        logger.info(
-            "[compute_superposition] _identify_action_elements: '%s' line_idxs=%s, sub_idxs=%s",
-            action_id, line_idxs, sub_idxs,
-        )
-        if not line_idxs and not sub_idxs:
-            fallback = pst_fallback_line_idxs(
-                action_id, self._dict_action, all_actions, list(env.name_line)
-            )
-            if fallback:
-                logger.info(
-                    "[compute_superposition] PST fallback for '%s': line_idxs=%s",
-                    action_id, fallback,
-                )
-                return fallback, sub_idxs
-        return line_idxs, sub_idxs
-
-    def _superposition_lines_overloaded(
-        self,
-        obs_start,
-        name_line_list,
-        name_to_idx_map,
-        pre_existing_rho,
-        lines_we_care_about,
-        branches_with_limits,
-        monitoring_factor,
-        worsening_threshold,
-    ):
-        """Determine the active monitoring set for the superposition result.
-
-        Prefers the analysis context's overload set when available (keeps
-        the pair result aligned with the step2 "Computed Pairs" view);
-        otherwise recomputes from `obs_start` with the same
-        pre-existing-worsening rule as `simulate_manual_action`.
-
-        Context lookup order:
-          1. ``lines_overloaded_ids`` — indices resolved by step1 against
-             the same ``name_line`` ordering (used by step2 discovery).
-          2. ``lines_overloaded_names`` — step1 populates this key.
-          3. ``lines_overloaded`` — written by session reload
-             (``restore_analysis_context``).
-        """
-        ctx = self._analysis_context or {}
-        ctx_ids = ctx.get("lines_overloaded_ids")
-        if ctx_ids:
-            ids = [int(i) for i in ctx_ids if 0 <= int(i) < len(name_line_list)]
-            logger.info(
-                "[compute_superposition] Using analysis context lines_overloaded_ids: %d lines",
-                len(ids),
-            )
-            return ids
-        ctx_overloaded = ctx.get("lines_overloaded_names") or ctx.get("lines_overloaded")
-        if ctx_overloaded:
-            ids = [name_to_idx_map[l] for l in ctx_overloaded if l in name_to_idx_map]
-            logger.info(
-                "[compute_superposition] Using analysis context lines_overloaded names: %d lines",
-                len(ids),
-            )
-            return ids
-
-        wt = float(worsening_threshold)
-        lwca_set = set(lines_we_care_about) if lines_we_care_about else set(name_line_list)
-        bwl_set = set(branches_with_limits)
-        # obs.rho is already pre-scaled by monitoring_factor — threshold
-        # is 1.0, not mf. See simulation_helpers.build_care_mask docstring.
-        ids = []
-        for i in range(len(obs_start.rho)):
-            ln = name_line_list[i]
-            if obs_start.rho[i] >= 1.0 and ln in lwca_set and ln in bwl_set:
-                # Symmetric impact rule — see ``simulation_helpers.build_care_mask``.
-                if i in pre_existing_rho:
-                    lower = pre_existing_rho[i] * (1 - wt)
-                    upper = pre_existing_rho[i] * (1 + wt)
-                    if lower <= obs_start.rho[i] <= upper:
-                        continue
-                ids.append(i)
-        logger.info(
-            "[compute_superposition] Computed lines_overloaded from N-1 state: %d lines "
-            "(filtered by %d care + %d with-limits)",
-            len(ids), len(lwca_set), len(bwl_set),
-        )
-        return ids
-
-    def _augment_superposition_result(
-        self,
-        result,
-        obs_start,
-        obs_n,
-        all_actions,
-        action1_id,
-        action2_id,
-        name_line_list,
-        lines_we_care_about,
-        branches_with_limits,
-        lines_overloaded_ids,
-        monitoring_factor,
-        worsening_threshold,
-        num_lines,
-    ) -> None:
-        """Post-process the library result into scalar max_rho + rho_before/after.
-
-        Mirrors the care_mask logic in `compute_action_metrics` so the
-        pair view matches single-action displays.
-        """
-        mf = float(monitoring_factor)
-        wt = float(worsening_threshold)
-
-        if lines_we_care_about is not None and len(lines_we_care_about) > 0:
-            care_mask = np.isin(name_line_list, list(lines_we_care_about))
-        else:
-            care_mask = np.ones(num_lines, dtype=bool)
-        limits_mask = np.isin(name_line_list, list(branches_with_limits))
-        care_mask &= limits_mask
-
-        rho_combined = compute_combined_rho(
-            obs_start,
-            all_actions[action1_id]["observation"],
-            all_actions[action2_id]["observation"],
-            result["betas"],
-        )
-
-        base_rho_n = (
-            np.array(obs_n.rho[:num_lines])
-            if len(obs_n.rho) >= num_lines
-            else np.array(obs_n.rho)
-        )
-        # obs.rho is already pre-scaled by monitoring_factor — threshold
-        # is 1.0, not mf. See simulation_helpers.build_care_mask docstring.
-        # ``rho_combined`` is in the same scale (linear combination of
-        # obs.rho values).
-        pre_existing = base_rho_n >= 1.0
-        # Symmetric impact rule — see ``simulation_helpers.build_care_mask``.
-        rho_c = rho_combined[:num_lines]
-        not_impacted = (rho_c >= base_rho_n * (1 - wt)) & (rho_c <= base_rho_n * (1 + wt))
-        care_mask &= ~(pre_existing & not_impacted)
-
-        for idx in lines_overloaded_ids:
-            if idx < len(care_mask):
-                care_mask[idx] = True
-
-        max_rho = 0.0
-        max_rho_line = "N/A"
-        if np.any(care_mask):
-            masked_rho = rho_combined[care_mask]
-            masked_names = np.array(name_line_list)[care_mask]
-            max_idx = int(np.argmax(masked_rho))
-            max_rho = float(masked_rho[max_idx])
-            max_rho_line = masked_names[max_idx]
-
-        target_max_rho, target_max_rho_line = compute_target_max_rho(
-            rho_combined, name_line_list, lines_overloaded_ids,
-        )
-
-        logger.info(
-            "[compute_superposition] monitored lines: %d/%d, lines_overloaded force-included: %d",
-            int(np.sum(care_mask)), num_lines, len(lines_overloaded_ids),
-        )
-        logger.info(
-            "[compute_superposition] RESULT: max_rho_line=%s, max_rho_raw=%.6f, max_rho_scaled=%.4f",
-            max_rho_line, max_rho, max_rho * mf,
-        )
-
-        rho_after_raw = rho_combined[lines_overloaded_ids]
-        baseline_rho = obs_start.rho[lines_overloaded_ids]
-        is_rho_reduction = bool(np.all(rho_after_raw + 0.01 < baseline_rho))
-
-        result.update({
-            "max_rho": max_rho * monitoring_factor,
-            "max_rho_line": max_rho_line,
-            # Max computed over the USER-SELECTED overloaded lines — the
-            # ones the pair is meant to resolve.  Lets the UI show the
-            # effect on the target contingency alongside the global
-            # `max_rho`, which may land on an off-target line due to
-            # linearisation error on lines far from either action.
-            "target_max_rho": target_max_rho * monitoring_factor if target_max_rho else 0.0,
-            "target_max_rho_line": target_max_rho_line,
-            "is_rho_reduction": is_rho_reduction,
-            "rho_after": (rho_combined[lines_overloaded_ids] * monitoring_factor).tolist(),
-            "rho_before": (obs_start.rho[lines_overloaded_ids] * monitoring_factor).tolist(),
-            "is_estimated": True,
-        })
-
-    def _log_dict_action_snapshot(self, action1_id, action2_id, all_actions) -> None:
-        """Debug-only: log _dict_action entry keys for a pair (silent in prod)."""
-        for aid in (action1_id, action2_id):
-            entry = self._dict_action.get(aid) if self._dict_action else None
-            if entry:
-                logger.debug(
-                    "[compute_superposition] _dict_action['%s'] keys: %s",
-                    aid, list(entry.keys()),
-                )
-            else:
-                logger.debug("[compute_superposition] _dict_action['%s'] = NOT FOUND", aid)
-            if not all_actions.get(aid):
-                logger.debug("[compute_superposition] all_actions['%s'] = NOT FOUND", aid)
-
-    def _log_per_line_rho(
-        self, action1_id, action2_id, line_idxs1, line_idxs2, obs_start, env, all_actions
-    ) -> None:
-        """Debug-only: log rho + p_or deltas per identified line index."""
-        name_line = list(env.name_line)
-        for aid, lidxs in [(action1_id, line_idxs1), (action2_id, line_idxs2)]:
-            obs_act = all_actions[aid]["observation"]
-            try:
-                for li in lidxs:
-                    ln = name_line[li] if li < len(name_line) else f"idx_{li}"
-                    logger.debug(
-                        "[compute_superposition] rho at %s(idx=%d): "
-                        "obs_start=%.6f, obs_act(%s)=%.6f, delta=%.6f",
-                        ln, li,
-                        float(obs_start.rho[li]), aid,
-                        float(obs_act.rho[li]),
-                        float(obs_act.rho[li] - obs_start.rho[li]),
-                    )
-            except (TypeError, ValueError, IndexError):
-                logger.warning(
-                    "[compute_superposition] Could not log rho for %s (mock or missing data)", aid
-                )
+        overloaded_ids, _ = resolve_lines_overloaded(
+            obs_start, obs_n, context.get("lines_overloaded_names") or context.get("lines_overloaded"),
+            None, lines_we_care_about, branches_with_limits, monitoring_factor, worsening_threshold)
+        return Monitoring(obs_start.name_line, lines_we_care_about, branches_with_limits,
+                          obs_n.rho, overloaded_ids, monitoring_factor, worsening_threshold)

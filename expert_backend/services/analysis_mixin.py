@@ -59,10 +59,7 @@ from expert_backend.services.analysis.analysis_runner import (
     derive_analysis_message,
     run_with_pdf_polling,
 )
-from expert_backend.services.analysis.combined_pairs import (
-    augment_combined_actions_with_target_max_rho,
-    slim_combined_actions_for_payload,
-)
+from expert_backend.services.analysis.combined_pairs import estimated_pairs
 from expert_backend.services.analysis.mw_start_scoring import (
     classify_action_type,
     get_action_mw_start,
@@ -840,17 +837,9 @@ class AnalysisMixin(_Base):
             results, self._last_result, list(self._last_disconnected_elements or []))
 
     def _enrich_step2_results(self, results: dict, context: dict, streamed: dict | None = None) -> tuple:
-        """Co-Study4Grid post-processing of the discovery output.
-
-        Per-action detail enrichment, the combined-pair
-        ``target_max_rho`` augmentation (scoped to the user-selected
-        overloads so the operator sees the pair's effect on the
-        contingency they're resolving even when linearisation noise puts
-        the global max on an off-target line — a no-op for models that
-        don't populate ``combined_actions``), the payload slimming that
-        drops per-branch full-grid arrays the frontend never reads
-        BEFORE they hit sanitize_for_json / the wire, and the MW-start
-        score decoration.
+        """Co-Study4Grid post-processing of the discovery output: per-action
+        detail enrichment, the pairs of actions estimated by the app
+        (``analysis/combined_pairs``), and the MW-start score decoration.
 
         ``streamed`` holds the cards already sent as ``action`` events.
 
@@ -870,32 +859,33 @@ class AnalysisMixin(_Base):
         enriched_actions = {aid: data for aid, data in enriched_actions.items() if "+" not in aid}
         _t_enrich_actions_done = time.time()
 
-        self._augment_combined_actions_with_target_max_rho(results, context)
-        slim_combined_actions_for_payload(results.get("combined_actions"))
-        _t_augment_done = time.time()
+        results["combined_actions"] = self._estimated_pairs(prioritized, context)
+        _t_pairs_done = time.time()
 
         action_scores = self._compute_mw_start_for_scores(results.get("action_scores", {}))
         enrichment_time = time.time() - _t_enrich
 
         # Sub-phase split so a slow enrichment phase can be attributed to
-        # the right contributor (per-action detail enrichment vs the
-        # combined-pair target-max-rho pass vs the score MW-start pass).
+        # the right contributor.
         logger.info(
             "[Step 2] Enrichment breakdown: enrich_actions=%.3fs, "
-            "augment_pairs=%.3fs, mw_start_scores=%.3fs (total=%.3fs)",
+            "pairs=%.3fs, mw_start_scores=%.3fs (total=%.3fs)",
             _t_enrich_actions_done - _t_enrich,
-            _t_augment_done - _t_enrich_actions_done,
-            time.time() - _t_augment_done,
+            _t_pairs_done - _t_enrich_actions_done,
+            time.time() - _t_pairs_done,
             enrichment_time,
         )
         return enriched_actions, action_scores, enrichment_time
 
-    def _augment_combined_actions_with_target_max_rho(self, results: dict, context: dict) -> None:
-        """Instance wrapper — delegates to the stateless helper in
-        ``services/analysis/combined_pairs``. Kept as a method so tests
-        that call ``svc._augment_combined_actions_with_target_max_rho``
-        (and the step-2 generator) stay unchanged."""
-        augment_combined_actions_with_target_max_rho(results, context)
+    def _estimated_pairs(self, prioritized: dict, context: Any) -> dict[str, dict]:
+        """The pairs of the analysis' actions. A failure leaves none: they come
+        beside its results, which must reach the operator either way."""
+        try:
+            monitoring = self._estimate_monitoring(context["obs"], context["obs_simu_defaut"], context)
+            return estimated_pairs(prioritized, context["obs_simu_defaut"], monitoring)
+        except Exception:
+            logger.exception("[Step 2] The pairs of actions could not be estimated")
+            return {}
 
     @staticmethod
     def _narrow_context_to_selected_overloads(

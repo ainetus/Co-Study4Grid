@@ -718,7 +718,7 @@ suggestions.
   when its simulation failed (the suggestions are then left as they are).
   Simulated in AC like the other cards, its flows can differ a little from
   a graph built in DC (`USE_DC_FOR_OVERFLOW_GRAPH`). The Combine Actions
-  modal does not list it among its computed pairs (the operator combined
+  window does not list it among its combinations (the operator combined
   nothing), and the action-type filter reads each of its parts by its id.
 - The graph's reports themselves read on the N-1 SLD (§ 6.8c): the state
   the operator edits and acts from. (An *OVERFLOW* sub-tab drawing this
@@ -864,21 +864,21 @@ because `ActionCardPopover` accepts a "score-only" descriptor.
 ### 6.11 Combined-action pins + `dimmedByFilter` constituents
 
 Combined-action entries — actions whose id contains ``+`` (e.g.
-``disco_BEON L31P.SAO+reco_GEN.PY762``) — are rendered as a
-**dashed Bézier connector** between the two unitary halves with a
-combined glyph (severity-coloured ``+`` badge) at the curve
-midpoint. Identical visual contract to ``CombinedPinInfo`` /
-``renderCombinedPin`` on the Action Overview NAD.
+``disco_BEON L31P.SAO+reco_GEN.PY762``) — are rendered as a combined
+glyph (severity-coloured ``+`` badge) **amid the pins of their
+actions, a dashed link to each**: two actions are joined by one curve,
+the glyph on its middle; more are joined to their centre. Identical
+visual contract to ``CombinedPinInfo`` / ``renderCombinedPin`` in the
+Geo view, whose placement (``combinedPinLinks``) is the same function,
+shared through ``pinGlyph.js``.
 
 #### Wire-format addition
 
 ```ts
 interface OverflowPin {
     /* …existing fields… */
-    /** Combined pair: place pin at the midpoint of a curve. */
-    isCombined?: boolean;
-    action1Id?: string;
-    action2Id?: string;
+    /** Actions simulated together: the pin is drawn amid theirs. */
+    combinedActionIds?: string[];
     /** Unitary pin failed the filter but kept as a constituent
      *  of a passing combined pin — render dimmed. */
     dimmedByFilter?: boolean;
@@ -891,22 +891,22 @@ Mirrors ``ActionOverviewDiagram`` (the ``pins`` / ``combinedPins``
 memos at component.tsx:285-380) byte-for-byte:
 
 1. **Build every unitary anchor UNFILTERED** so combined pins
-   always have endpoints to anchor on, even when one half would
-   fail the active severity / threshold / action-type chip on its
-   own.
+   always have endpoints to anchor on, even when one of the actions
+   would fail the active severity / threshold / action-type chip on
+   its own.
 2. **Determine which combined actions pass the filter**. A
-   combined pair passes the *type chip* if EITHER constituent
+   combination passes the *type chip* if ANY of its actions
    matches (combined actions are inherently multi-type and hiding
-   the pair because one side doesn't match would surprise the
-   operator). The constituent ids of every passing combined pin
+   one because one of its actions doesn't match would surprise the
+   operator). The action ids of every passing combined pin
    form the ``protectedIds`` set.
 3. **Re-filter the unitary list**:
      - passes filter            → emit at full strength,
      - fails but in protectedIds → emit with ``dimmedByFilter: true``,
      - fails and unprotected     → drop entirely.
 4. **Emit combined-pin descriptors** for the passing combined
-   actions. The overlay JS computes their midpoint client-side
-   from the constituent positions.
+   actions. The overlay JS places them client-side from the
+   positions of their actions' pins.
 
 This is the difference between "combined pin disappears as soon
 as one constituent fails the threshold" (the wrong UX, fixed) and
@@ -915,20 +915,19 @@ as context for the combined glyph" (the Action-Overview rule).
 
 #### Overlay rendering (combined connector)
 
-For each ``isCombined`` pin the overlay:
+For each pin with ``combinedActionIds`` the overlay:
 
-- Looks up the two constituent anchors (the curve joins anchors;
-  ``spreadPins`` only offsets the glyphs).
-- Calls ``combinedCurveMidpoint(p1, p2, 0.3)`` — quadratic-Bézier
-  control point offset perpendicular to the chord by
-  ``dist * 0.3`` (identical math to ``curveMidpoint`` in
-  ``actionPinData.ts``).
-- Draws a dashed ``<path class="cs4g-overflow-combined-curve">``
-  between the constituents using the combined pin's severity
-  colour at ``opacity: 0.85``.
-- Renders the combined pin at the curve midpoint via the shared
-  ``buildPin`` factory, then appends a ``+`` badge above the
-  bubble (severity-filled circle + white "+" text).
+- Looks up the anchor of each of its actions (the links join anchors;
+  ``spreadPins`` only offsets the glyphs). One missing: no pin.
+- Calls ``combinedPinLinks(ends)`` (``pinGlyph.js``). Two ends: the
+  middle of a quadratic Bézier whose control point is offset
+  perpendicular to the chord by ``dist * 0.3``. More: their centre,
+  a straight link from each.
+- Draws each link as a dashed ``<path class="cs4g-overflow-combined-curve">``
+  in the combined pin's severity colour at ``opacity: 0.85``.
+- Renders the combined pin there via the shared ``buildPin`` factory,
+  then appends a ``+`` badge above the bubble (severity-filled circle +
+  white "+" text).
 
 For each ``dimmedByFilter`` unitary pin the overlay sets
 ``opacity: 0.35`` + ``data-dimmed-by-filter="true"`` on the pin
@@ -941,7 +940,7 @@ The combined-pin loop (and the unitary loop) are wrapped in
 
 #### What the overlay does NOT do
 
-- **Auto-dim every constituent** of any combined pair. Dimming is
+- **Auto-dim the actions** of a combination. Dimming is
   driven exclusively by the active filter (severity / threshold /
   action-type) — same rule the React Action Overview applies. A
   constituent the operator explicitly kept above their loading
@@ -965,7 +964,7 @@ interface ActionOverviewFilters {
     showUnsimulated: boolean;
     actionType: 'all' | 'disco' | 'reco' | 'ls' | 'rc' | 'open' | 'close' | 'pst';
     /** Pin-only — restricts both the NAD overview AND the overflow
-     *  iframe to combined pins + their two constituents (dimmed). */
+     *  iframe to combined pins + those of their actions (dimmed). */
     showCombinedOnly: boolean;
 }
 ```
@@ -1007,28 +1006,28 @@ keeping the two surfaces in lockstep.
 
 **`showCombinedOnly` — combined-only pin filter.** A pin-scoped
 checkbox in both the React filter header and the iframe sidebar
-restricts the overflow graph to combined-action pins + their two
-constituents (the constituents come through with `dimmedByFilter:
+restricts the overflow graph to combined-action pins + the pins of
+their actions (these come through with `dimmedByFilter:
 true` so the overlay renders them at reduced opacity, matching the
-"context for the pair glyph" treatment of the Action Overview NAD).
+"context for the combined glyph" treatment of the Action Overview NAD).
 When the flag is on, `buildOverflowPinPayload`:
 
 1. Drops every unitary pin whose id is NOT in `protectedIds` (i.e.
-   not referenced by any passing combined pair).
+   not referenced by any passing combination).
 2. Marks the surviving constituents with `dimmedByFilter: true`
    regardless of whether their own severity / threshold filter
    would have passed — they are emitted as context only.
 3. Combined pins themselves still go through the normal severity /
-   threshold / action-type chip; a pair that fails its own filter
-   disappears, taking its constituents with it.
+   threshold / action-type chip; one that fails its own filter
+   disappears, taking the pins of its actions with it.
 
 `buildOverflowUnsimulatedPinPayload` short-circuits to `[]` when
-`showCombinedOnly` is on — un-simulated actions can never be in a
-computed pair.
+`showCombinedOnly` is on — an un-simulated action has no simulated
+combination.
 
 The flag is **pin-scoped on purpose**: the Action Feed cards do not
-consult it (the feed already exposes the explore-pairs surface for
-combined-action triage). Only the two pin layers are gated.
+consult it (the *Combine Actions* window lists the combinations). Only
+the two pin layers are gated.
 
 ### 7.3 Iframe sidebar filter panel
 
@@ -1049,7 +1048,7 @@ parent React app's `<ActionFilterRings>` strip:
   `cs4g:pins` envelope so the iframe UI re-syncs.
 - `Show unsimulated` checkbox.
 - `Combined only` checkbox — restricts the graph to combined-action
-  pins plus their two constituents (dimmed for context). Wired both
+  pins plus those of their actions (dimmed for context). Wired both
   ways through the `cs4g:filters` envelope: clicking it posts
   `{ ..., showCombinedOnly: true }` to the parent, and a parent-side
   toggle (Action Overview NAD) re-syncs the iframe checkbox.
@@ -1254,8 +1253,8 @@ enforce these field sets.
 - `hooks/useAnalysis.test.ts`, `components/ActionCard.test.tsx`,
   `utils/sessionUtils.test.ts`, `components/CombinedActionsModal.test.tsx`,
   `utils/feedEntries.test.ts` — the card's origin through the display, its
-  source row, saved with it, kept out of the computed pairs, the type
-  filter on its parts.
+  source row, saved with it, kept out of the computed combinations, the
+  type filter on its parts.
 - `utils/specConformance.test.ts` — every wire-format event has its
   required fields documented.
 - `scripts/check_standalone_parity.py` — auto-generated standalone

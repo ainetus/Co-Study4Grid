@@ -40,20 +40,13 @@ import { matchesActionTypeFilter } from '../actionTypes';
 export interface OverflowPin {
     actionId: string;
     /**
-     * Marks combined-action pins (action ids containing ``+``). The
-     * overlay places one such pin at the midpoint of a curved Bézier
-     * connector drawn between the two unitary constituent pins —
-     * mirroring the Geo view's ``CombinedPinInfo`` layer
-     * (see ``actionPinData.buildCombinedActionPins`` /
-     * ``actionPinRender.renderCombinedPin``). When set, ``action1Id``
-     * + ``action2Id`` MUST also be populated; ``substation`` /
-     * ``lineNames`` / ``nodeCandidates`` are ignored — the combined
-     * pin's position is derived from the constituent positions
-     * client-side.
+     * On a combined action's pin (an id containing ``+``), the actions
+     * it combines. The overlay places it amid their pins, a dashed link
+     * to each (``pinGlyph.combinedPinLinks``) — as the Geo view does its
+     * own (``actionPinData.buildCombinedActionPins``). ``substation`` /
+     * ``lineNames`` / ``nodeCandidates`` are then ignored.
      */
-    isCombined?: boolean;
-    action1Id?: string;
-    action2Id?: string;
+    combinedActionIds?: string[];
     /**
      * When true the unitary pin failed the active overview filter
      * (severity / threshold / action-type) but is kept on the graph
@@ -354,15 +347,15 @@ export const buildOverflowPinPayload = (
     //   1. Build every unitary anchor UNFILTERED so combined pins
     //      have endpoints to anchor on even when one half would
     //      fail the active severity / threshold / action-type chip.
-    //   2. Determine which combined actions pass the filter; their
-    //      two unitary ids form the ``protectedIds`` set.
+    //   2. Determine which combined actions pass the filter; the
+    //      actions they combine form the ``protectedIds`` set.
     //   3. Re-filter the unitary list:
     //        - passes filter            → emit at full strength,
     //        - fails but in protectedIds → emit with dimmedByFilter,
     //        - fails and unprotected     → drop entirely.
     //   4. Emit combined-pin descriptors for the passing combined
-    //      actions. The overlay JS computes their midpoint client-
-    //      side from the constituent positions.
+    //      actions. The overlay JS places them from the positions
+    //      of the pins they combine.
 
     interface UnitaryDraft {
         actionId: string;
@@ -396,51 +389,29 @@ export const buildOverflowPinPayload = (
         );
     };
 
-    // A combined pin passes the type chip if EITHER constituent
-    // matches — combined actions are inherently multi-type and
-    // hiding a pair because one side doesn't match would surprise
-    // the operator. (Identical rule to ``combinedPassesType`` in
+    // A combined pin passes the type chip if ANY of its actions
+    // matches — combined actions are inherently multi-type and hiding
+    // one because another action doesn't match would surprise the
+    // operator. (Identical rule to ``combinedPasses`` in
     // useOverviewPins.)
-    const combinedPassesTypeFilter = (id1: string, id2: string): boolean => {
-        if (!overviewFilters || overviewFilters.actionType === 'all') return true;
-        const d1 = actions[id1];
-        const d2 = actions[id2];
-        return (
-            (d1 ? matchesActionTypeFilter(
-                overviewFilters.actionType, id1, d1.description_unitaire, null,
-            ) : false)
-            || (d2 ? matchesActionTypeFilter(
-                overviewFilters.actionType, id2, d2.description_unitaire, null,
-            ) : false)
-        );
+    const combinedPasses = (details: ActionDetail, parts: string[]): boolean => {
+        if (!overviewFilters) return true;
+        const { categories, threshold, actionType } = overviewFilters;
+        return actionPassesOverviewFilter(details, monitoringFactor, categories, threshold)
+            && (actionType === 'all' || parts.some(id => (
+                matchesActionTypeFilter(actionType, id, actions[id].description_unitaire, null))));
     };
 
     // Pass 2 — find combined actions that pass the filter and
     // build the protected-id set.
-    interface CombinedDraft {
-        actionId: string;
-        details: ActionDetail;
-        action1Id: string;
-        action2Id: string;
-    }
-    const combinedDrafts: CombinedDraft[] = [];
+    const combinedDrafts: { actionId: string; details: ActionDetail; parts: string[] }[] = [];
     const protectedIds = new Set<string>();
     for (const [actionId, details] of Object.entries(actions)) {
-        if (!actionId.includes('+')) continue;
         const parts = actionId.split('+');
-        if (parts.length !== 2) continue;
-        const [id1, id2] = parts;
-        if (!unitaryDraftIds.has(id1) || !unitaryDraftIds.has(id2)) continue;
-        if (overviewFilters) {
-            if (!actionPassesOverviewFilter(
-                details, monitoringFactor,
-                overviewFilters.categories, overviewFilters.threshold,
-            )) continue;
-            if (!combinedPassesTypeFilter(id1, id2)) continue;
-        }
-        combinedDrafts.push({ actionId, details, action1Id: id1, action2Id: id2 });
-        protectedIds.add(id1);
-        protectedIds.add(id2);
+        if (parts.length < 2 || !parts.every(id => unitaryDraftIds.has(id))) continue;
+        if (!combinedPasses(details, parts)) continue;
+        combinedDrafts.push({ actionId, details, parts });
+        parts.forEach(id => protectedIds.add(id));
     }
 
     // Pass 3 — emit the unitary pins, dimming the protected fails.
@@ -478,9 +449,7 @@ export const buildOverflowPinPayload = (
     for (const cp of combinedDrafts) {
         out.push({
             actionId: cp.actionId,
-            isCombined: true,
-            action1Id: cp.action1Id,
-            action2Id: cp.action2Id,
+            combinedActionIds: cp.parts,
             substation: '',
             label: formatPinLabel(cp.details),
             severity: computeActionSeverity(cp.details, monitoringFactor),
@@ -524,7 +493,7 @@ export const buildOverflowUnsimulatedPinPayload = (
     titleOf: UnsimulatedPinTitleOf = buildUnsimulatedPinTitle,
 ): OverflowPin[] => {
     if (!metaIndex || scoredActionIds.length === 0) return [];
-    // Un-simulated actions can never participate in a computed pair —
+    // Un-simulated actions can never be part of a simulated combination —
     // when the operator restricts the overview to combined-only pins
     // there is nothing for this layer to emit.
     if (overviewFilters?.showCombinedOnly) return [];

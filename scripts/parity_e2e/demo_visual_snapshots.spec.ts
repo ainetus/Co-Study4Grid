@@ -175,13 +175,12 @@ async function registerMockBackend(page: Page): Promise<void> {
         body: JSON.stringify({ mapping: { COUCHP6: 'COUCHP6_SUB', PYMONP3: 'PYMONP3_SUB', BEON3: 'BEON3_SUB' }}),
     }));
     await page.route('**/api/compute-superposition', (r) => {
-        const body = r.request().postDataJSON() as { action1_id?: string; action2_id?: string };
+        const { action_ids: ids } = r.request().postDataJSON() as { action_ids: string[] };
         r.fulfill({
             status: 200, contentType: 'application/json',
-            body: JSON.stringify({ combined_id: `${body.action1_id}+${body.action2_id}`,
-                action1_id: body.action1_id, action2_id: body.action2_id,
-                simulated_max_rho: 0.7, simulated_max_rho_line: SMALL_GRID.overload,
-                estimated_max_rho: 0.7 }),
+            body: JSON.stringify({ action_ids: ids, betas: ids.map(() => 1), is_estimated: true,
+                max_rho: 0.7, max_rho_line: SMALL_GRID.overload,
+                target_max_rho: 0.7, target_max_rho_line: SMALL_GRID.overload, is_rho_reduction: true }),
         });
     });
 }

@@ -26,9 +26,10 @@ import { RepeatedSuggestionsNote, SelectedOverlapHint } from './ActionTwinNotes'
 import { Glyph } from './Glyph';
 import { colors } from '../styles/tokens';
 import { apiErrorMessage } from '../utils/apiError';
-import { antennaAggregateContent } from '../utils/injectionActions';
-import { actionTitle, humanizeIds } from '../utils/actionLabels';
-import type { AssessmentProgress } from '../utils/suggestionMerge';
+import { combinedParts, setpointOwner, topologiesOf } from '../utils/combinations';
+import { detailOfSimulation } from '../utils/simulatedDetail';
+import { actionTitle, humanizeIds, manualActionVoltageLevel } from '../utils/actionLabels';
+import { analysisBeside, type AssessmentProgress } from '../utils/suggestionMerge';
 import { buildComparisonRows } from '../utils/actionComparison';
 import type { ActionTwins } from '../utils/actionTwins';
 
@@ -132,7 +133,8 @@ interface ActionFeedProps {
     /** Currently APPLIED contingency (list of element IDs disconnected). */
     disconnectedElement: string[];
     onManualActionAdded: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
-    onActionResimulated: (actionId: string, detail: ActionDetail, linesOverloaded: string[]) => void;
+    /** `inBackground`: simulated for a combination it is part of, not to be brought on view. */
+    onActionResimulated: (actionId: string, detail: ActionDetail, linesOverloaded: string[], inBackground?: boolean) => void;
     analysisLoading: boolean;
     /** The actions found and assessed so far by the analysis under way. Once
      *  displayed, they are listed while the others are still simulated. */
@@ -144,7 +146,6 @@ interface ActionFeedProps {
     /** A card's Table button (`useStateTable`). No button without it. */
     onOpenTable?: (actionId: string) => void;
     combinedActions: Record<string, CombinedAction> | null;
-    onUpdateCombinedEstimation?: (pairId: string, estimation: { estimated_max_rho: number; estimated_max_rho_line: string }) => void;
     /** Resolve an element/VL ID to its human-readable display name. Falls back to the ID. */
     displayName?: (id: string) => string;
     /**
@@ -220,7 +221,6 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     onVlDoubleClick,
     onOpenTable,
     combinedActions,
-    onUpdateCombinedEstimation,
     displayName = (id: string) => id,
     overviewFilters,
     additionalLines,
@@ -421,58 +421,9 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         setSimulating(trimmedId);
         setError(null);
         try {
-            // Build actionContent from topologies if available (especially for combined actions)
-            let actionContent: Record<string, unknown> | null = null;
-            if (trimmedId.includes('+')) {
-                const parts = trimmedId.split('+').map(p => p.trim());
-                const perAction: Record<string, unknown> = {};
-                for (const part of parts) {
-                    const partDetail = actions[part];
-                    if (partDetail?.action_topology) {
-                        perAction[part] = partDetail.action_topology;
-                    }
-                }
-                if (Object.keys(perAction).length > 0) {
-                    actionContent = perAction;
-                }
-            } else {
-                const detail = actions[trimmedId];
-                if (detail?.action_topology) {
-                    actionContent = detail.action_topology as unknown as Record<string, unknown>;
-                } else {
-                    // An evacuation-antenna aggregate names its antenna, not a generator:
-                    // send its generators so it still simulates after a session reload.
-                    actionContent = antennaAggregateContent(actionScores, trimmedId);
-                }
-            }
-
+            const actionContent = topologiesOf(combinedParts(trimmedId), actions, actionScores);
             const result = await api.simulateManualAction(trimmedId, disconnectedElement, actionContent, linesOverloaded, targetMw, targetTap);
-            const detail: ActionDetail = {
-                description_unitaire: result.description_unitaire,
-                rho_before: result.rho_before,
-                rho_after: result.rho_after,
-                max_rho: result.max_rho,
-                max_rho_line: result.max_rho_line,
-                is_rho_reduction: result.is_rho_reduction,
-                is_islanded: result.is_islanded,
-                n_components: result.n_components,
-                disconnected_mw: result.disconnected_mw,
-                non_convergence: result.non_convergence,
-                lines_overloaded_after: result.lines_overloaded_after,
-                lines_overloaded_after_rho: result.lines_overloaded_after_rho,
-                loading_evolution: result.loading_evolution,
-                half_open_overloads: result.half_open_overloads,
-                switched_branches: result.switched_branches,
-                // The topology, as the SLD-edit path keeps it: it highlights
-                // what the action acts on, and tells a later suggestion of the
-                // same manoeuvre under another id (utils/actionTwins).
-                action_topology: result.action_topology,
-                load_shedding_details: result.load_shedding_details,
-                curtailment_details: result.curtailment_details,
-                redispatch_details: result.redispatch_details,
-                pst_details: result.pst_details,
-            };
-            onManualActionAdded(trimmedId, detail, result.lines_overloaded || []);
+            onManualActionAdded(trimmedId, detailOfSimulation(result), result.lines_overloaded || []);
             // Keep the wide score-table modal open after a successful
             // simulation so the operator can chain several manual
             // simulations in a row (same UX contract as
@@ -494,88 +445,30 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         }
     };
 
-    // Refresh combined estimations for all pairs that include the given action
-    const refreshCombinedEstimations = async (actionId: string) => {
-        console.log('[refreshCombinedEstimations] called for:', actionId,
-            'combinedActions:', combinedActions ? Object.keys(combinedActions).length : null,
-            'disconnectedElement:', disconnectedElement,
-            'hasCallback:', !!onUpdateCombinedEstimation);
-        if (!combinedActions || !disconnectedElement || disconnectedElement.length === 0 || !onUpdateCombinedEstimation) return;
-        const relatedPairs = Object.entries(combinedActions).filter(([pairId]) => {
-            const parts = pairId.split('+').map(p => p.trim());
-            return parts.includes(actionId);
-        });
-        console.log('[refreshCombinedEstimations] found', relatedPairs.length, 'related pairs:',
-            relatedPairs.map(([id]) => id));
-        for (const [pairId] of relatedPairs) {
-            const parts = pairId.split('+').map(p => p.trim());
-            const [id1, id2] = parts;
-            try {
-                const result = await api.computeSuperposition(id1, id2, disconnectedElement);
-                console.log('[refreshCombinedEstimations] superposition result for', pairId, ':', {
-                    error: result.error,
-                    estimated_max_rho: result.estimated_max_rho,
-                    max_rho: result.max_rho,
-                    max_rho_line: result.max_rho_line,
-                });
-                if (!result.error) {
-                    const estRho = result.estimated_max_rho ?? result.max_rho;
-                    const estLine = result.estimated_max_rho_line ?? result.max_rho_line;
-                    console.log('[refreshCombinedEstimations] updating pair', pairId, 'with estRho:', estRho, 'estLine:', estLine);
-                    onUpdateCombinedEstimation(pairId, { estimated_max_rho: estRho, estimated_max_rho_line: estLine });
-                }
-            } catch (e) {
-                console.error(`Failed to refresh estimation for pair ${pairId}:`, e);
-            }
-        }
-    };
-
-    // Re-simulate an existing action with a new target MW value
-    const handleResimulate = async (actionId: string, newTargetMw: number) => {
-        if (!disconnectedElement || disconnectedElement.length === 0) return;
-        // Log the user-edited target value so a replay agent can type
-        // the exact same MW into the card's input before clicking
-        // Re-simulate. Distinct from manual_action_simulated because
-        // re-simulation keeps the action in its current bucket
-        // (suggested vs. manually added).
-        interactionLogger.record('action_mw_resimulated', {
-            action_id: actionId,
-            target_mw: newTargetMw,
-        });
+    // Simulate an action again with the MW, or the tap, set on its card. On the
+    // card of a combination, it is that of one of its actions
+    // (`setpointOwner`): this one is simulated with it first, then the
+    // combination, which applies its actions as they are. What each does is
+    // sent both times: only the combination tells it of one without a card.
+    const resimulate = async (actionId: string, what: 'mw' | 'tap', value: number) => {
+        const owner = setpointOwner(actionId, what, actions);
+        if (!owner || !disconnectedElement || disconnectedElement.length === 0) return;
         setResimulating(actionId);
         try {
-            const detail = actions[actionId];
-            const actionContent = detail?.action_topology ? detail.action_topology as unknown as Record<string, unknown> : null;
-            const result = await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, newTargetMw);
-            const newDetail: ActionDetail = {
-                description_unitaire: result.description_unitaire,
-                rho_before: result.rho_before,
-                rho_after: result.rho_after,
-                max_rho: result.max_rho,
-                max_rho_line: result.max_rho_line,
-                is_rho_reduction: result.is_rho_reduction,
-                is_islanded: result.is_islanded,
-                n_components: result.n_components,
-                disconnected_mw: result.disconnected_mw,
-                non_convergence: result.non_convergence,
-                lines_overloaded_after: result.lines_overloaded_after,
-                lines_overloaded_after_rho: result.lines_overloaded_after_rho,
-                loading_evolution: result.loading_evolution,
-                load_shedding_details: result.load_shedding_details,
-                curtailment_details: result.curtailment_details,
-                redispatch_details: result.redispatch_details,
-                pst_details: result.pst_details,
-            };
-            onActionResimulated(actionId, newDetail, result.lines_overloaded || []);
-            // Clear the edit input so it picks up the new shedded/curtailed MW from results
-            setCardEditMw(prev => {
-                if (!prev[actionId]) return prev;
-                const next = { ...prev };
-                delete next[actionId];
-                return next;
-            });
-            // Refresh combined estimations for pairs containing this action
-            refreshCombinedEstimations(actionId);
+            const cards = { ...actions };
+            for (const id of new Set([owner, actionId])) {
+                const target = id === owner ? value : null;
+                const result = await api.simulateManualAction(
+                    id, disconnectedElement, topologiesOf(combinedParts(actionId), cards, actionScores), linesOverloaded,
+                    what === 'mw' ? target : null, what === 'tap' ? target : null);
+                cards[id] = detailOfSimulation(result);
+                // A manoeuvre made in the SLD on other actions has no card, and gets none from this.
+                const hasCard = !!actions[id] || manualActionVoltageLevel(id) === null;
+                if (hasCard) onActionResimulated(id, cards[id], result.lines_overloaded || [], id !== actionId);
+            }
+            // The field then reads the new MW, or tap, from the results.
+            const setTyped = what === 'mw' ? setCardEditMw : setCardEditTap;
+            setTyped(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== actionId)));
         } catch (e: unknown) {
             console.error('Re-simulation failed:', e);
         } finally {
@@ -583,57 +476,24 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
         }
     };
 
-    // Re-simulate an existing PST action with a new tap position
-    const handleResimulateTap = async (actionId: string, newTap: number) => {
-        if (!disconnectedElement || disconnectedElement.length === 0) return;
-        // Log the new tap position so a replay agent can enter the
-        // same value in the PST detail input before clicking
-        // Re-simulate. Backend clamps out-of-range values to
-        // [low_tap, high_tap], but the logged value is the raw
-        // user-entered integer.
+    // The value typed is logged, so that a replay agent can type the same before
+    // it clicks Re-simulate. Apart from manual_action_simulated: the action
+    // stays in its bucket (suggested or manually added).
+    const handleResimulate = (actionId: string, newTargetMw: number) => {
+        interactionLogger.record('action_mw_resimulated', {
+            action_id: actionId,
+            target_mw: newTargetMw,
+        });
+        return resimulate(actionId, 'mw', newTargetMw);
+    };
+
+    // The tap as typed: the backend clamps it to [low_tap, high_tap].
+    const handleResimulateTap = (actionId: string, newTap: number) => {
         interactionLogger.record('pst_tap_resimulated', {
             action_id: actionId,
             target_tap: newTap,
         });
-        setResimulating(actionId);
-        try {
-            const detail = actions[actionId];
-            const actionContent = detail?.action_topology ? detail.action_topology as unknown as Record<string, unknown> : null;
-            const result = await api.simulateManualAction(actionId, disconnectedElement, actionContent, linesOverloaded, null, newTap);
-            const newDetail: ActionDetail = {
-                description_unitaire: result.description_unitaire,
-                rho_before: result.rho_before,
-                rho_after: result.rho_after,
-                max_rho: result.max_rho,
-                max_rho_line: result.max_rho_line,
-                is_rho_reduction: result.is_rho_reduction,
-                is_islanded: result.is_islanded,
-                n_components: result.n_components,
-                disconnected_mw: result.disconnected_mw,
-                non_convergence: result.non_convergence,
-                lines_overloaded_after: result.lines_overloaded_after,
-                lines_overloaded_after_rho: result.lines_overloaded_after_rho,
-                loading_evolution: result.loading_evolution,
-                load_shedding_details: result.load_shedding_details,
-                curtailment_details: result.curtailment_details,
-                redispatch_details: result.redispatch_details,
-                pst_details: result.pst_details,
-            };
-            onActionResimulated(actionId, newDetail, result.lines_overloaded || []);
-            // Clear the edit input so it picks up the new tap from results
-            setCardEditTap(prev => {
-                if (!prev[actionId]) return prev;
-                const next = { ...prev };
-                delete next[actionId];
-                return next;
-            });
-            // Refresh combined estimations for pairs containing this action
-            refreshCombinedEstimations(actionId);
-        } catch (e: unknown) {
-            console.error('PST re-simulation failed:', e);
-        } finally {
-            setResimulating(null);
-        }
+        return resimulate(actionId, 'tap', newTap);
     };
 
     // actionId → recommender score-type bucket, fed to the action-type
@@ -785,7 +645,7 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
     ], linesOverloaded, monitoringFactor), [selectedEntries, revealedEntries, rejectedEntries, linesOverloaded, monitoringFactor]);
 
     const activeAnalysisResult = useMemo(() => {
-        if (pendingAnalysisResult) return pendingAnalysisResult;
+        if (pendingAnalysisResult) return analysisBeside(actions, pendingAnalysisResult);
         return {
             actions,
             combined_actions: combinedActions || {},
@@ -822,6 +682,8 @@ const ActionFeed: React.FC<ActionFeedProps> = ({
                     onCardEditTapChange={(actionId, value) => setCardEditTap(prev => ({ ...prev, [actionId]: value }))}
                     onResimulate={handleResimulate}
                     onResimulateTap={handleResimulateTap}
+                    setsMw={setpointOwner(id, 'mw', actions) !== null}
+                    setsTap={setpointOwner(id, 'tap', actions) !== null}
                     displayName={displayName}
                     availableModels={availableModels}
                     alsoSuggestedBy={actionTwins?.alsoSuggestedBy.get(id)}
